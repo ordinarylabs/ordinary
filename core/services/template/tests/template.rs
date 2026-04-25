@@ -16,8 +16,8 @@ use ordinary_template::{Template, TemplateResult};
 use std::{error::Error, path::Path, sync::Arc};
 use wasmtime::Engine;
 
-#[test]
-fn integration() -> Result<(), Box<dyn Error>> {
+#[tokio::test]
+async fn integration() -> Result<(), Box<dyn Error>> {
     let store_dir = Path::new(".ordinary").join("store");
 
     if std::fs::read_dir(&store_dir).is_ok() {
@@ -107,7 +107,9 @@ fn integration() -> Result<(), Box<dyn Error>> {
         storage,
     )?;
 
-    let res = template.render("example.com", "test".to_string(), None, None, None, &None)?;
+    let res = template
+        .render("example.com", "test".to_string(), None, None, None, &None)
+        .await?;
 
     assert_eq!(
         res,

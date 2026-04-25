@@ -59,7 +59,7 @@ pub async fn write(
         let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
-            if let Err(err) = wrapped_app.app.put_asset(&path, &body) {
+            if let Err(err) = wrapped_app.app.put_asset(&path, &body).await {
                 tracing::error!(%err, "failed");
             } else {
                 tracing::info!("written");

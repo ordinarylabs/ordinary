@@ -17,7 +17,7 @@ use std::fs::File;
 use std::io::Write;
 use std::net::Ipv6Addr;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::net::TcpListener;
 
 #[allow(
@@ -190,6 +190,8 @@ pub async fn run(
     if let Some(assets) = config.assets {
         let parent_path = &project_path.join(&assets.dir_path);
 
+        let assets_path_content = Arc::new(Mutex::new(Vec::new()));
+
         traverse(parent_path, &|entry| {
             let path = entry.path();
 
@@ -198,11 +200,24 @@ pub async fn run(
             } else if let Ok(content) = std::fs::read(&path)
                 && let Ok(path) = path.strip_prefix(parent_path)
                 && let Some(path) = path.to_str()
-                && let Err(err) = app_clone.put_asset(path, &content)
+                && let Ok(lock) = assets_path_content.lock()
             {
-                tracing::error!(%err);
+                let mut lock = lock;
+                lock.push((path.to_string(), content));
             }
         })?;
+
+        let mut assets = vec![];
+
+        if let Ok(lock) = assets_path_content.lock() {
+            for (path, content) in lock.iter() {
+                assets.push((path.clone(), content.clone()));
+            }
+        }
+
+        for (path, content) in &assets {
+            app_clone.put_asset(path, content).await?;
+        }
     }
 
     if config.auth.is_some() || config.client_events == Some(true) {
@@ -212,7 +227,8 @@ pub async fn run(
         app.put_asset(
             &format!("{}/js/core.js", config.version),
             core_js.replace("{{ version }}", &config.version).as_bytes(),
-        )?;
+        )
+        .await?;
     }
 
     if config.auth.is_some() {
@@ -224,7 +240,8 @@ pub async fn run(
             js_client_js
                 .replace("{{ version }}", &config.version)
                 .as_bytes(),
-        )?;
+        )
+        .await?;
     }
 
     if config.auth.is_some()
@@ -245,11 +262,13 @@ pub async fn run(
             client_js
                 .replace("{{ version }}", &config.version)
                 .as_bytes(),
-        )?;
+        )
+        .await?;
         app.put_asset(
             &format!("{}/wasm/client_bg.wasm", config.version),
             &client_wasm,
-        )?;
+        )
+        .await?;
     }
 
     if let Some(actions) = config.actions {
@@ -316,7 +335,8 @@ pub async fn run(
                 csp_style_hashes,
                 csp_script_hashes,
                 !insecure,
-            )?;
+            )
+            .await?;
         }
     }
 

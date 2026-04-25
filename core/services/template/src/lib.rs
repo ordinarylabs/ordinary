@@ -13,11 +13,11 @@ use bytes::Bytes;
 use flexbuffers::VectorReader;
 use hashbrown::HashMap;
 use http::{HeaderName, HeaderValue, StatusCode};
-use parking_lot::RwLock;
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::RwLock;
 use tracing::{info_span, instrument};
 
 use ordinary_auth::Auth;
@@ -674,7 +674,7 @@ impl Template {
     }
 
     #[instrument(skip_all, err)]
-    pub fn set_wasm(
+    pub async fn set_wasm(
         &self,
         src: &[u8],
         app_config: &OrdinaryConfig,
@@ -713,7 +713,7 @@ impl Template {
                 .put(self.idx, ArtifactKind::Template, builder.view())
         })?;
 
-        let mut lock = self.module.write();
+        let mut lock = self.module.write().await;
         let module = Module::new(&self.engine, src)?;
 
         *lock = Some(module);
@@ -722,7 +722,7 @@ impl Template {
         if let Ok(mime) = self.mime.to_str()
             && matches!(mime, "text/html" | "text/html; charset=utf-8" | "text/xml")
         {
-            let mut lock = self.csp.write();
+            let mut lock = self.csp.write().await;
 
             *lock = Some(HeaderValue::from_str(csp_string.as_str())?);
             drop(lock);
@@ -740,7 +740,7 @@ impl Template {
     }
 
     #[instrument(skip_all, err)]
-    pub fn render(
+    pub async fn render(
         &self,
         host: &str,
         path: String,
@@ -757,13 +757,13 @@ impl Template {
             TemplateFfiVersion::V1 => {
                 #[cfg(not(feature = "studio"))]
                 {
-                    ffi::v1::call(self, &args)
+                    ffi::v1::call(self, &args).await
                 }
 
                 #[cfg(feature = "studio")]
                 {
                     if self.config.mime.contains("html") {
-                        let res = ffi::v1::call(self, &args)?;
+                        let res = ffi::v1::call(self, &args).await?;
 
                         match res {
                             TemplateResult::StatusCode(_) => Ok(res),
@@ -782,7 +782,7 @@ impl Template {
                             }
                         }
                     } else {
-                        ffi::v1::call(self, &args)
+                        ffi::v1::call(self, &args).await
                     }
                 }
             }

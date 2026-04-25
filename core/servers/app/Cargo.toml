@@ -34,6 +34,7 @@ ordinary-utils.workspace = true
 trust-dns-resolver.workspace = true
 
 anyhow.workspace = true
+async-compression = { workspace = true, features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
 futures-util.workspace = true
 serde.workspace = true
 flexbuffers.workspace = true
@@ -70,9 +71,6 @@ mime.workspace = true
 cookie.workspace = true
 
 rustls-acme.workspace = true
-flate2.workspace = true
-brotli.workspace = true
-zstd.workspace = true
 rayon.workspace = true
 
 [dev-dependencies]

@@ -4,7 +4,6 @@
 
 mod ops;
 
-use flate2::read::ZlibDecoder;
 use futures_util::future::FutureExt;
 use hashbrown::{HashMap, HashSet};
 use ordinary_config::{
@@ -14,7 +13,11 @@ use ordinary_config::{
 use rayon::iter::IndexedParallelIterator;
 use rayon::iter::IntoParallelRefIterator;
 use rayon::iter::ParallelIterator;
-use std::io::Write;
+
+use async_compression::tokio::write::{
+    BrotliEncoder, GzipEncoder, ZlibDecoder, ZlibEncoder, ZstdEncoder,
+};
+use tokio::io::AsyncWriteExt;
 
 use axum::Extension;
 use axum::Router;
@@ -25,7 +28,6 @@ use axum::response::Response;
 use axum::response::{IntoResponse, Redirect};
 use axum::routing::{MethodRouter, delete, get, post, put};
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process;
@@ -61,23 +63,20 @@ use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::TraceLayer;
 use tower_service::Service;
-use tracing::Span;
+use tracing::{Instrument, Span};
 use uuid::Uuid;
 
 use rustls_acme::caches::DirCache;
 use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
-use tokio::io::AsyncWriteExt;
 use tokio_rustls::rustls::crypto::ring;
 
 use trust_dns_resolver::TokioAsyncResolver;
 use trust_dns_resolver::config::{ResolverConfig, ResolverOpts};
 
 use anyhow::bail;
+use async_compression::Level;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use blake2::digest::{FixedOutput, Mac};
-use brotli::enc::BrotliEncoderParams;
-use flate2::Compression;
-use flate2::write::{GzEncoder, ZlibEncoder};
 use getrandom::SysRng;
 use hyper::{HeaderMap, Method, header};
 use mime::Mime;
@@ -515,21 +514,24 @@ impl OrdinaryAppServer {
                 .route(
                     "/events",
                     post(|body: Bytes| async move {
-                        let mut deflater = ZlibDecoder::new(body.as_ref());
-                        let mut json = String::new();
-
-                        if let Err(err) = deflater.read_to_string(&mut json) {
+                        let mut decoder = ZlibDecoder::new(Vec::new());
+                        if let Err(err) = decoder.write_all(body.as_ref()).await {
+                            tracing::error!(%err);
+                            return StatusCode::INTERNAL_SERVER_ERROR;
+                        }
+                        if let Err(err) = decoder.shutdown().await {
                             tracing::error!(%err);
                             return StatusCode::INTERNAL_SERVER_ERROR;
                         }
 
-                        let events: Vec<ClientEvent> = match serde_json::from_str(&json) {
-                            Ok(parsed) => parsed,
-                            Err(err) => {
-                                tracing::error!(%err);
-                                return StatusCode::INTERNAL_SERVER_ERROR;
-                            }
-                        };
+                        let events: Vec<ClientEvent> =
+                            match serde_json::from_slice(decoder.into_inner().as_slice()) {
+                                Ok(parsed) => parsed,
+                                Err(err) => {
+                                    tracing::error!(%err);
+                                    return StatusCode::INTERNAL_SERVER_ERROR;
+                                }
+                            };
 
                         let client_span = tracing::info_span!("client");
 
@@ -814,14 +816,17 @@ impl OrdinaryAppServer {
                                 return StatusCode::BAD_REQUEST.into_response();
                             };
 
-                            match err_template.render(
-                                host.as_str(),
-                                "/404".into(),
-                                None,
-                                Some(("Not found".into(), 404)),
-                                None,
-                                &None,
-                            ) {
+                            match err_template
+                                .render(
+                                    host.as_str(),
+                                    "/404".into(),
+                                    None,
+                                    Some(("Not found".into(), 404)),
+                                    None,
+                                    &None,
+                                )
+                                .await
+                            {
                                 Ok(res) => {
                                     return match res {
                                         TemplateResult::Result(bytes) => (
@@ -1157,11 +1162,12 @@ impl OrdinaryAppServer {
         Ok(())
     }
 
-    pub fn put_asset(&self, path: &str, content: &[u8]) -> anyhow::Result<()> {
+    #[allow(clippy::too_many_lines)]
+    pub async fn put_asset(&self, path: &str, content: &[u8]) -> anyhow::Result<()> {
         let storage_span = tracing::info_span!("storage");
         let span = storage_span.in_scope(|| tracing::info_span!("asset"));
 
-        span.in_scope(|| {
+        async {
             if let Some(assets_config) = &self.config.assets {
                 let mut no_compress = false;
 
@@ -1252,22 +1258,26 @@ impl OrdinaryAppServer {
 
                 if !no_compress && let Some(precompression) = &assets_config.precompression {
                     for alg in precompression {
-                        self.put_asset_with_compression(path, content, Some(alg), &mime)?;
+                        self.put_asset_with_compression(path, content, Some(alg), &mime)
+                            .await?;
                     }
                 }
 
-                self.put_asset_with_compression(path, content, None, &mime)?;
+                self.put_asset_with_compression(path, content, None, &mime)
+                    .await?;
 
                 Ok(())
             } else {
                 bail!("no assets configured for this project")
             }
-        })
+        }
+        .instrument(span)
+        .await
     }
 
     // todo: compress on client
     #[allow(clippy::too_many_lines)]
-    fn put_asset_with_compression(
+    async fn put_asset_with_compression(
         &self,
         path: &str,
         content: &[u8],
@@ -1292,54 +1302,29 @@ impl OrdinaryAppServer {
 
             match compression {
                 CompressionAlgorithm::Gzip => {
-                    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-
-                    match encoder.write_all(content) {
-                        Ok(()) => match encoder.finish() {
-                            Ok(compressed) => {
-                                asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
-                            }
-                            Err(err) => tracing::error!(%err),
-                        },
-                        Err(err) => tracing::error!(%err),
-                    }
+                    let mut encoder = GzipEncoder::new(Vec::new());
+                    encoder.write_all(content).await?;
+                    encoder.shutdown().await?;
+                    asset_builder_vec.push(flexbuffers::Blob(encoder.into_inner().as_slice()));
                 }
                 CompressionAlgorithm::Zstd { level } => {
-                    match zstd::stream::encode_all(std::io::Cursor::new(content), i32::from(*level))
-                    {
-                        Ok(compressed) => {
-                            asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
-                        }
-                        Err(err) => tracing::error!(%err),
-                    }
+                    let mut encoder =
+                        ZstdEncoder::with_quality(Vec::new(), Level::Precise(i32::from(*level)));
+                    encoder.write_all(content).await?;
+                    encoder.shutdown().await?;
+                    asset_builder_vec.push(flexbuffers::Blob(encoder.into_inner().as_slice()));
                 }
                 CompressionAlgorithm::Brotli => {
-                    let mut compressed = Vec::new();
-
-                    let params = BrotliEncoderParams::default();
-                    match brotli::enc::BrotliCompress(
-                        &mut content.to_vec().as_slice(),
-                        &mut compressed,
-                        &params,
-                    ) {
-                        Ok(_) => {
-                            asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
-                        }
-                        Err(err) => tracing::error!(%err),
-                    }
+                    let mut encoder = BrotliEncoder::new(Vec::new());
+                    encoder.write_all(content).await?;
+                    encoder.shutdown().await?;
+                    asset_builder_vec.push(flexbuffers::Blob(encoder.into_inner().as_slice()));
                 }
                 CompressionAlgorithm::Deflate => {
-                    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
-
-                    match encoder.write_all(content) {
-                        Ok(()) => match encoder.finish() {
-                            Ok(compressed) => {
-                                asset_builder_vec.push(flexbuffers::Blob(compressed.as_slice()));
-                            }
-                            Err(err) => tracing::error!(%err),
-                        },
-                        Err(err) => tracing::error!(%err),
-                    }
+                    let mut encoder = ZlibEncoder::new(Vec::new());
+                    encoder.write_all(content).await?;
+                    encoder.shutdown().await?;
+                    asset_builder_vec.push(flexbuffers::Blob(encoder.into_inner().as_slice()));
                 }
             }
         } else {
@@ -1362,7 +1347,7 @@ impl OrdinaryAppServer {
         Ok(())
     }
 
-    pub fn set_template(
+    pub async fn set_template(
         &self,
         pos: u8,
         bin: &[u8],
@@ -1376,18 +1361,22 @@ impl OrdinaryAppServer {
             i = tracing::field::Empty
         );
 
-        span.in_scope(|| {
+        async {
             if let Some(template) = self.state.templates.get(pos as usize) {
                 span.record("nm", tracing::field::display(&template.config.name));
                 span.record("i", template.config.idx);
 
-                template.set_wasm(bin, &self.config, csp_style, csp_script, secure)?;
+                template
+                    .set_wasm(bin, &self.config, csp_style, csp_script, secure)
+                    .await?;
 
                 Ok(template.config.name.clone())
             } else {
                 bail!("no template with idx: {pos}")
             }
-        })
+        }
+        .instrument(span.clone())
+        .await
     }
 
     pub fn set_action(&self, pos: u8, bin: &[u8]) -> anyhow::Result<String> {

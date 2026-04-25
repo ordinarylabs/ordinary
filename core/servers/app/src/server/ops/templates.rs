@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use arrayvec::ArrayVec;
+use async_compression::Level;
+use async_compression::tokio::write::{BrotliEncoder, GzipEncoder, ZlibEncoder, ZstdEncoder};
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
@@ -10,20 +12,16 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use brotli::enc::BrotliEncoderParams;
-use flate2::{
-    Compression,
-    write::{GzEncoder, ZlibEncoder},
-};
 use hyper::HeaderMap;
 use ordinary_config::CompressionAlgorithm;
 use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
 use ordinary_template::{Template, TemplateResult};
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash};
 use ordinary_utils::{GMT_FORMAT, get_host};
-use std::io::Write;
 use std::sync::Arc;
 use time::{Duration, OffsetDateTime, UtcDateTime};
+use tokio::io::AsyncWriteExt;
+use tracing::Instrument;
 
 fn insert_headers(
     template: &Template,
@@ -72,10 +70,16 @@ pub async fn get(
         nm = tracing::field::Empty,
     );
 
-    span.in_scope(|| {
-        let uri = req.uri();
-        let headers = req.headers();
+    let uri = req.uri();
+    let headers = req.headers();
 
+    // todo: normalize and join query for refs that are included in config.
+    //
+    // todo: including every permutation of the QueryString would lead to
+    // todo: unnecessary cache duplicates.
+    let path_and_query = req.uri().path();
+
+    async {
         let Some(host) = get_host(headers, uri) else {
             tracing::error!("no host");
             return Ok(StatusCode::BAD_REQUEST.into_response());
@@ -131,7 +135,7 @@ pub async fn get(
 
                 let mut header_map = HeaderMap::with_capacity(11);
 
-                let csp_lock = template.csp.read();
+                let csp_lock = template.csp.read().await;
                 if let Some(csp) = csp_lock.as_ref() {
                     header_map.insert(
                         template.reporting_endpoints.0.clone(),
@@ -147,18 +151,12 @@ pub async fn get(
 
                 let cache_span = tracing::info_span!("cache");
 
-                // todo: normalize and join query for refs that are included in config.
-                //
-                // todo: including every permutation of the QueryString would lead to
-                // todo: unnecessary cache duplicates.
-                let path_and_query = req.uri().path();
-
                 if let Some(cache) = &template.config.cache
                     && let Some(stored_cache) = &cache.stored
                 {
                     cache_span.in_scope(|| {
                         if let Some(compression) = &stored_cache.compression
-                            && let Some(compressions) = req.headers().get(header::ACCEPT_ENCODING)
+                            && let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
                             && let Ok(compressions_str) = compressions.to_str()
                         {
                             for compression in compression {
@@ -205,14 +203,14 @@ pub async fn get(
 
                         insert_headers(template, &mut header_map, etag, last_modified);
 
-                        return if let Some(etag) = check_if_none_match(req.headers(), etag)
+                        return if let Some(etag) = check_if_none_match(headers, etag)
                             && let Ok(etag_header) = HeaderValue::from_str(etag)
                         {
                             header_map.insert(header::ETAG, etag_header);
 
                             Ok((StatusCode::NOT_MODIFIED, header_map).into_response())
                         } else if let Some(if_modified_since) =
-                            req.headers().get(header::IF_MODIFIED_SINCE)
+                            headers.get(header::IF_MODIFIED_SINCE)
                             && let Ok(if_modified_since_str) = if_modified_since.to_str()
                             && let Ok(if_modified_since) =
                                 OffsetDateTime::parse(if_modified_since_str, &GMT_FORMAT)
@@ -239,14 +237,17 @@ pub async fn get(
                     }
                 }
 
-                match template.render(
-                    host.as_str(),
-                    req.uri().path().into(),
-                    params.clone(),
-                    None,
-                    None,
-                    &claims,
-                ) {
+                match template
+                    .render(
+                        host.as_str(),
+                        path_and_query.into(),
+                        params.clone(),
+                        None,
+                        None,
+                        &claims,
+                    )
+                    .await
+                {
                     Ok(res) => {
                         let mut res = match res {
                             TemplateResult::Result(bytes) => bytes,
@@ -274,72 +275,63 @@ pub async fn get(
                         if let Some(cache) = &template.config.cache
                             && let Some(stored_cache) = &cache.stored
                         {
-                            cache_span.in_scope(|| {
+                            async {
                                 if let Some(compression) = compression_opts.first() {
                                     match compression {
                                         CacheCompression::Gzip => {
-                                            let mut encoder =
-                                                GzEncoder::new(Vec::new(), Compression::default());
-
-                                            match encoder.write_all(res.as_ref()) {
-                                                Ok(()) => match encoder.finish() {
-                                                    Ok(compressed) => {
-                                                        res = Bytes::copy_from_slice(
-                                                            compressed.as_slice(),
-                                                        );
-                                                    }
-                                                    Err(err) => tracing::error!(%err),
-                                                },
-                                                Err(err) => tracing::error!(%err),
+                                            let mut encoder = GzipEncoder::new(Vec::new());
+                                            if let Err(err) = encoder.write_all(res.as_ref()).await
+                                            {
+                                                tracing::error!(%err);
                                             }
+                                            if let Err(err) = encoder.shutdown().await {
+                                                tracing::error!(%err);
+                                            }
+                                            res = Bytes::copy_from_slice(
+                                                encoder.into_inner().as_slice(),
+                                            );
                                         }
                                         CacheCompression::Zstd { level } => {
-                                            match zstd::stream::encode_all(
-                                                std::io::Cursor::new(res.as_ref()),
-                                                i32::from(*level),
-                                            ) {
-                                                Ok(compressed) => {
-                                                    res = Bytes::copy_from_slice(
-                                                        compressed.as_slice(),
-                                                    );
-                                                }
-                                                Err(err) => tracing::error!(%err),
+                                            let mut encoder = ZstdEncoder::with_quality(
+                                                Vec::new(),
+                                                Level::Precise(i32::from(*level)),
+                                            );
+                                            if let Err(err) = encoder.write_all(res.as_ref()).await
+                                            {
+                                                tracing::error!(%err);
                                             }
+                                            if let Err(err) = encoder.shutdown().await {
+                                                tracing::error!(%err);
+                                            }
+                                            res = Bytes::copy_from_slice(
+                                                encoder.into_inner().as_slice(),
+                                            );
                                         }
                                         CacheCompression::Brotli => {
-                                            let mut compressed = Vec::new();
-
-                                            let params = BrotliEncoderParams::default();
-                                            match brotli::enc::BrotliCompress(
-                                                &mut res.as_ref(),
-                                                &mut compressed,
-                                                &params,
-                                            ) {
-                                                Ok(_) => {
-                                                    res = Bytes::copy_from_slice(
-                                                        compressed.as_slice(),
-                                                    );
-                                                }
-                                                Err(err) => tracing::error!(%err),
+                                            let mut encoder = BrotliEncoder::new(Vec::new());
+                                            if let Err(err) = encoder.write_all(res.as_ref()).await
+                                            {
+                                                tracing::error!(%err);
                                             }
+                                            if let Err(err) = encoder.shutdown().await {
+                                                tracing::error!(%err);
+                                            }
+                                            res = Bytes::copy_from_slice(
+                                                encoder.into_inner().as_slice(),
+                                            );
                                         }
                                         CacheCompression::Deflate => {
-                                            let mut encoder = ZlibEncoder::new(
-                                                Vec::new(),
-                                                Compression::default(),
-                                            );
-
-                                            match encoder.write_all(res.as_ref()) {
-                                                Ok(()) => match encoder.finish() {
-                                                    Ok(compressed) => {
-                                                        res = Bytes::copy_from_slice(
-                                                            compressed.as_slice(),
-                                                        );
-                                                    }
-                                                    Err(err) => tracing::error!(%err),
-                                                },
-                                                Err(err) => tracing::error!(%err),
+                                            let mut encoder = ZlibEncoder::new(Vec::new());
+                                            if let Err(err) = encoder.write_all(res.as_ref()).await
+                                            {
+                                                tracing::error!(%err);
                                             }
+                                            if let Err(err) = encoder.shutdown().await {
+                                                tracing::error!(%err);
+                                            }
+                                            res = Bytes::copy_from_slice(
+                                                encoder.into_inner().as_slice(),
+                                            );
                                         }
                                     }
 
@@ -362,14 +354,16 @@ pub async fn get(
                                 ) {
                                     tracing::error!(%err, "failed to write to cache");
                                 }
-                            });
+                            }
+                            .instrument(cache_span)
+                            .await;
                         }
 
                         let etag_str = etag.as_str();
 
                         insert_headers(template, &mut header_map, etag_str, last_modified_str);
 
-                        return if let Some(etag) = check_if_none_match(req.headers(), etag_str)
+                        return if let Some(etag) = check_if_none_match(headers, etag_str)
                             && let Ok(etag_header) = HeaderValue::from_str(etag)
                         {
                             header_map.insert(header::ETAG, etag_header);
@@ -398,14 +392,17 @@ pub async fn get(
         if let Some(idx) = state.error_template_idx
             && let Some(err_template) = state.templates.get(idx as usize)
         {
-            match err_template.render(
-                host.as_str(),
-                "/error".into(),
-                params,
-                Some(("no template for this route".into(), 404)),
-                None,
-                &claims,
-            ) {
+            match err_template
+                .render(
+                    host.as_str(),
+                    "/error".into(),
+                    params,
+                    Some(("no template for this route".into(), 404)),
+                    None,
+                    &claims,
+                )
+                .await
+            {
                 Ok(res) => {
                     return match res {
                         TemplateResult::Result(bytes) => Ok((
@@ -427,7 +424,9 @@ pub async fn get(
             Bytes::copy_from_slice(b"no template for the specified route"),
         )
             .into_response())
-    })
+    }
+    .instrument(span.clone())
+    .await
 }
 
 pub async fn query(
@@ -441,10 +440,11 @@ pub async fn query(
         nm = tracing::field::Empty,
     );
 
-    span.in_scope(|| {
-        let uri = req.uri();
-        let headers = req.headers();
+    let uri = req.uri();
+    let headers = req.headers();
+    let query = req.uri().query();
 
+    async {
         let Some(host) = get_host(headers, uri) else {
             tracing::error!("no host");
             return StatusCode::BAD_REQUEST.into_response();
@@ -458,7 +458,7 @@ pub async fn query(
             span.record("nm", tracing::field::display(&template.config.name));
 
             if let Some(_check) = &template.config.protected
-                && let Some(val) = req.headers().get("authorization")
+                && let Some(val) = headers.get("authorization")
                 && let Ok(str_val) = val.to_str()
                 && let Some(b64_token) = str_val.strip_prefix("Bearer ")
                 && let Ok(t) = b64.decode(b64_token)
@@ -480,13 +480,13 @@ pub async fn query(
                 }
             }
 
-            let params = req.uri().query().map(ToString::to_string);
+            let params = query.map(ToString::to_string);
 
             match template.query(host.as_str(), path, params, None, None, &claims) {
                 Ok(res) => {
                     let mut header_map = HeaderMap::with_capacity(11);
 
-                    let csp_lock = template.csp.read();
+                    let csp_lock = template.csp.read().await;
                     if let Some(csp) = csp_lock.as_ref() {
                         header_map.insert(
                             template.reporting_endpoints.0.clone(),
@@ -516,7 +516,7 @@ pub async fn query(
 
                     insert_headers(template, &mut header_map, etag_str, last_modified.as_str());
 
-                    return if let Some(etag) = check_if_none_match(req.headers(), etag_str)
+                    return if let Some(etag) = check_if_none_match(headers, etag_str)
                         && let Ok(etag_header) = HeaderValue::from_str(etag)
                     {
                         header_map.insert(header::ETAG, etag_header);
@@ -534,5 +534,7 @@ pub async fn query(
             tracing::warn!("no template for index '{idx}'");
         }
         (StatusCode::NOT_FOUND, Bytes::copy_from_slice(b"not found")).into_response()
-    })
+    }
+    .instrument(span.clone())
+    .await
 }

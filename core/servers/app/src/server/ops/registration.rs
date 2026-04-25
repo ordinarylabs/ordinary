@@ -22,6 +22,7 @@ use ordinary_template::TemplateResult;
 use ordinary_utils::{get_bearer_token_as_bytes, get_host};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use tracing::Instrument;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 pub async fn start(
@@ -121,7 +122,7 @@ pub async fn form(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"noscript");
 
-    span.in_scope(|| {
+    async {
         let Some(host) = get_host(&headers, &uri) else {
             tracing::error!("no host");
             return StatusCode::BAD_REQUEST.into_response();
@@ -240,18 +241,21 @@ pub async fn form(
                                         {
                                             match std::str::from_utf8(&account_bytes) {
                                                 Ok(account) => {
-                                                    match template.render(
-                                                        host.as_str(),
-                                                        "/totp".into(),
-                                                        None,
-                                                        None,
-                                                        Some((
-                                                            qr_code.clone(),
-                                                            account.to_string(),
-                                                            recovery_codes,
-                                                        )),
-                                                        &None,
-                                                    ) {
+                                                    match template
+                                                        .render(
+                                                            host.as_str(),
+                                                            "/totp".into(),
+                                                            None,
+                                                            None,
+                                                            Some((
+                                                                qr_code.clone(),
+                                                                account.to_string(),
+                                                                recovery_codes,
+                                                            )),
+                                                            &None,
+                                                        )
+                                                        .await
+                                                    {
                                                         Ok(res) => {
                                                             return match res {
                                                                 TemplateResult::Result(bytes) => (
@@ -304,7 +308,9 @@ pub async fn form(
             Bytes::copy_from_slice(b"error!"),
         )
             .into_response()
-    })
+    }
+    .instrument(span)
+    .await
 }
 
 const ZEROED_KEY: [u8; 32] = [0u8; 32];

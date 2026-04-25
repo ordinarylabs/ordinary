@@ -117,14 +117,12 @@ hashbrown = "0.17.0"
 arrayvec = "0.7.6"
 aes-gcm = "0.10.3"
 sha2 = "0.11.0"
-blake3 = "1.8.4"
+blake3 = "1.8.5"
 rustc-hash = "2.1.2"
 xxhash-rust = { version = "0.8.15", features = ["xxh3"] }
 ahash = "0.8.12"
 time = { version = "0.3.47", features = ["macros"] }
 rand = "0.10.1"
-flate2 = "1.1.9"
-brotli = "8.0.2"
 page_size = "0.6.0"
 http = "1.4.0"
 valuable = "0.1.1"
@@ -168,7 +166,7 @@ comfy-table = "7.2.2"
 ureq = "3.3.0"
 fs-err = "3.3.0"
 dotenv = "0.15.0"
-async-compression = "0.4.41"
+async-compression = "0.4.42"
 
 [profile.dev]
 incremental = true

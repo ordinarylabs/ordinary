@@ -71,13 +71,17 @@ pub async fn upload(
         let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
-            match wrapped_app.app.set_template(
-                idx,
-                &body[..],
-                (!style_csp.is_empty()).then_some(style_csp),
-                (!script_csp.is_empty()).then_some(script_csp),
-                state.secure,
-            ) {
+            match wrapped_app
+                .app
+                .set_template(
+                    idx,
+                    &body[..],
+                    (!style_csp.is_empty()).then_some(style_csp),
+                    (!script_csp.is_empty()).then_some(script_csp),
+                    state.secure,
+                )
+                .await
+            {
                 Ok(name) => {
                     tracing::info!(name, "uploaded");
                     return StatusCode::OK.into_response();
