@@ -7,6 +7,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary`↴](#ordinary)
 * [`ordinary new`↴](#ordinary-new)
 * [`ordinary build`↴](#ordinary-build)
+* [`ordinary start`↴](#ordinary-start)
 * [`ordinary publish`↴](#ordinary-publish)
 * [`ordinary templates`↴](#ordinary-templates)
 * [`ordinary templates add`↴](#ordinary-templates-add)
@@ -80,6 +81,7 @@ Ordinary CLI
 
 * `new` — create a new Ordinary project
 * `build` — build your Ordinary project
+* `start` — start the app, locally
 * `publish` — combines `build`, `content update`, `assets write`, `templates upload`, `actions install`
 * `templates` — manage templates in your Ordinary project
 * `content` — manage content in your Ordinary project
@@ -143,6 +145,73 @@ Note: will load environment variables from `.env`
 ###### **Options:**
 
 * `-i`, `--ignore-cache` — build project without checking the cache
+
+  Default value: `false`
+
+
+
+## `ordinary start`
+
+start the app, locally
+
+**Usage:** `ordinary start [OPTIONS]`
+
+###### **Options:**
+
+* `--provision <PROVISION>` — what mode TLS certs should be provisioned in
+
+  Default value: `localhost`
+
+  Possible values: `staging`, `production`, `localhost`
+
+* `--port <PORT>` — specify HTTP(s) port for server
+* `--redirect-port <REDIRECT_PORT>` — specify HTTP port for server when running in secure mode
+* `--insecure` — run without HTTPS
+
+  Default value: `false`
+* `--insecure-cookies` — run with insecure cookies
+
+  Default value: `false`
+* `--log-headers` — whether HTTP request and response headers are logged
+
+  Default value: `false`
+* `--log-ips` — whether IP Addresses are logged with HTTP requests
+
+  Default value: `false`
+* `--redacted-header-hash <REDACTED_HEADER_HASH>` — "none" | "blake2" | "blake3"
+
+  Default value: `none`
+* `--data-dir <DATA_DIR>` — specify the data directory
+
+  Default value: `~/.ordinary`
+* `--stdio-logs` — logs events to stdio
+
+  Default value: `false`
+* `--stdio-pretty` — whether to pretty print stdio logs
+
+  Default value: `false`
+* `--stdio-json` — whether to print stdio logs as json
+
+  Default value: `false`
+* `--stored-logs` — persists JSON formatted log lines to <data-dir>/logs/
+
+  Default value: `false`
+* `--log-level <LOG_LEVEL>` — base log level for every component
+
+  Default value: `info`
+
+  Possible values: `error`, `warn`, `info`, `debug`, `trace`
+
+* `--with-span-timing` — dictates whether timing information should be logged
+
+  Default value: `false`
+* `--log-file-rotation <LOG_FILE_ROTATION>` — rate at which new log files are generated
+
+  Default value: `minute`
+
+  Possible values: `day`, `hour`, `minute`, `never`
+
+* `--log-size` — whether storage sizes are logged
 
   Default value: `false`
 

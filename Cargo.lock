@@ -5057,6 +5057,7 @@ dependencies = [
  "ordinary-download",
  "ordinary-modify",
  "ordinary-monitor",
+ "ordinaryd",
  "qrcodegen",
  "serde_json",
  "time",

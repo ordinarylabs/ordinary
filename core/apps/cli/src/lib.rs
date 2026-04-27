@@ -30,6 +30,7 @@ pub use cmds::{
 };
 use ordinary_api::client::OrdinaryApiClient;
 use ordinary_config::OrdinaryConfig;
+use ordinaryd::{AppApi, GlobalArgs};
 pub use permission::Permission;
 use uuid::Uuid;
 
@@ -94,6 +95,14 @@ pub enum Commands {
         /// build project without checking the cache
         #[arg(short, long, default_value_t = false)]
         ignore_cache: bool,
+    },
+    /// start the app, locally
+    Start {
+        #[command(flatten)]
+        app_api: AppApi,
+
+        #[command(flatten)]
+        global_args: GlobalArgs,
     },
     /// combines `build`, `content update`, `assets write`,
     /// `templates upload`, `actions install`
@@ -395,6 +404,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                 Time::Seconds => println!("{}", timestamp.as_secs()),
             }
         }
+        Commands::Start { .. } => unreachable!("checked in main.rs"),
     }
 
     Ok(())

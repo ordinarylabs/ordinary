@@ -10,7 +10,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 ```sh
 cargo install ordinary@0.6.0-pre.9
-cargo install ordinaryd@0.6.0-pre.9
 ```
 
 ## Install Components
@@ -35,7 +34,7 @@ ordinary build -i -v
 ## Run the App Locally
 
 ```sh
-ordinaryd app --port 8080 --insecure --stdio-logs
+ordinary start --stdio-logs --insecure
 ```
 
 ## Register with API Server

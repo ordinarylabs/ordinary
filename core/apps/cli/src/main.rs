@@ -34,6 +34,7 @@ async fn main() -> anyhow::Result<()> {
     #[cfg(not(feature = "docs"))]
     {
         use clap::{CommandFactory, Parser};
+        use ordinary::Commands;
         use ordinary::{run, setup};
 
         clap_complete::CompleteEnv::with_factory(ordinary::Cli::command).complete();
@@ -47,8 +48,31 @@ async fn main() -> anyhow::Result<()> {
             tracing::error!("failed to get rustls default provider");
         }
 
-        setup(&cli)?;
-        run(&cli).await?;
+        if let Commands::Start {
+            app_api,
+            global_args,
+        } = cli.commands
+        {
+            let cli = ordinaryd::Cli {
+                commands: ordinaryd::Commands::App {
+                    app_api,
+                    project: cli
+                        .project
+                        .to_path_buf()
+                        .to_str()
+                        .expect("failed to convert to string")
+                        .to_string(),
+                    domain_override: None,
+                },
+                global_args,
+            };
+
+            let logs_dir = ordinaryd::setup(&cli)?;
+            ordinaryd::run(&cli, &logs_dir.into_boxed_path()).await?;
+        } else {
+            setup(&cli)?;
+            run(&cli).await?;
+        }
     }
 
     Ok(())

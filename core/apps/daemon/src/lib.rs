@@ -149,6 +149,13 @@ pub struct Cli {
     #[command(subcommand)]
     pub commands: Commands,
 
+    #[command(flatten)]
+    pub global_args: GlobalArgs,
+}
+
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, Args, Clone)]
+pub struct GlobalArgs {
     /// specify the data directory
     #[arg(long, global = true, default_value_t = std::env::home_dir().expect("failed to get home dir").join(".ordinary").to_str().expect("failed to convert to str").to_string())]
     pub data_dir: String,
@@ -338,13 +345,13 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
         Commands::App { project, .. } => {
             let config = OrdinaryConfig::get(project)?;
 
-            Path::new(&cli.data_dir)
+            Path::new(&cli.global_args.data_dir)
                 .join("apps")
                 .join(config.domain)
                 .join("logs")
         }
         Commands::Init { api_init, .. } | Commands::Api { api_init, .. } => {
-            Path::new(&cli.data_dir)
+            Path::new(&cli.global_args.data_dir)
                 .join("environments")
                 .join(&api_init.environment)
                 .join("logs")
@@ -353,8 +360,8 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
 
     std::fs::create_dir_all(&logs_dir)?;
 
-    let stored = if cli.stored_logs {
-        let appender = match cli.log_file_rotation {
+    let stored = if cli.global_args.stored_logs {
+        let appender = match cli.global_args.log_file_rotation {
             LogFileRotation::Day => tracing_appender::rolling::daily(logs_dir.join("files"), "log"),
             LogFileRotation::Hour => {
                 tracing_appender::rolling::hourly(logs_dir.join("files"), "log")
@@ -372,7 +379,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
             .with_writer(appender)
             .with_target(false)
             .with_current_span(false)
-            .with_span_events(if cli.with_span_timing {
+            .with_span_events(if cli.global_args.with_span_timing {
                 FmtSpan::CLOSE
             } else {
                 FmtSpan::NONE
@@ -383,55 +390,57 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
         None
     };
 
-    let (base, pretty, json) = if cli.stdio_logs {
-        if cli.stdio_pretty {
-            (
-                None,
-                Some(tracing_subscriber::fmt::layer().pretty().with_span_events(
-                    if cli.with_span_timing {
-                        FmtSpan::CLOSE
-                    } else {
-                        FmtSpan::NONE
-                    },
-                )),
-                None,
-            )
-        } else if cli.stdio_json {
-            (
-                None,
-                None,
-                Some(
-                    tracing_subscriber::fmt::layer()
-                        .json()
-                        .with_target(false)
-                        .with_current_span(false)
-                        .with_span_events(if cli.with_span_timing {
+    let (base, pretty, json) =
+        if cli.global_args.stdio_logs || cli.global_args.stdio_pretty || cli.global_args.stdio_json
+        {
+            if cli.global_args.stdio_pretty {
+                (
+                    None,
+                    Some(tracing_subscriber::fmt::layer().pretty().with_span_events(
+                        if cli.global_args.with_span_timing {
                             FmtSpan::CLOSE
                         } else {
                             FmtSpan::NONE
-                        }),
-                ),
-            )
+                        },
+                    )),
+                    None,
+                )
+            } else if cli.global_args.stdio_json {
+                (
+                    None,
+                    None,
+                    Some(
+                        tracing_subscriber::fmt::layer()
+                            .json()
+                            .with_target(false)
+                            .with_current_span(false)
+                            .with_span_events(if cli.global_args.with_span_timing {
+                                FmtSpan::CLOSE
+                            } else {
+                                FmtSpan::NONE
+                            }),
+                    ),
+                )
+            } else {
+                (
+                    Some(
+                        tracing_subscriber::fmt::layer()
+                            .with_target(false)
+                            .with_span_events(if cli.global_args.with_span_timing {
+                                FmtSpan::CLOSE
+                            } else {
+                                FmtSpan::NONE
+                            }),
+                    ),
+                    None,
+                    None,
+                )
+            }
         } else {
-            (
-                Some(
-                    tracing_subscriber::fmt::layer()
-                        .with_target(false)
-                        .with_span_events(if cli.with_span_timing {
-                            FmtSpan::CLOSE
-                        } else {
-                            FmtSpan::NONE
-                        }),
-                ),
-                None,
-                None,
-            )
-        }
-    } else {
-        (None, None, None)
-    };
+            (None, None, None)
+        };
 
-    let log_level_str = cli.log_level.to_string();
+    let log_level_str = cli.global_args.log_level.to_string();
 
     let directives = [
         ("ordinary_config", &log_level_str),      // config
@@ -460,7 +469,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
     }
 
     let filter = tracing_subscriber::EnvFilter::builder()
-        .with_default_directive(cli.log_level.to_level_filter().into())
+        .with_default_directive(cli.global_args.log_level.to_level_filter().into())
         .parse(directives_string)?;
 
     tracing_subscriber::registry()
@@ -495,8 +504,8 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
             cmds::app::run(
                 project,
                 domain_override,
-                &cli.data_dir,
-                cli.log_size,
+                &cli.global_args.data_dir,
+                cli.global_args.log_size,
                 app_api.insecure,
                 app_api.insecure_cookies,
                 app_api.log_headers,
@@ -520,7 +529,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 &api_init.environment,
                 api_domain,
                 password,
-                &cli.data_dir,
+                &cli.global_args.data_dir,
                 api_init.storage_size,
                 *mfa_stored,
                 api_contacts,
@@ -541,9 +550,9 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
         } => {
             cmds::api::run(
                 &api_init.environment,
-                &cli.data_dir,
+                &cli.global_args.data_dir,
                 api_init.storage_size,
-                cli.log_size,
+                cli.global_args.log_size,
                 app_api.insecure,
                 app_api.insecure_cookies,
                 app_api.log_headers,
@@ -551,7 +560,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 app_api.port,
                 app_api.redirect_port,
                 &app_api.provision,
-                cli.stored_logs,
+                cli.global_args.stored_logs,
                 *log_sync_interval_min,
                 *log_sync_interval_max,
                 *log_max_ttl_days,

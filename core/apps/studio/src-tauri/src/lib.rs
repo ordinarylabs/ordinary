@@ -10,7 +10,9 @@ use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use fs_err::DirEntry;
 use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
 use ordinary_config::OrdinaryConfig;
-use ordinaryd::{ApiInit, AppApi, Cli, Commands, LogFileRotation, LogLevel, ProvisionMode};
+use ordinaryd::{
+    ApiInit, AppApi, Cli, Commands, GlobalArgs, LogFileRotation, LogLevel, ProvisionMode,
+};
 use parking_lot::Mutex;
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::env;
@@ -914,6 +916,18 @@ pub fn run() {
         .expect("failed to convert to clio")
         .to_string();
 
+    let global_args = GlobalArgs {
+        data_dir: data_dir.clone(),
+        stored_logs: true,
+        log_level: LogLevel::Debug,
+        log_size: true,
+        stdio_logs: true,
+        stdio_pretty: false,
+        with_span_timing: false,
+        stdio_json: false,
+        log_file_rotation: LogFileRotation::Day,
+    };
+
     let ordinaryd_init_args = Cli {
         commands: Commands::Init {
             api_init: ApiInit {
@@ -927,15 +941,7 @@ pub fn run() {
             app_domains: vec![],
             privileged_domains: None,
         },
-        data_dir: data_dir.clone(),
-        stored_logs: true,
-        log_level: LogLevel::Debug,
-        log_size: true,
-        stdio_logs: true,
-        stdio_pretty: false,
-        with_span_timing: false,
-        stdio_json: false,
-        log_file_rotation: LogFileRotation::Day,
+        global_args: global_args.clone(),
     };
 
     let ordinaryd_api_args = Cli {
@@ -960,15 +966,7 @@ pub fn run() {
             log_max_ttl_days: 7,
             swagger: true,
         },
-        data_dir: data_dir.clone(),
-        stored_logs: true,
-        log_level: LogLevel::Debug,
-        log_size: true,
-        stdio_logs: true,
-        stdio_pretty: false,
-        with_span_timing: false,
-        stdio_json: false,
-        log_file_rotation: LogFileRotation::Day,
+        global_args,
     };
 
     if let Ok(logs_dir) = ordinaryd::setup(&ordinaryd_api_args) {
