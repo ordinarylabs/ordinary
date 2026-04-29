@@ -2165,10 +2165,10 @@ impl HttpCsp {
 pub struct LifecycleBeforeAfterScripts {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub before: Option<Vec<String>>,
+    pub before: Option<Vec<Vec<String>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub after: Option<Vec<String>>,
+    pub after: Option<Vec<Vec<String>>>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -2713,28 +2713,38 @@ impl OrdinaryConfig {
         argument: &Option<String>,
         name: &str,
         when: &str,
-        script_relative_path: &Vec<String>,
+        scripts: &Vec<Vec<String>>,
     ) -> anyhow::Result<()> {
         let curr_dir = env::current_dir()?;
         env::set_current_dir(proj_path)?;
 
-        for script_path in script_relative_path {
-            let path = Path::new(script_path);
+        for script in scripts {
+            let mut script_iter = script.iter();
 
-            if path.exists() {
-                let output = match &argument {
-                    Some(arg) => Command::new(path).arg(arg).output()?,
-                    None => Command::new(path).output()?,
-                };
+            if let Some(script_path) = script_iter.nth(0) {
+                let path = Path::new(script_path);
 
-                if output.status.success() {
-                    tracing::info!(%name, %when, "script success");
-                } else {
-                    let stderr = str::from_utf8(&output.stderr)?;
-                    let stdout = str::from_utf8(&output.stdout)?;
+                if path.exists() {
+                    let mut command = Command::new(path);
 
-                    tracing::error!(%name, %stderr, %stdout, %when, "script failed");
-                    bail!(stderr.to_string());
+                    for arg in script_iter {
+                        command.arg(arg);
+                    }
+
+                    let output = match &argument {
+                        Some(arg) => command.arg(arg).output()?,
+                        None => command.output()?,
+                    };
+
+                    if output.status.success() {
+                        tracing::info!(%name, %when, "script success");
+                    } else {
+                        let stderr = str::from_utf8(&output.stderr)?;
+                        let stdout = str::from_utf8(&output.stdout)?;
+
+                        tracing::error!(%name, %stderr, %stdout, %when, "script failed");
+                        bail!(stderr.to_string());
+                    }
                 }
             }
         }
