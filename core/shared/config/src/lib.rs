@@ -1486,6 +1486,8 @@ pub struct ContentDefinition {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentObjectLifecycle {
+    /// run script before all commands in the set
+    pub before_all: Option<Vec<Vec<String>>>,
     /// hook for running scripts before/after an object
     /// is added via CLI or studio.
     ///

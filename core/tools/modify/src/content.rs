@@ -83,10 +83,28 @@ pub fn edit_def(
     Ok(())
 }
 
+#[instrument(skip_all, err)]
+fn before_all(proj_path: &Path, content_def: &ContentDefinition) -> anyhow::Result<()> {
+    if let Some(lifecycle_config) = &content_def.lifecycle
+        && let Some(before_all) = &lifecycle_config.before_all
+    {
+        OrdinaryConfig::exec_lifecycle_script(
+            proj_path,
+            &None,
+            &content_def.name,
+            "before",
+            before_all,
+        )?;
+    }
+
+    Ok(())
+}
+
 #[instrument(err)]
 pub fn add_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let app_config = OrdinaryConfig::get(path)?;
+
     let new_obj: ContentObject = serde_json::from_str(object_json)?;
 
     if let Some(content) = app_config.content
@@ -97,6 +115,8 @@ pub fn add_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
     {
         let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
         let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
+
+        before_all(proj_path, content_def)?;
 
         if let Some(lifecycle_config) = &content_def.lifecycle
             && let Some(on_add) = &lifecycle_config.on_add
@@ -152,6 +172,8 @@ pub fn edit_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
         let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
         let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
 
+        before_all(proj_path, content_def)?;
+
         if let Some(obj) = content_objects
             .iter_mut()
             .find(|obj| obj.uuid == new_obj.uuid && obj.instance_of == new_obj.instance_of)
@@ -203,6 +225,8 @@ pub fn delete_obj(path: &str, instance_of: &str, uuid: &str) -> anyhow::Result<(
     {
         let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
         let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
+
+        before_all(proj_path, content_def)?;
 
         let mut removed = None;
 
