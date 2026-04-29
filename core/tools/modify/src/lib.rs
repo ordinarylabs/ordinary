@@ -14,7 +14,7 @@ use heck::ToTitleCase;
 use ordinary_config::{
     ActionConfig, ActionFfi, ActionFfiSerialization, ActionFfiVersion, ErrorConfig,
     IntegrationConfig, IntegrationProtocol, ModelConfig, OrdinaryConfig, TemplateConfig,
-    TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion, UuidVersion,
+    TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion, TemplateRef, UuidVersion,
 };
 use std::{io::Write, path::Path};
 use tracing::instrument;
@@ -172,14 +172,19 @@ node_modules";
     Ok(())
 }
 
-#[instrument(err)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[instrument(skip_all, err)]
 pub fn add_template(
     path: &str,
     name: &str,
     route: &str,
     mime: &str,
     head_block: &str,
+    header_block: &str,
+    footer_block: &str,
     is_error: bool,
+    globals: Option<Vec<String>>,
+    content_refs: Option<Vec<TemplateRef>>,
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let mut app_config = OrdinaryConfig::get(path)?;
@@ -203,49 +208,59 @@ pub fn add_template(
         let file_name = format!("{name}.{file_ext}");
         let mut file = fs_err::File::create(proj_path.join("templates").join(&file_name))?;
 
+        let header_block = if header_block.is_empty() {
+            r#"<header>
+                <a href="/">{{ canonical }}</a>
+            </header>"#
+        } else {
+            header_block
+        };
+
+        let footer_block = if footer_block.is_empty() {
+            r#"<footer>
+                © 2026 Your Name | powered by&nbsp;<a href="https://codeberg.org/ordinarylabs/Ordinary">Ordinary</a>
+            </footer>"#
+        } else {
+            footer_block
+        };
+
         // todo: have a default file for each extension/mime type
-        match mime {
-            "text/html" => {
-                let main_block = if is_error {
-                    "<h1>Status Code {{ error.code }}</h1>
-        <p>{{ error.message }}</p>"
-                        .to_string()
-                } else {
-                    format!("<h1>{}</h1>", name.to_title_case())
-                };
+        if mime == "text/html" {
+            let main_block = if is_error {
+                "<h1>Status Code {{ error.code }}</h1>
+                <p>{{ error.message }}</p>"
+                    .to_string()
+            } else {
+                format!("<h1>{}</h1>", name.to_title_case())
+            };
 
-                let default_html = format!(
-                    r#"<!DOCTYPE html>
-<html lang="en">
+            let default_html = format!(
+                r#"<!DOCTYPE html>
+        <html lang="en">
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{name} | {{{{ canonical }}}}</title>
-    <meta name="generator" content="{{{{ generator }}}}">
-{head_block}
-</head>
+            <title>{name} | {{{{ canonical }}}}</title>
+            <meta name="generator" content="{{{{ generator }}}}">
+        {head_block}
+        </head>
 
-<body>
-    <header>
-        <a href="/">{{{{ canonical }}}}</a>
-    </header>
-    <main>
-        {main_block}
-    </main>
-    <hr>
-    <footer>
-        © 2026 Your Name | powered by&nbsp;<a href="https://codeberg.org/ordinarylabs/Ordinary">Ordinary</a>
-    </footer>
-</body>
-"#,
-                );
-                file.write_all(default_html.as_bytes())?;
-            }
-            _ => {
-                file.write_all(&[][..])?;
-            }
+        <body>
+            {header_block}
+            <main>
+                {main_block}
+            </main>
+            {footer_block}
+        </body>
+        "#,
+            );
+            file.write_all(default_html.as_bytes())?;
+            file.flush()?;
+        } else {
+            file.write_all(&[][..])?;
+            file.flush()?;
         }
 
         templates.push(TemplateConfig {
@@ -264,11 +279,11 @@ pub fn add_template(
             cors: None,
             path: Some(format!("./templates/{file_name}")),
             protected: None,
-            globals: None,
+            globals,
             flags: None,
             fields: None,
             params: None,
-            content: None,
+            content: content_refs,
             models: None,
             actions: None,
             minify: None,

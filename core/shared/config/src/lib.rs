@@ -1026,7 +1026,7 @@ pub enum TemplateRefFieldBind {
 /// Declaration for which fields from a content definition
 /// or data model to include.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct TemplateRefField {
     /// Specifies index for reference field. Index
     /// must be unique across fields for a given reference.
@@ -1133,10 +1133,24 @@ impl WasmOpt {
     }
 }
 
+#[allow(clippy::derivable_impls)]
+impl Default for TemplateFfiVersion {
+    fn default() -> Self {
+        Self::V1
+    }
+}
+
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateFfiVersion {
     V1,
+}
+
+#[allow(clippy::derivable_impls)]
+impl Default for TemplateFfiSerialization {
+    fn default() -> Self {
+        Self::FlexBufferVector
+    }
 }
 
 /// Input serialization format. Output is always an array of bytes.
@@ -1147,7 +1161,7 @@ pub enum TemplateFfiSerialization {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct TemplateFfi {
     pub version: TemplateFfiVersion,
     pub serialization: TemplateFfiSerialization,
@@ -1155,7 +1169,7 @@ pub struct TemplateFfi {
 
 /// Template configuration for Ordinary Applications.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct TemplateConfig {
     /// Foreign function interface config
     pub ffi: TemplateFfi,

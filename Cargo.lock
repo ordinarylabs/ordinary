@@ -5306,6 +5306,7 @@ dependencies = [
  "ordinary-types",
  "serde_json",
  "tracing",
+ "uuid",
 ]
 
 [[package]]

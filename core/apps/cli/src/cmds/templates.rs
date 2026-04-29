@@ -61,7 +61,11 @@ impl Templates {
                     route,
                     mime,
                     "",
+                    "",
+                    "",
                     error.unwrap_or(false),
+                    None,
+                    None,
                 )?;
             }
             Self::Upload { name } => {

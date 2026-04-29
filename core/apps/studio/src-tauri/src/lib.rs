@@ -765,7 +765,8 @@ async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
 #[tauri::command]
 #[instrument]
 async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> Result<u16, ()> {
-    match ordinary_modify::add_template(proj_path, name, route, mime, "", false) {
+    match ordinary_modify::add_template(proj_path, name, route, mime, "", "", "", false, None, None)
+    {
         Ok(()) => tracing::info!("new template created!"),
         Err(err) => tracing::error!("{err}"),
     }
