@@ -1487,24 +1487,32 @@ pub struct ContentDefinition {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentObjectLifecycle {
     /// run script before all commands in the set
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub before_all: Option<Vec<Vec<String>>>,
     /// hook for running scripts before/after an object
     /// is added via CLI or studio.
     ///
     /// `after` receives the stringified JSON object as the
     /// first stdarg.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub on_add: Option<LifecycleBeforeAfterScripts>,
     /// hook for running scripts before/after an object
     /// is edited via CLI or studio.
     ///
     /// `after` receives the stringified JSON object as the
     /// first stdarg.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub on_edit: Option<LifecycleBeforeAfterScripts>,
     /// hook for running scripts before/after an object
     /// is deleted via CLI or studio.
     ///
     /// `after` receives the stringified JSON object as the
     /// first stdarg.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub on_delete: Option<LifecycleBeforeAfterScripts>,
 }
 
@@ -2175,10 +2183,14 @@ pub struct LifecycleBeforeAfterScripts {
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct BuildConfig {
+pub struct TopLevelLifecycle {
+    /// run before every lifecycle operation
+    pub before_all: Option<Vec<Vec<String>>>,
+
+    /// configure build lifecycle hooks
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub lifecycle: Option<LifecycleBeforeAfterScripts>,
+    pub build: Option<LifecycleBeforeAfterScripts>,
 }
 
 /// Config definition for an Ordinary Application
@@ -2187,7 +2199,7 @@ pub struct BuildConfig {
 pub struct OrdinaryConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub build: Option<BuildConfig>,
+    pub lifecycle: Option<TopLevelLifecycle>,
 
     /// Domain name for the application to be run from the
     /// deployment environment.
@@ -2323,7 +2335,7 @@ pub struct OrdinaryConfig {
     #[serde(default)]
     pub flags: Option<Vec<Flag>>,
     /// Definitions for static content "types"/object structure
-    /// that can be used to inform template/page development (i.e
+    /// that can be used to inform template/page development (i.e.
     /// one might define a "post" content definition, and then create
     /// a template for their blog).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2390,7 +2402,7 @@ impl OrdinaryConfig {
 
         match serde_json::from_str::<OrdinaryConfig>(config_json.as_str()) {
             Ok(mut config) => {
-                config.build = None;
+                config.lifecycle = None;
 
                 if let Some(content) = config.content.as_mut() {
                     content.update = None;
@@ -2717,21 +2729,25 @@ impl OrdinaryConfig {
         when: &str,
         scripts: &Vec<Vec<String>>,
     ) -> anyhow::Result<()> {
-        let curr_dir = env::current_dir()?;
-        env::set_current_dir(proj_path)?;
+        let span = tracing::info_span!("lifecycle", %when, %name);
 
-        for script in scripts {
-            let mut script_iter = script.iter();
+        span.in_scope(|| {
+            let curr_dir = env::current_dir()?;
+            env::set_current_dir(proj_path)?;
 
-            if let Some(script_path) = script_iter.nth(0) {
-                let path = Path::new(script_path);
+            for script in scripts {
+                let mut script_iter = script.iter();
 
-                if path.exists() {
-                    let mut command = Command::new(path);
+                if let Some(command) = script_iter.nth(0) {
+                    let mut command_str = command.clone();
+                    let mut command = Command::new(command);
 
                     for arg in script_iter {
+                        write!(command_str, " {arg}")?;
                         command.arg(arg);
                     }
+
+                    tracing::info!(cmd = %command_str, "exec");
 
                     let output = match &argument {
                         Some(arg) => command.arg(arg).output()?,
@@ -2739,19 +2755,20 @@ impl OrdinaryConfig {
                     };
 
                     if output.status.success() {
-                        tracing::info!(%name, %when, "script success");
+                        tracing::info!("success");
                     } else {
                         let stderr = str::from_utf8(&output.stderr)?;
                         let stdout = str::from_utf8(&output.stdout)?;
 
-                        tracing::error!(%name, %stderr, %stdout, %when, "script failed");
+                        tracing::error!(%stderr, %stdout, "failed");
                         bail!(stderr.to_string());
                     }
                 }
             }
-        }
 
-        env::set_current_dir(curr_dir)?;
-        Ok(())
+            env::set_current_dir(curr_dir)?;
+
+            anyhow::Ok(())
+        })
     }
 }

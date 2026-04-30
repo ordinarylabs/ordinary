@@ -79,6 +79,16 @@ const JS_ONLY_JS: &str = include_str!(concat!(
 
 const CORE_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
 
+pub(crate) fn before_all(config: &OrdinaryConfig, project: &Path) -> anyhow::Result<()> {
+    if let Some(lifecycle_config) = &config.lifecycle
+        && let Some(before_all) = &lifecycle_config.before_all
+    {
+        OrdinaryConfig::exec_lifecycle_script(project, &None, "all", "before", before_all)?;
+    }
+
+    Ok(())
+}
+
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[instrument(skip_all, err)]
 pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> {
@@ -106,8 +116,10 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
     let config = OrdinaryConfig::get(".")?;
     config.validate()?;
 
-    if let Some(build_config) = &config.build
-        && let Some(lifecycle) = &build_config.lifecycle
+    before_all(&config, path)?;
+
+    if let Some(lifecycle_config) = &config.lifecycle
+        && let Some(lifecycle) = &lifecycle_config.build
         && let Some(before) = &lifecycle.before
     {
         OrdinaryConfig::exec_lifecycle_script(&project_dir, &None, "build", "before", before)?;
@@ -894,8 +906,8 @@ extensions = ["js", "json"]
         })?;
     }
 
-    if let Some(build_config) = &config.build
-        && let Some(lifecycle) = &build_config.lifecycle
+    if let Some(lifecycle_config) = &config.lifecycle
+        && let Some(lifecycle) = &lifecycle_config.build
         && let Some(after) = &lifecycle.after
     {
         OrdinaryConfig::exec_lifecycle_script(&project_dir, &None, "build", "after", after)?;

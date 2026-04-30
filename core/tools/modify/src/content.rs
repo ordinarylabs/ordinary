@@ -84,7 +84,17 @@ pub fn edit_def(
 }
 
 #[instrument(skip_all, err)]
-fn before_all(proj_path: &Path, content_def: &ContentDefinition) -> anyhow::Result<()> {
+fn before_all(
+    proj_path: &Path,
+    content_def: &ContentDefinition,
+    config: &OrdinaryConfig,
+) -> anyhow::Result<()> {
+    if let Some(lifecycle_config) = &config.lifecycle
+        && let Some(before_all) = &lifecycle_config.before_all
+    {
+        OrdinaryConfig::exec_lifecycle_script(proj_path, &None, "all", "before", before_all)?;
+    }
+
     if let Some(lifecycle_config) = &content_def.lifecycle
         && let Some(before_all) = &lifecycle_config.before_all
     {
@@ -92,7 +102,7 @@ fn before_all(proj_path: &Path, content_def: &ContentDefinition) -> anyhow::Resu
             proj_path,
             &None,
             &content_def.name,
-            "before",
+            "before_all",
             before_all,
         )?;
     }
@@ -100,14 +110,14 @@ fn before_all(proj_path: &Path, content_def: &ContentDefinition) -> anyhow::Resu
     Ok(())
 }
 
-#[instrument(err)]
-pub fn add_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
+#[instrument(skip_all, err)]
+pub fn add_obj(path: &str, object_json: &str) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let app_config = OrdinaryConfig::get(path)?;
 
     let new_obj: ContentObject = serde_json::from_str(object_json)?;
 
-    if let Some(content) = app_config.content
+    if let Some(content) = &app_config.content
         && let Some(content_def) = content
             .definitions
             .iter()
@@ -116,7 +126,7 @@ pub fn add_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
         let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
         let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
 
-        before_all(proj_path, content_def)?;
+        before_all(proj_path, content_def, &app_config)?;
 
         if let Some(lifecycle_config) = &content_def.lifecycle
             && let Some(on_add) = &lifecycle_config.on_add
@@ -157,13 +167,13 @@ pub fn add_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[instrument(err)]
-pub fn edit_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
+#[instrument(skip_all, err)]
+pub fn edit_obj(path: &str, object_json: &str) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let app_config = OrdinaryConfig::get(path)?;
     let new_obj: ContentObject = serde_json::from_str(object_json)?;
 
-    if let Some(content) = app_config.content
+    if let Some(content) = &app_config.content
         && let Some(content_def) = content
             .definitions
             .iter()
@@ -172,7 +182,7 @@ pub fn edit_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
         let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
         let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
 
-        before_all(proj_path, content_def)?;
+        before_all(proj_path, content_def, &app_config)?;
 
         if let Some(obj) = content_objects
             .iter_mut()
@@ -215,18 +225,18 @@ pub fn edit_obj(path: &str, object_json: &String) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[instrument(err)]
+#[instrument(skip_all, err)]
 pub fn delete_obj(path: &str, instance_of: &str, uuid: &str) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let app_config = OrdinaryConfig::get(path)?;
 
-    if let Some(content) = app_config.content
+    if let Some(content) = &app_config.content
         && let Some(content_def) = content.definitions.iter().find(|d| d.name == instance_of)
     {
         let content_json = fs_err::read_to_string(proj_path.join(&content.file_path))?;
         let mut content_objects: Vec<ContentObject> = serde_json::from_str(&content_json)?;
 
-        before_all(proj_path, content_def)?;
+        before_all(proj_path, content_def, &app_config)?;
 
         let mut removed = None;
 
