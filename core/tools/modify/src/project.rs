@@ -23,6 +23,11 @@ const GITIGNORE: &[u8] = include_bytes!(concat!(
     "/static/project/.gitignore"
 ));
 
+const README: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/project/README.md"
+));
+
 const TMP_CSS: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/project/assets/themes/tmp.css"
@@ -299,6 +304,10 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
 
     let mut file = File::create(path.join(".gitignore"))?;
     file.write_all(GITIGNORE)?;
+    file.flush()?;
+
+    let mut file = File::create(path.join("README.md"))?;
+    file.write_all(README)?;
     file.flush()?;
 
     let assets_dir = path.join("assets");

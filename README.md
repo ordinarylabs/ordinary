@@ -83,14 +83,11 @@ Rust and WebAssembly components.
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-`ordinary` CLI and `ordinaryd` server.
+`ordinary` CLI.
 
 ```sh
 ## ordinary CLI
 cargo install ordinary@0.6.0-pre.9
-
-## ordinary daemon
-cargo install ordinaryd@0.6.0-pre.9
 
 ## system components
 oridnary doctor --fix wasm,wasm-opt
@@ -99,13 +96,13 @@ oridnary doctor --fix wasm,wasm-opt
 ### Build
 
 ```sh
-ordinary build -p ./examples/static -vv
+ordinary build -p examples/static -v
 ```
 
 ### Run
 
 ```sh
-ordinaryd app -p ./examples/static --port 8080 --insecure
+ordinary start -p ./examples/static --port 8080 --insecure
 ```
 
 View at <http://localhost:8080>.
@@ -115,7 +112,7 @@ View at <http://localhost:8080>.
 Run the help command to see what other flags can be set (e.g. `--stdio-logs`).
 
 ```sh
-ordinaryd app --help
+ordinary start --help
 ```
 
 ## Using Containers
