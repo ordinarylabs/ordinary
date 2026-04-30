@@ -3,13 +3,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::add_template;
+use crate::content::add_obj;
 use anyhow::bail;
 use fs_err::File;
 use ordinary_config::TemplateRefFieldBind::Segment;
 use ordinary_config::{
-    AssetsConfig, Content, ContentDefinition, FragmentsConfig, Global, OrdinaryConfig,
-    TemplateConfig, TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion, TemplateRef,
-    TemplateRefField,
+    AssetsConfig, Content, ContentDefinition, ContentObjectLifecycle, FragmentsConfig, Global,
+    LifecycleBeforeAfterScripts, OrdinaryConfig, TemplateConfig, TemplateFfi,
+    TemplateFfiSerialization, TemplateFfiVersion, TemplateRef, TemplateRefField, TopLevelLifecycle,
 };
 use ordinary_types::{ContentField, ContentObject, Field, Kind, TimeUnit};
 use serde_json::Value;
@@ -26,6 +27,16 @@ const GITIGNORE: &[u8] = include_bytes!(concat!(
 const README: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/project/README.md"
+));
+
+const HOOKS_POSTS_SRC_MAIN_RS: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/project/hooks/posts/src/main.rs"
+));
+
+const HOOKS_POSTS_CARGO_TOML: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/project/hooks/posts/Cargo.toml"
 ));
 
 const TMP_CSS: &[u8] = include_bytes!(concat!(
@@ -74,8 +85,8 @@ const FOOTER: &[u8] = include_bytes!(concat!(
 ));
 
 #[allow(clippy::too_many_lines)]
-#[instrument(err)]
-pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
+#[instrument(skip_all, err)]
+pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
     let path = Path::new(path).join(domain);
 
     if path.exists() {
@@ -85,9 +96,46 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
     tracing::info!("creating project at {:?}", path);
     fs_err::create_dir_all(&path)?;
 
+    let hooks_posts_path = path.join("hooks").join("posts");
+    fs_err::create_dir_all(hooks_posts_path.join("src"))?;
+
+    let mut file = File::create(hooks_posts_path.join("src").join("main.rs"))?;
+    file.write_all(HOOKS_POSTS_SRC_MAIN_RS)?;
+    file.flush()?;
+
+    let mut file = File::create(hooks_posts_path.join("Cargo.toml"))?;
+    file.write_all(HOOKS_POSTS_CARGO_TOML)?;
+    file.flush()?;
+
     let app_config = OrdinaryConfig {
-        lifecycle: None,
-        domain: domain.clone(),
+        lifecycle: Some(TopLevelLifecycle {
+            before_all: Some(vec![
+                [
+                    "cargo",
+                    "build",
+                    "--release",
+                    "--manifest-path",
+                    "hooks/posts/Cargo.toml",
+                ]
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            ]),
+            build: Some(LifecycleBeforeAfterScripts {
+                before: Some(vec![
+                    [
+                        "hooks/posts/target/release/posts",
+                        "before_build",
+                        "content/posts",
+                    ]
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>(),
+                ]),
+                after: None,
+            }),
+        }),
+        domain: domain.to_string(),
         cnames: None,
         canonical: None,
 
@@ -166,7 +214,48 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
                         ..Default::default()
                     },
                 ],
-                lifecycle: None,
+                lifecycle: Some(ContentObjectLifecycle {
+                    before_all: None,
+                    on_add: Some(LifecycleBeforeAfterScripts {
+                        after: Some(vec![
+                            [
+                                "hooks/posts/target/release/posts",
+                                "after_add",
+                                "content/posts",
+                            ]
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>(),
+                        ]),
+                        before: None,
+                    }),
+                    on_edit: Some(LifecycleBeforeAfterScripts {
+                        after: Some(vec![
+                            [
+                                "hooks/posts/target/release/posts",
+                                "after_edit",
+                                "content/posts",
+                            ]
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>(),
+                        ]),
+                        before: None,
+                    }),
+                    on_delete: Some(LifecycleBeforeAfterScripts {
+                        after: Some(vec![
+                            [
+                                "hooks/posts/target/release/posts",
+                                "after_delete",
+                                "content/posts",
+                            ]
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>(),
+                        ]),
+                        before: None,
+                    }),
+                }),
             }],
             update: None,
         }),
@@ -266,7 +355,11 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
     file.write_all(ordinary_json.as_bytes())?;
     file.flush()?;
 
-    let content = vec![ContentObject {
+    let mut file = File::create(path.join("content.json"))?;
+    file.write_all(b"[]")?;
+    file.flush()?;
+
+    let first_post_json = serde_json::to_string_pretty(&ContentObject {
         uuid: uuid::Uuid::new_v4().to_string(),
         instance_of: "post".to_string(),
         fields: vec![
@@ -294,13 +387,11 @@ pub fn new(path: &String, domain: &String) -> anyhow::Result<()> {
                 ),
             },
         ],
-    }];
+    })?;
 
-    let content_json = serde_json::to_string_pretty(&content)?;
-
-    let mut file = File::create(path.join("content.json"))?;
-    file.write_all(content_json.as_bytes())?;
-    file.flush()?;
+    if let Some(path_str) = path.to_str() {
+        add_obj(path_str, &first_post_json)?;
+    }
 
     let mut file = File::create(path.join(".gitignore"))?;
     file.write_all(GITIGNORE)?;

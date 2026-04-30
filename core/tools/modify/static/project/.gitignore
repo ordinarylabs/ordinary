@@ -1,3 +1,4 @@
 .ordinary
 .env
-/target
+target
+Cargo.lock

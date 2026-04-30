@@ -197,9 +197,9 @@ pub fn add_template(
         let cache = None;
 
         let file_ext = match mime {
-            "text/html" => "html",
-            "text/xml" => "xml",
-            "text/plain" => "txt",
+            "text/html" | "text/html; charset=utf-8" => "html",
+            "text/xml" | "application/rss+xml" => "xml",
+            "text/plain" | "text/plain; charset=utf-8" => "txt",
             _ => "",
         };
 
