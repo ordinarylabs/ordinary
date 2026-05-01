@@ -26,39 +26,15 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     }
 
     let config = OrdinaryConfig {
-        lifecycle: None,
         domain: "example.com".into(),
-        cnames: None,
-        canonical: None,
         version: "0.1.0".into(),
         contacts: vec![],
-        hide_contacts: None,
         storage_size: 10_000_000,
-        default_timeout: None,
-        csp: None,
-        cors: None,
-        runtime: None,
-        hide_schema: None,
-        client_rendering: None,
-        obfuscation: None,
-        client_events: None,
         port: Some(8080),
-        redirect_port: None,
-        logging: None,
-        error: None,
         auth: Some(AuthConfig {
             ..Default::default()
         }),
-        globals: None,
-        secrets: None,
-        models: None,
-        integrations: None,
-        actions: None,
-        assets: None,
-        fragments: None,
-        templates: None,
-        content: None,
-        flags: None,
+        ..Default::default()
     };
 
     let listener = TcpListener::bind("0.0.0.0:0").await?;

@@ -275,21 +275,10 @@ pub fn add_template(
             // todo: check against valid mime types
             mime: mime.to_string(),
             cache,
-            csp: None,
-            cors: None,
             path: Some(format!("./templates/{file_name}")),
-            protected: None,
             globals,
-            flags: None,
-            fields: None,
-            params: None,
             content: content_refs,
-            models: None,
-            actions: None,
-            minify: None,
-            wasm_opt: None,
-            timeout: None,
-            variables: None,
+            ..Default::default()
         });
 
         app_config.templates = Some(templates);

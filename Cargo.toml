@@ -96,7 +96,8 @@ tower-http = { version = "0.6.8", features = [
     "set-header",
     "catch-panic",
     "timeout",
-    "cors"
+    "cors",
+    "validate-request"
 ] }
 wasi-common = "44.0.0"
 wasmtime = "44.0.0"

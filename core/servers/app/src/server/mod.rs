@@ -8,7 +8,7 @@ use futures_util::future::FutureExt;
 use hashbrown::{HashMap, HashSet};
 use ordinary_config::{
     CompressionAlgorithm, HttpCors, HttpCorsAllowHeaders, HttpCorsAllowMethods,
-    HttpCorsAllowOrigin, HttpCorsExposeHeaders, OrdinaryApiLimits,
+    HttpCorsAllowOrigin, HttpCorsExposeHeaders, OrdinaryApiLimits, RedirectMethod,
 };
 use rayon::iter::IndexedParallelIterator;
 use rayon::iter::IntoParallelRefIterator;
@@ -87,6 +87,7 @@ use ordinary_utils::{
     get_host, redirect_service, response_for_panic, rustls_server_config,
 };
 use rand_chacha::rand_core::{Rng, SeedableRng};
+use regex::Regex;
 use std::fmt::Debug;
 use std::pin::pin;
 use time::UtcDateTime;
@@ -99,6 +100,7 @@ use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
+use tower_http::validate_request::ValidateRequestHeaderLayer;
 
 #[derive(Serialize, Deserialize, Debug)]
 struct ClientEvent {
@@ -212,7 +214,8 @@ impl OrdinaryAppServer {
         clippy::too_many_arguments,
         clippy::too_many_lines,
         clippy::fn_params_excessive_bools,
-        clippy::needless_pass_by_value
+        clippy::needless_pass_by_value,
+        clippy::result_large_err
     )]
     pub fn new(
         mut config: OrdinaryConfig,
@@ -723,6 +726,42 @@ impl OrdinaryAppServer {
                 }
             }
 
+            if let Some(redirects) = &config.redirects
+                && let Some(route_redirects) = &redirects.route
+            {
+                for route_redirect in route_redirects {
+                    let re_rule = route_redirect.rule.0.clone();
+                    let replace_all_rule = route_redirect.rule.1.clone();
+
+                    let method = route_redirect.method.clone();
+
+                    match Regex::new(re_rule.as_str()) {
+                        Ok(re) => {
+                            router = router.route(
+                                &route_redirect.condition,
+                                get(async move |req: axum::extract::Request| {
+                                    let path = req.uri().path();
+                                    let redirect_path =
+                                        re.replace_all(path, replace_all_rule.as_str());
+
+                                    match method {
+                                        RedirectMethod::Permanent => {
+                                            Redirect::permanent(&redirect_path)
+                                        }
+                                        RedirectMethod::Temporary => {
+                                            Redirect::temporary(&redirect_path)
+                                        }
+                                    }
+                                }),
+                            );
+                        }
+                        Err(err) => {
+                            tracing::error!(%err);
+                        }
+                    }
+                }
+            }
+
             if let Some(action_configs) = &state.config.actions {
                 if !action_configs.is_empty() {
                     // todo: handle timeouts
@@ -794,7 +833,6 @@ impl OrdinaryAppServer {
                         ));
 
                     route = Self::apply_cors_to_route(&state.config.cors, &config.cors, route);
-
                     router = router.route(&config.route, route);
                 }
             }
@@ -847,157 +885,206 @@ impl OrdinaryAppServer {
 
             let domain = Arc::new(config.domain.clone());
 
-            let mut service = router
-                .with_state(state.clone())
-                .layer(
-                    ServiceBuilder::new()
-                        .layer(CatchPanicLayer::custom(response_for_panic))
-                        .layer(RequestDecompressionLayer::new())
-                        .layer(CompressionLayer::new()),
-                )
-                .layer(
-                    ServiceBuilder::new()
-                        .layer(SetRequestIdLayer::new(
-                            request_id_header.clone(),
-                            MakeRequestUuid,
-                        ))
-                        .layer(
-                            TraceLayer::new_for_http()
-                                .make_span_with(move |req: &Request<_>| {
-                                    let request_id = req.headers().get(REQUEST_ID_HEADER);
-                                    let host = get_host(req.headers(), req.uri())
-                                        .map(tracing::field::display);
+            let mut service = router.with_state(state.clone()).layer(
+                ServiceBuilder::new()
+                    .layer(CatchPanicLayer::custom(response_for_panic))
+                    .layer(RequestDecompressionLayer::new())
+                    .layer(CompressionLayer::new()),
+            );
 
-                                    let ip = log_ips.then(|| {
-                                        req.extensions()
-                                            .get::<ConnectInfo<SocketAddr>>()
-                                            .map(|addr| tracing::field::display(addr.ip()))
-                                    });
+            if let Some(redirects) = &config.redirects
+                && let Some(host_redirects) = &redirects.host
+            {
+                let mut redirect_map = HashMap::new();
 
-                                    let query = req.uri().query().map(tracing::field::display);
+                for host_redirect in host_redirects {
+                    redirect_map.insert(
+                        host_redirect.from.clone(),
+                        (host_redirect.to.clone(), host_redirect.method.clone()),
+                    );
+                }
 
-                                    if let Some(server_span) = &server_span {
-                                        server_span.in_scope(|| match request_id {
-                                            Some(rid) => {
-                                                tracing::info_span!(
-                                                    "app",
-                                                    %domain,
-                                                    host,
-                                                    id = %rid.to_str().unwrap_or(
-                                                        Uuid::new_v4().to_string().as_str()
-                                                    ),
-                                                    ip,
-                                                    path = %req.uri().path(),
-                                                    query,
+                let redirect_map = Arc::new(redirect_map.clone());
+                let redirect_map_clone = redirect_map.clone();
+
+                service = service.layer(ServiceBuilder::new().layer(
+                    ValidateRequestHeaderLayer::custom(
+                        move |request: &mut Request<_>| -> Result<(), Response<_>> {
+                            let uri = request.uri();
+
+                            if let Some(host) = get_host(request.headers(), uri) {
+                                return match redirect_map_clone.get(&host) {
+                                    Some((to, method)) => {
+                                        if let Ok(location) = Uri::builder()
+                                            .scheme("https")
+                                            .authority(to.clone())
+                                            .path_and_query(
+                                                uri.path_and_query().map_or("/", |pq| pq.as_str()),
+                                            )
+                                            .build()
+                                        {
+                                            match method {
+                                                RedirectMethod::Permanent => Err((
+                                                    StatusCode::PERMANENT_REDIRECT,
+                                                    [(header::LOCATION, location.to_string())],
                                                 )
-                                            }
-                                            None => {
-                                                tracing::info_span!(
-                                                    "app",
-                                                    %domain,
-                                                    host,
-                                                    id = %Uuid::new_v4(),
-                                                    ip,
-                                                    path = %req.uri().path(),
-                                                    query,
+                                                    .into_response()),
+                                                RedirectMethod::Temporary => Err((
+                                                    StatusCode::TEMPORARY_REDIRECT,
+                                                    [(header::LOCATION, location.to_string())],
                                                 )
+                                                    .into_response()),
                                             }
-                                        })
-                                    } else {
-                                        match request_id {
-                                            Some(rid) => {
-                                                tracing::info_span!(
-                                                    "app",
-                                                    %domain,
-                                                    host,
-                                                    id = %rid.to_str().unwrap_or(
-                                                        Uuid::new_v4().to_string().as_str()
-                                                    ),
-                                                    ip,
-                                                    path = req.uri().path(),
-                                                    query,
-                                                )
-                                            }
-                                            None => {
-                                                tracing::info_span!(
-                                                    "app",
-                                                    %domain,
-                                                    host,
-                                                    id = %Uuid::new_v4(),
-                                                    ip,
-                                                    path = %req.uri().path(),
-                                                    query,
-                                                )
-                                            }
+                                        } else {
+                                            Ok(())
                                         }
                                     }
-                                })
-                                .on_request(move |req: &Request<_>, _: &Span| {
-                                    let hd = log_headers.then_some(HeadersDebug(
-                                        req.headers(),
-                                        redacted_hash.clone(),
-                                    ));
+                                    None => Ok(()),
+                                };
+                            }
 
-                                    #[cfg(tracing_unstable)]
-                                    let headers =
-                                        log_headers.then_some(tracing::field::valuable(&hd));
+                            Ok(())
+                        },
+                    ),
+                ));
+            }
 
-                                    #[cfg(not(tracing_unstable))]
-                                    let headers = log_headers.then_some(tracing::field::debug(&hd));
+            service = service.layer(
+                ServiceBuilder::new()
+                    .layer(SetRequestIdLayer::new(
+                        request_id_header.clone(),
+                        MakeRequestUuid,
+                    ))
+                    .layer(
+                        TraceLayer::new_for_http()
+                            .make_span_with(move |req: &Request<_>| {
+                                let request_id = req.headers().get(REQUEST_ID_HEADER);
+                                let host =
+                                    get_host(req.headers(), req.uri()).map(tracing::field::display);
 
-                                    tracing::info!(
-                                        version = ?req.version(),
-                                        method = %req.method(),
-                                        headers,
-                                        "req"
-                                    );
-                                })
-                                .on_response(
-                                    move |res: &Response<_>, latency: Duration, _: &Span| {
-                                        let hd = log_headers.then_some(HeadersDebug(
-                                            res.headers(),
-                                            redacted_hash_clone.clone(),
-                                        ));
+                                let ip = log_ips.then(|| {
+                                    req.extensions()
+                                        .get::<ConnectInfo<SocketAddr>>()
+                                        .map(|addr| tracing::field::display(addr.ip()))
+                                });
 
-                                        #[cfg(tracing_unstable)]
-                                        let headers =
-                                            log_headers.then_some(tracing::field::valuable(&hd));
+                                let query = req.uri().query().map(tracing::field::display);
 
-                                        #[cfg(not(tracing_unstable))]
-                                        let headers =
-                                            log_headers.then_some(tracing::field::debug(&hd));
-
-                                        let status = res.status().as_u16();
-                                        let latency = LatencyDisplay(latency.as_nanos() as f64);
-
-                                        if status >= 500 {
-                                            tracing::error!(status, headers, %latency, "res");
-                                        } else if status >= 400 {
-                                            tracing::warn!(status, headers, %latency, "res");
-                                        } else {
-                                            tracing::info!(status, headers, %latency, "res");
+                                if let Some(server_span) = &server_span {
+                                    server_span.in_scope(|| match request_id {
+                                        Some(rid) => {
+                                            tracing::info_span!(
+                                                "app",
+                                                %domain,
+                                                host,
+                                                id = %rid.to_str().unwrap_or(
+                                                    Uuid::new_v4().to_string().as_str()
+                                                ),
+                                                ip,
+                                                path = %req.uri().path(),
+                                                query,
+                                            )
                                         }
-                                    },
-                                )
-                                .on_failure(
-                                    |error: ServerErrorsFailureClass, _: Duration, _: &Span| {
-                                        tracing::error!(
-                                            err = %error,
-                                            "fail"
-                                        );
-                                    },
-                                ),
-                        )
-                        .layer(SetResponseHeaderLayer::overriding(
-                            header::ETAG,
-                            modify_etag_for_encoding,
-                        ))
-                        .layer(PropagateRequestIdLayer::new(request_id_header))
-                        .layer(SetResponseHeaderLayer::if_not_present(
-                            header::SERVER,
-                            HeaderValue::from_static("Ordinary"),
-                        )),
-                );
+                                        None => {
+                                            tracing::info_span!(
+                                                "app",
+                                                %domain,
+                                                host,
+                                                id = %Uuid::new_v4(),
+                                                ip,
+                                                path = %req.uri().path(),
+                                                query,
+                                            )
+                                        }
+                                    })
+                                } else {
+                                    match request_id {
+                                        Some(rid) => {
+                                            tracing::info_span!(
+                                                "app",
+                                                %domain,
+                                                host,
+                                                id = %rid.to_str().unwrap_or(
+                                                    Uuid::new_v4().to_string().as_str()
+                                                ),
+                                                ip,
+                                                path = req.uri().path(),
+                                                query,
+                                            )
+                                        }
+                                        None => {
+                                            tracing::info_span!(
+                                                "app",
+                                                %domain,
+                                                host,
+                                                id = %Uuid::new_v4(),
+                                                ip,
+                                                path = %req.uri().path(),
+                                                query,
+                                            )
+                                        }
+                                    }
+                                }
+                            })
+                            .on_request(move |req: &Request<_>, _: &Span| {
+                                let hd = log_headers
+                                    .then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
+
+                                #[cfg(tracing_unstable)]
+                                let headers = log_headers.then_some(tracing::field::valuable(&hd));
+
+                                #[cfg(not(tracing_unstable))]
+                                let headers = log_headers.then_some(tracing::field::debug(&hd));
+
+                                tracing::info!(
+                                    version = ?req.version(),
+                                    method = %req.method(),
+                                    headers,
+                                    "req"
+                                );
+                            })
+                            .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
+                                let hd = log_headers.then_some(HeadersDebug(
+                                    res.headers(),
+                                    redacted_hash_clone.clone(),
+                                ));
+
+                                #[cfg(tracing_unstable)]
+                                let headers = log_headers.then_some(tracing::field::valuable(&hd));
+
+                                #[cfg(not(tracing_unstable))]
+                                let headers = log_headers.then_some(tracing::field::debug(&hd));
+
+                                let status = res.status().as_u16();
+                                let latency = LatencyDisplay(latency.as_nanos() as f64);
+
+                                if status >= 500 {
+                                    tracing::error!(status, headers, %latency, "res");
+                                } else if status >= 400 {
+                                    tracing::warn!(status, headers, %latency, "res");
+                                } else {
+                                    tracing::info!(status, headers, %latency, "res");
+                                }
+                            })
+                            .on_failure(
+                                |error: ServerErrorsFailureClass, _: Duration, _: &Span| {
+                                    tracing::error!(
+                                        err = %error,
+                                        "fail"
+                                    );
+                                },
+                            ),
+                    )
+                    .layer(SetResponseHeaderLayer::overriding(
+                        header::ETAG,
+                        modify_etag_for_encoding,
+                    ))
+                    .layer(PropagateRequestIdLayer::new(request_id_header))
+                    .layer(SetResponseHeaderLayer::if_not_present(
+                        header::SERVER,
+                        HeaderValue::from_static("Ordinary"),
+                    )),
+            );
 
             if secure {
                 service = service.layer(SetResponseHeaderLayer::if_not_present(

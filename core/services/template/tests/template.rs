@@ -76,23 +76,8 @@ fn integration() -> Result<(), Box<dyn Error>> {
         idx: 0,
         name: "test".into(),
         mime: "text/html".into(),
-        minify: None,
-        path: None,
         route: "/test".into(),
-        protected: None,
-        cache: None,
-        csp: None,
-        cors: None,
-        timeout: None,
-        fields: None,
-        globals: None,
-        params: None,
-        flags: None,
-        models: None,
-        content: None,
-        actions: None,
-        wasm_opt: None,
-        variables: None,
+        ..Default::default()
     };
 
     let template = Template::new(

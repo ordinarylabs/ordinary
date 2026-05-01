@@ -1295,7 +1295,7 @@ pub struct TemplateConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct AssetsConfig {
     /// Relative path to assets directory.
     pub dir_path: String,
@@ -1522,7 +1522,7 @@ pub struct ContentObjectLifecycle {
 /// Content is stored in a denormalized format for indexed fields
 /// to optimize for maximum read efficiency.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct Content {
     /// Specifies the path to the JSON file which contains
     /// the content objects.
@@ -2193,9 +2193,54 @@ pub struct TopLevelLifecycle {
     pub build: Option<LifecycleBeforeAfterScripts>,
 }
 
-/// Config definition for an Ordinary Application
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum RedirectMethod {
+    /// 307 <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/307>
+    Temporary,
+    /// 308 <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/308>
+    Permanent,
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct HostRedirect {
+    /// from host name
+    pub from: String,
+    /// to host name
+    pub to: String,
+    /// redirect method
+    pub method: RedirectMethod,
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct RouteRedirect {
+    /// [axum route](https://docs.rs/axum/latest/axum/struct.Router.html#method.route) pattern
+    pub condition: String,
+    /// translation regexes map to [`Regex::replace_all`](https://docs.rs/regex/latest/regex/#example-replacement-with-named-capture-groups)
+    /// where `rule.0` is body of `Regex::new()` and `rule.1` is second param of `re.replace_all()`.
+    pub rule: (String, String),
+    /// redirect method
+    pub method: RedirectMethod,
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct Redirects {
+    /// host redirects
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub host: Option<Vec<HostRedirect>>,
+    /// route redirects
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub route: Option<Vec<RouteRedirect>>,
+}
+
+/// Config definition for an Ordinary Application
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct OrdinaryConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -2226,6 +2271,10 @@ pub struct OrdinaryConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub canonical: Option<String>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub redirects: Option<Redirects>,
 
     /// list of email addresses that can be used to contact
     /// the application owner or administrators.

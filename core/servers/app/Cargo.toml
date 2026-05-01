@@ -55,6 +55,7 @@ arrayvec.workspace = true
 rand_chacha.workspace = true
 getrandom.workspace = true
 blake2.workspace = true
+regex.workspace = true
 
 tokio-rustls.workspace = true
 tower-service.workspace = true

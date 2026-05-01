@@ -86,9 +86,7 @@ pub fn validate_domain(base_domains: &Vec<String>, domain: &str) -> bool {
             let mut domain = domain.to_string();
             domain.truncate(domain.len() - base_domain.len());
 
-            if SUBDOMAIN_REGEX.is_match(&domain) {
-                return true;
-            }
+            return SUBDOMAIN_REGEX.is_match(&domain);
         }
     }
 

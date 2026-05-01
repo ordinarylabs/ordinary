@@ -136,36 +136,19 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
             }),
         }),
         domain: domain.to_string(),
-        cnames: None,
-        canonical: None,
 
         version: "0.1.0".into(),
         contacts: vec![],
-        hide_contacts: None,
 
         storage_size: 10_000_000,
 
-        default_timeout: None,
-        csp: None,
-        cors: None,
-
-        runtime: None,
-
-        hide_schema: None,
-
-        obfuscation: None,
-        client_rendering: None,
-        client_events: None,
-
         port: Some(4433),
         redirect_port: Some(8080),
-        logging: None,
         globals: Some(vec![Global {
             name: "author".to_string(),
             kind: Kind::String,
             value: "Your Name".to_string(),
         }]),
-        secrets: None,
 
         fragments: Some(FragmentsConfig {
             dir_path: "./fragments".to_string(),
@@ -173,11 +156,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
         error: None,
         assets: Some(AssetsConfig {
             dir_path: "./assets".to_string(),
-            http: None,
-            precompression: None,
-            minify_css: None,
-            minify_js: None,
-            internal_cache_control_header_value: None,
+            ..Default::default()
         }),
 
         content: Some(Content {
@@ -257,10 +236,8 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                     }),
                 }),
             }],
-            update: None,
+            ..Default::default()
         }),
-
-        flags: None,
 
         templates: Some(vec![
             TemplateConfig {
@@ -343,10 +320,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                 ..Default::default()
             },
         ]),
-        auth: None,
-        actions: None,
-        models: None,
-        integrations: None,
+        ..Default::default()
     };
 
     let ordinary_json = serde_json::to_string_pretty(&app_config)?;

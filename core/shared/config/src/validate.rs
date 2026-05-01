@@ -2,12 +2,111 @@ use crate::{OrdinaryConfig, TemplateConfig, TemplateRef, TemplateRefField};
 use anyhow::bail;
 use hashbrown::{HashMap, HashSet};
 use ordinary_types::{Field, Kind};
+use regex::Regex;
 use tracing::Span;
 
 struct NestedFields(HashMap<String, Option<NestedFields>>);
 
+pub static DOMAIN_REGEX: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+    Regex::new(r"^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$")
+        .expect("failed to create regex")
+});
+
 #[allow(clippy::too_many_lines)]
 pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
+    if !DOMAIN_REGEX.is_match(&config.domain) {
+        bail!("'domain' field is not a valid domain name");
+    }
+
+    if let Some(cnames) = &config.cnames {
+        for cname in cnames {
+            if !DOMAIN_REGEX.is_match(cname) {
+                bail!("cname '{cname}' is not valid domain name");
+            }
+        }
+    }
+
+    if let Some(redirects) = &config.redirects {
+        if let Some(host_redirects) = &redirects.host {
+            let mut from_set = HashSet::new();
+            let mut to_set = HashSet::new();
+
+            let mut host_set = HashSet::new();
+            host_set.insert(config.domain.clone());
+
+            if let Some(cnames) = &config.cnames {
+                for cname in cnames {
+                    host_set.insert(cname.clone());
+                }
+            }
+
+            for host_redirect in host_redirects {
+                if !DOMAIN_REGEX.is_match(&host_redirect.from) {
+                    bail!(
+                        "host redirect from '{}' is not valid domain name",
+                        host_redirect.from
+                    );
+                }
+
+                if !DOMAIN_REGEX.is_match(&host_redirect.to) {
+                    bail!(
+                        "host redirect to '{}' is not valid domain name",
+                        host_redirect.to
+                    );
+                }
+
+                if !host_set.contains(&host_redirect.from) {
+                    bail!(
+                        "'{}' for from is not in 'cnames' or the 'domain' field",
+                        host_redirect.from
+                    );
+                }
+
+                if !host_set.contains(&host_redirect.to) {
+                    bail!(
+                        "'{}' for to is not in 'cnames' or the 'domain' field",
+                        host_redirect.from
+                    );
+                }
+
+                if from_set.contains(&host_redirect.from) {
+                    bail!(
+                        "cannot have multiple 'from' host redirect rules for a single host {}",
+                        host_redirect.from
+                    );
+                }
+                from_set.insert(host_redirect.from.clone());
+
+                if to_set.contains(&host_redirect.from) {
+                    bail!(
+                        "cannot have chained to/from redirects '{}'",
+                        host_redirect.from
+                    );
+                }
+
+                if from_set.contains(&host_redirect.to) {
+                    bail!(
+                        "cannot have chained to/from redirects '{}'",
+                        host_redirect.to
+                    );
+                }
+
+                to_set.insert(host_redirect.to.clone());
+            }
+        }
+
+        if let Some(route_redirects) = &redirects.route {
+            for route_redirect in route_redirects {
+                if route_redirect.condition.strip_prefix("/").is_none() {
+                    bail!(
+                        "route redirect condition {} must start with a leading forward slash",
+                        route_redirect.condition
+                    );
+                }
+            }
+        }
+    }
+
     if let Some(globals) = &config.globals {
         if globals.is_empty() {
             tracing::error!("empty 'globals' serves no purpose");
@@ -69,6 +168,11 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
             let span = tracing::debug_span!("template", name = %template.name, idx = template.idx);
 
             span.in_scope(|| {
+                if template.route.strip_prefix("/").is_none() {
+                    tracing::error!(route = %template.route, "route must start with a leading forward slash");
+                    bail!("template: {} ({}) -- route '{}' must start with a leading forward slash", template.name, template.idx, template.route)
+                }
+
                 if let Some(template_globals) = &template.globals {
                     if template_globals.is_empty() {
                         tracing::error!("empty 'globals' serves no purpose");
