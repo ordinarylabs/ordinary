@@ -1300,6 +1300,42 @@ pub struct AssetsConfig {
     /// Relative path to assets directory.
     pub dir_path: String,
 
+    /// Note: must start with a `/`
+    #[serde(default = "AssetsConfig::default_base_route")]
+    pub base_route: String,
+
+    /// whether to add `index.html` to the base route
+    /// and the end of routes containing a trailing slash.
+    ///
+    /// i.e. `https://example.com/static`, `https://example.com/static/`
+    /// and `https://example.com/static/{*path}/` would return the contents of
+    /// `/static/index.html` or `/static/{*path}/index.html`.
+    ///
+    /// primarily useful when serving a generated static site.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub append_index_html: Option<bool>,
+
+    /// whether the `{base_route}` and `{base_route}/` routes should
+    /// skip returning the `index.html` at the root of the static dir.
+    ///
+    /// useful when the static dir `base_route` is set to `/` but you'd
+    /// like to have a template use the `/` route.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub skip_base_route_index_html: Option<bool>,
+
+    /// whether to append `.html` to routes that do not
+    /// include an extension.
+    ///
+    /// i.e. `https://example.com/static/about` would return the contents of
+    /// `/static/about.html`.
+    ///
+    /// primarily useful when serving a generated static site.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub append_html_ext: Option<bool>,
+
     /// HTTP cache configuration.
     ///
     /// TODO: provide a way to pattern match files for which to apply
@@ -1330,6 +1366,12 @@ pub struct AssetsConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub internal_cache_control_header_value: Option<String>,
+}
+
+impl AssetsConfig {
+    fn default_base_route() -> String {
+        "/assets".to_string()
+    }
 }
 
 impl AssetsConfig {

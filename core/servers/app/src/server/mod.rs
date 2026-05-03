@@ -837,10 +837,32 @@ impl OrdinaryAppServer {
                 }
             }
 
-            // todo: handle timeouts
-            router = router
-                .route("/assets/{*path}", get(ops::assets::get))
-                .fallback(
+            if let Some(assets) = &config.assets {
+                // todo: handle timeouts
+
+                let base_route = if assets.base_route == "/" {
+                    ""
+                } else {
+                    assets.base_route.as_str()
+                };
+
+                router = router.route(&format!("{base_route}/{{*path}}"), get(ops::assets::get));
+
+                if assets.append_index_html == Some(true)
+                    && assets.skip_base_route_index_html != Some(true)
+                {
+                    if base_route.is_empty() {
+                        router = router.route("/", get(ops::assets::get));
+                    } else {
+                        router = router
+                            .route(base_route, get(ops::assets::get))
+                            .route(&format!("{base_route}/"), get(ops::assets::get));
+                    }
+                }
+            }
+
+            router =
+                router.fallback(
                     |State(state): State<Arc<OrdinaryAppServerState>>,
                      uri: Uri,
                      headers: HeaderMap| async move {

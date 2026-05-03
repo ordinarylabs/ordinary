@@ -4,28 +4,33 @@
 
 use crate::server::{GMT_FORMAT, OrdinaryAppServerState};
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
 use axum::http::header;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use hyper::HeaderMap;
 use hyper::http::HeaderValue;
 use ordinary_config::CompressionAlgorithm;
+use ordinary_template::TemplateResult;
+use ordinary_utils::get_host;
 use ordinary_utils::middleware::check_if_none_match;
 use std::sync::Arc;
 use time::{Duration, OffsetDateTime, UtcDateTime};
 
 pub async fn get(
     State(state): State<Arc<OrdinaryAppServerState>>,
-    Path(path): Path<String>,
+    path: Option<Path<String>>,
+    uri: Uri,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    get_asset_to_res(state, path, headers)
+    get_asset_to_res(state, path.map(|p| p.0), uri, headers)
 }
 
 #[allow(clippy::needless_pass_by_value)]
 pub fn get_asset_to_res(
     state: Arc<OrdinaryAppServerState>,
-    path: String,
+    path: Option<String>,
+    uri: Uri,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("assets");
@@ -34,28 +39,49 @@ pub fn get_asset_to_res(
         let span = tracing::info_span!("storage");
 
         span.in_scope(|| {
-            let no_compress = if let Some(ext) = path.split('.').next_back() {
-                matches!(
-                    ext,
-                    "png"
-                        | "apng"
-                        | "gif"
-                        | "jpg"
-                        | "jpeg"
-                        | "bmp"
-                        | "tif"
-                        | "tiff"
-                        | "webp"
-                        | "avif"
-                        | "ico"
-                        | "pdf"
-                )
-            } else {
-                false
+            let Some(assets_config) = &state.config.assets else {
+                tracing::warn!("no assets config");
+                return StatusCode::NOT_FOUND.into_response();
             };
 
+            let append_index_html = assets_config.append_index_html.unwrap_or(false);
+            let append_html_ext = assets_config.append_html_ext.unwrap_or(false);
+
+            let mut path = path.unwrap_or_default();
+
+            if append_index_html && (path.is_empty() || path.ends_with('/')) {
+                path.push_str("index.html");
+            }
+
+            let ext = path.rsplit_once('.').map(|(_, ext)| ext);
+
+            let ext = if let Some(ext) = ext {
+                ext
+            } else if append_html_ext {
+                path.push_str(".html");
+
+                "html"
+            } else {
+                ""
+            };
+
+            let no_compress = matches!(
+                ext,
+                "png"
+                    | "apng"
+                    | "gif"
+                    | "jpg"
+                    | "jpeg"
+                    | "bmp"
+                    | "tif"
+                    | "tiff"
+                    | "webp"
+                    | "avif"
+                    | "ico"
+                    | "pdf"
+            );
+
             if !no_compress
-                && let Some(assets_config) = &state.config.assets
                 && let Some(precompression) = &assets_config.precompression
                 && let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
                 && let Ok(compressions_str) = compressions.to_str()
@@ -72,6 +98,39 @@ pub fn get_asset_to_res(
 
             if let Some(value) = get_asset_with_compression(&state, &path, &headers, None) {
                 return value;
+            }
+
+            if let Some(idx) = state.error_template_idx
+                && let Some(err_template) = &state.templates.get(idx as usize)
+            {
+                let Some(host) = get_host(&headers, &uri) else {
+                    tracing::error!("no host");
+                    return StatusCode::BAD_REQUEST.into_response();
+                };
+
+                match err_template.render(
+                    host.as_str(),
+                    "/404".into(),
+                    None,
+                    Some(("Not found".into(), 404)),
+                    None,
+                    &None,
+                ) {
+                    Ok(res) => {
+                        return match res {
+                            TemplateResult::Result(bytes) => (
+                                StatusCode::NOT_FOUND,
+                                [(CONTENT_TYPE, err_template.mime.clone())],
+                                bytes,
+                            )
+                                .into_response(),
+                            TemplateResult::StatusCode(_) => {
+                                return StatusCode::NOT_FOUND.into_response();
+                            }
+                        };
+                    }
+                    Err(err) => tracing::warn!("{err}"),
+                }
             }
 
             StatusCode::NOT_FOUND.into_response()
@@ -147,7 +206,7 @@ fn get_asset_with_compression(
             let mime = vec.idx(0).as_str();
 
             if let Ok(mime) = HeaderValue::from_str(mime) {
-                header_map.insert(header::CONTENT_TYPE, mime);
+                header_map.insert(CONTENT_TYPE, mime);
             }
 
             if let Some(compression) = compression {

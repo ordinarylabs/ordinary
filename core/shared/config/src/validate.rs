@@ -97,7 +97,7 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
 
         if let Some(route_redirects) = &redirects.route {
             for route_redirect in route_redirects {
-                if route_redirect.condition.strip_prefix("/").is_none() {
+                if !route_redirect.condition.starts_with('/') {
                     bail!(
                         "route redirect condition {} must start with a leading forward slash",
                         route_redirect.condition
@@ -105,6 +105,12 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                 }
             }
         }
+    }
+
+    if let Some(assets) = &config.assets
+        && !assets.base_route.starts_with('/')
+    {
+        bail!("assets base route must start with leading forward slash");
     }
 
     if let Some(globals) = &config.globals {
@@ -168,7 +174,7 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
             let span = tracing::debug_span!("template", name = %template.name, idx = template.idx);
 
             span.in_scope(|| {
-                if template.route.strip_prefix("/").is_none() {
+                if !template.route.starts_with('/') {
                     tracing::error!(route = %template.route, "route must start with a leading forward slash");
                     bail!("template: {} ({}) -- route '{}' must start with a leading forward slash", template.name, template.idx, template.route)
                 }
