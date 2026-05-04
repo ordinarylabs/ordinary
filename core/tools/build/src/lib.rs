@@ -802,8 +802,16 @@ extensions = ["js", "json"]
     }
 
     if let Some(assets) = config.assets
-        && (assets.minify_css == Some(true) || assets.minify_js == Some(true))
+        && (assets.minify_css == Some(true)
+            || assets.minify_js == Some(true)
+            || assets.minify_html == Some(true))
     {
+        let base_route = if assets.base_route == "/" {
+            ""
+        } else {
+            assets.base_route.as_str()
+        };
+
         let dir_path = Path::new(&assets.dir_path);
 
         let gen_path = Path::new("./.ordinary/gen/assets");
@@ -814,7 +822,7 @@ extensions = ["js", "json"]
             let path2 = entry.path();
             let rel_path = path2.strip_prefix(dir_path)?;
 
-            if path.extension() == Some(OsStr::new("css")) {
+            if path.extension() == Some(OsStr::new("css")) && assets.minify_css == Some(true) {
                 let file_str = fs_err::read_to_string(path)?;
                 let file_str_len = file_str.len();
 
@@ -827,7 +835,7 @@ extensions = ["js", "json"]
                         content_file.write_all(minified.as_bytes())?;
 
                         tracing::info!(
-                            path = %format!("/assets/{}", rel_path.display()),
+                            path = %format!("{base_route}/{}", rel_path.display()),
                             ext = "css",
                             size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
                             size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
@@ -838,7 +846,7 @@ extensions = ["js", "json"]
                         );
                     }
                 }
-            } else if path.extension() == Some(OsStr::new("js")) {
+            } else if path.extension() == Some(OsStr::new("js")) && assets.minify_js == Some(true) {
                 let file_str = fs_err::read_to_string(path)?;
                 let file_str_len = file_str.len();
 
@@ -851,8 +859,34 @@ extensions = ["js", "json"]
                         content_file.write_all(minified.as_bytes())?;
 
                         tracing::info!(
-                            path = %format!("/assets/{}", rel_path.display()),
+                            path = %format!("{base_route}/{}", rel_path.display()),
                             ext= "js",
+                            size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
+                            size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
+                            size.reduction = %PercentageDisplay(((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
+                                * 100.0)
+                            ,
+                            "asset"
+                        );
+                    }
+                }
+            } else if path.extension() == Some(OsStr::new("html"))
+                && assets.minify_html == Some(true)
+            {
+                let file_str = fs_err::read_to_string(path)?;
+                let file_str_len = file_str.len();
+
+                if let Ok(minified) = html::minify(&file_str) {
+                    let dest_path = gen_path.join(rel_path);
+                    if let Some(parent) = gen_path.join(rel_path).parent() {
+                        create_dir_all(parent)?;
+
+                        let mut content_file = File::create(&dest_path)?;
+                        content_file.write_all(minified.as_bytes())?;
+
+                        tracing::info!(
+                            path = %format!("{base_route}/{}", rel_path.display()),
+                            ext= "html",
                             size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
                             size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
                             size.reduction = %PercentageDisplay(((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)

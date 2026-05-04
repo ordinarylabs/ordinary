@@ -1300,7 +1300,7 @@ pub struct AssetsConfig {
     /// Relative path to assets directory.
     pub dir_path: String,
 
-    /// Note: must start with a `/`
+    /// Note: must start with a `/` and cannot end with a `/`.
     #[serde(default = "AssetsConfig::default_base_route")]
     pub base_route: String,
 
@@ -1362,6 +1362,12 @@ pub struct AssetsConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub minify_js: Option<bool>,
+
+    /// Determines whether HTML files should be minified,
+    /// prior to write.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub minify_html: Option<bool>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]

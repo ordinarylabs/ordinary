@@ -20,6 +20,7 @@ fn get_post_process_path(
 ) -> PathBuf {
     if assets.minify_css == Some(true) && path.extension() == Some(OsStr::new("css"))
         || assets.minify_js == Some(true) && path.extension() == Some(OsStr::new("js"))
+        || assets.minify_html == Some(true) && path.extension() == Some(OsStr::new("html"))
     {
         Path::new(proj_path)
             .join(".ordinary")

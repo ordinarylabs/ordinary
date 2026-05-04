@@ -136,7 +136,7 @@ fn minify(
         file.flush()?;
 
         tracing::info!(
-            size.initial = %bytesize::ByteSize(file_str.len() as u64).display().si_short(),
+            size.source = %bytesize::ByteSize(file_str.len() as u64).display().si_short(),
             size.minified = %bytesize::ByteSize(minified.len() as u64).display().si_short(),
             size.reduction = %PercentageDisplay(((file_str.len() as f64 - minified.len() as f64)
                                 / file_str.len() as f64)
