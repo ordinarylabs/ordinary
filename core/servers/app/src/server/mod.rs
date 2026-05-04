@@ -162,6 +162,9 @@ struct OrdinaryAppServerState {
     error_template_idx: Option<u8>,
     mfa_totp_template_idx: Option<u8>,
 
+    html_asset_csp: HeaderValue,
+    html_asset_reporting_endpoints: (HeaderName, HeaderValue),
+
     secure_cookies: bool,
 }
 
@@ -492,6 +495,26 @@ impl OrdinaryAppServer {
 
             let redacted_hash_clone = redacted_hash.clone();
 
+            let html_asset_csp =
+                config
+                    .assets
+                    .as_ref()
+                    .map_or("default-src 'self'".to_string(), |a| {
+                        a.html_csp.clone().unwrap_or_default().build_string(
+                            &config.csp.clone().unwrap_or_default(),
+                            None,
+                            None,
+                            None,
+                            secure,
+                        )
+                    });
+
+            let reporting_endpoints = format!(
+                "csp=\"http{}://{}/reports/csp\"",
+                if secure { "s" } else { "" },
+                config.domain,
+            );
+
             let config = Arc::new(config);
 
             let state = Arc::new(OrdinaryAppServerState {
@@ -507,6 +530,11 @@ impl OrdinaryAppServer {
                 error_template_idx,
                 mfa_totp_template_idx,
                 secure_cookies,
+                html_asset_csp: HeaderValue::from_str(html_asset_csp.as_str())?,
+                html_asset_reporting_endpoints: (
+                    HeaderName::from_static("reporting-endpoints"),
+                    HeaderValue::from_str(reporting_endpoints.as_str())?,
+                ),
             });
 
             let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);

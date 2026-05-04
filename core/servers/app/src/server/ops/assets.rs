@@ -88,15 +88,22 @@ pub fn get_asset_to_res(
             {
                 for alg in precompression {
                     if compressions_str.contains(alg.as_str())
-                        && let Some(value) =
-                            get_asset_with_compression(&state, &path, &headers, Some(alg))
+                        && let Some(value) = get_asset_with_compression(
+                            &state,
+                            &path,
+                            &headers,
+                            Some(alg),
+                            ext == "html",
+                        )
                     {
                         return value;
                     }
                 }
             }
 
-            if let Some(value) = get_asset_with_compression(&state, &path, &headers, None) {
+            if let Some(value) =
+                get_asset_with_compression(&state, &path, &headers, None, ext == "html")
+            {
                 return value;
             }
 
@@ -143,6 +150,7 @@ fn get_asset_with_compression(
     path: &str,
     headers: &HeaderMap,
     compression: Option<&CompressionAlgorithm>,
+    html_csp: bool,
 ) -> Option<Response> {
     let span = tracing::info_span!("asset");
 
@@ -155,7 +163,19 @@ fn get_asset_with_compression(
             let etag = vec.idx(2).as_str();
             let last_modified = vec.idx(3).as_str();
 
-            let mut header_map = HeaderMap::with_capacity(9);
+            let mut header_map = HeaderMap::with_capacity(11);
+
+            if html_csp {
+                header_map.insert(
+                    header::CONTENT_SECURITY_POLICY,
+                    state.html_asset_csp.clone(),
+                );
+                header_map.insert(
+                    state.html_asset_reporting_endpoints.0.clone(),
+                    state.html_asset_reporting_endpoints.1.clone(),
+                );
+            }
+
             header_map.insert(
                 header::VARY,
                 HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),

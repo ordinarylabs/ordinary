@@ -1336,6 +1336,11 @@ pub struct AssetsConfig {
     #[serde(default)]
     pub append_html_ext: Option<bool>,
 
+    /// content security policy for HTML assets
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub html_csp: Option<HttpCsp>,
+
     /// HTTP cache configuration.
     ///
     /// TODO: provide a way to pattern match files for which to apply
