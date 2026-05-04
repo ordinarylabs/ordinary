@@ -2,12 +2,16 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use anyhow::bail;
 use lightningcss::printer::PrinterOptions;
 use lightningcss::stylesheet::{MinifyOptions, ParserOptions, StyleSheet};
-use std::error::Error;
 
-pub fn minify(file_string: &str) -> anyhow::Result<String, Box<dyn Error + '_>> {
-    let mut stylesheet = StyleSheet::parse(file_string, ParserOptions::default())?;
+pub fn minify(file_string: &str) -> anyhow::Result<String> {
+    let mut stylesheet = match StyleSheet::parse(file_string, ParserOptions::default()) {
+        Ok(s) => s,
+        Err(err) => bail!(err.to_string()),
+    };
+
     stylesheet.minify(MinifyOptions::default())?;
 
     let res = stylesheet.to_css(PrinterOptions {

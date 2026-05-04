@@ -22,3 +22,23 @@ impl ValueEnum for Time {
         }
     }
 }
+
+/// uuid version
+#[derive(Clone, Debug)]
+pub enum UuidVersion {
+    V4,
+    V7,
+}
+
+impl ValueEnum for UuidVersion {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[Self::V4]
+    }
+
+    fn to_possible_value(&self) -> Option<PossibleValue> {
+        match self {
+            Self::V4 => Some(PossibleValue::new("4")),
+            Self::V7 => Some(PossibleValue::new("7")),
+        }
+    }
+}

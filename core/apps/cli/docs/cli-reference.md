@@ -68,8 +68,15 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary secrets`↴](#ordinary-secrets)
 * [`ordinary secrets store`↴](#ordinary-secrets-store)
 * [`ordinary doctor`↴](#ordinary-doctor)
-* [`ordinary uuid`↴](#ordinary-uuid)
-* [`ordinary timestamp`↴](#ordinary-timestamp)
+* [`ordinary utils`↴](#ordinary-utils)
+* [`ordinary utils uuid`↴](#ordinary-utils-uuid)
+* [`ordinary utils timestamp`↴](#ordinary-utils-timestamp)
+* [`ordinary utils html`↴](#ordinary-utils-html)
+* [`ordinary utils html minify`↴](#ordinary-utils-html-minify)
+* [`ordinary utils css`↴](#ordinary-utils-css)
+* [`ordinary utils css minify`↴](#ordinary-utils-css-minify)
+* [`ordinary utils js`↴](#ordinary-utils-js)
+* [`ordinary utils js minify`↴](#ordinary-utils-js-minify)
 
 ## `ordinary`
 
@@ -93,8 +100,7 @@ Ordinary CLI
 * `app` — manage applications running on `ordinaryd`
 * `secrets` — manage secrets in your Ordinary application
 * `doctor` — ensure that all the correct system components are installed
-* `uuid` — generate a UUID
-* `timestamp` — generate a UNIX timestamp for the current time (i.e. `date +%s`)
+* `utils` — utility functions for aiding project development
 
 ###### **Options:**
 
@@ -1012,28 +1018,143 @@ ensure that all the correct system components are installed
 
 
 
-## `ordinary uuid`
+## `ordinary utils`
+
+utility functions for aiding project development
+
+**Usage:** `ordinary utils <COMMAND>`
+
+###### **Subcommands:**
+
+* `uuid` — generate a UUID
+* `timestamp` — generate a UNIX timestamp for the current time (i.e. `date +%s`)
+* `html` — utilities for managing HTML files
+* `css` — utilities for managing CSS files
+* `js` — utilities for managing JavaScript files
+
+
+
+## `ordinary utils uuid`
 
 generate a UUID
 
-**Usage:** `ordinary uuid`
-
-
-
-## `ordinary timestamp`
-
-generate a UNIX timestamp for the current time (i.e. `date +%s`)
-
-**Usage:** `ordinary timestamp [OPTIONS]`
+**Usage:** `ordinary utils uuid [OPTIONS]`
 
 ###### **Options:**
 
-* `-u`, `--unit <UNIT>`
+* `--v <V>` — uuid version
+
+  Default value: `4`
+
+  Possible values: `4`
+
+
+
+
+## `ordinary utils timestamp`
+
+generate a UNIX timestamp for the current time (i.e. `date +%s`)
+
+**Usage:** `ordinary utils timestamp [OPTIONS]`
+
+###### **Options:**
+
+* `-u`, `--unit <UNIT>` — unit of time
 
   Default value: `seconds`
 
   Possible values: `seconds`
 
+
+
+
+## `ordinary utils html`
+
+utilities for managing HTML files
+
+**Usage:** `ordinary utils html <COMMAND>`
+
+###### **Subcommands:**
+
+* `minify` — minify HTML files
+
+
+
+## `ordinary utils html minify`
+
+minify HTML files
+
+**Usage:** `ordinary utils html minify [OPTIONS] <PATH>`
+
+###### **Arguments:**
+
+* `<PATH>`
+
+###### **Options:**
+
+* `-i`, `--in-place`
+
+  Default value: `false`
+
+
+
+## `ordinary utils css`
+
+utilities for managing CSS files
+
+**Usage:** `ordinary utils css <COMMAND>`
+
+###### **Subcommands:**
+
+* `minify` — minify CSS files
+
+
+
+## `ordinary utils css minify`
+
+minify CSS files
+
+**Usage:** `ordinary utils css minify [OPTIONS] <PATH>`
+
+###### **Arguments:**
+
+* `<PATH>`
+
+###### **Options:**
+
+* `-i`, `--in-place`
+
+  Default value: `false`
+
+
+
+## `ordinary utils js`
+
+utilities for managing JavaScript files
+
+**Usage:** `ordinary utils js <COMMAND>`
+
+###### **Subcommands:**
+
+* `minify` — minify JavaScript files
+
+
+
+## `ordinary utils js minify`
+
+minify JavaScript files
+
+**Usage:** `ordinary utils js minify [OPTIONS] <PATH>`
+
+###### **Arguments:**
+
+* `<PATH>`
+
+###### **Options:**
+
+* `-i`, `--in-place`
+
+  Default value: `false`
 
 
 

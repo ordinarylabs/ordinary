@@ -11,3 +11,4 @@ pub mod integrations;
 pub mod models;
 pub mod secrets;
 pub mod templates;
+pub mod utils;

@@ -14,16 +14,15 @@ use clap::{Parser, Subcommand};
 use clap_verbosity_flag::{Verbosity, WarnLevel};
 use clio::ClioPath;
 use std::path::Path;
-use std::time::SystemTime;
 use tracing::{Level, instrument};
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use units::Time;
 
 use crate::cmds::accounts::get_current_account;
 use crate::cmds::secrets::Secrets;
 
+use crate::cmds::utils::Utils;
 pub use cmds::{
     accounts::Accounts, actions::Actions, app::App, assets::Assets, content::Content,
     integrations::Integrations, models::Models, templates::Templates,
@@ -32,7 +31,6 @@ use ordinary_api::client::OrdinaryApiClient;
 use ordinary_config::OrdinaryConfig;
 use ordinaryd::{AppApi, GlobalArgs};
 pub use permission::Permission;
-use uuid::Uuid;
 
 pub(crate) static USER_AGENT: &str =
     concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
@@ -161,12 +159,10 @@ pub enum Commands {
         #[arg(short, long, value_delimiter = ',', num_args = 1..)]
         fix: Option<Vec<ordinary_doctor::Fix>>,
     },
-    /// generate a UUID
-    Uuid,
-    /// generate a UNIX timestamp for the current time (i.e. `date +%s`)
-    Timestamp {
-        #[arg(short, long, default_value = "seconds")]
-        unit: Time,
+    /// utility functions for aiding project development
+    Utils {
+        #[command(subcommand)]
+        utils: Utils,
     },
 }
 
@@ -394,15 +390,8 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
         Commands::Doctor { fix } => {
             ordinary_doctor::doctor(&fix.clone().unwrap_or(vec![]))?;
         }
-        Commands::Uuid => {
-            println!("{}", Uuid::new_v4());
-        }
-        Commands::Timestamp { unit } => {
-            let timestamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?;
-
-            match unit {
-                Time::Seconds => println!("{}", timestamp.as_secs()),
-            }
+        Commands::Utils { utils } => {
+            utils.handle()?;
         }
         Commands::Start { .. } => unreachable!("checked in main.rs"),
     }

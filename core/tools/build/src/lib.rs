@@ -20,7 +20,7 @@ use std::{
     sync::Arc,
 };
 
-struct PercentageDisplay(f64);
+pub struct PercentageDisplay(pub f64);
 
 impl Display for PercentageDisplay {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
@@ -28,9 +28,11 @@ impl Display for PercentageDisplay {
     }
 }
 
-mod css;
+pub mod css;
+pub mod html;
+pub mod js;
+
 mod generate;
-mod js;
 
 use crate::generate::action;
 use ordinary_config::{
@@ -40,9 +42,6 @@ use ordinary_config::{
 use parking_lot::Mutex;
 use swc_common::{FileName, FilePathMapping, SourceFile, SourceMap};
 use swc_html_ast::Child;
-use swc_html_codegen::writer::basic::BasicHtmlWriterConfig;
-use swc_html_codegen::{Emit, writer::basic::BasicHtmlWriter};
-use swc_html_minifier::{minify_document, option::MinifyOptions};
 use swc_html_parser::parse_file_as_document;
 use swc_html_parser::parser::ParserConfig;
 
@@ -371,65 +370,28 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                     if template_config.mime == "text/html"
                         || template_config.mime == "text/html; charset=utf-8"
                     {
-                        swc_common::GLOBALS.set(&swc_common::Globals::new(), || {
-                            let cm = SourceMap::new(FilePathMapping::empty());
-                            let fm =
-                                cm.new_source_file(FileName::Anon.into(), template_string.clone());
+                        let html_string = html::minify(&template_string)?;
 
-                            let mut errors = Vec::new();
-
-                            if let Ok(mut document) =
-                                parse_file_as_document(&fm, ParserConfig::default(), &mut errors)
-                            {
-                                minify_document(
-                                    &mut document,
-                                    &MinifyOptions {
-                                        // todo: may be too aggressive for minification
-                                        collapse_whitespaces:
-                                            swc_html_minifier::option::CollapseWhitespaces::Smart,
-                                        ..Default::default()
-                                    },
-                                );
-
-                                let mut html_string = String::new();
-
-                                let wr = BasicHtmlWriter::new(
-                                    &mut html_string,
-                                    None,
-                                    BasicHtmlWriterConfig::default(),
-                                );
-                                let mut generator = swc_html_codegen::CodeGenerator::new(
-                                    wr,
-                                    swc_html_codegen::CodegenConfig {
-                                        minify: true,
-                                        ..Default::default()
-                                    },
-                                );
-
-                                if let Err(err) = generator.emit(&document) {
-                                    tracing::error!(%err, "failed to generate html");
-                                }
+                        let csp_hashes =
+                            swc_common::GLOBALS.set(&swc_common::Globals::new(), || {
+                                let mut errors = Vec::new();
 
                                 let cm = SourceMap::new(FilePathMapping::empty());
                                 let fm =
                                     cm.new_source_file(FileName::Anon.into(), html_string.clone());
 
-                                let csp_hashes = save_inline_hashes(
+                                save_inline_hashes(
                                     &mut errors,
                                     &fm,
                                     &hashes_dir_path,
                                     &template_config.name,
-                                );
-
-                                (
-                                    html_string.as_bytes().to_vec(),
-                                    csp_hashes.has_any().then_some(csp_hashes),
                                 )
-                            } else {
-                                tracing::error!("failed to parse file as HTML");
-                                (vec![], None)
-                            }
-                        })
+                            });
+
+                        (
+                            html_string.as_bytes().to_vec(),
+                            csp_hashes.has_any().then_some(csp_hashes),
+                        )
                     } else {
                         // todo: support minification for additional MIME types
                         (template_string.as_bytes().to_vec(), None)
