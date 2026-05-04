@@ -59,6 +59,9 @@ pub struct OrdinaryMonitorService {
 
     sync_interval: (u64, u64),
     max_ttl_days: u16,
+    max_log_line_count: usize,
+    max_log_file_size: u64,
+    max_log_file_duration_min: u16,
 
     cursors: Arc<Mutex<(Option<PathBuf>, usize)>>,
 
@@ -246,12 +249,16 @@ impl OrdinaryMonitorService {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn new(
         dir: PathBuf,
         api_domain: String,
 
         sync_interval: (u64, u64),
         max_ttl_days: u16,
+        max_log_line_count: usize,
+        max_log_file_size: u64,
+        max_log_file_duration_min: u16,
 
         server_span: Option<Span>,
         log_size: bool,
@@ -299,6 +306,9 @@ impl OrdinaryMonitorService {
 
             sync_interval,
             max_ttl_days,
+            max_log_line_count,
+            max_log_file_size,
+            max_log_file_duration_min,
 
             cursors: Arc::new(Mutex::new((file_cursor, line_cursor))),
 
@@ -409,6 +419,9 @@ impl OrdinaryMonitorService {
         system: &Arc<Mutex<System>>,
         pid: Pid,
         max_ttl_days: u16,
+        max_log_line_count: usize,
+        max_log_file_size: u64,
+        max_log_file_duration_min: u16,
     ) -> anyhow::Result<()> {
         Self::log_sys(system, pid).await;
 
@@ -419,6 +432,9 @@ impl OrdinaryMonitorService {
             domains,
             log_size,
             max_ttl_days,
+            max_log_line_count,
+            max_log_file_size,
+            max_log_file_duration_min,
         )
         .await
     }
@@ -464,6 +480,9 @@ impl OrdinaryMonitorService {
         let sync_interval_s = self.sync_interval;
         let domains = self.domains.clone();
         let max_ttl_days = self.max_ttl_days;
+        let max_log_line_count = self.max_log_line_count;
+        let max_log_file_size = self.max_log_file_size;
+        let max_log_file_duration_min = self.max_log_file_duration_min;
 
         let dir = self.dir.clone();
 
@@ -501,6 +520,9 @@ impl OrdinaryMonitorService {
                         &system,
                         pid,
                         max_ttl_days,
+                        max_log_line_count,
+                        max_log_file_size,
+                        max_log_file_duration_min,
                     )
                     .await
                     {

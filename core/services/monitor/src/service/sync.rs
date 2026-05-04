@@ -4,6 +4,7 @@
 
 use crate::LogLine;
 use crate::service::{DomainsMap, compress_archive_file, new_archive_file, sync_metadata};
+use anyhow::bail;
 use hashbrown::HashMap;
 use std::io::{LineWriter, Write};
 use std::path::{Path, PathBuf};
@@ -14,14 +15,21 @@ use tokio::sync::{Mutex, RwLock};
 use tracing::{Instrument, instrument};
 
 #[instrument(skip_all, err)]
-#[allow(clippy::type_complexity, clippy::too_many_lines)]
+#[allow(
+    clippy::type_complexity,
+    clippy::too_many_lines,
+    clippy::too_many_arguments
+)]
 pub async fn sync(
     dir: &Path,
     cursors_mutex: &Arc<Mutex<(Option<PathBuf>, usize)>>,
     api_domain: &String,
     domains: &Arc<RwLock<DomainsMap>>,
     log_size: bool,
-    _max_ttl_days: u16,
+    max_ttl_days: u16,
+    max_log_line_count: usize,
+    max_log_file_size: u64,
+    max_log_file_duration_min: u16,
 ) -> anyhow::Result<()> {
     let mut lock = cursors_mutex.lock().await;
 
@@ -143,10 +151,43 @@ pub async fn sync(
     }
 
     let now = UtcDateTime::now();
+    let Some(ttl_cutoff) = now.checked_sub(Duration::days(i64::from(max_ttl_days))) else {
+        bail!("bad max_ttl_days {max_ttl_days}");
+    };
+    let ttl_cutoff_timestamp = ttl_cutoff.unix_timestamp();
 
     let mut updates = vec![];
 
     for (domain, (path, count, start, metadata)) in domains.iter_mut() {
+        let archive_path = dir.join("archive").join(domain);
+        let span = tracing::info_span!("system", domain = %domain);
+
+        let mut meta_keys_to_remove = vec![];
+
+        async {
+            for (key, meta) in metadata.clone() {
+                if let Some(end) = meta.end {
+                    if end < ttl_cutoff_timestamp {
+                        let file_path = archive_path.join(&meta.name);
+                        if let Err(err) = tokio::fs::remove_file(file_path).await {
+                            tracing::error!(%err);
+                        } else {
+                            meta_keys_to_remove.push(key.clone());
+                            tracing::info!(file = %meta.name, "cleaned");
+                        }
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+        .instrument(span)
+        .await;
+
+        for key in meta_keys_to_remove {
+            metadata.remove(&key);
+        }
+
         let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
@@ -181,12 +222,10 @@ pub async fn sync(
 
             let size = line_writer.get_ref().metadata()?.len();
 
-            let cutoff = *start + Duration::minutes(30);
+            let cutoff = *start + Duration::minutes(i64::from(max_log_file_duration_min));
             let metadata_path = dir.join("metadata").join(domain);
 
-            // todo: make configurable
-            if *count > 1000 || size > 10_000_000 || now > cutoff {
-                let archive_path = dir.join("archive").join(domain);
+            if *count > max_log_line_count || size > max_log_file_size || now > cutoff {
                 compress_archive_file(log_size, path, *count, metadata, &file_name, size, &archive_path).await?;
 
                 let archive_file = new_archive_file(&archive_path, &metadata_path, metadata.clone()).await?;
@@ -194,11 +233,10 @@ pub async fn sync(
             } else if let Some(file_metadata) = metadata.get_mut(&file_name) {
                 file_metadata.lines = *count;
                 file_metadata.size = size;
-
-                sync_metadata(&metadata_path, metadata).await?;
-
-                tracing::info!("synced");
             }
+
+            sync_metadata(&metadata_path, metadata).await?;
+            tracing::info!("synced");
 
             anyhow::Ok(())
         }.instrument(span.clone()).await;
@@ -247,9 +285,6 @@ pub async fn sync(
     }
 
     *lock = (Some(last_log_file), last_log_line + 1);
-
-    // todo: scan the archive directories and remove ones with
-    // todo: dates older than max_ttl
 
     Ok(())
 }

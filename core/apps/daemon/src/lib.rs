@@ -252,9 +252,22 @@ pub enum Commands {
         #[arg(long, default_value_t = 45)]
         log_sync_interval_max: u64,
 
-        /// max period of time logs are indexed/stored
-        #[arg(long, default_value_t = 7)]
+        /// max period of time logs are stored
+        #[arg(long, default_value_t = 3)]
         log_max_ttl_days: u16,
+
+        /// max line count per log file
+        #[arg(long, default_value_t = 5_000)]
+        log_max_line_count: usize,
+
+        /// max size (in bytes) per log file
+        #[arg(long, default_value_t = 10_000_000)]
+        log_max_file_size: u64,
+
+        /// max amount of time a log file is appended to
+        /// before being compressed and stored
+        #[arg(long, default_value_t = 60)]
+        log_max_file_duration_min: u16,
 
         /// Storage size in bytes (rounded up to nearest OS page size).
         #[arg(long, default_value_t = false)]
@@ -546,6 +559,9 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
             log_sync_interval_min,
             log_sync_interval_max,
             log_max_ttl_days,
+            log_max_line_count,
+            log_max_file_size,
+            log_max_file_duration_min,
             swagger,
         } => {
             cmds::api::run(
@@ -564,6 +580,9 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 *log_sync_interval_min,
                 *log_sync_interval_max,
                 *log_max_ttl_days,
+                *log_max_line_count,
+                *log_max_file_size,
+                *log_max_file_duration_min,
                 logs_dir,
                 &app_api.redacted_header_hash,
                 *dedicated_ports,
