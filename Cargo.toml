@@ -168,6 +168,7 @@ ureq = "3.3.0"
 fs-err = "3.3.0"
 dotenv = "0.15.0"
 async-compression = "0.4.42"
+pulldown-cmark = { version = "0.13.3", feaures = "hashbrown" }
 
 [profile.dev]
 incremental = true

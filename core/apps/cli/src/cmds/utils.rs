@@ -5,6 +5,7 @@
 use crate::units::{Time, UuidVersion};
 use anyhow::bail;
 use clap::Subcommand;
+use fs_err::File;
 use ordinary_build::PercentageDisplay;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -40,13 +41,19 @@ pub enum Utils {
         #[command(subcommand)]
         js: Js,
     },
+    Markdown {
+        #[command(subcommand)]
+        markdown: Markdown,
+    },
 }
 
 #[derive(Subcommand, Debug)]
 pub enum Html {
     /// minify HTML files
     Minify {
+        /// path to the HTML file
         path: PathBuf,
+        /// whether it should overwrite the existing file
         #[arg(short, long, default_value_t = false)]
         in_place: bool,
     },
@@ -56,7 +63,9 @@ pub enum Html {
 pub enum Css {
     /// minify CSS files
     Minify {
+        /// path to the CSS file
         path: PathBuf,
+        /// whether it should overwrite the existing file
         #[arg(short, long, default_value_t = false)]
         in_place: bool,
     },
@@ -66,13 +75,28 @@ pub enum Css {
 pub enum Js {
     /// minify JavaScript files
     Minify {
+        /// path to the JavaScript file
         path: PathBuf,
+        /// whether it should overwrite the existing file
         #[arg(short, long, default_value_t = false)]
         in_place: bool,
     },
 }
 
+#[derive(Subcommand, Debug)]
+pub enum Markdown {
+    /// process and place an .html file next to the referenced .md file
+    ToHtml {
+        /// path to the Markdown file
+        path: PathBuf,
+        /// if `true` escape all HTML in the Markdown file
+        #[arg(short, long, default_value_t = false)]
+        safe: bool,
+    },
+}
+
 impl Utils {
+    #[allow(clippy::redundant_else)]
     pub fn handle(&self) -> anyhow::Result<()> {
         match self {
             Self::Uuid { v } => match v {
@@ -99,6 +123,31 @@ impl Utils {
             Self::Js { js } => match js {
                 Js::Minify { path, in_place } => {
                     minify(path, *in_place, ordinary_build::js::minify)?;
+                }
+            },
+            Self::Markdown { markdown } => match markdown {
+                Markdown::ToHtml { path, safe } => {
+                    use pulldown_cmark::{Options, Parser};
+
+                    if *safe {
+                        todo!("implement safe");
+                    }
+
+                    if path.is_dir() {
+                        bail!("doesn't yet work for directories")
+                    } else {
+                        let md = fs_err::read_to_string(path)?;
+
+                        let options = Options::all();
+                        let parser = Parser::new_ext(&md, options);
+
+                        let mut path = path.clone();
+                        path.set_extension("html");
+
+                        let mut file = File::create(path)?;
+                        pulldown_cmark::html::write_html_io(&mut file, parser)?;
+                        file.flush()?;
+                    }
                 }
             },
         }
