@@ -35,25 +35,15 @@ mod filters {
     /// allows for HTML inside the .md
     #[askama::filter_fn]
     pub fn md_to_html(s: &str, _: &dyn askama::Values) -> askama::Result<String> {
-        Ok(markdown::to_html_with_options(
-            s,
-            &markdown::Options {
-                parse: markdown::ParseOptions {
-                    constructs: markdown::Constructs {
-                        math_flow: true,
-                        math_text: true,
-                        ..markdown::Constructs::gfm()
-                    },
-                    ..markdown::ParseOptions::gfm()
-                },
-                compile: markdown::CompileOptions {
-                    allow_dangerous_html: true,
-                    allow_dangerous_protocol: true,
-                    ..markdown::CompileOptions::gfm()
-                },
-            },
-        )
-        .expect("failed to parse markdown"))
+        use pulldown_cmark::{Options, Parser};
+
+        let options = Options::all();
+        let parser = Parser::new_ext(s, options);
+
+        let mut out = String::new();
+        pulldown_cmark::html::push_html(&mut out, parser);
+
+        Ok(out)
     }
 
     /// disallows HTML inside .md
