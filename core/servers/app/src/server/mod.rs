@@ -1307,83 +1307,84 @@ impl OrdinaryAppServer {
 
                 let mime = if let Some(ext) = Path::new(path).extension() {
                     let ext_str = ext.to_str();
+                    let ext_str = ext_str.unwrap_or_default().to_owned();
 
                     if !self
                         .limits
                         .storage
                         .assets
                         .allowed_extensions
-                        .contains(&ext_str.unwrap_or_default().to_owned())
+                        .contains(&ext_str)
                     {
-                        bail!("extension is not allowed");
+                        bail!("extension '.{ext_str}' is not allowed");
                     }
 
-                    match ext_str {
-                        Some("otf") => {
+                    match ext_str.as_str() {
+                        "otf" => {
                             no_compress = true;
                             Mime::from_str("font/otf")?
                         }
-                        Some("ttf") => {
+                        "ttf" => {
                             no_compress = true;
                             Mime::from_str("font/ttf")?
                         }
-                        Some("woff") => {
+                        "woff" => {
                             no_compress = true;
                             mime::FONT_WOFF
                         }
-                        Some("woff2") => {
+                        "woff2" => {
                             no_compress = true;
                             mime::FONT_WOFF2
                         }
-                        Some("txt") => mime::TEXT_PLAIN_UTF_8,
-                        Some("xml") => mime::TEXT_XML,
-                        Some("html") => mime::TEXT_HTML_UTF_8,
-                        Some("css") => mime::TEXT_CSS_UTF_8,
-                        Some("csv") => mime::TEXT_CSV_UTF_8,
-                        Some("js") => mime::TEXT_JAVASCRIPT,
-                        Some("png") => {
+                        "txt" => mime::TEXT_PLAIN_UTF_8,
+                        "xml" => mime::TEXT_XML,
+                        "html" => mime::TEXT_HTML_UTF_8,
+                        "css" => mime::TEXT_CSS_UTF_8,
+                        "csv" => mime::TEXT_CSV_UTF_8,
+                        "js" => mime::TEXT_JAVASCRIPT,
+                        "png" => {
                             no_compress = true;
                             mime::IMAGE_PNG
                         }
-                        Some("apng") => {
+                        "apng" => {
                             no_compress = true;
                             Mime::from_str("image/apng")?
                         }
-                        Some("gif") => {
+                        "gif" => {
                             no_compress = true;
                             mime::IMAGE_GIF
                         }
-                        Some("svg") => mime::IMAGE_SVG,
-                        Some("jpg" | "jpeg") => {
+                        "svg" => mime::IMAGE_SVG,
+                        "jpg" | "jpeg" => {
                             no_compress = true;
                             mime::IMAGE_JPEG
                         }
-                        Some("bmp") => {
+                        "bmp" => {
                             no_compress = true;
                             mime::IMAGE_BMP
                         }
-                        Some("tif" | "tiff") => {
+                        "tif" | "tiff" => {
                             no_compress = true;
                             Mime::from_str("image/tiff")?
                         }
-                        Some("webp") => {
+                        "webp" => {
                             no_compress = true;
                             Mime::from_str("image/webp")?
                         }
-                        Some("avif") => {
+                        "avif" => {
                             no_compress = true;
                             Mime::from_str("image/avif")?
                         }
-                        Some("ico") => {
+                        "ico" => {
                             no_compress = true;
                             Mime::from_str("image/vnd.microsoft.icon")?
                         }
-                        Some("pdf") => {
+                        "pdf" => {
                             no_compress = true; // todo: make configurable — lots of pdfs leverage internal compression
                             mime::APPLICATION_PDF
                         }
-                        Some("json") => mime::APPLICATION_JSON,
-                        Some("wasm") => Mime::from_str("application/wasm")?,
+                        "json" => mime::APPLICATION_JSON,
+                        "wasm" => Mime::from_str("application/wasm")?,
                         _ => mime::APPLICATION_OCTET_STREAM,
                     }
                 } else {
