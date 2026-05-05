@@ -9,7 +9,6 @@
 use anyhow::bail;
 use fs_err::{DirEntry, File, create_dir_all};
 use std::env::home_dir;
-use std::ffi::OsStr;
 use std::fmt::{Display, Formatter};
 use std::{
     collections::BTreeMap,
@@ -93,16 +92,26 @@ pub(crate) fn before_all(config: &OrdinaryConfig, project: &Path) -> anyhow::Res
 pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> {
     tracing::info!("building...");
 
-    let wasm_opt_path = home_dir()
+    let bin_path = home_dir()
         .expect("home dir doesn't exist")
         .join(".ordinary")
-        .join("bin")
-        .join("wasm-opt");
+        .join("bin");
+
+    let wasm_opt_path = bin_path.join("wasm-opt");
 
     if !wasm_opt_path.exists() {
         tracing::warn!(
-            "wasm-opt not installed at {} (built WASM modules will not be further optimized) - for install, see: https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/scripts/install/binaryen",
+            "wasm-opt not installed at {} (built WASM modules will not be further optimized) - for install, run `ordinary doctor --fix wasm-opt`",
             wasm_opt_path.display()
+        );
+    }
+
+    let exiftool_path = bin_path.join("exiftool").join("exiftool");
+
+    if !exiftool_path.exists() {
+        tracing::warn!(
+            "exiftool not installed at {} (images won't be stripped prior to upload) - for install, run `ordinary doctor --fix exiftool`",
+            exiftool_path.display()
         );
     }
 
@@ -317,7 +326,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                             .output()?;
 
                         if !opt_output.status.success() {
-                            print!("{}", std::str::from_utf8(&opt_output.stderr)?);
+                            tracing::error!(stderr = %std::str::from_utf8(&opt_output.stderr)?);
                         }
                     }
 
@@ -541,7 +550,7 @@ extensions = ["js", "json"]
                             .output()?;
 
                         if !opt_output.status.success() {
-                            print!("{}", std::str::from_utf8(&opt_output.stderr)?);
+                            tracing::error!(stderr = %std::str::from_utf8(&opt_output.stderr)?);
                         }
                     }
 
@@ -639,7 +648,7 @@ extensions = ["js", "json"]
             .output()?;
 
         if !build_output.status.success() {
-            print!("{}", std::str::from_utf8(&build_output.stderr)?);
+            tracing::error!(stderr = %std::str::from_utf8(&build_output.stderr)?);
         }
 
         wasm_bindgen_cli::wasm_bindgen::run_cli_with_args([
@@ -685,7 +694,7 @@ extensions = ["js", "json"]
                     "asset"
                 );
             } else {
-                print!("{}", std::str::from_utf8(&opt_output.stderr)?);
+                tracing::error!(stderr = %std::str::from_utf8(&opt_output.stderr)?);
             }
         } else {
             let wasm_path = Path::new("wasm").join("client_bg.wasm");
@@ -804,7 +813,8 @@ extensions = ["js", "json"]
     if let Some(assets) = config.assets
         && (assets.minify_css == Some(true)
             || assets.minify_js == Some(true)
-            || assets.minify_html == Some(true))
+            || assets.minify_html == Some(true)
+            || assets.preserve_exif != Some(true))
     {
         let base_route = if assets.base_route == "/" {
             ""
@@ -813,91 +823,120 @@ extensions = ["js", "json"]
         };
 
         let dir_path = Path::new(&assets.dir_path);
+        let gen_path = Path::new(".ordinary").join("gen");
 
-        let gen_path = Path::new("./.ordinary/gen/assets");
-        create_dir_all(gen_path)?;
+        if exiftool_path.exists() {
+            let command = format!(
+                "{} -r -all= {} -directory='{}/%d' --icc_profile:all",
+                exiftool_path.display(),
+                dir_path.display(),
+                gen_path.display()
+            );
+
+            tracing::info!(cmd = %command, "exiftool");
+
+            let opt_output = Command::new("sh").args(["-c", &command]).output()?;
+
+            if opt_output.status.success() {
+                tracing::info!(src = %dir_path.display(), dest = %gen_path.display(), "exiftool run");
+            } else {
+                let stderr = std::str::from_utf8(&opt_output.stderr)?.split('\n');
+
+                for line in stderr {
+                    if line.contains("already exists") {
+                        if let Some(msg) = line.strip_prefix("Error: ") {
+                            tracing::info!(%msg, "exiftool");
+                        }
+                    } else if !line.trim().is_empty() {
+                        tracing::error!(stderr = %line, "exiftool");
+                    }
+                }
+            }
+        }
+
+        let gen_path = gen_path.join(&assets.dir_path);
+        create_dir_all(&gen_path)?;
 
         traverse(dir_path, &|entry| {
             let path = entry.path();
             let path2 = entry.path();
             let rel_path = path2.strip_prefix(dir_path)?;
 
-            if path.extension() == Some(OsStr::new("css")) && assets.minify_css == Some(true) {
-                let file_str = fs_err::read_to_string(path)?;
-                let file_str_len = file_str.len();
+            if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+                if ext == "css" && assets.minify_css == Some(true) {
+                    let file_str = fs_err::read_to_string(path)?;
+                    let file_str_len = file_str.len();
 
-                if let Ok(minified) = css::minify(&file_str) {
-                    let dest_path = gen_path.join(rel_path);
-                    if let Some(parent) = gen_path.join(rel_path).parent() {
-                        create_dir_all(parent)?;
+                    if let Ok(minified) = css::minify(&file_str) {
+                        let dest_path = gen_path.join(rel_path);
+                        if let Some(parent) = gen_path.join(rel_path).parent() {
+                            create_dir_all(parent)?;
 
-                        let mut content_file = File::create(&dest_path)?;
-                        content_file.write_all(minified.as_bytes())?;
+                            let mut content_file = File::create(&dest_path)?;
+                            content_file.write_all(minified.as_bytes())?;
 
-                        tracing::info!(
-                            path = %format!("{base_route}/{}", rel_path.display()),
-                            ext = "css",
-                            size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
-                            size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
-                            size.reduction = %PercentageDisplay(((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
-                                * 100.0)
-                            ,
-                            "asset"
-                        );
+                            tracing::info!(
+                                path = %format!("{base_route}/{}", rel_path.display()),
+                                ext = "css",
+                                size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
+                                size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
+                                size.reduction = %PercentageDisplay(((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
+                                    * 100.0)
+                                ,
+                                "asset"
+                            );
+                        }
                     }
-                }
-            } else if path.extension() == Some(OsStr::new("js")) && assets.minify_js == Some(true) {
-                let file_str = fs_err::read_to_string(path)?;
-                let file_str_len = file_str.len();
+                } else if ext == "js" && assets.minify_js == Some(true) {
+                    let file_str = fs_err::read_to_string(path)?;
+                    let file_str_len = file_str.len();
 
-                if let Ok(minified) = js::minify(&file_str) {
-                    let dest_path = gen_path.join(rel_path);
-                    if let Some(parent) = gen_path.join(rel_path).parent() {
-                        create_dir_all(parent)?;
+                    if let Ok(minified) = js::minify(&file_str) {
+                        let dest_path = gen_path.join(rel_path);
+                        if let Some(parent) = gen_path.join(rel_path).parent() {
+                            create_dir_all(parent)?;
 
-                        let mut content_file = File::create(&dest_path)?;
-                        content_file.write_all(minified.as_bytes())?;
+                            let mut content_file = File::create(&dest_path)?;
+                            content_file.write_all(minified.as_bytes())?;
 
-                        tracing::info!(
-                            path = %format!("{base_route}/{}", rel_path.display()),
-                            ext= "js",
-                            size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
-                            size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
-                            size.reduction = %PercentageDisplay(((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
-                                * 100.0)
-                            ,
-                            "asset"
-                        );
+                            tracing::info!(
+                                path = %format!("{base_route}/{}", rel_path.display()),
+                                ext= "js",
+                                size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
+                                size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
+                                size.reduction = %PercentageDisplay(((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
+                                    * 100.0)
+                                ,
+                                "asset"
+                            );
+                        }
                     }
-                }
-            } else if path.extension() == Some(OsStr::new("html"))
-                && assets.minify_html == Some(true)
-            {
-                let file_str = fs_err::read_to_string(path)?;
-                let file_str_len = file_str.len();
+                } else if ext == "html" && assets.minify_html == Some(true) {
+                    let file_str = fs_err::read_to_string(path)?;
+                    let file_str_len = file_str.len();
 
-                if let Ok(minified) = html::minify(&file_str) {
-                    let dest_path = gen_path.join(rel_path);
-                    if let Some(parent) = gen_path.join(rel_path).parent() {
-                        create_dir_all(parent)?;
+                    if let Ok(minified) = html::minify(&file_str) {
+                        let dest_path = gen_path.join(rel_path);
+                        if let Some(parent) = gen_path.join(rel_path).parent() {
+                            create_dir_all(parent)?;
 
-                        let mut content_file = File::create(&dest_path)?;
-                        content_file.write_all(minified.as_bytes())?;
+                            let mut content_file = File::create(&dest_path)?;
+                            content_file.write_all(minified.as_bytes())?;
 
-                        tracing::info!(
-                            path = %format!("{base_route}/{}", rel_path.display()),
-                            ext= "html",
-                            size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
-                            size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
-                            size.reduction = %PercentageDisplay(((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
-                                * 100.0)
-                            ,
-                            "asset"
-                        );
+                            tracing::info!(
+                                path = %format!("{base_route}/{}", rel_path.display()),
+                                ext= "html",
+                                size.source = %bytesize::ByteSize(file_str_len as u64).display().si(),
+                                size.minified = %bytesize::ByteSize(minified.len() as u64).display().si(),
+                                size.reduction = %PercentageDisplay(((file_str_len as f64 - minified.len() as f64) / file_str_len as f64)
+                                    * 100.0)
+                                ,
+                                "asset"
+                            );
+                        }
                     }
                 }
             }
-
             Ok(())
         })?;
     }

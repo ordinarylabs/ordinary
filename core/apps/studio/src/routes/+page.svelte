@@ -252,7 +252,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             // todo: rust needs to be installed regardless
             if (action.lang == "Rust") {
                 // todo: versions probably shouldn't be hard coded
-                component = "cargo-1.94.0";
+                component = "cargo-1.95.0";
             } else if (action.lang == "JavaScript") {
                 // todo: versions probably shouldn't be hard coded
                 component = "pnpm-10.33.0";

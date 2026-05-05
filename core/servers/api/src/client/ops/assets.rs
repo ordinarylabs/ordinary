@@ -8,7 +8,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use fs_err::read_to_string;
 use ordinary_config::{AssetsConfig, OrdinaryConfig};
 use parking_lot::Mutex;
-use std::ffi::OsStr;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -18,18 +18,31 @@ fn get_post_process_path(
     assets: &AssetsConfig,
     path: &Path,
 ) -> PathBuf {
-    if assets.minify_css == Some(true) && path.extension() == Some(OsStr::new("css"))
-        || assets.minify_js == Some(true) && path.extension() == Some(OsStr::new("js"))
-        || assets.minify_html == Some(true) && path.extension() == Some(OsStr::new("html"))
-    {
-        Path::new(proj_path)
-            .join(".ordinary")
-            .join("gen")
-            .join("assets")
-            .join(asset_path)
-    } else {
-        path.into()
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        let use_gen_path = match ext {
+            "css" => assets.minify_css == Some(true),
+            "html" => assets.minify_html == Some(true),
+            "js" => assets.minify_js == Some(true),
+            "png" | "jpg" | "jpeg" | "tif" | "tiff" | "webp" | "avif" => {
+                assets.preserve_exif != Some(true)
+            }
+            _ => false,
+        };
+
+        if use_gen_path {
+            let gen_path = Path::new(proj_path)
+                .join(".ordinary")
+                .join("gen")
+                .join(&assets.dir_path)
+                .join(asset_path);
+
+            if gen_path.exists() {
+                return gen_path;
+            }
+        }
     }
+
+    path.into()
 }
 
 async fn make_write_req(

@@ -22,7 +22,7 @@ The Ordinary CLI is built with [Clap](https://docs.rs/clap/latest/clap/).
 cargo install ordinary@0.6.0-pre.9
 
 ## install system components
-ordinary doctor --fix wasm,wasm-opt
+ordinary doctor --fix wasm,wasm-opt,exiftool
 ```
 
 ## Quick Start

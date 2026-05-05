@@ -67,7 +67,11 @@ pub fn get_asset_to_res(
 
             let no_compress = matches!(
                 ext,
-                "png"
+                "otf"
+                    | "ttf"
+                    | "woff"
+                    | "woff2"
+                    | "png"
                     | "apng"
                     | "gif"
                     | "jpg"

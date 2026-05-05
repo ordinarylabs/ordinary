@@ -20,6 +20,8 @@ const BINARYEN_AARCH64_LINUX_SH: &str = include_str!("../scripts/binaryen-aarch6
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86")))]
 const BINARYEN_X86_64_LINUX_SH: &str = include_str!("../scripts/binaryen-x86_64-linux.sh");
 
+const IMAGE_EXIF_TOOL_SH: &str = include_str!("../scripts/Image-ExifTool.sh");
+
 use clap::builder::PossibleValue;
 
 #[derive(Clone, Debug, PartialOrd, PartialEq)]
@@ -28,11 +30,18 @@ pub enum Fix {
     Rust,
     Wasm,
     WasmOpt,
+    Exiftool,
 }
 
 impl clap::ValueEnum for Fix {
     fn value_variants<'a>() -> &'a [Self] {
-        &[Self::All, Self::Rust, Self::Wasm, Self::WasmOpt]
+        &[
+            Self::All,
+            Self::Rust,
+            Self::Wasm,
+            Self::WasmOpt,
+            Self::Exiftool,
+        ]
     }
 
     fn to_possible_value(&self) -> Option<PossibleValue> {
@@ -41,6 +50,7 @@ impl clap::ValueEnum for Fix {
             Self::Rust => Some(PossibleValue::new("rust")),
             Self::Wasm => Some(PossibleValue::new("wasm")),
             Self::WasmOpt => Some(PossibleValue::new("wasm-opt")),
+            Self::Exiftool => Some(PossibleValue::new("exiftool")),
         }
     }
 }
@@ -70,24 +80,32 @@ pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
         tracing::error!("rustup-1.29.0 is not installed");
     }
 
-    if installed_components.contains(&"cargo-1.94.0".into()) {
+    if installed_components.contains(&"cargo-1.95.0".into()) {
         tracing::info!("cargo up to date!");
     } else if fix.contains(&Fix::Rust) || fix_all {
         update_cargo()?;
     } else {
-        tracing::error!("cargo-1.94.0 is not installed");
+        tracing::error!("cargo-1.95.0 is not installed");
     }
 
     if fix.contains(&Fix::Wasm) || fix_all {
         add_wasm_targets()?;
     }
 
-    if installed_components.contains(&"wasm-opt-128".into()) {
+    if installed_components.contains(&"wasm-opt-129".into()) {
         tracing::info!("wasm-opt up to date!");
     } else if fix.contains(&Fix::WasmOpt) || fix_all {
         install_wasm_opt()?;
     } else {
-        tracing::error!("wasm-opt-128 is not installed");
+        tracing::error!("wasm-opt-129 is not installed");
+    }
+
+    if installed_components.contains(&"exiftool-13.58".into()) {
+        tracing::info!("exiftool up to date!");
+    } else if fix.contains(&Fix::Exiftool) || fix_all {
+        install_exiftool()?;
+    } else {
+        tracing::error!("exiftool-13.58 is not installed");
     }
 
     Ok(())
@@ -126,7 +144,21 @@ pub fn installed_components() -> anyhow::Result<Vec<String>> {
         && let Ok(stdout) = std::str::from_utf8(&output.stdout)
         && let Some(version) = stdout.split(' ').nth(2)
     {
-        list.push(format!("wasm-opt-{version}",));
+        list.push(format!("wasm-opt-{version}"));
+    }
+
+    let exiftool_path = home_dir()
+        .expect("home dir doesn't exist")
+        .join(".ordinary")
+        .join("bin")
+        .join("exiftool")
+        .join("exiftool");
+
+    if let Ok(output) = Command::new(exiftool_path).args(["-ver"]).output()
+        && output.status.success()
+        && let Ok(stdout) = std::str::from_utf8(&output.stdout)
+    {
+        list.push(format!("exiftool-{}", stdout.trim()));
     }
 
     if let Ok(output) = Command::new("pnpm").args(["--version"]).output()
@@ -226,7 +258,22 @@ pub fn install_wasm_opt() -> anyhow::Result<()> {
             trace_stdio(&output)?;
         }
         Err(err) => {
-            tracing::error!("failed to install rust: {}", err);
+            tracing::error!("failed to install wasm-opt: {}", err);
+        }
+    }
+
+    Ok(())
+}
+
+pub fn install_exiftool() -> anyhow::Result<()> {
+    tracing::info!("installing exiftool...");
+
+    match Command::new("sh").args(["-c", IMAGE_EXIF_TOOL_SH]).output() {
+        Ok(output) => {
+            trace_stdio(&output)?;
+        }
+        Err(err) => {
+            tracing::error!("failed to install exiftool: {}", err);
         }
     }
 

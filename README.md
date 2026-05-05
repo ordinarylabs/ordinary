@@ -90,7 +90,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 cargo install ordinary@0.6.0-pre.9
 
 ## system components
-oridnary doctor --fix wasm,wasm-opt
+oridnary doctor --fix wasm,wasm-opt,exiftool
 ```
 
 ### Build

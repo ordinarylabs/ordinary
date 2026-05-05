@@ -1333,6 +1333,14 @@ pub struct AssetsConfig {
     #[serde(default)]
     pub append_html_ext: Option<bool>,
 
+    /// will not strip the exif data from images.
+    ///
+    /// Important: only use if you want all metadata (including
+    /// location data) on your photos.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub preserve_exif: Option<bool>,
+
     /// content security policy for HTML assets
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]

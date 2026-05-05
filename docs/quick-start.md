@@ -15,7 +15,7 @@ cargo install ordinary@0.6.0-pre.9
 ## Install Components
 
 ```sh
-ordinary doctor --fix wasm,wasm-opt -v
+ordinary doctor --fix wasm,wasm-opt,exiftool -v
 ```
 
 ## Create an App

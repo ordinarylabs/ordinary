@@ -21,7 +21,7 @@ repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
 edition = "2024"
 authors = ["Ordinary Labs LLC"]
-rust-version = "1.94.0"
+rust-version = "1.95.0"
 
 
 [workspace.dependencies]
