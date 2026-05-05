@@ -1,7 +1,7 @@
 use crate::{OrdinaryConfig, TemplateConfig, TemplateRef, TemplateRefField};
 use anyhow::bail;
 use hashbrown::{HashMap, HashSet};
-use ordinary_types::{Field, Kind};
+use ordinary_types::{Field, Kind, json_to_flexbuffer_vec};
 use regex::Regex;
 use tracing::Span;
 
@@ -121,8 +121,22 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
 
         let mut set = HashSet::new();
 
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder_vec = builder.start_vector();
+
         for global in globals {
-            // todo: check kind against serde_json::Value
+            match global.kind {
+                Kind::List { .. } | Kind::Object { .. } => {
+                    tracing::error!(name = %global.name, "cannot include nested structures in global");
+                    bail!(
+                        "cannot include nested structures in global '{}'",
+                        global.name
+                    );
+                }
+                _ => (),
+            }
+
+            json_to_flexbuffer_vec(&global.kind, &global.value, &mut builder_vec)?;
 
             if set.contains(&global.name) {
                 tracing::error!(name = %global.name, "globals cannot have duplicated names");
@@ -213,12 +227,23 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
 
                     let mut set = HashSet::new();
 
+                    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+                    let mut builder_vec = builder.start_vector();
+
                     for field in template_fields {
-                        // todo: check kind against serde_json::Value
+                        match field.kind {
+                            Kind::List { .. } | Kind::Object { .. } => {
+                                tracing::error!(name = %field.name, "cannot include nested structures in template field");
+                                bail!("template: {} ({}) -- cannot include nested structures in template field '{}'", template.name, template.idx, field.name);
+                            },
+                            _ => ()
+                        }
+
+                        json_to_flexbuffer_vec(&field.kind, &field.value, &mut builder_vec)?;
 
                         if set.contains(&field.name) {
                             tracing::error!(name = %field.name, "fields cannot have duplicated names");
-                            bail!("fields cannot have duplicated names '{}'", field.name);
+                            bail!("template: {} ({}) -- fields cannot have duplicated names '{}'", template.name, template.idx, field.name);
                         }
                         set.insert(field.name.clone());
                     }

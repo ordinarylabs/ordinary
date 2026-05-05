@@ -32,6 +32,7 @@ fs-err.workspace = true
 utoipa = { workspace = true, optional = true }
 tracing.workspace = true
 regex.workspace = true
+flexbuffers.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"
