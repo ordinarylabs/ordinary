@@ -637,33 +637,6 @@ struct {struct_name}<'a> {{"
         top_level_fields.push(("models".into(), format!("{struct_name}<'a>")));
     }
 
-    if let Some(fields) = template_config.fields {
-        let prefix = format!("{}TemplateFields", template_config.name.to_pascal_case());
-
-        top_level_fields.push(("template".to_string(), format!("{prefix}<'a>")));
-
-        let mut str_struct_def = format!(
-            r"#[derive(Serialize, Clone)]
-struct {}<'a> {{",
-            &prefix
-        );
-        let mut str_struct_fill = format!("let template = {} {{", &prefix);
-
-        for field in fields {
-            str_struct_def = format!("{}\n   {}: &'a str,", str_struct_def, field.name);
-            str_struct_fill = format!(
-                "{}\n      {}: r#\"{}\"#,",
-                str_struct_fill, field.name, field.value
-            );
-        }
-
-        str_struct_def = format!("{str_struct_def}\n}}");
-        str_struct_fill = format!("{str_struct_fill}\n    }};");
-
-        structs.push(str_struct_def);
-        filled_structs.push(str_struct_fill);
-    }
-
     if let Some(error_config) = error_config
         && error_config.template == template_config.name
     {
@@ -791,6 +764,7 @@ let globals_vec = flexbuffers::Reader::get_root(globals_bytes).unwrap().as_vecto
 let globals = {} {{",
             &prefix
         );
+        special_param_idx += 1;
 
         for (i, global_ref) in globals.iter().enumerate() {
             if let Some(global) = global_vars.get(global_ref)
@@ -802,6 +776,43 @@ let globals = {} {{",
                 str_struct_fill = format!(
                     "{str_struct_fill}\n      {}: globals_vec.idx({}){},",
                     global.name, i, accessor
+                );
+            }
+        }
+
+        str_struct_def = format!("{str_struct_def}\n}}");
+        str_struct_fill = format!("{str_struct_fill}\n    }};");
+
+        structs.push(str_struct_def);
+        filled_structs.push(str_struct_fill);
+    }
+
+    if let Some(fields) = template_config.fields {
+        let prefix = format!("{}TemplateFields", template_config.name.to_pascal_case());
+
+        top_level_fields.push(("template".to_string(), format!("{prefix}<'a>")));
+
+        let mut str_struct_def = format!(
+            r"#[derive(Serialize, Clone)]
+struct {}<'a> {{",
+            &prefix
+        );
+        let mut str_struct_fill = format!(
+            r"
+let template_bytes = root.as_vector().idx({special_param_idx}).as_blob().0;
+let template_vec = flexbuffers::Reader::get_root(template_bytes).unwrap().as_vector();
+let template = {} {{",
+            &prefix
+        );
+
+        for (i, field) in fields.iter().enumerate() {
+            if let Some(accessor) = field.kind.to_flexbuffer_accessor() {
+                let (str_type, _) = field.kind.to_stringified_type_w_lifetime("", "a", false);
+
+                str_struct_def = format!("{str_struct_def}\n   {}: {},", field.name, str_type);
+                str_struct_fill = format!(
+                    "{str_struct_fill}\n      {}: template_vec.idx({}){},",
+                    field.name, i, accessor
                 );
             }
         }

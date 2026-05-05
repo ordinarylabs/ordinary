@@ -977,11 +977,8 @@ pub struct TemplateField {
     pub name: String,
     /// Specifies the type of the value.
     pub kind: Kind,
-    /// Validated by `kind` at build time.
-    ///
-    /// Fixed to `String` type for now.
-    pub value: String,
-    // todo: pub value: serde_json::Value;
+    /// JSON value for template field.
+    pub value: serde_json::Value,
 }
 
 /// Query expression to be used in template bindings.
@@ -1415,10 +1412,7 @@ pub struct Global {
     pub name: String,
     /// Type definition for the global variable.
     pub kind: Kind,
-    /// Value of the global constant (validated by against the `kind`
-    /// at build time).
-    ///
-    /// Fixed to `String` type for now.
+    /// JSON value of the global constant.
     pub value: serde_json::Value,
 }
 

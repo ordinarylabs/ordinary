@@ -122,6 +122,8 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
         let mut set = HashSet::new();
 
         for global in globals {
+            // todo: check kind against serde_json::Value
+
             if set.contains(&global.name) {
                 tracing::error!(name = %global.name, "globals cannot have duplicated names");
                 bail!("globals cannot have duplicated names '{}'", global.name);
@@ -209,7 +211,17 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                         bail!("template: {} ({}) -- empty 'fields' serves no purpose", template.name, template.idx);
                     }
 
-                    todo!("validate fields")
+                    let mut set = HashSet::new();
+
+                    for field in template_fields {
+                        // todo: check kind against serde_json::Value
+
+                        if set.contains(&field.name) {
+                            tracing::error!(name = %field.name, "fields cannot have duplicated names");
+                            bail!("fields cannot have duplicated names '{}'", field.name);
+                        }
+                        set.insert(field.name.clone());
+                    }
                 }
 
                 if let Some(template_content) = &template.content {

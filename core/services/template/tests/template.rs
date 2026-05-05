@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use bytes::Bytes;
 use hashbrown::HashMap;
 use http::StatusCode;
 use ordinary_auth::Auth;
@@ -89,7 +88,8 @@ fn integration() -> Result<(), Box<dyn Error>> {
         auth,
         &model_map,
         &content_map,
-        Bytes::new(),
+        None,
+        None,
         Engine::default(),
         storage,
     )?;
