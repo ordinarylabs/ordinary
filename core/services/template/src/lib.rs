@@ -248,6 +248,8 @@ pub struct Template {
     pub cache_control: Option<String>,
     pub csp: Arc<RwLock<Option<HeaderValue>>>,
 
+    globals: Bytes,
+
     engine: Engine,
     module: Arc<RwLock<Option<Module>>>,
 
@@ -274,6 +276,8 @@ impl Template {
         auth: Arc<Auth>,
         model_map: &HashMap<String, ModelConfig>,
         content_map: &HashMap<String, ContentDefinition>,
+
+        globals: Bytes,
 
         engine: Engine,
         storage: Arc<Storage>,
@@ -584,6 +588,8 @@ impl Template {
             engine,
             module,
             storage,
+
+            globals,
 
             queries: if queries.is_empty() {
                 None
@@ -1014,6 +1020,8 @@ impl Template {
         }
 
         vec_builder.push(host);
+        vec_builder.push(flexbuffers::Blob(self.globals.as_ref()));
+
         vec_builder.end_vector();
 
         Ok(Bytes::copy_from_slice(builder.view()))

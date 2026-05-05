@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use heck::{ToPascalCase, ToSnakeCase};
 use ordinary_config::{
-    AuthConfig, ContentDefinition, ErrorConfig, ModelConfig, TemplateConfig, TemplateRef,
+    AuthConfig, ContentDefinition, ErrorConfig, Global, ModelConfig, TemplateConfig, TemplateRef,
     TemplateRefField, TemplateRefFieldBind,
 };
 use ordinary_types::{Field, Kind};
@@ -388,7 +388,7 @@ pub fn generate_template_renderers(
     template_config: TemplateConfig,
     content_def_map: &BTreeMap<String, ContentDefinition>,
     model_config_map: &BTreeMap<String, ModelConfig>,
-    global_vars: &BTreeMap<String, String>,
+    global_vars: &BTreeMap<String, Global>,
     error_config: &Option<ErrorConfig>,
     auth_config: &Option<AuthConfig>,
 ) -> (String, String) {
@@ -637,33 +637,6 @@ struct {struct_name}<'a> {{"
         top_level_fields.push(("models".into(), format!("{struct_name}<'a>")));
     }
 
-    if let Some(globals) = template_config.globals {
-        let prefix = format!("{}TemplateGlobals", template_config.name.to_pascal_case());
-
-        top_level_fields.push(("globals".to_string(), format!("{prefix}<'a>")));
-
-        let mut str_struct_def = format!(
-            r"#[derive(Serialize, Clone)]
-struct {}<'a> {{",
-            &prefix
-        );
-        let mut str_struct_fill = format!("let globals = {} {{", &prefix);
-
-        for global in globals {
-            str_struct_def = format!("{str_struct_def}\n   {global}: &'a str,");
-
-            if let Some(value) = global_vars.get(&global) {
-                str_struct_fill = format!("{str_struct_fill}\n      {global}: r#\"{value}\"#,");
-            }
-        }
-
-        str_struct_def = format!("{str_struct_def}\n}}");
-        str_struct_fill = format!("{str_struct_fill}\n    }};");
-
-        structs.push(str_struct_def);
-        filled_structs.push(str_struct_fill);
-    }
-
     if let Some(fields) = template_config.fields {
         let prefix = format!("{}TemplateFields", template_config.name.to_pascal_case());
 
@@ -783,6 +756,63 @@ struct {struct_name}<'a> {{"
         special_param_idx += 1;
     }
 
+    if idx_set.contains(&special_param_idx) {
+        tracing::warn!(
+            "duplicate index '{}'. will cause errors at runtime",
+            special_param_idx
+        );
+    }
+    idx_set.insert(special_param_idx);
+
+    let host_access = format!("root.as_vector().idx({special_param_idx}).as_str()");
+    special_param_idx += 1;
+
+    let mut top_level_interior =
+        "\n    domain: &'a str,\n  version: &'a str,\n  canonical: &'a str,\n  generator: &'a str,\n  host: &'a str,"
+            .to_string();
+    let mut guts = format!(
+        "    domain: \"{domain}\",\n   version: \"{version}\",\n   canonical: \"{canonical}\",\n   generator: \"{generator}\",\n   host: {host_access},"
+    );
+
+    if let Some(globals) = template_config.globals {
+        let prefix = format!("{}TemplateGlobals", template_config.name.to_pascal_case());
+
+        top_level_fields.push(("globals".to_string(), format!("{prefix}<'a>")));
+
+        let mut str_struct_def = format!(
+            r"#[derive(Serialize, Clone)]
+struct {}<'a> {{",
+            &prefix
+        );
+        let mut str_struct_fill = format!(
+            r"
+let globals_bytes = root.as_vector().idx({special_param_idx}).as_blob().0;
+let globals_vec = flexbuffers::Reader::get_root(globals_bytes).unwrap().as_vector();
+let globals = {} {{",
+            &prefix
+        );
+
+        for (i, global_ref) in globals.iter().enumerate() {
+            if let Some(global) = global_vars.get(global_ref)
+                && let Some(accessor) = global.kind.to_flexbuffer_accessor()
+            {
+                let (str_type, _) = global.kind.to_stringified_type_w_lifetime("", "a", false);
+
+                str_struct_def = format!("{str_struct_def}\n   {}: {},", global.name, str_type);
+                str_struct_fill = format!(
+                    "{str_struct_fill}\n      {}: globals_vec.idx({}){},",
+                    global.name, i, accessor
+                );
+            }
+        }
+
+        str_struct_def = format!("{str_struct_def}\n}}");
+        str_struct_fill = format!("{str_struct_fill}\n    }};");
+
+        structs.push(str_struct_def);
+        filled_structs.push(str_struct_fill);
+    }
+
     let mut str_structs = String::new();
     let mut str_filled_structs = String::new();
 
@@ -793,23 +823,6 @@ struct {struct_name}<'a> {{"
     for str_filled_struct in filled_structs {
         str_filled_structs = format!("  {str_filled_structs}{str_filled_struct}\n");
     }
-
-    if idx_set.contains(&special_param_idx) {
-        tracing::warn!(
-            "duplicate index '{}'. will cause errors at runtime",
-            special_param_idx
-        );
-    }
-    idx_set.insert(special_param_idx);
-
-    let host_access = format!("root.as_vector().idx({special_param_idx}).as_str()");
-
-    let mut top_level_interior =
-        "\n    domain: &'a str,\n  version: &'a str,\n  canonical: &'a str,\n  generator: &'a str,\n  host: &'a str,"
-            .to_string();
-    let mut guts = format!(
-        "    domain: \"{domain}\",\n   version: \"{version}\",\n   canonical: \"{canonical}\",\n   generator: \"{generator}\",\n   host: {host_access},"
-    );
 
     for (field_name, struct_name) in top_level_fields {
         top_level_interior = format!("{top_level_interior}  {field_name}: {struct_name},\n");

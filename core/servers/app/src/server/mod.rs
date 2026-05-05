@@ -53,7 +53,7 @@ use tokio::net::TcpListener;
 use ordinary_action::{Action, Engine, PrivilegedComponents};
 use ordinary_config::{ActionTrigger, HttpMethod, OrdinaryConfig};
 use ordinary_template::{Template, TemplateResult};
-use ordinary_types::ContentObject;
+use ordinary_types::{ContentObject, json_to_flexbuffer_vec};
 use serde::{Deserialize, Serialize};
 
 use tower::ServiceBuilder;
@@ -419,6 +419,14 @@ impl OrdinaryAppServer {
             let mut error_template_idx = None;
             let mut mfa_totp_template_idx = None;
 
+            let mut globals_map = HashMap::new();
+
+            if let Some(globals) = &config.globals {
+                for global in globals {
+                    globals_map.insert(global.name.clone(), global.clone());
+                }
+            }
+
             if let Some(mut template_configs) = config.templates.clone() {
                 template_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
 
@@ -449,6 +457,27 @@ impl OrdinaryAppServer {
                             }
                         });
 
+                        let mut globals =
+                            flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+                        let mut globals_vec = globals.start_vector();
+
+                        if let Some(template_globals) = &template_config.globals {
+                            for template_global in template_globals {
+                                if let Some(global) = globals_map.get(template_global)
+                                    && let Err(err) = json_to_flexbuffer_vec(
+                                        &global.kind,
+                                        &global.value,
+                                        &mut globals_vec,
+                                    )
+                                {
+                                    tracing::error!(%err);
+                                }
+                            }
+                        }
+
+                        globals_vec.end_vector();
+                        let template_globals = Bytes::copy_from_slice(globals.view());
+
                         Template::new(
                             &config.domain,
                             secure,
@@ -457,6 +486,7 @@ impl OrdinaryAppServer {
                             auth.clone(),
                             &model_map,
                             &content_map,
+                            template_globals.clone(),
                             engine.clone(),
                             storage.clone(),
                         )

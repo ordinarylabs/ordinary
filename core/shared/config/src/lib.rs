@@ -1419,8 +1419,7 @@ pub struct Global {
     /// at build time).
     ///
     /// Fixed to `String` type for now.
-    pub value: String,
-    // todo: pub value: serde_json::Value;
+    pub value: serde_json::Value,
 }
 
 /// Where Ordinary will look for the secret.

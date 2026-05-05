@@ -147,7 +147,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
         globals: Some(vec![Global {
             name: "author".to_string(),
             kind: Kind::String,
-            value: "Your Name".to_string(),
+            value: "Your Name".into(),
         }]),
 
         fragments: Some(FragmentsConfig {

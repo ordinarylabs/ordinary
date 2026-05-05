@@ -429,9 +429,9 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
 
                 let mut global_vars = BTreeMap::new();
 
-                if let Some(globals) = config.globals.clone() {
+                if let Some(globals) = &config.globals {
                     for global_var in globals {
-                        global_vars.insert(global_var.name, global_var.value);
+                        global_vars.insert(global_var.name.clone(), global_var.clone());
                     }
                 }
 
