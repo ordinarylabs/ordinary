@@ -102,10 +102,16 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
 
+const V1_JS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/v1/js/index.js"
+));
+
 #[derive(Serialize, Deserialize, Debug)]
 struct ClientEvent {
-    ts: String,
-    lvl: String,
+    timestamp: String,
+    #[serde(skip_serializing)]
+    level: String,
     version: String,
     correlation: String,
     path: String,
@@ -122,7 +128,7 @@ struct ClientEvent {
     #[serde(default)]
     fields: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing)]
-    msg: String,
+    message: String,
 }
 
 #[derive(PartialEq)]
@@ -623,8 +629,8 @@ impl OrdinaryAppServer {
                             for event in events {
                                 #[cfg(tracing_unstable)]
                                 {
-                                    let lvl = event.lvl.as_str();
-                                    let msg = event.msg.as_str();
+                                    let lvl = event.level.as_str();
+                                    let msg = event.message.as_str();
 
                                     if let Ok(value) = serde_json::to_value(&event) {
                                         let event = JsonValuable(value);
@@ -717,6 +723,15 @@ impl OrdinaryAppServer {
                     ),
                 );
             }
+
+            let v1_js = V1_JS.replace("{{ version }}", &config.version);
+
+            router = router.route(
+                "/.ordinary/v1/index.js",
+                get(|| async move {
+                    (StatusCode::OK, [(CONTENT_TYPE, "text/javascript")], v1_js).into_response()
+                }),
+            );
 
             if state.config.auth.is_some() {
                 router = router // token

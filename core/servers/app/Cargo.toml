@@ -16,6 +16,7 @@ description = "Application server for Ordinary"
 license = "AGPL-3.0-only"
 readme = "README.md"
 categories = []
+include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/static"]
 
 [features]
 default = ["server", "client"]
