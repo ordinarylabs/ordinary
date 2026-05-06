@@ -7,8 +7,10 @@ use anyhow::bail;
 use clap::Subcommand;
 use fs_err::File;
 use ordinary_build::PercentageDisplay;
+use std::env::home_dir;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::SystemTime;
 use uuid::Uuid;
 
@@ -44,6 +46,10 @@ pub enum Utils {
     Markdown {
         #[command(subcommand)]
         markdown: Markdown,
+    },
+    Exif {
+        #[command(subcommand)]
+        exif: Exif,
     },
 }
 
@@ -92,6 +98,16 @@ pub enum Markdown {
         /// if `true` escape all HTML in the Markdown file
         #[arg(short, long, default_value_t = false)]
         safe: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Exif {
+    /// [`exiftool`](https://exiftool.org) command
+    Tool {
+        /// `exiftool` args: <https://exiftool.org/exiftool_pod.html>
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
     },
 }
 
@@ -147,6 +163,40 @@ impl Utils {
                         let mut file = File::create(path)?;
                         pulldown_cmark::html::write_html_io(&mut file, parser)?;
                         file.flush()?;
+                    }
+                }
+            },
+            Self::Exif { exif } => match exif {
+                Exif::Tool { args } => {
+                    let exiftool_path = home_dir()
+                        .expect("home dir doesn't exist")
+                        .join(".ordinary")
+                        .join("bin")
+                        .join("exiftool")
+                        .join("exiftool");
+
+                    if !exiftool_path.exists() {
+                        bail!(
+                            "`exiftool` not installed — for install, run `ordinary doctor --fix exiftool`"
+                        );
+                    }
+
+                    let output = Command::new(exiftool_path).args(args).output()?;
+
+                    if output.status.success() {
+                        for line in std::str::from_utf8(&output.stderr)?.split('\n') {
+                            if !line.trim().is_empty() {
+                                tracing::info!(stderr = %line);
+                            }
+                        }
+                        println!("{}", std::str::from_utf8(&output.stdout)?);
+                    } else {
+                        for line in std::str::from_utf8(&output.stderr)?.split('\n') {
+                            if !line.trim().is_empty() {
+                                tracing::error!(stderr = %line);
+                            }
+                        }
+                        println!("{}", std::str::from_utf8(&output.stdout)?);
                     }
                 }
             },
