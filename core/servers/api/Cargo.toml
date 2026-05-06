@@ -89,6 +89,7 @@ hyper-util.workspace = true
 x25519-dalek.workspace = true
 chacha20poly1305.workspace = true
 fs-err = { workspace = true }
+url.workspace = true
 
 # client
 reqwest = { workspace = true, optional = true }

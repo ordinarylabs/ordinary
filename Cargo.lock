@@ -5147,6 +5147,7 @@ dependencies = [
  "tower",
  "tower-http",
  "tracing",
+ "url",
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
@@ -5199,6 +5200,7 @@ dependencies = [
  "tower-service",
  "tracing",
  "trust-dns-resolver",
+ "url",
  "uuid",
  "x25519-dalek",
 ]

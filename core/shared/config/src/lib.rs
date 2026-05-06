@@ -1297,7 +1297,8 @@ pub struct AssetsConfig {
     /// Relative path to assets directory.
     pub dir_path: String,
 
-    /// Note: must start with a `/` and cannot end with a `/`.
+    /// Note: must start with a `/` and cannot end with a `/` unless
+    /// `/` is the entire route.
     #[serde(default = "AssetsConfig::default_base_route")]
     pub base_route: String,
 

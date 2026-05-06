@@ -291,7 +291,7 @@ impl OrdinaryAppServer {
             });
 
             if let Some(mut integration_configs) = config.integrations.clone() {
-                integration_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+                integration_configs.sort_by_key(|a| a.idx);
 
                 for (i, config) in integration_configs.iter().enumerate() {
                     if i != config.idx as usize {
@@ -350,7 +350,7 @@ impl OrdinaryAppServer {
             }
 
             if let Some(mut action_configs) = config.actions.clone() {
-                action_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+                action_configs.sort_by_key(|a| a.idx);
 
                 actions = action_configs
                     .par_iter()
@@ -428,7 +428,7 @@ impl OrdinaryAppServer {
             }
 
             if let Some(mut template_configs) = config.templates.clone() {
-                template_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+                template_configs.sort_by_key(|a| a.idx);
 
                 templates = template_configs
                     .par_iter()
@@ -1356,23 +1356,31 @@ impl OrdinaryAppServer {
 
         async {
             if let Some(assets_config) = &self.config.assets {
+                let segments = path.split('/');
+
+                for segment in segments {
+                    let escaped_segment: String =
+                        url::form_urlencoded::byte_serialize(segment.as_bytes()).collect();
+
+                    if segment != escaped_segment {
+                        bail!("path segment '{segment}' is not url safe");
+                    }
+                }
+
                 let mut no_compress = false;
 
-                let mime = if let Some(ext) = Path::new(path).extension() {
-                    let ext_str = ext.to_str();
-                    let ext_str = ext_str.unwrap_or_default().to_owned();
-
+                let mime = if let Some(ext_str) = path.rsplit_once('.').map(|(_, ext)| ext) {
                     if !self
                         .limits
                         .storage
                         .assets
                         .allowed_extensions
-                        .contains(&ext_str)
+                        .contains(&ext_str.to_string())
                     {
                         bail!("extension '.{ext_str}' is not allowed");
                     }
 
-                    match ext_str.as_str() {
+                    match ext_str {
                         "otf" => {
                             no_compress = true;
                             Mime::from_str("font/otf")?

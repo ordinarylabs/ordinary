@@ -180,7 +180,7 @@ fn minify(
             path.set_extension(ext);
         }
 
-        let mut file = fs_err::File::create(path)?;
+        let mut file = File::create(path)?;
         file.write_all(minified.as_bytes())?;
         file.flush()?;
 

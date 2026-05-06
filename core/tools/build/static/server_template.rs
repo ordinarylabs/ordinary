@@ -13,7 +13,7 @@ const EMPTY: &'static [u8] = &[];
 macro_rules! sort {
     ($v:expr, $f:ident) => {{
         let mut v = $v.clone();
-        v.sort_by(|a, b| a.$f.cmp(&b.$f));
+        v.sort_by_key(|a| a.$f);
         v
     }};
 }

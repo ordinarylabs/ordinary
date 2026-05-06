@@ -3,13 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::client::{OrdinaryApiClient, compress_zstd, traverse};
-use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use fs_err::read_to_string;
 use ordinary_config::{AssetsConfig, OrdinaryConfig};
 use parking_lot::Mutex;
 
-use std::path::{Path, PathBuf};
+use anyhow::bail;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 fn get_post_process_path(
@@ -53,72 +53,113 @@ async fn make_write_req(
     real_path: &PathBuf,
     src_path: &Path,
 ) -> anyhow::Result<()> {
-    let Some(src_path) = src_path.to_str() else {
-        bail!("failed to get str from src_path");
-    };
+    if let Some(assets_config) = &config.assets {
+        if src_path.ends_with(".DS_Store") {
+            tracing::warn!("ignoring .DS_Store");
+            return Ok(());
+        }
 
-    if src_path.ends_with(".DS_Store") {
-        tracing::warn!("ignoring .DS_Store");
-        return Ok(());
-    }
+        let dir_path_components = Path::new(&assets_config.dir_path)
+            .components()
+            .filter(|c| matches!(c, Component::Normal(_)))
+            .collect::<Vec<_>>();
+        let src_path_components = src_path
+            .components()
+            .filter(|c| matches!(c, Component::Normal(_)))
+            .collect::<Vec<_>>();
 
-    tracing::info!(path = %real_path.display(), "writing...");
+        let mut path = String::new();
+        let last = src_path_components.len() - 1;
 
-    let content = fs_err::read(real_path)?;
+        for (i, component) in src_path_components.iter().enumerate() {
+            if let Some(dir_path_component) = dir_path_components.get(i)
+                && dir_path_component == component
+            {
+                continue;
+            }
 
-    let no_compress = if let Some(ext) = real_path.extension()
-        && let Some(ext) = ext.to_str()
-    {
-        matches!(
-            ext,
-            "otf"
-                | "ttf"
-                | "woff"
-                | "woff2"
-                | "png"
-                | "apng"
-                | "gif"
-                | "jpg"
-                | "jpeg"
-                | "bmp"
-                | "tif"
-                | "tiff"
-                | "webp"
-                | "avif"
-                | "ico"
-                | "pdf"
-        )
-    } else {
-        false
-    };
+            if let Component::Normal(str) = component
+                && let Some(str) = str.to_str()
+            {
+                let escaped: String =
+                    url::form_urlencoded::byte_serialize(str.as_bytes()).collect();
 
-    let mut request = api_client
-        .client
-        .put(format!("{}/v1/assets", api_client.addr))
-        .query(&[("d", config.domain.as_str()), ("p", src_path)])
-        .header(
-            "Authorization",
-            format!("Bearer {}", b64.encode(access_token)),
-        );
+                if str != escaped {
+                    bail!("path component '{str}' is not URL safe and has been skipped.");
+                }
 
-    if let Some(correlation_id) = correlation_id {
-        request = request.header("x-correlation-id", correlation_id);
-    }
+                if i == last {
+                    path = format!("{path}{str}");
+                } else {
+                    path = format!("{path}{str}/");
+                }
+            }
+        }
 
-    if no_compress {
-        request = request.body(content);
-    } else {
-        request = request
-            .body(compress_zstd(&content[..])?)
-            .header("Content-Encoding", "zstd");
-    }
+        tracing::info!(path = %real_path.display(), "writing...");
 
-    let status = request.send().await?.status();
+        let content = fs_err::read(real_path)?;
 
-    if status.is_success() {
-        tracing::info!(path = %src_path, "write complete.");
-    } else {
-        tracing::error!(%status, path = %src_path, "failed to write.");
+        let no_compress = if let Some(ext) = real_path.extension()
+            && let Some(ext) = ext.to_str()
+        {
+            matches!(
+                ext,
+                "otf"
+                    | "ttf"
+                    | "woff"
+                    | "woff2"
+                    | "png"
+                    | "apng"
+                    | "gif"
+                    | "jpg"
+                    | "jpeg"
+                    | "bmp"
+                    | "tif"
+                    | "tiff"
+                    | "webp"
+                    | "avif"
+                    | "ico"
+                    | "pdf"
+            )
+        } else {
+            false
+        };
+
+        let mut request = api_client
+            .client
+            .put(format!("{}/v1/assets", api_client.addr))
+            .query(&[("d", config.domain.as_str()), ("p", &path)])
+            .header(
+                "Authorization",
+                format!("Bearer {}", b64.encode(access_token)),
+            );
+
+        if let Some(correlation_id) = correlation_id {
+            request = request.header("x-correlation-id", correlation_id);
+        }
+
+        if no_compress {
+            request = request.body(content);
+        } else {
+            request = request
+                .body(compress_zstd(&content[..])?)
+                .header("Content-Encoding", "zstd");
+        }
+
+        let status = request.send().await?.status();
+
+        let route = if assets_config.base_route == "/" {
+            format!("/{path}")
+        } else {
+            format!("{}/{path}", assets_config.base_route)
+        };
+
+        if status.is_success() {
+            tracing::info!(%route, "write complete.");
+        } else {
+            tracing::error!(%status, %route, "failed to write.");
+        }
     }
 
     Ok(())
@@ -143,7 +184,7 @@ pub async fn write(
         let correlation_id = api_client.correlation_id.map(|id| id.to_string());
         let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
-        make_write_req(
+        if let Err(err) = make_write_req(
             api_client,
             &config,
             correlation_id,
@@ -151,7 +192,10 @@ pub async fn write(
             &real_path,
             &path,
         )
-        .await?;
+        .await
+        {
+            tracing::error!(%err);
+        }
     } else {
         tracing::warn!("no \"assets\" field in ordinary.json");
     }
@@ -197,7 +241,7 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
         let paths = paths.lock().clone();
 
         for (src_path, real_path) in paths {
-            make_write_req(
+            if let Err(err) = make_write_req(
                 api_client,
                 &config,
                 Some(correlation_id.clone()),
@@ -205,7 +249,10 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
                 &real_path,
                 &src_path,
             )
-            .await?;
+            .await
+            {
+                tracing::error!(%err);
+            }
         }
     } else {
         tracing::warn!("no \"assets\" field in ordinary.json");
