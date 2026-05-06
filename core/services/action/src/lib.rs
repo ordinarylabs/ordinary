@@ -175,7 +175,7 @@ impl Action {
                             encrypted: None,
                             compressed: None,
                         });
-                        fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+                        fields.sort_by_key(|a| a.idx);
 
                         allowed_model_ops.insert(model_config.idx, (ops.clone(), fields));
                     }

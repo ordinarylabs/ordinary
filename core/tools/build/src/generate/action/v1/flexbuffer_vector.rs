@@ -66,7 +66,7 @@ fn struct_to_vec_push(
 ) -> String {
     let mut block = format!("let mut {name}_vec = {parent_name}.start_vector();");
 
-    fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+    fields.sort_by_key(|a| a.idx);
 
     for field in fields {
         match field.kind {
@@ -105,15 +105,11 @@ fn struct_to_vec_push(
                     block, name, name, field.name
                 );
             }
-            Kind::String => {
-                if cow_str {
-                    block = format!(
-                        "{}\n   {}_vec.push({}.{}.as_ref());",
-                        block, name, name, field.name
-                    );
-                } else {
-                    block = format!("{}\n   {}_vec.push({}.{});", block, name, name, field.name);
-                }
+            Kind::String if cow_str => {
+                block = format!(
+                    "{}\n   {}_vec.push({}.{}.as_ref());",
+                    block, name, name, field.name
+                );
             }
             _ => {
                 block = format!("{}\n   {}_vec.push({}.{});", block, name, name, field.name);
@@ -135,7 +131,7 @@ fn flex_to_struct_fill(
     is_read: bool,
     idx_chain: &[u8],
 ) -> anyhow::Result<String> {
-    fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+    fields.sort_by_key(|a| a.idx);
 
     let mut struct_fill = String::new();
 
@@ -247,7 +243,7 @@ fn fields_to_struct(
     include_refs: bool,
     is_read: bool,
 ) -> (String, Vec<String>, String) {
-    fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+    fields.sort_by_key(|a| a.idx);
 
     let mut struct_def = String::new();
     let mut nested_structs = vec![];
@@ -383,7 +379,7 @@ fn fields_to_struct_lifetime(
     is_write: bool,
     cow_str: bool,
 ) -> (String, Vec<String>, String) {
-    fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+    fields.sort_by_key(|a| a.idx);
 
     let mut struct_def = String::new();
     let mut nested_structs = vec![];
@@ -813,7 +809,7 @@ declare namespace Ordinary {
 
                 (struct_name, fill)
             } else if let Some(accessor) = action_config.accepts.to_flexbuffer_accessor() {
-                (accepts_type_name, format!("args{accessor}.into()",))
+                (accepts_type_name, format!("args{accessor}.into()"))
             } else {
                 (accepts_type_name, "INVALID_ACCESSOR".into())
             };
@@ -2725,7 +2721,7 @@ pub fn search_{}_content(field: u8, value: Search) -> Result<Vec<{}>, Box<dyn Er
                         (struct_name, fill)
                     } else if let Some(accessor) = integration_config.recv.to_flexbuffer_accessor()
                     {
-                        (recv_type_name, format!("args{accessor}.into()",))
+                        (recv_type_name, format!("args{accessor}.into()"))
                     } else {
                         (recv_type_name, "INVALID_ACCESSOR".into())
                     };

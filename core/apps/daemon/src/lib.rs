@@ -478,7 +478,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
     let mut directives_string = format!("ordinaryd={}", &log_level_str);
 
     for (lib, lvl) in directives {
-        directives_string = format!("{directives_string},{lib}={lvl}",);
+        directives_string = format!("{directives_string},{lib}={lvl}");
     }
 
     let filter = tracing_subscriber::EnvFilter::builder()

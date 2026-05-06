@@ -90,9 +90,9 @@ impl ModelStore {
         let mut auto_ints = vec![];
         let mut cross_refs = HashMap::new();
 
-        model_configs.sort_by(|a, b| a.idx.cmp(&b.idx));
+        model_configs.sort_by_key(|a| a.idx);
         for config in &mut model_configs {
-            config.fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+            config.fields.sort_by_key(|a| a.idx);
         }
 
         let mut model_config_map = HashMap::new();

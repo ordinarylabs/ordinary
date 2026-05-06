@@ -37,7 +37,7 @@ pub async fn items_list(
     tracing::info!("fetching...");
     let mut req = api_client
         .client
-        .get(format!("{}/v1/models/items", api_client.addr,))
+        .get(format!("{}/v1/models/items", api_client.addr))
         .query(&[("d", config.domain), ("i", model_idx.to_string())])
         .header(
             "Authorization",

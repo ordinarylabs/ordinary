@@ -754,7 +754,7 @@ async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), (
 #[tauri::command]
 #[instrument]
 async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
-    match ordinary_modify::project::new(&proj_path.to_string(), &domain.to_string()) {
+    match ordinary_modify::project::new(proj_path, domain) {
         Ok(()) => tracing::info!("new project created!"),
         Err(err) => tracing::error!("{err}"),
     }
@@ -807,7 +807,7 @@ async fn edit_content_def(proj_path: &str, idx: u8, name: &str, fields: &str) ->
 #[tauri::command]
 #[instrument]
 async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
-    match ordinary_modify::content::add_obj(proj_path, &object_json.to_string()) {
+    match ordinary_modify::content::add_obj(proj_path, object_json) {
         Ok(()) => tracing::info!("new content object!"),
         Err(err) => tracing::error!("{err}"),
     }
@@ -818,7 +818,7 @@ async fn new_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
 #[tauri::command]
 #[instrument]
 async fn edit_content_obj(proj_path: &str, object_json: &str) -> Result<(), ()> {
-    match ordinary_modify::content::edit_obj(proj_path, &object_json.to_string()) {
+    match ordinary_modify::content::edit_obj(proj_path, object_json) {
         Ok(()) => tracing::info!("edited content object!"),
         Err(err) => tracing::error!("{err}"),
     }

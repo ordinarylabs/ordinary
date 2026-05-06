@@ -131,7 +131,7 @@ impl Auth {
             invite: None,
         });
 
-        config.access_token.claims.sort_by(|a, b| a.idx.cmp(&b.idx));
+        config.access_token.claims.sort_by_key(|a| a.idx);
 
         let txn = WriteTransaction::new(env.clone())?;
 

@@ -808,7 +808,7 @@ pub fn json_to_flexbuffer_vec(
         Value::Object(v) => {
             if let Kind::Object { name, fields } = &kind {
                 let mut sorted_fields = fields.clone();
-                sorted_fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+                sorted_fields.sort_by_key(|a| a.idx);
 
                 let mut object = vec.start_vector();
 
@@ -897,7 +897,7 @@ pub fn flexbuffer_reader_to_string(
         .to_string(),
         Kind::Object { name: _, fields } => {
             let mut fields = fields.clone();
-            fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+            fields.sort_by_key(|a| a.idx);
 
             let mut map = serde_json::Map::new();
 
@@ -996,7 +996,7 @@ pub fn flexbuffer_reader_to_json(
         }),
         Kind::Object { name: _, fields } => {
             let mut fields = fields.clone();
-            fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+            fields.sort_by_key(|a| a.idx);
 
             let mut map = serde_json::Map::new();
 

@@ -56,9 +56,9 @@ impl ContentStore {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
-        content_defs.sort_by(|a, b| a.idx.cmp(&b.idx));
+        content_defs.sort_by_key(|a| a.idx);
         for def in &mut content_defs {
-            def.fields.sort_by(|a, b| a.idx.cmp(&b.idx));
+            def.fields.sort_by_key(|a| a.idx);
         }
 
         let mut content_def_map = FxHashMap::default();
