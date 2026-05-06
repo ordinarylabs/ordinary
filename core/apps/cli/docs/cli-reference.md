@@ -77,6 +77,10 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary utils css minify`↴](#ordinary-utils-css-minify)
 * [`ordinary utils js`↴](#ordinary-utils-js)
 * [`ordinary utils js minify`↴](#ordinary-utils-js-minify)
+* [`ordinary utils markdown`↴](#ordinary-utils-markdown)
+* [`ordinary utils markdown to-html`↴](#ordinary-utils-markdown-to-html)
+* [`ordinary utils exif`↴](#ordinary-utils-exif)
+* [`ordinary utils exif tool`↴](#ordinary-utils-exif-tool)
 
 ## `ordinary`
 
@@ -1013,7 +1017,7 @@ ensure that all the correct system components are installed
 
 * `-f`, `--fix <FIX>` — auto fix installs
 
-  Possible values: `all`, `rust`, `wasm`, `wasm-opt`
+  Possible values: `all`, `rust`, `wasm`, `wasm-opt`, `exiftool`
 
 
 
@@ -1031,6 +1035,8 @@ utility functions for aiding project development
 * `html` — utilities for managing HTML files
 * `css` — utilities for managing CSS files
 * `js` — utilities for managing JavaScript files
+* `markdown` — 
+* `exif` — 
 
 
 
@@ -1088,11 +1094,11 @@ minify HTML files
 
 ###### **Arguments:**
 
-* `<PATH>`
+* `<PATH>` — path to the HTML file
 
 ###### **Options:**
 
-* `-i`, `--in-place`
+* `-i`, `--in-place` — whether it should overwrite the existing file
 
   Default value: `false`
 
@@ -1118,11 +1124,11 @@ minify CSS files
 
 ###### **Arguments:**
 
-* `<PATH>`
+* `<PATH>` — path to the CSS file
 
 ###### **Options:**
 
-* `-i`, `--in-place`
+* `-i`, `--in-place` — whether it should overwrite the existing file
 
   Default value: `false`
 
@@ -1148,13 +1154,63 @@ minify JavaScript files
 
 ###### **Arguments:**
 
-* `<PATH>`
+* `<PATH>` — path to the JavaScript file
 
 ###### **Options:**
 
-* `-i`, `--in-place`
+* `-i`, `--in-place` — whether it should overwrite the existing file
 
   Default value: `false`
+
+
+
+## `ordinary utils markdown`
+
+**Usage:** `ordinary utils markdown <COMMAND>`
+
+###### **Subcommands:**
+
+* `to-html` — process and place an .html file next to the referenced .md file
+
+
+
+## `ordinary utils markdown to-html`
+
+process and place an .html file next to the referenced .md file
+
+**Usage:** `ordinary utils markdown to-html [OPTIONS] <PATH>`
+
+###### **Arguments:**
+
+* `<PATH>` — path to the Markdown file
+
+###### **Options:**
+
+* `-s`, `--safe` — if `true` escape all HTML in the Markdown file
+
+  Default value: `false`
+
+
+
+## `ordinary utils exif`
+
+**Usage:** `ordinary utils exif <COMMAND>`
+
+###### **Subcommands:**
+
+* `tool` — [`exiftool`](https://exiftool.org) command
+
+
+
+## `ordinary utils exif tool`
+
+[`exiftool`](https://exiftool.org) command
+
+**Usage:** `ordinary utils exif tool [ARGS]...`
+
+###### **Arguments:**
+
+* `<ARGS>` — `exiftool` args: <https://exiftool.org/exiftool_pod.html>
 
 
 

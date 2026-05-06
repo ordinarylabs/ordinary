@@ -126,18 +126,24 @@ start the Ordinary API server
 * `--dedicated-ports` — give each app its own port
 
   Default value: `false`
-* `--log-index` — whether to index logs so they can be queried
-
-  Default value: `false`
 * `--log-sync-interval-min <LOG_SYNC_INTERVAL_MIN>` — min duration between log indexing operations. (seconds)
 
   Default value: `15`
 * `--log-sync-interval-max <LOG_SYNC_INTERVAL_MAX>` — duration between log indexing operations. (seconds)
 
   Default value: `45`
-* `--log-max-ttl-days <LOG_MAX_TTL_DAYS>` — max period of time logs are indexed/stored
+* `--log-max-ttl-days <LOG_MAX_TTL_DAYS>` — max period of time logs are stored
 
-  Default value: `7`
+  Default value: `3`
+* `--log-max-line-count <LOG_MAX_LINE_COUNT>` — max line count per log file
+
+  Default value: `5000`
+* `--log-max-file-size <LOG_MAX_FILE_SIZE>` — max size (in bytes) per log file
+
+  Default value: `10000000`
+* `--log-max-file-duration-min <LOG_MAX_FILE_DURATION_MIN>` — max amount of time a log file is appended to before being compressed and stored
+
+  Default value: `60`
 * `--swagger` — Storage size in bytes (rounded up to nearest OS page size)
 
   Default value: `false`
