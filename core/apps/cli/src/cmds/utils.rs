@@ -177,7 +177,7 @@ impl Utils {
 
                     if !exiftool_path.exists() {
                         bail!(
-                            "`exiftool` not installed — for install, run `ordinary doctor --fix exiftool`"
+                            "`exiftool` not installed for `ordinary` — for install, run `ordinary doctor --fix exiftool`"
                         );
                     }
 
