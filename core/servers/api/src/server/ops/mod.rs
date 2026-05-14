@@ -64,8 +64,8 @@ pub async fn log_files_metadata_helper(
 pub struct LogFilesParams {
     /// project domain
     d: String,
-    /// cursor
-    c: Option<u32>,
+    /// cursor (bytes)
+    c: Option<usize>,
 }
 
 pub async fn log_files_helper(
@@ -79,19 +79,28 @@ pub async fn log_files_helper(
         if let Some(monitor) = &*state.monitor {
             match monitor.file(query.d.as_str(), file_name, &query.c).await {
                 Ok(file_res) => match file_res {
-                    FileResult::File(file) => {
+                    FileResult::File(file, compressed) => {
                         let stream = ReaderStream::new(file);
                         let file_stream_resp = FileStream::new(stream).file_name("test.txt");
 
-                        (
-                            StatusCode::OK,
-                            [
-                                ("content-type", "application/jsonl"),
-                                ("content-encoding", "zstd"),
-                            ],
-                            file_stream_resp,
-                        )
-                            .into_response()
+                        if compressed {
+                            (
+                                StatusCode::OK,
+                                [
+                                    ("content-type", "application/jsonl"),
+                                    ("content-encoding", "zstd"),
+                                ],
+                                file_stream_resp,
+                            )
+                                .into_response()
+                        } else {
+                            (
+                                StatusCode::OK,
+                                [("content-type", "application/jsonl")],
+                                file_stream_resp,
+                            )
+                                .into_response()
+                        }
                     }
                     FileResult::Bytes(bytes) => (
                         StatusCode::OK,

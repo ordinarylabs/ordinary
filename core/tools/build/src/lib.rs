@@ -759,7 +759,7 @@ extensions = ["js", "json"]
         }
     }
 
-    if config.auth.is_some() || config.client_events == Some(true) {
+    if config.auth.is_some() {
         let js_path = Path::new(".ordinary").join("gen").join("client").join("js");
         create_dir_all(&js_path)?;
 

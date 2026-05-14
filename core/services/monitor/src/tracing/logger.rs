@@ -1,0 +1,106 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use crate::LogFileMetadata;
+use crate::tracing::layer::{OrdinaryLayer, OrdinaryWorkerGuard};
+use anyhow::bail;
+use fs_err::create_dir_all;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use time::format_description::BorrowedFormatItem;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{EnvFilter, Layer};
+
+#[derive(Clone)]
+pub struct OrdinaryLogger {
+    logs_dir: PathBuf,
+    pub log_size: bool,
+    guard: Arc<OrdinaryWorkerGuard>,
+}
+
+impl OrdinaryLogger {
+    /// initializes the registry
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        logs_dir: &Path,
+        filter: EnvFilter,
+        rotation_mins: u16,
+        rotation_file_size: usize,
+        date_format: &'static [BorrowedFormatItem<'static>],
+        log_size: bool,
+    ) -> anyhow::Result<OrdinaryLogger> {
+        create_dir_all(logs_dir)?;
+
+        let (ordinary_layer, guard) =
+            OrdinaryLayer::new(logs_dir, rotation_mins, rotation_file_size, date_format)?;
+
+        tracing_subscriber::registry()
+            .with(filter.and_then(ordinary_layer))
+            .init();
+
+        let logger = Self {
+            logs_dir: logs_dir.to_path_buf(),
+            guard: Arc::new(guard),
+            log_size,
+        };
+
+        Ok(logger)
+    }
+
+    pub fn add_domain(&self, domain: &str, cnames: &[String]) -> anyhow::Result<()> {
+        self.guard.add_route(domain.to_owned(), cnames.to_vec())?;
+        Ok(())
+    }
+
+    pub async fn list_files(&self, domain: &str) -> anyhow::Result<Vec<LogFileMetadata>> {
+        let mut dir_res = tokio::fs::read_dir(self.logs_dir.join(domain)).await?;
+        let mut log_files = vec![];
+
+        while let Some(entry) = dir_res.next_entry().await? {
+            if let Some(name) = entry.file_name().to_str() {
+                let name = if let Some(name) = name.strip_suffix(".zst") {
+                    name
+                } else {
+                    name
+                };
+
+                log_files.push(LogFileMetadata {
+                    name: name.to_string(),
+                    size: entry.metadata().await?.len(),
+                });
+            }
+        }
+
+        log_files.sort_by(|a, b| a.name.cmp(&b.name));
+
+        Ok(log_files)
+    }
+
+    pub async fn get_file(
+        &self,
+        domain: &str,
+        file_name: &str,
+    ) -> anyhow::Result<(tokio::fs::File, bool)> {
+        if let Some(file_name) = Path::new(file_name).file_name() {
+            let mut file_path = self.logs_dir.join(domain).join(file_name);
+
+            if file_path.exists() {
+                let file = tokio::fs::File::open(&file_path).await?;
+                return Ok((file, false));
+            }
+
+            file_path.add_extension("zst");
+
+            if !file_path.exists() {
+                bail!("file does not exist");
+            }
+
+            let file = tokio::fs::File::open(&file_path).await?;
+            Ok((file, true))
+        } else {
+            bail!("invalid file name");
+        }
+    }
+}

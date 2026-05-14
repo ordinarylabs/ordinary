@@ -12,7 +12,10 @@ use clap::{Args, Parser, Subcommand};
 use ordinary_config::OrdinaryConfig;
 use std::fmt::Display;
 use std::fs::DirEntry;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use ordinary_monitor::LOG_FILE_FORMAT;
+use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
@@ -161,14 +164,20 @@ pub struct GlobalArgs {
     pub data_dir: String,
 
     /// logs events to stdio
+    ///
+    /// note: cannot be paired with `--stored-logs`
     #[arg(long, global = true, default_value_t = false)]
     pub stdio_logs: bool,
 
     /// whether to pretty print stdio logs
+    ///
+    /// note: cannot be paired with `--stored-logs`
     #[arg(long, global = true, default_value_t = false)]
     pub stdio_pretty: bool,
 
     /// whether to print stdio logs as json
+    ///
+    /// note: cannot be paired with `--stored-logs`
     #[arg(long, global = true, default_value_t = false)]
     pub stdio_json: bool,
 
@@ -182,12 +191,10 @@ pub struct GlobalArgs {
     pub log_level: LogLevel,
 
     /// dictates whether timing information should be logged
+    ///
+    /// note: cannot be paired with `--stored-logs`
     #[arg(long, global = true, default_value_t = false)]
     pub with_span_timing: bool,
-
-    /// rate at which new log files are generated
-    #[arg(long, global = true, default_value_t = LogFileRotation::Minute)]
-    pub log_file_rotation: LogFileRotation,
 
     /// whether storage sizes are logged
     #[arg(long, global = true, default_value_t = false)]
@@ -244,30 +251,18 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         dedicated_ports: bool,
 
-        /// min duration between log indexing operations. (seconds)
-        #[arg(long, default_value_t = 15)]
-        log_sync_interval_min: u64,
-
-        /// duration between log indexing operations. (seconds)
-        #[arg(long, default_value_t = 45)]
-        log_sync_interval_max: u64,
-
         /// max period of time logs are stored
         #[arg(long, default_value_t = 3)]
-        log_max_ttl_days: u16,
-
-        /// max line count per log file
-        #[arg(long, default_value_t = 5_000)]
-        log_max_line_count: usize,
+        log_ttl_days: u16,
 
         /// max size (in bytes) per log file
         #[arg(long, default_value_t = 10_000_000)]
-        log_max_file_size: u64,
+        log_rotation_file_size: u64,
 
         /// max amount of time a log file is appended to
         /// before being compressed and stored
         #[arg(long, default_value_t = 60)]
-        log_max_file_duration_min: u16,
+        log_rotation_mins: u16,
 
         /// Storage size in bytes (rounded up to nearest OS page size).
         #[arg(long, default_value_t = false)]
@@ -353,7 +348,7 @@ fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
 }
 
 #[allow(clippy::too_many_lines)]
-pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
+pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
     let logs_dir = match &cli.commands {
         Commands::App { project, .. } => {
             let config = OrdinaryConfig::get(project)?;
@@ -372,36 +367,6 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
     };
 
     std::fs::create_dir_all(&logs_dir)?;
-
-    let stored = if cli.global_args.stored_logs {
-        let appender = match cli.global_args.log_file_rotation {
-            LogFileRotation::Day => tracing_appender::rolling::daily(logs_dir.join("files"), "log"),
-            LogFileRotation::Hour => {
-                tracing_appender::rolling::hourly(logs_dir.join("files"), "log")
-            }
-            LogFileRotation::Minute => {
-                tracing_appender::rolling::minutely(logs_dir.join("files"), "log")
-            }
-            LogFileRotation::Never => {
-                tracing_appender::rolling::never(logs_dir.join("files"), "log")
-            }
-        };
-
-        let stored = tracing_subscriber::fmt::layer()
-            .json()
-            .with_writer(appender)
-            .with_target(false)
-            .with_current_span(false)
-            .with_span_events(if cli.global_args.with_span_timing {
-                FmtSpan::CLOSE
-            } else {
-                FmtSpan::NONE
-            });
-
-        Some(stored)
-    } else {
-        None
-    };
 
     let (base, pretty, json) =
         if cli.global_args.stdio_logs || cli.global_args.stdio_pretty || cli.global_args.stdio_json
@@ -485,13 +450,45 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
         .with_default_directive(cli.global_args.log_level.to_level_filter().into())
         .parse(directives_string)?;
 
-    tracing_subscriber::registry()
-        .with(filter)
-        .with(base)
-        .with(pretty)
-        .with(json)
-        .with(stored)
-        .init();
+    let logger = if cli.global_args.stored_logs
+        && let Commands::Api {
+            log_ttl_days: _,
+            log_rotation_file_size,
+            log_rotation_mins,
+            ..
+        } = cli.commands
+    {
+        Some(OrdinaryLogger::new(
+            &logs_dir,
+            filter,
+            log_rotation_mins,
+            usize::try_from(log_rotation_file_size)?,
+            LOG_FILE_FORMAT,
+            cli.global_args.log_size,
+        )?)
+    } else {
+        let stored = cli.global_args.stored_logs.then_some(
+            tracing_subscriber::fmt::layer()
+                .json()
+                .with_target(false)
+                .with_current_span(false)
+                .with_span_events(if cli.global_args.with_span_timing {
+                    FmtSpan::CLOSE
+                } else {
+                    FmtSpan::NONE
+                }),
+        );
+
+        tracing_subscriber::registry()
+            .with(filter)
+            .with(base)
+            .with(pretty)
+            .with(json)
+            .with(stored)
+            .init();
+
+        None
+    };
 
     std::panic::set_hook(Box::new(|info| {
         if let Some(msg) = info.payload_as_str()
@@ -503,11 +500,11 @@ pub fn setup(cli: &Cli) -> anyhow::Result<PathBuf> {
         }
     }));
 
-    Ok(logs_dir)
+    Ok(logger)
 }
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
-pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
+pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()> {
     match &cli.commands {
         Commands::App {
             app_api,
@@ -548,7 +545,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 api_contacts,
                 app_domains,
                 privileged_domains,
-                logs_dir,
+                logger,
             )
             .await?;
         }
@@ -556,13 +553,8 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
             api_init,
             app_api,
             dedicated_ports,
-            log_sync_interval_min,
-            log_sync_interval_max,
-            log_max_ttl_days,
-            log_max_line_count,
-            log_max_file_size,
-            log_max_file_duration_min,
             swagger,
+            ..
         } => {
             cmds::api::run(
                 &api_init.environment,
@@ -577,13 +569,7 @@ pub async fn run(cli: &Cli, logs_dir: &Path) -> anyhow::Result<()> {
                 app_api.redirect_port,
                 &app_api.provision,
                 cli.global_args.stored_logs,
-                *log_sync_interval_min,
-                *log_sync_interval_max,
-                *log_max_ttl_days,
-                *log_max_line_count,
-                *log_max_file_size,
-                *log_max_file_duration_min,
-                logs_dir,
+                logger,
                 &app_api.redacted_header_hash,
                 *dedicated_ports,
                 *swagger,

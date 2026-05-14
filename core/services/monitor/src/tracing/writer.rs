@@ -1,0 +1,149 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use std::fs::create_dir_all;
+use std::io;
+use std::path::{Path, PathBuf};
+use time::format_description::BorrowedFormatItem;
+use time::{Duration, UtcDateTime};
+
+pub struct OrdinaryWriter {
+    rotation_mins: u16,
+    rotation_file_size: usize,
+    date_format: &'static [BorrowedFormatItem<'static>],
+
+    file: std::fs::File,
+    size: usize,
+    cutoff: i64,
+    dir: PathBuf,
+    path: PathBuf,
+}
+
+impl OrdinaryWriter {
+    pub fn new(
+        logs_dir: &Path,
+        domain: &str,
+        rotation_mins: u16,
+        rotation_file_size: usize,
+        date_format: &'static [BorrowedFormatItem<'static>],
+    ) -> anyhow::Result<Self> {
+        let dir = logs_dir.join(domain);
+        create_dir_all(&dir)?;
+
+        let mut files = dir
+            .read_dir()?
+            .flatten()
+            .filter_map(|e| {
+                let path = e.path();
+                if let Some(ext) = path.extension()
+                    && let Some(ext) = ext.to_str()
+                    && ext == "zst"
+                {
+                    None
+                } else {
+                    Some(path)
+                }
+            })
+            .collect::<Vec<_>>();
+
+        files.sort();
+
+        let (cutoff, file, path) = if let Some(path) = files.last()
+            && let Some(name) = path.file_name()
+            && let Some(name) = name.to_str()
+        {
+            let file = std::fs::OpenOptions::new().append(true).open(path)?;
+
+            (
+                UtcDateTime::parse(name, date_format)?
+                    + Duration::minutes(i64::from(rotation_mins)),
+                file,
+                path.clone(),
+            )
+        } else {
+            let now = UtcDateTime::now();
+            let path = dir.join(now.format(date_format)?);
+            let file = std::fs::File::create(&path)?;
+
+            (
+                now + Duration::minutes(i64::from(rotation_mins)),
+                file,
+                path,
+            )
+        };
+
+        let size = usize::try_from(file.metadata()?.len())?;
+
+        Ok(Self {
+            rotation_mins,
+            rotation_file_size,
+            date_format,
+
+            file,
+            size,
+            cutoff: cutoff.unix_timestamp(),
+            dir: dir.clone(),
+            path,
+        })
+    }
+}
+
+impl io::Write for OrdinaryWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let buf_len = buf.len();
+
+        self.size += buf_len;
+        self.file.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+
+    fn write_all(&mut self, mut buf: &[u8]) -> io::Result<()> {
+        let rotation_mins = self.rotation_mins;
+        let rotation_file_size = self.rotation_file_size;
+        let date_format = self.date_format;
+        let now = UtcDateTime::now();
+
+        if (now.unix_timestamp() > self.cutoff || self.size + buf.len() > rotation_file_size)
+            && let Ok(new_date) = now.format(date_format)
+        {
+            self.file.flush()?;
+
+            let mut source = std::fs::File::open(&self.path)?;
+            let compression_path = self.path.with_added_extension("zst");
+
+            let mut encoder = {
+                let target = std::fs::File::create(&compression_path)?;
+                zstd::Encoder::new(target, 17)?
+            };
+
+            io::copy(&mut source, &mut encoder)?;
+            encoder.finish()?;
+
+            let old_path = self.path.clone();
+            let new_path = self.dir.join(&new_date);
+
+            self.file = std::fs::File::create(&new_path)?;
+            self.size = 0;
+            self.cutoff = (now + Duration::minutes(i64::from(rotation_mins))).unix_timestamp();
+            self.path = new_path;
+
+            std::fs::remove_file(&old_path)?;
+        }
+
+        while !buf.is_empty() {
+            match self.write(buf) {
+                Ok(0) => {
+                    return Err(io::ErrorKind::WriteZero.into());
+                }
+                Ok(n) => buf = &buf[n..],
+                Err(e) => return Err(e),
+            }
+        }
+
+        Ok(())
+    }
+}

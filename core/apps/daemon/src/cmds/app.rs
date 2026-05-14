@@ -220,7 +220,7 @@ pub async fn run(
         }
     }
 
-    if config.auth.is_some() || config.client_events == Some(true) {
+    if config.auth.is_some() {
         let core_js =
             std::fs::read_to_string(project_path.join("./.ordinary/gen/client/js/core.js"))?;
 

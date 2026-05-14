@@ -565,7 +565,7 @@ impl Template {
         }
 
         let reporting_endpoints = format!(
-            "csp=\"http{}://{domain}/reports/csp\"",
+            "csp=\"http{}://{domain}/.ordinary/reports/csp\"",
             if secure { "s" } else { "" }
         );
 

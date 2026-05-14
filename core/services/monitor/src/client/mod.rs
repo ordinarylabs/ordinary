@@ -2,13 +2,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{LOG_FILE_FORMAT, LogFileMetadata};
+use crate::LogFileMetadata;
 use anyhow::bail;
 use fs_err::File;
 use serde::Deserialize;
 use std::env::home_dir;
 use std::fmt::{Debug, Display, Formatter, Write};
-use std::io::{BufRead, BufReader, Write as W};
+use std::io;
+use std::io::{BufRead, BufReader, Seek, SeekFrom, Write as W};
 use std::path::PathBuf;
 use tantivy::directory::MmapDirectory;
 use tantivy::query::QueryParser;
@@ -100,10 +101,10 @@ impl OrdinaryMonitorClient {
                 .set_precision(tantivy::schema::DateTimePrecision::Microseconds);
 
             let file = schema_builder.add_text_field("file", STRING | STORED | FAST);
-            let timestamp = schema_builder.add_date_field("timestamp", ts_opts);
-            let level = schema_builder.add_text_field("level", STRING | STORED);
-            let fields = schema_builder.add_json_field("fields", TEXT | STORED);
-            let spans = schema_builder.add_json_field("spans", TEXT | STORED);
+            let timestamp = schema_builder.add_date_field("ts", ts_opts);
+            let level = schema_builder.add_text_field("lvl", STRING | STORED);
+            let fields = schema_builder.add_json_field("fld", TEXT | STORED);
+            let spans = schema_builder.add_json_field("spn", TEXT | STORED);
 
             let fields = vec![file, timestamp, level, fields, spans];
             let schema = schema_builder.build();
@@ -153,71 +154,59 @@ impl OrdinaryMonitorClient {
         Ok(())
     }
 
-    #[instrument(skip_all, err)]
     pub fn metadata(&self) -> anyhow::Result<Vec<LogFileMetadata>> {
-        let mut metadata = vec![];
-
         let dir_path = self.logs_dir.join("files");
+        let mut out = vec![];
 
         for entry in fs_err::read_dir(dir_path)? {
-            let path = entry?.path();
+            let entry = entry?;
 
-            let file = File::open(&path)?;
-            let size = file.metadata()?.len();
-            let reader = BufReader::new(&file);
-            let count = reader.lines().count();
-            let start = file
-                .path()
-                .file_name()
-                .and_then(|n| n.to_str().map(|n| UtcDateTime::parse(n, &LOG_FILE_FORMAT)))
-                .unwrap_or(Ok(UtcDateTime::now()))?;
+            if let Ok(file_name) = entry.file_name().into_string() {
+                let mut file = File::open(entry.path())?;
 
-            if let Some(file_name) = path.file_name()
-                && let Some(file_name) = file_name.to_str()
-            {
-                metadata.push(LogFileMetadata {
-                    name: file_name.to_string(),
-                    lines: count,
-                    size,
-                    start: start.unix_timestamp(),
-                    end: None,
+                let mut target = vec![];
+                let mut encoder = zstd::Encoder::new(&mut target, 17)?;
+
+                io::copy(&mut file, &mut encoder)?;
+                encoder.finish()?;
+
+                out.push(LogFileMetadata {
+                    name: file_name,
+                    size: target.len() as u64,
                 });
             }
         }
 
-        metadata.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok(metadata)
+        Ok(out)
     }
 
-    pub fn should_refetch(
-        &self,
-        remote_metadata: &LogFileMetadata,
-    ) -> anyhow::Result<(Option<usize>, bool)> {
+    /// returns a cursor when should refetch
+    pub fn should_refetch(&self, remote_file: &LogFileMetadata) -> anyhow::Result<Option<u64>> {
         let dir_path = self.logs_dir.join("files");
 
         for entry in fs_err::read_dir(dir_path)? {
             let entry = entry?;
 
             if let Ok(file_name) = entry.file_name().into_string()
-                && file_name == remote_metadata.name.as_str()
+                && file_name == remote_file.name
             {
-                let file = File::open(entry.path())?;
-                let reader = BufReader::new(&file);
-                let lines = reader.lines().count();
+                let mut file = File::open(entry.path())?;
 
-                if remote_metadata.lines > lines {
-                    return Ok((Some(lines), false));
-                } else if remote_metadata.lines == lines
-                    && file.metadata()?.len() != remote_metadata.size
-                {
-                    return Ok((Some(0), true));
+                let mut target = vec![];
+                let mut encoder = zstd::Encoder::new(&mut target, 17)?;
+
+                io::copy(&mut file, &mut encoder)?;
+                encoder.finish()?;
+
+                if (target.len() as u64) == remote_file.size {
+                    return Ok(None);
                 }
 
-                return Ok((None, false));
+                return Ok(Some(file.metadata()?.len()));
             }
         }
 
-        Ok((Some(0), false))
+        Ok(Some(0))
     }
 
     #[allow(clippy::ref_option)]
@@ -225,7 +214,7 @@ impl OrdinaryMonitorClient {
     pub fn tantivy_index(
         &self,
         name: &str,
-        cursor: &Option<usize>,
+        cursor: &Option<u64>,
         force: bool,
     ) -> anyhow::Result<()> {
         if cursor.is_some() && force {
@@ -236,12 +225,13 @@ impl OrdinaryMonitorClient {
             let file_path = self.logs_dir.join("files").join(name);
 
             let file = File::open(&file_path)?;
-            let reader = BufReader::new(file);
-            let mut lines = reader.lines();
+            let mut reader = BufReader::new(file);
 
             if let Some(c) = cursor {
-                lines.nth(*c);
+                reader.seek(SeekFrom::Start(*c))?;
             }
+
+            let lines = reader.lines();
 
             let mut writer: IndexWriter = tantivy.index.writer(15_000_000)?;
             let mut count = 0;

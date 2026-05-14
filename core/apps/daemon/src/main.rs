@@ -60,8 +60,8 @@ async fn main() -> anyhow::Result<()> {
             tracing::error!("failed to get rustls default provider");
         }
 
-        let logs_dir = setup(&cli)?;
-        run(&cli, &logs_dir.into_boxed_path()).await?;
+        let logger = setup(&cli)?;
+        run(&cli, logger).await?;
     }
 
     Ok(())

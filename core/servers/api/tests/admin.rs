@@ -45,26 +45,11 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
         &["example@api.example.com".into()],
         &["example.com".into()],
         &None,
-        &environment_dir.join("logs"),
+        None,
     )
     .await?;
 
-    let api_server = OrdinaryApiServer::new(
-        "test",
-        &environment_dir,
-        storage_size,
-        false,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        &environment_dir.join("logs"),
-        false,
-        &tracing::info_span!("server"),
-    )
-    .await?;
+    let api_server = OrdinaryApiServer::new("test", &environment_dir, storage_size, None).await?;
 
     tokio::spawn(async move {
         api_server

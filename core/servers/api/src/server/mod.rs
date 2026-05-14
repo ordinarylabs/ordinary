@@ -21,7 +21,6 @@ use parking_lot::RwLock;
 use rand_chacha::rand_core::Rng;
 use rand_chacha::rand_core::SeedableRng;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
 use std::io::Write;
 use std::process;
 use tokio::net::TcpListener;
@@ -65,6 +64,7 @@ use ordinary_config::{
     AccessTokenConfig, AuthConfig, InviteConfig, InviteMode, MfaConfig, OrdinaryApiConfig,
     OrdinaryConfig, PasswordConfig, RedactedHashAlg, RefreshTokenConfig, TotpConfig,
 };
+use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_utils::middleware::modify_etag_for_encoding;
 use ordinary_utils::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
@@ -344,7 +344,7 @@ impl OrdinaryApiServer {
         api_contacts: &[String],
         app_domains: &[String],
         privileged_domains: &Option<Vec<String>>,
-        logs_dir: &Path,
+        logger: Option<OrdinaryLogger>,
     ) -> anyhow::Result<(String, Vec<u8>)> {
         let span = tracing::info_span!("init", env = %env_name, pid = process::id());
 
@@ -373,22 +373,8 @@ impl OrdinaryApiServer {
 
             fs::write(env_path.as_ref().join("ordinaryd.json"), config_file)?;
 
-            let api_server = OrdinaryApiServer::new(
-                env_name,
-                env_path,
-                storage_size,
-                false,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                logs_dir,
-                false,
-                &span.clone(),
-            )
-            .await?;
+            let api_server =
+                OrdinaryApiServer::new(env_name, env_path, storage_size, logger).await?;
 
             let mut input = domain.as_bytes().to_vec();
             input.extend_from_slice(b"root");
@@ -429,21 +415,12 @@ impl OrdinaryApiServer {
         .await
     }
 
-    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
     pub async fn new(
         env_name: &str,
         env_path: impl AsRef<Path>,
         storage_size: usize,
-        stored_logs: bool,
-        log_sync_interval_min: u64,
-        log_sync_interval_max: u64,
-        log_max_ttl_days: u16,
-        log_max_line_count: usize,
-        log_max_file_size: u64,
-        log_max_file_duration_min: u16,
-        logs_dir: &Path,
-        log_size: bool,
-        server_span: &Span,
+        logger: Option<OrdinaryLogger>,
     ) -> anyhow::Result<OrdinaryApiServer> {
         let span = tracing::info_span!("setup", env = %env_name, pid = process::id());
 
@@ -535,28 +512,9 @@ impl OrdinaryApiServer {
             let apps_dir = env_path.as_ref().join("apps");
             fs_err::create_dir_all(&apps_dir)?;
 
-            let domains = fs_err::read_dir(&apps_dir)?
-                .flatten()
-                .flat_map(|entry| entry.file_name().into_string())
-                .collect::<BTreeSet<String>>();
-
-            let monitor = Arc::new(
-                stored_logs.then_some(
-                    OrdinaryMonitorService::new(
-                        logs_dir.into(),
-                        config.domain.clone(),
-                        (log_sync_interval_min, log_sync_interval_max),
-                        log_max_ttl_days,
-                        log_max_line_count,
-                        log_max_file_size,
-                        log_max_file_duration_min,
-                        Some(server_span.clone()),
-                        log_size,
-                        domains,
-                    )
-                    .await?,
-                ),
-            );
+            let monitor = Arc::new(logger.map(|logger| {
+                OrdinaryMonitorService::new(logger).expect("failed to set up monitor service")
+            }));
 
             Ok(OrdinaryApiServer {
                 config,
@@ -612,10 +570,6 @@ impl OrdinaryApiServer {
         let api_domain_clone = self.config.domain.clone();
 
         let limits = serde_json::to_string(&self.config.limits)?;
-
-        if let Some(monitor) = &*self.monitor {
-            monitor.start()?;
-        }
 
         let state = start_span.in_scope(|| {
             Arc::new(OrdinaryApiServerState {
@@ -1418,6 +1372,7 @@ impl OrdinaryApiServer {
         Ok(())
     }
 
+    #[allow(clippy::too_many_lines)]
     async fn start_apps(
         &self,
         server_span: &Span,
@@ -1441,9 +1396,24 @@ impl OrdinaryApiServer {
                     Ok(config_str) => match serde_json::from_str::<OrdinaryConfig>(&config_str) {
                         Ok(config) => {
                             let domain = config.domain.clone();
-                            let app_span = tracing::info_span!("app", %domain);
 
-                            match ops::app::dbs(&state_clone, &config, &entry.path(), Some(app_span.clone())).await {
+                            if state.stored_logs
+                                && let Some(monitor) = &*state.monitor
+                                && let Err(err) = monitor
+                                .add(
+                                    config.domain.as_str(),
+                                    &config.cnames.clone().unwrap_or_default(),
+                                )
+                                .await
+                            {
+                                tracing::error!(%err, "failed to add domain to log manager");
+                            }
+
+                            let app_span = Some(state.server_span.clone().in_scope(|| {
+                                tracing::info_span!("app", domain = %domain)
+                            }));
+
+                            match ops::app::dbs(&state_clone, &config, &entry.path(), app_span.clone()).await {
                                 Ok((auth, storage)) => {
                                     match ops::app::start(
                                         &state_clone,
@@ -1467,8 +1437,8 @@ impl OrdinaryApiServer {
                                         },
                                         entry.path().join("certs"),
                                         shared_rt.clone(),
-                                        Some(app_span),
-                                    ).await {
+                                        app_span,
+                                    ) {
                                         Ok((port, app, kill_tx, stream_tx)) => {
                                             let cnames = app.config.cnames.clone();
 

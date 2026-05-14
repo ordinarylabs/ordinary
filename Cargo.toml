@@ -63,7 +63,7 @@ oneshot = { version = "0.2.1", default-features = false, features = ["std"] }
 flexbuffers = { package = "fexbluffers", version = "0.1.3" }
 serde_json = "1.0.149"
 heck = "0.5.0"
-tokio = { version = "1.52.2", features = [
+tokio = { version = "1.52.3", features = [
     "rt",
     "rt-multi-thread",
     "io-util",
@@ -76,8 +76,9 @@ tokio = { version = "1.52.2", features = [
 ] }
 tokio-util = "0.7.18"
 tracing = { version = "0.1.44", features = ["valuable"] }
-tracing-subscriber = { version = "0.3.23", features = ["env-filter", "parking_lot", "json", "valuable", "time"] }
-tracing-appender = "0.2.5"
+tracing-subscriber = { version = "0.3.23", features = ["smallvec", "env-filter", "parking_lot", "json", "valuable", "time"] }
+valuable_crate = { package = "valuable", version = "0.1.0", default-features = false }
+valuable-serde = { version = "0.1.1", default-features = false }
 ed25519-dalek = { version = "2.2.0", features = ["rand_core"] }
 qrcodegen = "1.8.0"
 axum = { version = "0.8.9", features = ["macros", "ws", "http2"] }
@@ -88,7 +89,7 @@ hyper = { version = "1.9.0", features = ["full"] }
 hyper-util = { version = "0.1.20", features = ["http2"] }
 tower-service = "0.3.3"
 tower = "0.5.3"
-tower-http = { version = "0.6.9", features = [
+tower-http = { version = "0.6.10", features = [
     "trace",
     "request-id",
     "compression-full",
@@ -104,7 +105,7 @@ wasmtime = "44.0.1"
 clap = { version = "4.6.1", features = ["derive"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 clap-markdown = "0.1.5"
-clap_complete = { version = "4.6.3", features = ["unstable-dynamic"] }
+clap_complete = { version = "4.6.5", features = ["unstable-dynamic"] }
 clap_mangen = "0.3.0"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 zstd = "0.13.3"
@@ -114,7 +115,7 @@ rustls-acme = { version = "0.15.1", default-features = false, features = ["tls12
 tokio-stream = "0.1.18"
 tantivy = "0.26.1"
 rand_chacha = { version = "0.10.0" }
-hashbrown = "0.17.0"
+hashbrown = "0.17.1"
 arrayvec = "0.7.6"
 aes-gcm = "0.10.3"
 sha2 = "0.11.0"
@@ -127,20 +128,20 @@ rand = "0.10.1"
 page_size = "0.6.0"
 http = "1.4.0"
 valuable = "0.1.1"
-sysinfo = "0.38.4"
+sysinfo = "0.39.1"
 num_threads = "0.1.7"
 criterion = "0.8.2"
 utoipa = "5.5.0"
 getrandom = { version = "0.4.2", features = ["sys_rng"] }
 trust-dns-resolver = "0.23.2"
 totp-rs = "5.7.1"
-wasm-bindgen = "0.2.120"
-wasm-bindgen-cli = "0.2.120"
+wasm-bindgen = "0.2.121"
+wasm-bindgen-cli = "0.2.121"
 swc_html_minifier = "52.0.0"
 swc_html_parser = "21.0.0"
 swc_common = "21.0.1"
 swc_html_codegen = "22.0.0"
-swc_ecma_minifier = "52.0.4"
+swc_ecma_minifier = "52.0.6"
 swc = "63.0.0"
 swc_html_ast = "21.0.0"
 lightningcss = "1.0.0-alpha.71"
@@ -168,7 +169,11 @@ ureq = "3.3.0"
 fs-err = "3.3.0"
 dotenv = "0.15.0"
 async-compression = "0.4.42"
-pulldown-cmark = { version = "0.13.3", feaures = "hashbrown" }
+pulldown-cmark = "0.13.3"
+tracing-core = "0.1.36"
+tracing-serde = { version = "0.2.0", features = ["valuable"] }
+crossbeam-channel = "0.5.15"
+simd-json = "0.17.0"
 
 [profile.dev]
 incremental = true

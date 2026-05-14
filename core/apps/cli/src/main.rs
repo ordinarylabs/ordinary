@@ -67,8 +67,8 @@ async fn main() -> anyhow::Result<()> {
                 global_args,
             };
 
-            let logs_dir = ordinaryd::setup(&cli)?;
-            ordinaryd::run(&cli, &logs_dir.into_boxed_path()).await?;
+            let logger = ordinaryd::setup(&cli)?;
+            ordinaryd::run(&cli, logger).await?;
         } else {
             setup(&cli)?;
             run(&cli).await?;

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use ordinary_api::server::OrdinaryApiServer;
+use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::io::Write;
 use std::path::Path;
@@ -18,7 +19,7 @@ pub async fn run(
     api_contacts: &[String],
     app_domains: &[String],
     privileged_domains: &Option<Vec<String>>,
-    logs_dir: &Path,
+    logger: Option<OrdinaryLogger>,
 ) -> anyhow::Result<()> {
     tracing::debug!("initializing API server...");
 
@@ -33,7 +34,7 @@ pub async fn run(
         api_contacts,
         app_domains,
         privileged_domains,
-        logs_dir,
+        logger,
     )
     .await
     {

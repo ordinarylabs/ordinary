@@ -226,7 +226,7 @@ impl App {
                         let remote_metadata = client.app_logs_remote_metadata(project).await?;
                         let local_metadata = client.app_logs_local_metadata(project)?;
 
-                        Self::print_logs_metadata_table(remote_metadata, local_metadata)?;
+                        Self::print_logs_metadata_table(remote_metadata, local_metadata);
                     }
                     Sync::All { force } => {
                         client.app_logs_sync(project, *force, None).await?;
@@ -251,9 +251,9 @@ impl App {
     fn print_logs_metadata_table(
         remote_metadata_vec: Vec<LogFileMetadata>,
         local_metadata_vec: Vec<LogFileMetadata>,
-    ) -> anyhow::Result<()> {
+    ) {
         let mut table = Table::new();
-        table.set_header(vec!["file", "lines", "size", "remote", "local"]);
+        table.set_header(vec!["file", "size", "remote", "local"]);
 
         let mut rows_map = BTreeMap::new();
 
@@ -262,8 +262,7 @@ impl App {
                 metadata.name.clone(),
                 vec![
                     metadata.name.clone(),
-                    metadata.lines.to_string(),
-                    metadata.size.to_string(),
+                    format!("{}", bytesize::ByteSize(metadata.size).display().si_short()),
                     "✅".to_string(),
                     "❌".to_string(),
                 ],
@@ -272,23 +271,21 @@ impl App {
 
         for metadata in local_metadata_vec {
             if let Some(row) = rows_map.get_mut(&metadata.name) {
-                if row[1] != metadata.lines.to_string() || row[2] != metadata.size.to_string() {
-                    row[4] = "⚠️".to_string();
+                let local_size =
+                    format!("{}", bytesize::ByteSize(metadata.size).display().si_short());
+
+                if row[1] == local_size {
+                    row[3] = "✅".to_string();
                 } else {
-                    row[4] = "✅".to_string();
+                    row[3] = "⚠️".to_string();
                 }
 
-                let local_size = bytesize::ByteSize(metadata.size).display().si_short();
-                let remote_size = bytesize::ByteSize(row[2].parse()?).display().si_short();
-
-                row[1] = format!("{}/{}", metadata.lines, row[1]);
-                row[2] = format!("{local_size}/{remote_size}");
+                row[1] = format!("{local_size}/{}", row[1]);
             } else {
                 rows_map.insert(
                     metadata.name.clone(),
                     vec![
                         metadata.name.clone(),
-                        metadata.lines.to_string(),
                         format!("{}", bytesize::ByteSize(metadata.size).display().si_short()),
                         "❌".to_string(),
                         "✅".to_string(),
@@ -302,7 +299,5 @@ impl App {
         }
 
         println!("\n{table}\n");
-
-        Ok(())
     }
 }

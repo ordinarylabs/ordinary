@@ -140,28 +140,22 @@ pub async fn deploy(
 
     let domain = config.domain.clone();
 
-    let account =
-        span.in_scope(
-            || match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
-                Ok(account) => Ok(account),
-                Err(code) => Err((code, Bytes::new())),
-            },
-        );
-
-    if let Err(err) = OrdinaryAppServer::validate_cnames(&config).await {
-        span.in_scope(|| {
-            tracing::error!(%err);
-        });
-
-        return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
-    }
-
     let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
 
     async {
+        match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
+            Ok(a) => a,
+            Err(err) => return err.into_response(),
+        };
+
         if let Err(err) = config.validate() {
+            tracing::error!(%err);
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+        }
+
+        if let Err(err) = OrdinaryAppServer::validate_cnames(&config).await {
             tracing::error!(%err);
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
@@ -173,10 +167,17 @@ pub async fn deploy(
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
-        match account {
-            Ok(a) => a,
-            Err(err) => return err.into_response(),
-        };
+        if state.stored_logs
+            && let Some(monitor) = &*state.monitor
+            && let Err(err) = monitor
+                .add(
+                    config.domain.as_str(),
+                    &config.cnames.clone().unwrap_or_default(),
+                )
+                .await
+        {
+            tracing::error!(%err, "failed to add domain to log manager");
+        }
 
         let mut apps = state.apps.write().await;
 
@@ -220,10 +221,13 @@ pub async fn deploy(
             },
             app_path.join("certs"),
             shared_rt,
-            Some(state.server_span.clone()),
-        )
-        .await
-        {
+            Some(
+                state
+                    .server_span
+                    .clone()
+                    .in_scope(|| tracing::info_span!("app", domain = %domain)),
+            ),
+        ) {
             Ok((port, app, kill_tx, stream_tx)) => {
                 let config_path = app_path.join("ordinary.json");
 
@@ -358,10 +362,13 @@ pub async fn patch(
                 },
                 state.apps_dir.join(&domain).join("certs"),
                 shared_rt,
-                Some(state.server_span.clone()),
-            )
-            .await
-            {
+                Some(
+                    state
+                        .server_span
+                        .clone()
+                        .in_scope(|| tracing::info_span!("app", domain = %domain)),
+                ),
+            ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Some(wrapped_app) = apps.get(&domain) {
                         if let Err(err) = wrapped_app.kill_tx.send(()) {
@@ -639,10 +646,13 @@ pub async fn restart(
                 },
                 state.apps_dir.join(&domain).join("certs"),
                 shared_rt,
-                Some(state.server_span.clone()),
-            )
-            .await
-            {
+                Some(
+                    state
+                        .server_span
+                        .clone()
+                        .in_scope(|| tracing::info_span!("app", domain = %domain)),
+                ),
+            ) {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Err(err) = wrapped_app.kill_tx.send(()) {
                         tracing::error!(%err, "kill failed");
@@ -945,7 +955,7 @@ async fn inner_dbs(
     clippy::fn_params_excessive_bools,
     clippy::type_complexity
 )]
-pub async fn start(
+pub fn start(
     state: &Arc<OrdinaryApiServerState>,
     config: &OrdinaryConfig,
     auth: Arc<Auth>,
@@ -1010,13 +1020,6 @@ pub async fn start(
             )
         }
     };
-
-    if state.stored_logs
-        && let Some(monitor) = &*state.monitor
-        && let Err(err) = monitor.add(config.domain.as_str()).await
-    {
-        tracing::error!(%err, "failed to add domain to log manager");
-    }
 
     let privileged_components =
         state

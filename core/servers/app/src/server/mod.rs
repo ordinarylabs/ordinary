@@ -7,12 +7,10 @@ mod ops;
 use futures_util::future::FutureExt;
 use hashbrown::{HashMap, HashSet};
 use ordinary_config::{
-    CompressionAlgorithm, HttpCors, HttpCorsAllowHeaders, HttpCorsAllowMethods,
-    HttpCorsAllowOrigin, HttpCorsExposeHeaders, OrdinaryApiLimits, RedirectMethod,
+    CompressionAlgorithm, HttpCache, HttpCors, HttpCorsAllowHeaders, HttpCorsAllowMethods,
+    HttpCorsAllowOrigin, HttpCorsExposeHeaders, HttpEtag, HttpEtagAlgorithm, OrdinaryApiLimits,
+    RedirectMethod,
 };
-use rayon::iter::IndexedParallelIterator;
-use rayon::iter::IntoParallelRefIterator;
-use rayon::iter::ParallelIterator;
 
 use async_compression::tokio::write::{
     BrotliEncoder, GzipEncoder, ZlibDecoder, ZlibEncoder, ZstdEncoder,
@@ -40,13 +38,13 @@ use tokio_rustls::StartHandshake;
 use tokio_rustls::server::TlsStream;
 use tower::Layer;
 
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use ordinary_auth::Auth;
 use ordinary_integration::Integration;
 
-use axum::http::header::CONTENT_TYPE;
+use axum::http::header::{CONTENT_TYPE, ETAG, EXPIRES, VARY};
 use ordinary_storage::{ArtifactKind, CacheDependency, Storage};
 use tokio::net::TcpListener;
 
@@ -81,7 +79,7 @@ use getrandom::SysRng;
 use hyper::{HeaderMap, Method, header};
 use mime::Mime;
 use ordinary_utils::json::JsonValuable;
-use ordinary_utils::middleware::{get_etag_hash, modify_etag_for_encoding};
+use ordinary_utils::middleware::{check_if_none_match, get_etag_hash, modify_etag_for_encoding};
 use ordinary_utils::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
     get_host, redirect_service, response_for_panic, rustls_server_config,
@@ -109,26 +107,33 @@ const V1_JS: &str = include_str!(concat!(
 
 #[derive(Serialize, Deserialize, Debug)]
 struct ClientEvent {
-    timestamp: String,
+    ts: String,
     #[serde(skip_serializing)]
-    level: String,
-    version: String,
-    correlation: String,
-    path: String,
+    lvl: String,
+    /// version
+    v: String,
+    /// correlation id
+    co: String,
+    /// path
+    p: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    query: Option<String>,
+    /// query
+    q: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    fragment: Option<String>,
+    /// fragment
+    f: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    flags: Option<BTreeMap<String, String>>,
+    /// flags
+    flg: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    fields: Option<BTreeMap<String, String>>,
+    /// fields
+    fld: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing)]
-    message: String,
+    msg: String,
 }
 
 #[derive(PartialEq)]
@@ -241,6 +246,8 @@ impl OrdinaryAppServer {
     ) -> anyhow::Result<OrdinaryAppServer> {
         let app_span = if let Some(app_span) = app_span {
             app_span
+        } else if let Some(server_span) = server_span.clone() {
+            server_span.in_scope(|| tracing::info_span!("app", domain = %config.domain))
         } else {
             tracing::info_span!("app", domain = %config.domain)
         };
@@ -359,7 +366,7 @@ impl OrdinaryAppServer {
                 action_configs.sort_by_key(|a| a.idx);
 
                 actions = action_configs
-                    .par_iter()
+                    .iter()
                     .enumerate()
                     .filter_map(|(i, action_config)| {
                         if i != action_config.idx as usize {
@@ -437,7 +444,7 @@ impl OrdinaryAppServer {
                 template_configs.sort_by_key(|a| a.idx);
 
                 templates = template_configs
-                    .par_iter()
+                    .iter()
                     .enumerate()
                     .filter_map(|(i, template_config)| {
                         if i != template_config.idx as usize {
@@ -569,7 +576,7 @@ impl OrdinaryAppServer {
                     });
 
             let reporting_endpoints = format!(
-                "csp=\"http{}://{}/reports/csp\"",
+                "csp=\"http{}://{}/.ordinary/reports/csp\"",
                 if secure { "s" } else { "" },
                 config.domain,
             );
@@ -600,9 +607,9 @@ impl OrdinaryAppServer {
 
             let mut router = Router::new();
 
-            router = router
-                .route(
-                    "/events",
+            if config.client_events == Some(true) {
+                router = router.route(
+                    "/.ordinary/v1/events",
                     post(|body: Bytes| async move {
                         let mut decoder = ZlibDecoder::new(Vec::new());
                         if let Err(err) = decoder.write_all(body.as_ref()).await {
@@ -614,8 +621,10 @@ impl OrdinaryAppServer {
                             return StatusCode::INTERNAL_SERVER_ERROR;
                         }
 
+                        let mut events_slice = decoder.into_inner();
+
                         let events: Vec<ClientEvent> =
-                            match serde_json::from_slice(decoder.into_inner().as_slice()) {
+                            match simd_json::from_slice(&mut events_slice) {
                                 Ok(parsed) => parsed,
                                 Err(err) => {
                                     tracing::error!(%err);
@@ -629,36 +638,36 @@ impl OrdinaryAppServer {
                             for event in events {
                                 #[cfg(tracing_unstable)]
                                 {
-                                    let lvl = event.level.as_str();
-                                    let msg = event.message.as_str();
+                                    let level = event.lvl.as_str();
+                                    let message = event.msg.as_str();
 
                                     if let Ok(value) = serde_json::to_value(&event) {
                                         let event = JsonValuable(value);
 
-                                        match lvl {
+                                        match level {
                                             "trace" => tracing::trace!(
-                                                event = tracing::field::valuable(&event),
-                                                "{msg}"
+                                                evt = tracing::field::valuable(&event),
+                                                "{message}"
                                             ),
                                             "debug" => tracing::debug!(
-                                                event = tracing::field::valuable(&event),
-                                                "{msg}"
+                                                evt = tracing::field::valuable(&event),
+                                                "{message}"
                                             ),
                                             "info" => {
                                                 tracing::info!(
-                                                    event = tracing::field::valuable(&event),
-                                                    "{msg}"
+                                                    evt = tracing::field::valuable(&event),
+                                                    "{message}"
                                                 );
                                             }
                                             "warn" => {
                                                 tracing::warn!(
-                                                    event = tracing::field::valuable(&event),
-                                                    "{msg}"
+                                                    evt = tracing::field::valuable(&event),
+                                                    "{message}"
                                                 );
                                             }
                                             _ => tracing::error!(
-                                                event = tracing::field::valuable(&event),
-                                                "{msg}"
+                                                evt = tracing::field::valuable(&event),
+                                                "{message}"
                                             ),
                                         }
                                     }
@@ -666,12 +675,12 @@ impl OrdinaryAppServer {
 
                                 #[cfg(not(tracing_unstable))]
                                 {
-                                    match event.lvl.as_ref() {
-                                        "trace" => tracing::trace!(event = debug(&event)),
-                                        "debug" => tracing::debug!(event = debug(&event)),
-                                        "info" => tracing::info!(event = debug(&event)),
-                                        "warn" => tracing::warn!(event = debug(&event)),
-                                        _ => tracing::error!(event = debug(&event)),
+                                    match event.level.as_ref() {
+                                        "trace" => tracing::trace!(evt = debug(&event)),
+                                        "debug" => tracing::debug!(evt = debug(&event)),
+                                        "info" => tracing::info!(evt = debug(&event)),
+                                        "warn" => tracing::warn!(evt = debug(&event)),
+                                        _ => tracing::error!(evt = debug(&event)),
                                     }
                                 }
                             }
@@ -679,30 +688,32 @@ impl OrdinaryAppServer {
 
                         StatusCode::OK
                     }),
-                )
-                .route(
-                    "/reports/csp",
-                    post(|body: String| async move {
-                        if let Ok(report) = serde_json::from_str::<serde_json::Value>(&body) {
-                            let client_span = tracing::info_span!("client");
-
-                            client_span.in_scope(|| {
-                                #[cfg(tracing_unstable)]
-                                tracing::error!(
-                                    report.csp = tracing::field::valuable(&JsonValuable(report))
-                                );
-
-                                #[cfg(not(tracing_unstable))]
-                                tracing::error!(report.csp = tracing::field::debug(&report));
-                            });
-
-                            StatusCode::OK
-                        } else {
-                            tracing::error!("failed to parse report");
-                            StatusCode::UNSUPPORTED_MEDIA_TYPE
-                        }
-                    }),
                 );
+            }
+
+            router = router.route(
+                "/.ordinary/reports/csp",
+                post(|mut body: BytesMut| async move {
+                    if let Ok(report) = simd_json::from_slice::<serde_json::Value>(body.as_mut()) {
+                        let csp_span = tracing::info_span!("csp");
+
+                        csp_span.in_scope(|| {
+                            #[cfg(tracing_unstable)]
+                            tracing::error!(
+                                report = tracing::field::valuable(&JsonValuable(report))
+                            );
+
+                            #[cfg(not(tracing_unstable))]
+                            tracing::error!(report = tracing::field::debug(&report));
+                        });
+
+                        StatusCode::OK
+                    } else {
+                        tracing::error!("failed to parse report");
+                        StatusCode::UNSUPPORTED_MEDIA_TYPE
+                    }
+                }),
+            );
 
             if state.config.hide_schema != Some(true) {
                 router = router.route(
@@ -724,12 +735,51 @@ impl OrdinaryAppServer {
                 );
             }
 
+            let js_http_cache = Arc::new(HttpCache {
+                cache_control: None,
+                expires: Some(60 * 60 * 3),
+                etag: Some(HttpEtag {
+                    alg: Some(HttpEtagAlgorithm::AHash),
+                }),
+            });
+
             let v1_js = V1_JS.replace("{{ version }}", &config.version);
+            let v1_js_etag_str = get_etag_hash(v1_js.as_bytes(), Some(&js_http_cache));
+            let v1_js_etag = HeaderValue::from_str(v1_js_etag_str.as_str())?;
 
             router = router.route(
-                "/.ordinary/v1/index.js",
-                get(|| async move {
-                    (StatusCode::OK, [(CONTENT_TYPE, "text/javascript")], v1_js).into_response()
+                "/.ordinary/v1/js",
+                get(|headers: HeaderMap| async move {
+                    let mut header_map = HeaderMap::with_capacity(4);
+
+                    if let Some(expires_s) = js_http_cache.expires {
+                        let future =
+                            UtcDateTime::now() + time::Duration::seconds(expires_s.cast_signed());
+
+                        if let Ok(formatted) = future.format(&GMT_FORMAT)
+                            && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
+                        {
+                            header_map.insert(EXPIRES, expires);
+                        }
+                    }
+
+                    header_map.insert(
+                        VARY,
+                        HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
+                    );
+
+                    if let Some(etag) = check_if_none_match(&headers, &v1_js_etag_str)
+                        && let Ok(etag_header) = HeaderValue::from_str(etag)
+                    {
+                        header_map.insert(ETAG, etag_header);
+
+                        return (StatusCode::NOT_MODIFIED, header_map).into_response();
+                    }
+
+                    header_map.insert(ETAG, v1_js_etag);
+                    header_map.insert(CONTENT_TYPE, HeaderValue::from_static("text/javascript"));
+
+                    (StatusCode::OK, header_map, v1_js).into_response()
                 }),
             );
 
@@ -1194,12 +1244,17 @@ impl OrdinaryAppServer {
                             ),
                     )
                     .layer(SetResponseHeaderLayer::overriding(
-                        header::ETAG,
+                        ETAG,
                         modify_etag_for_encoding,
                     ))
                     .layer(PropagateRequestIdLayer::new(request_id_header))
                     .layer(SetResponseHeaderLayer::if_not_present(
                         header::SERVER,
+                        // todo: make it so a host can pass in their
+                        // todo: domain for the "server" header.
+
+                        // todo: make it possible to set a flag to include
+                        // todo: the crate version as well.
                         HeaderValue::from_static("Ordinary"),
                     )),
             );

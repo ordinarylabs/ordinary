@@ -5,6 +5,7 @@
 use crate::ProvisionMode;
 use ordinary_api::server::OrdinaryApiServer;
 use ordinary_config::RedactedHashAlg;
+use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_utils::shutdown_signal;
 use std::net::Ipv6Addr;
 use std::path::Path;
@@ -24,13 +25,7 @@ pub async fn run(
     redirect_port: Option<u16>,
     provision: &ProvisionMode,
     stored_logs: bool,
-    log_sync_interval_min: u64,
-    log_sync_interval_max: u64,
-    log_max_ttl_days: u16,
-    log_max_line_count: usize,
-    log_max_file_size: u64,
-    log_max_file_duration_min: u16,
-    logs_dir: &Path,
+    logger: Option<OrdinaryLogger>,
     redacted_header_hash: &str,
     dedicated_ports: bool,
     swagger: bool,
@@ -45,22 +40,8 @@ pub async fn run(
 
     tracing::debug!("constructing API server...");
 
-    let api_server = OrdinaryApiServer::new(
-        environment,
-        &environment_path,
-        storage_size,
-        stored_logs,
-        log_sync_interval_min,
-        log_sync_interval_max,
-        log_max_ttl_days,
-        log_max_line_count,
-        log_max_file_size,
-        log_max_file_duration_min,
-        logs_dir,
-        log_size,
-        &server_span,
-    )
-    .await?;
+    let api_server =
+        OrdinaryApiServer::new(environment, &environment_path, storage_size, logger).await?;
 
     let cert_dir_path = environment_path.join("certs");
 

@@ -10,9 +10,7 @@ use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use fs_err::DirEntry;
 use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
 use ordinary_config::OrdinaryConfig;
-use ordinaryd::{
-    ApiInit, AppApi, Cli, Commands, GlobalArgs, LogFileRotation, LogLevel, ProvisionMode,
-};
+use ordinaryd::{ApiInit, AppApi, Cli, Commands, GlobalArgs, LogLevel, ProvisionMode};
 use parking_lot::Mutex;
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::env;
@@ -926,7 +924,6 @@ pub fn run() {
         stdio_pretty: false,
         with_span_timing: false,
         stdio_json: false,
-        log_file_rotation: LogFileRotation::Day,
     };
 
     let ordinaryd_init_args = Cli {
@@ -962,20 +959,15 @@ pub fn run() {
                 redacted_header_hash: "none".to_string(),
             },
             dedicated_ports: true,
-            log_sync_interval_min: 15,
-            log_sync_interval_max: 45,
-            log_max_ttl_days: 3,
-            log_max_line_count: 5_000,
-            log_max_file_size: 10_000_000,
-            log_max_file_duration_min: 60,
+            log_ttl_days: 3,
+            log_rotation_file_size: 10_000_000,
+            log_rotation_mins: 60,
             swagger: true,
         },
         global_args,
     };
 
-    if let Ok(logs_dir) = ordinaryd::setup(&ordinaryd_api_args) {
-        let logs_dir = logs_dir.into_boxed_path();
-
+    if let Ok(logger) = ordinaryd::setup(&ordinaryd_api_args) {
         std::thread::spawn(move || {
             let Ok(rt) = tokio::runtime::Runtime::new() else {
                 tracing::error!("failed to start runtime");
@@ -983,11 +975,11 @@ pub fn run() {
             };
 
             rt.block_on(async {
-                if let Err(err) = ordinaryd::run(&ordinaryd_init_args, &logs_dir).await {
+                if let Err(err) = ordinaryd::run(&ordinaryd_init_args, logger.clone()).await {
                     tracing::error!(%err, "ordinaryd");
                 }
 
-                if let Err(err) = ordinaryd::run(&ordinaryd_api_args, &logs_dir).await {
+                if let Err(err) = ordinaryd::run(&ordinaryd_api_args, logger).await {
                     tracing::error!(%err, "ordinaryd");
                 }
             });

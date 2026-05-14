@@ -269,7 +269,7 @@ pub async fn write_frontend(
     access_token: &Vec<u8>,
     correlation_id: &str,
 ) -> anyhow::Result<()> {
-    if config.auth.is_some() || config.client_events == Some(true) {
+    if config.auth.is_some() {
         let core_js = read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
             .replace("{{ version }}", &config.version)
             .as_bytes()

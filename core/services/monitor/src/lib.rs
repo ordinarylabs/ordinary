@@ -20,6 +20,9 @@ pub mod client;
 #[cfg(feature = "service")]
 pub mod service;
 
+#[cfg(feature = "service")]
+pub mod tracing;
+
 #[derive(Deserialize, ToSchema)]
 pub struct LogSpan {
     pub name: String,
@@ -80,10 +83,6 @@ pub struct LogLine {
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug)]
 pub struct LogFileMetadata {
     pub name: String,
-    pub lines: usize,
+    /// the actual size of file on disk (even if compressed)
     pub size: u64,
-    pub start: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub end: Option<i64>,
 }

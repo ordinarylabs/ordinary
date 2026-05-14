@@ -313,17 +313,17 @@ pub async fn logs_sync(
         return Ok(());
     }
 
-    let log_files_metadata =
+    let remote_files_metadata =
         logs_remote_metadata(api_client, proj_path, Some(correlation_id.clone())).await?;
 
-    for file_metadata in &log_files_metadata {
+    for remote_file_metadata in &remote_files_metadata {
         let mut params = vec![("d", config.domain.clone())];
 
-        let name = file_metadata.name.clone();
+        let name = remote_file_metadata.name.clone();
         let (cursor, force) = if force == Some(true) {
             (Some(0), true)
         } else {
-            monitor_client.should_refetch(file_metadata)?
+            (monitor_client.should_refetch(remote_file_metadata)?, false)
         };
 
         let span = tracing::info_span!("file", %name, cursor = tracing::field::Empty);

@@ -23,19 +23,19 @@ async function recordEvent(level, message, fields) {
     const flags = await getFlags();
 
     const event = {
-        timestamp: now.toISOString(),
-        level,
-        version: '{{ version }}',
-        correlation: getCorrelationId(),
-        path: location.pathname,
-        query: location.search ? location.search : null,
-        fragment: location.hash ? location.hash : null,
-        fields: fields ?? null,
-        flags: Object.getOwnPropertyNames(flags).length ? flags : null,
-        message,
+        ts: now.toISOString(),
+        lvl: level,
+        v: '{{ version }}',
+        co: getCorrelationId(),
+        p: location.pathname,
+        q: location.search ? location.search : null,
+        f: location.hash ? location.hash : null,
+        fld: fields ?? null,
+        flg: Object.getOwnPropertyNames(flags).length ? flags : null,
+        msg: message,
     };
 
-    const eventsDB = indexedDB.open("Ordinary-Events", 1);
+    const eventsDB = indexedDB.open("OrdinaryEvents", 1);
 
     eventsDB.onerror = (evt) => {
         console.error(evt);
@@ -46,10 +46,10 @@ async function recordEvent(level, message, fields) {
 
         const eventsStore = db.createObjectStore(
             "events",
-            {keyPath: "timestamp", autoIncrement: true}
+            {keyPath: "ts", autoIncrement: true}
         );
 
-        eventsStore.createIndex("level", "level", {unique: false});
+        eventsStore.createIndex("lvl", "lvl", {unique: false});
     };
 
     eventsDB.onsuccess = (evt) => {
@@ -103,7 +103,7 @@ async function flushEvents(db, immediate) {
         .transaction("events", "readwrite")
         .objectStore("events");
 
-    const levelIndex = eventsStore.index("level");
+    const levelIndex = eventsStore.index("lvl");
 
     const outEvents = immediate ? [immediate] : [];
     let lastCount = 0;
@@ -131,7 +131,7 @@ async function flushEvents(db, immediate) {
             );
 
             if (navigator.sendBeacon) {
-                navigator.sendBeacon("/events", req.body);
+                navigator.sendBeacon("/.ordinary/v1/events", req.body);
             }
 
             if (lastCount) await flushEventsDelayed(db);

@@ -76,6 +76,8 @@ cookie.workspace = true
 rustls-acme.workspace = true
 rayon.workspace = true
 
+simd-json.workspace = true
+
 [dev-dependencies]
 reqwest = { workspace = true }
 
