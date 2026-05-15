@@ -174,6 +174,10 @@ pub struct GlobalArgs {
     #[arg(long, global = true, default_value_t = StdioLogFmt::Json)]
     pub stdio_logs_fmt: StdioLogFmt,
 
+    /// logs events to `journald` (only works on Linux distros that use `systemd`)
+    #[arg(long, global = true, default_value_t = false)]
+    pub journald_logs: bool,
+
     // todo: allow setting log levels for api, app, storage, templates, actions and integrations, independently
     /// base log level for every component
     #[arg(long, global = true, default_value_t = LogLevel::Info)]
@@ -405,6 +409,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
                 cli.global_args.stored_logs,
                 cli.global_args.stdio_logs,
                 &cli.global_args.stdio_logs_fmt.to_string(),
+                cli.global_args.journald_logs,
                 &logs_dir,
                 filter,
                 *log_rotation_mins,

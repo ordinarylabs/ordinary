@@ -22,11 +22,12 @@ pub struct OrdinaryLogger {
 
 impl OrdinaryLogger {
     /// initializes the registry
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
     pub fn new(
         stored: bool,
         stdio: bool,
         stdio_fmt: &str,
+        journald: bool,
         logs_dir: &Path,
         filter: EnvFilter,
         rotation_mins: u16,
@@ -44,6 +45,12 @@ impl OrdinaryLogger {
 
         let pretty_layer = if stdio && stdio_fmt == "pretty" {
             Some(tracing_subscriber::fmt::layer().pretty())
+        } else {
+            None
+        };
+
+        let journald_layer = if journald {
+            Some(tracing_journald::layer()?)
         } else {
             None
         };
@@ -69,6 +76,7 @@ impl OrdinaryLogger {
             .with(filter)
             .with(concise_layer)
             .with(pretty_layer)
+            .with(journald_layer)
             .with(ordinary_layer)
             .init();
 
