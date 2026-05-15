@@ -10,6 +10,27 @@ const MAX_EVENT_DELAY_S = 10;
 const MAX_EVENT_BUFFER = 20;
 const MAX_EVENT_BATCH = 15;
 
+const MEMORY_ID = crypto.randomUUID();
+
+function getTimezone() {
+    if (Intl?.DateTimeFormat) {
+        const timezone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+        if (timezone) {
+            return timezone;
+        }
+    }
+
+    const currentYear = new Date().getFullYear();
+
+    const offset = -Math.max(
+        new Date(currentYear, 0, 1).getTimezoneOffset(),
+        new Date(currentYear, 6, 1).getTimezoneOffset(),
+    );
+
+    return `UTC${offset >= 0 ? '+' : ''}${offset}`
+}
+
 export const events = {
     trace: (msg, fields) => recordEvent('trace', msg, fields),
     debug: (msg, fields) => recordEvent('debug', msg, fields),
@@ -24,9 +45,11 @@ async function recordEvent(level, message, fields) {
 
     const event = {
         ts: now.toISOString(),
+        tz: getTimezone(),
         lvl: level,
         v: '{{ version }}',
-        co: getCorrelationId(),
+        cid: getCorrelationId(),
+        mid: MEMORY_ID,
         p: location.pathname,
         q: location.search ? location.search : null,
         f: location.hash ? location.hash : null,

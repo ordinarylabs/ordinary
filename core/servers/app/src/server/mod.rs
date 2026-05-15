@@ -107,13 +107,19 @@ const V1_JS: &str = include_str!(concat!(
 
 #[derive(Serialize, Deserialize, Debug)]
 struct ClientEvent {
+    /// timestamp
     ts: String,
+    /// timezone
+    tz: String,
+    /// log level
     #[serde(skip_serializing)]
     lvl: String,
     /// version
     v: String,
     /// correlation id
-    co: String,
+    cid: String,
+    /// memory id
+    mid: String,
     /// path
     p: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -133,6 +139,7 @@ struct ClientEvent {
     /// fields
     fld: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing)]
+    /// message
     msg: String,
 }
 

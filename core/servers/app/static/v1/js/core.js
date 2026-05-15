@@ -8,17 +8,21 @@ import {base64decode, base64encode, compress, decompress} from "./utils";
 const CORRELATION = 'ORDINARY_CORRELATION_ID';
 const SCHEMA = 'ORDINARY_SCHEMA';
 
+let correlationId;
+
 export function getCorrelationId() {
-    const correlationId = sessionStorage.getItem(CORRELATION);
+    if (correlationId) return correlationId;
+
+    correlationId = sessionStorage.getItem(CORRELATION);
 
     if (correlationId) {
         return correlationId;
     }
 
-    const newCorrelationId = crypto.randomUUID();
-    sessionStorage.setItem(CORRELATION, newCorrelationId);
+    correlationId = crypto.randomUUID();
+    sessionStorage.setItem(CORRELATION, correlationId);
 
-    return newCorrelationId;
+    return correlationId;
 }
 
 export async function getSchema() {
