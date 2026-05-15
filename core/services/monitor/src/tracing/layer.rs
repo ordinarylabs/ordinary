@@ -4,10 +4,11 @@
 
 use crate::tracing::visitor::{DomainVisitor, HostVisitor, JsonVisitor, SniVisitor};
 use crate::tracing::writer::OrdinaryWriter;
-use bytes::Bytes;
+use bytes::{BufMut, Bytes};
 use crossbeam_channel::{Receiver, RecvError, SendTimeoutError, Sender, TryRecvError};
 use hashbrown::HashMap;
 use serde::Serialize;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::io;
@@ -313,7 +314,9 @@ impl OrdinaryLayer {
 struct OrdinaryEvent<'a> {
     ts: String,
     lvl: SerializeLevel<'a>,
-    spn: BTreeMap<&'a str, JsonVisitor<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    spn: Option<BTreeMap<&'a str, JsonVisitor<'a>>>,
     fld: JsonVisitor<'a>,
 }
 
@@ -345,48 +348,78 @@ where
     }
 
     fn on_event(&self, event: &Event<'_>, ctx: Context<'_, S>) {
-        if let Some(leaf_span) = ctx.lookup_current()
-            && let Ok(timestamp) = UtcDateTime::now().format(self.date_format)
-        {
-            let mut visitor = JsonVisitor::new();
-            event.record(&mut visitor);
+        thread_local! {
+            static BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+        }
 
-            let mut route = None;
-            let mut evt = OrdinaryEvent {
-                ts: timestamp,
-                lvl: event.metadata().level().as_serde(),
-                spn: BTreeMap::new(),
-                fld: visitor,
-            };
+        let now = UtcDateTime::now();
 
-            for (i, span) in leaf_span.scope().from_root().enumerate() {
-                let mut ext = span.extensions_mut();
+        if let Ok(timestamp) = now.format(self.date_format) {
+            BUF.with(|buf| {
+                let borrow = buf.try_borrow_mut();
+                let mut a;
+                let mut b;
 
-                if route.is_none()
-                    && let Some(Route(domain)) = ext.get_mut::<Route>()
-                {
-                    route = Some(domain.clone());
-                }
+                let mut buf = if let Ok(buf) = borrow {
+                    a = buf;
+                    &mut *a
+                } else {
+                    b = Vec::new();
+                    &mut b
+                };
 
-                if let Some(span_visitor) = ext.get_mut::<JsonVisitor>() {
-                    span_visitor.set_i(i);
+                buf.put_i64(now.unix_timestamp());
 
-                    evt.spn.insert(span.metadata().name(), span_visitor.clone());
-                }
-            }
+                let mut visitor = JsonVisitor::new();
+                event.record(&mut visitor);
 
-            match simd_json::to_vec(&evt) {
-                Ok(mut buf) => {
-                    buf.push(b'\n');
+                let mut route = None;
+                let mut evt = OrdinaryEvent {
+                    ts: timestamp,
+                    lvl: event.metadata().level().as_serde(),
+                    spn: None,
+                    fld: visitor,
+                };
 
-                    if let Err(err) = self.sender.send(Msg::Line(route, buf.into())) {
-                        eprintln!("{err}");
+                if let Some(leaf_span) = ctx.lookup_current() {
+                    for (i, span) in leaf_span.scope().from_root().enumerate() {
+                        let mut ext = span.extensions_mut();
+
+                        if route.is_none()
+                            && let Some(Route(domain)) = ext.get_mut::<Route>()
+                        {
+                            route = Some(domain.clone());
+                        }
+
+                        if let Some(span_visitor) = ext.get_mut::<JsonVisitor>() {
+                            span_visitor.set_i(i);
+
+                            if let Some(spn) = evt.spn.as_mut() {
+                                spn.insert(span.metadata().name(), span_visitor.clone());
+                            } else {
+                                let mut spn = BTreeMap::new();
+                                spn.insert(span.metadata().name(), span_visitor.clone());
+                                evt.spn = Some(spn);
+                            }
+                        }
                     }
                 }
-                Err(err) => {
-                    eprintln!("{err}");
+
+                if let Err(err) = simd_json::to_writer(&mut buf, &evt) {
+                    eprintln!("err: {err}, failed to serialize");
+                } else {
+                    buf.push(b'\n');
+
+                    if let Err(err) = self
+                        .sender
+                        .send(Msg::Line(route, Bytes::copy_from_slice(buf)))
+                    {
+                        eprintln!("err: {err}, failed to send");
+                    }
                 }
-            }
+
+                buf.clear();
+            });
         }
     }
 }

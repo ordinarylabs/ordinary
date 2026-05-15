@@ -62,7 +62,7 @@ impl OrdinaryWriter {
                 path.clone(),
             )
         } else {
-            let now = UtcDateTime::now();
+            let now = UtcDateTime::now().truncate_to_second();
             let path = dir.join(now.format(date_format)?);
             let file = std::fs::File::create(&path)?;
 
@@ -105,33 +105,45 @@ impl io::Write for OrdinaryWriter {
         let rotation_mins = self.rotation_mins;
         let rotation_file_size = self.rotation_file_size;
         let date_format = self.date_format;
-        let now = UtcDateTime::now();
 
-        if (now.unix_timestamp() > self.cutoff || self.size + buf.len() > rotation_file_size)
-            && let Ok(new_date) = now.format(date_format)
-        {
-            self.file.flush()?;
+        let unix_ts = if let Ok(bytes) = (&buf[..8]).try_into() {
+            i64::from_be_bytes(bytes)
+        } else {
+            let now = UtcDateTime::now();
+            now.unix_timestamp()
+        };
 
-            let mut source = std::fs::File::open(&self.path)?;
-            let compression_path = self.path.with_added_extension("zst");
+        buf = &buf[8..];
 
-            let mut encoder = {
-                let target = std::fs::File::create(&compression_path)?;
-                zstd::Encoder::new(target, 17)?
-            };
+        if unix_ts > self.cutoff || self.size + buf.len() > rotation_file_size {
+            let now = UtcDateTime::from_unix_timestamp(unix_ts);
 
-            io::copy(&mut source, &mut encoder)?;
-            encoder.finish()?;
+            if let Ok(now) = now
+                && let Ok(new_date) = now.format(date_format)
+            {
+                self.file.flush()?;
 
-            let old_path = self.path.clone();
-            let new_path = self.dir.join(&new_date);
+                let mut source = std::fs::File::open(&self.path)?;
+                let compression_path = self.path.with_added_extension("zst");
 
-            self.file = std::fs::File::create(&new_path)?;
-            self.size = 0;
-            self.cutoff = (now + Duration::minutes(i64::from(rotation_mins))).unix_timestamp();
-            self.path = new_path;
+                let mut encoder = {
+                    let target = std::fs::File::create(&compression_path)?;
+                    zstd::Encoder::new(target, 17)?
+                };
 
-            std::fs::remove_file(&old_path)?;
+                io::copy(&mut source, &mut encoder)?;
+                encoder.finish()?;
+
+                let old_path = self.path.clone();
+                let new_path = self.dir.join(&new_date);
+
+                self.file = std::fs::File::create(&new_path)?;
+                self.size = 0;
+                self.cutoff = (now + Duration::minutes(i64::from(rotation_mins))).unix_timestamp();
+                self.path = new_path;
+
+                std::fs::remove_file(&old_path)?;
+            }
         }
 
         while !buf.is_empty() {
