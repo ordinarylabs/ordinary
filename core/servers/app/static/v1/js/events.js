@@ -43,8 +43,11 @@ async function recordEvent(level, message, fields) {
     const now = new Date();
     const flags = await getFlags();
 
+    // convert to microseconds
+    let timestamp = now.toISOString().slice(0, -1) + "000Z";
+
     const event = {
-        ts: now.toISOString(),
+        ts: timestamp,
         tz: getTimezone(),
         lvl: level,
         v: '{{ version }}',

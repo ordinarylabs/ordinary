@@ -284,7 +284,8 @@ pub fn add_template(
         app_config.templates = Some(templates);
         if is_error {
             app_config.error = Some(ErrorConfig {
-                template: name.to_string(),
+                template: Some(name.to_string()),
+                asset: None,
             });
         }
 

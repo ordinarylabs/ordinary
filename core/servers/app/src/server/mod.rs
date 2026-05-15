@@ -71,6 +71,7 @@ use tokio_rustls::rustls::crypto::ring;
 use trust_dns_resolver::TokioAsyncResolver;
 use trust_dns_resolver::config::{ResolverConfig, ResolverOpts};
 
+use crate::server::ops::assets::get_asset_to_res;
 use anyhow::bail;
 use async_compression::Level;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as b64};
@@ -546,7 +547,8 @@ impl OrdinaryAppServer {
                     }
 
                     if let Some(error) = &config.error
-                        && template.config.name == error.template
+                        && let Some(template_name) = &error.template
+                        && &template.config.name == template_name
                     {
                         error_template_idx = Some(template.idx);
                     }
@@ -1038,20 +1040,27 @@ impl OrdinaryAppServer {
                                 &None,
                             ) {
                                 Ok(res) => {
-                                    return match res {
-                                        TemplateResult::Result(bytes) => (
+                                    if let TemplateResult::Result(bytes) = res {
+                                        return (
                                             StatusCode::NOT_FOUND,
                                             [(CONTENT_TYPE, err_template.mime.clone())],
                                             bytes,
                                         )
-                                            .into_response(),
-                                        TemplateResult::StatusCode(_) => {
-                                            return StatusCode::NOT_FOUND.into_response();
-                                        }
-                                    };
+                                            .into_response();
+                                    }
                                 }
                                 Err(err) => tracing::warn!("{err}"),
                             }
+                        } else if let Some(error_config) = &state.config.error
+                            && let Some(asset_name) = &error_config.asset
+                        {
+                            return get_asset_to_res(
+                                state.clone(),
+                                Some(asset_name.clone()),
+                                uri,
+                                headers,
+                            )
+                            .into_response();
                         }
 
                         StatusCode::NOT_FOUND.into_response()

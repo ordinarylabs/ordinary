@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::server::ops::assets::get_asset_to_res;
 use arrayvec::ArrayVec;
 use async_compression::Level;
 use async_compression::tokio::write::{BrotliEncoder, GzipEncoder, ZlibEncoder, ZstdEncoder};
@@ -422,6 +423,16 @@ pub async fn get(
                 }
                 Err(err) => tracing::error!("{err}"),
             }
+        } else if let Some(error_config) = &state.config.error
+            && let Some(asset_name) = &error_config.asset
+        {
+            return Ok(get_asset_to_res(
+                state.clone(),
+                Some(asset_name.clone()),
+                uri.clone(),
+                headers.clone(),
+            )
+            .into_response());
         }
 
         Ok((

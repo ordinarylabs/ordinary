@@ -1936,7 +1936,18 @@ pub struct ActionConfig {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ErrorConfig {
     /// Refers to the error template by name.
-    pub template: String,
+    ///
+    /// Note: if set, will override the `asset` field
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub template: Option<String>,
+
+    /// Refers to the asset by path.
+    ///
+    /// Note: if `template` is set it will override this field
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub asset: Option<String>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]

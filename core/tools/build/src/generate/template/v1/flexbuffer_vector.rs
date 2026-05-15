@@ -638,9 +638,10 @@ struct {struct_name}<'a> {{"
     }
 
     if let Some(error_config) = error_config
-        && error_config.template == template_config.name
+        && let Some(template_name) = &error_config.template
+        && &template_config.name == template_name
     {
-        let struct_name = format!("{}TemplateError", template_config.name.to_pascal_case());
+        let struct_name = format!("{}TemplateError", template_name.to_pascal_case());
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"

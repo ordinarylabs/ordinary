@@ -26,7 +26,7 @@ pub async fn get(
     get_asset_to_res(state, path.map(|p| p.0), uri, headers)
 }
 
-#[allow(clippy::needless_pass_by_value)]
+#[allow(clippy::needless_pass_by_value, clippy::too_many_lines)]
 pub fn get_asset_to_res(
     state: Arc<OrdinaryAppServerState>,
     path: Option<String>,
@@ -85,28 +85,34 @@ pub fn get_asset_to_res(
                     | "pdf"
             );
 
+            let mut skip_check = false;
+
             if !no_compress
                 && let Some(precompression) = &assets_config.precompression
                 && let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
                 && let Ok(compressions_str) = compressions.to_str()
             {
                 for alg in precompression {
-                    if compressions_str.contains(alg.as_str())
-                        && let Some(value) = get_asset_with_compression(
+                    if compressions_str.contains(alg.as_str()) {
+                        if let Some(value) = get_asset_with_compression(
                             &state,
                             &path,
                             &headers,
                             Some(alg),
                             ext == "html",
-                        )
-                    {
-                        return value;
+                        ) {
+                            return value;
+                        }
+
+                        skip_check = true;
+                        break;
                     }
                 }
             }
 
-            if let Some(value) =
-                get_asset_with_compression(&state, &path, &headers, None, ext == "html")
+            if !skip_check
+                && let Some(value) =
+                    get_asset_with_compression(&state, &path, &headers, None, ext == "html")
             {
                 return value;
             }
@@ -128,20 +134,22 @@ pub fn get_asset_to_res(
                     &None,
                 ) {
                     Ok(res) => {
-                        return match res {
-                            TemplateResult::Result(bytes) => (
+                        if let TemplateResult::Result(bytes) = res {
+                            return (
                                 StatusCode::NOT_FOUND,
                                 [(CONTENT_TYPE, err_template.mime.clone())],
                                 bytes,
                             )
-                                .into_response(),
-                            TemplateResult::StatusCode(_) => {
-                                return StatusCode::NOT_FOUND.into_response();
-                            }
-                        };
+                                .into_response();
+                        }
                     }
                     Err(err) => tracing::warn!("{err}"),
                 }
+            } else if let Some(error_config) = &state.config.error
+                && let Some(asset_name) = &error_config.asset
+            {
+                return get_asset_to_res(state.clone(), Some(asset_name.clone()), uri, headers)
+                    .into_response();
             }
 
             StatusCode::NOT_FOUND.into_response()
