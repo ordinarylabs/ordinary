@@ -9,21 +9,24 @@ use fs_err::create_dir_all;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use time::format_description::BorrowedFormatItem;
+use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use tracing_subscriber::{EnvFilter, Layer};
 
 #[derive(Clone)]
 pub struct OrdinaryLogger {
     logs_dir: PathBuf,
     pub log_size: bool,
-    guard: Arc<OrdinaryWorkerGuard>,
+    guard: Arc<Option<OrdinaryWorkerGuard>>,
 }
 
 impl OrdinaryLogger {
     /// initializes the registry
     #[allow(clippy::too_many_arguments)]
     pub fn new(
+        stored: bool,
+        stdio: bool,
+        stdio_fmt: &str,
         logs_dir: &Path,
         filter: EnvFilter,
         rotation_mins: u16,
@@ -33,11 +36,40 @@ impl OrdinaryLogger {
     ) -> anyhow::Result<OrdinaryLogger> {
         create_dir_all(logs_dir)?;
 
-        let (ordinary_layer, guard) =
-            OrdinaryLayer::new(logs_dir, rotation_mins, rotation_file_size, date_format)?;
+        let concise_layer = if stdio && stdio_fmt == "concise" {
+            Some(tracing_subscriber::fmt::layer().with_target(false))
+        } else {
+            None
+        };
+
+        let pretty_layer = if stdio && stdio_fmt == "pretty" {
+            Some(tracing_subscriber::fmt::layer().pretty())
+        } else {
+            None
+        };
+
+        let stdio_json = stdio && stdio_fmt == "json";
+
+        let (ordinary_layer, guard) = if stored || stdio_json {
+            let (ordinary_layer, guard) = OrdinaryLayer::new(
+                stdio_json,
+                stored,
+                logs_dir,
+                rotation_mins,
+                rotation_file_size,
+                date_format,
+            )?;
+
+            (Some(ordinary_layer), Some(guard))
+        } else {
+            (None, None)
+        };
 
         tracing_subscriber::registry()
-            .with(filter.and_then(ordinary_layer))
+            .with(filter)
+            .with(concise_layer)
+            .with(pretty_layer)
+            .with(ordinary_layer)
             .init();
 
         let logger = Self {
@@ -50,7 +82,10 @@ impl OrdinaryLogger {
     }
 
     pub fn add_domain(&self, domain: &str, cnames: &[String]) -> anyhow::Result<()> {
-        self.guard.add_route(domain.to_owned(), cnames.to_vec())?;
+        if let Some(guard) = &*self.guard {
+            guard.add_route(domain.to_owned(), cnames.to_vec())?;
+        }
+
         Ok(())
     }
 

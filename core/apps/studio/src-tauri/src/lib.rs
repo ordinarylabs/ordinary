@@ -919,11 +919,9 @@ pub fn run() {
         data_dir: data_dir.clone(),
         stored_logs: true,
         log_level: LogLevel::Debug,
-        log_size: true,
+        log_sizes: true,
         stdio_logs: true,
-        stdio_pretty: false,
-        with_span_timing: false,
-        stdio_json: false,
+        stdio_logs_fmt: ordinaryd::fmt::StdioLogFmt::Concise,
     };
 
     let ordinaryd_init_args = Cli {
@@ -957,11 +955,11 @@ pub fn run() {
                 log_headers: true,
                 log_ips: false,
                 redacted_header_hash: "none".to_string(),
+                log_ttl_days: 3,
+                log_rotation_file_size: 10_000_000,
+                log_rotation_mins: 60,
             },
             dedicated_ports: true,
-            log_ttl_days: 3,
-            log_rotation_file_size: 10_000_000,
-            log_rotation_mins: 60,
             swagger: true,
         },
         global_args,

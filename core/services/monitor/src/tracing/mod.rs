@@ -6,4 +6,5 @@
 mod layer;
 pub mod logger;
 mod visitor;
+mod worker;
 mod writer;

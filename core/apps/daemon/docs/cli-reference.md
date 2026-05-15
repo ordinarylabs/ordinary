@@ -26,34 +26,25 @@ Ordinary Server
 * `--data-dir <DATA_DIR>` — specify the data directory
 
   Default value: `~/.ordinary`
+* `--stored-logs` — persists JSON formatted log lines to <data-dir>/logs/<domain>/
+
+  Default value: `false`
 * `--stdio-logs` — logs events to stdio
 
   Default value: `false`
-* `--stdio-pretty` — whether to pretty print stdio logs
+* `--stdio-logs-fmt <STDIO_LOGS_FMT>` — how to format stdio logs
 
-  Default value: `false`
-* `--stdio-json` — whether to print stdio logs as json
+  Default value: `json`
 
-  Default value: `false`
-* `--stored-logs` — persists JSON formatted log lines to <data-dir>/logs/
+  Possible values: `concise`, `pretty`, `json`
 
-  Default value: `false`
 * `--log-level <LOG_LEVEL>` — base log level for every component
 
   Default value: `info`
 
   Possible values: `error`, `warn`, `info`, `debug`, `trace`
 
-* `--with-span-timing` — dictates whether timing information should be logged
-
-  Default value: `false`
-* `--log-file-rotation <LOG_FILE_ROTATION>` — rate at which new log files are generated
-
-  Default value: `minute`
-
-  Possible values: `day`, `hour`, `minute`, `never`
-
-* `--log-size` — whether storage sizes are logged
+* `--log-sizes` — whether storage and certain payload sizes are logged
 
   Default value: `false`
 
@@ -114,6 +105,15 @@ start the Ordinary API server
 * `--insecure-cookies` — run with insecure cookies
 
   Default value: `false`
+* `--log-ttl-days <LOG_TTL_DAYS>` — max period of time logs are stored
+
+  Default value: `3`
+* `--log-rotation-file-size <LOG_ROTATION_FILE_SIZE>` — max size (in bytes) per log file
+
+  Default value: `10000000`
+* `--log-rotation-mins <LOG_ROTATION_MINS>` — max amount of time a log file is appended to before being compressed and stored
+
+  Default value: `60`
 * `--log-headers` — whether HTTP request and response headers are logged
 
   Default value: `false`
@@ -126,24 +126,6 @@ start the Ordinary API server
 * `--dedicated-ports` — give each app its own port
 
   Default value: `false`
-* `--log-sync-interval-min <LOG_SYNC_INTERVAL_MIN>` — min duration between log indexing operations. (seconds)
-
-  Default value: `15`
-* `--log-sync-interval-max <LOG_SYNC_INTERVAL_MAX>` — duration between log indexing operations. (seconds)
-
-  Default value: `45`
-* `--log-max-ttl-days <LOG_MAX_TTL_DAYS>` — max period of time logs are stored
-
-  Default value: `3`
-* `--log-max-line-count <LOG_MAX_LINE_COUNT>` — max line count per log file
-
-  Default value: `5000`
-* `--log-max-file-size <LOG_MAX_FILE_SIZE>` — max size (in bytes) per log file
-
-  Default value: `10000000`
-* `--log-max-file-duration-min <LOG_MAX_FILE_DURATION_MIN>` — max amount of time a log file is appended to before being compressed and stored
-
-  Default value: `60`
 * `--swagger` — Storage size in bytes (rounded up to nearest OS page size)
 
   Default value: `false`
@@ -172,6 +154,15 @@ start an Ordinary Application server
 * `--insecure-cookies` — run with insecure cookies
 
   Default value: `false`
+* `--log-ttl-days <LOG_TTL_DAYS>` — max period of time logs are stored
+
+  Default value: `3`
+* `--log-rotation-file-size <LOG_ROTATION_FILE_SIZE>` — max size (in bytes) per log file
+
+  Default value: `10000000`
+* `--log-rotation-mins <LOG_ROTATION_MINS>` — max amount of time a log file is appended to before being compressed and stored
+
+  Default value: `60`
 * `--log-headers` — whether HTTP request and response headers are logged
 
   Default value: `false`

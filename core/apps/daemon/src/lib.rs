@@ -7,6 +7,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 pub mod cmds;
+pub mod fmt;
 
 use clap::{Args, Parser, Subcommand};
 use ordinary_config::OrdinaryConfig;
@@ -14,12 +15,10 @@ use std::fmt::Display;
 use std::fs::DirEntry;
 use std::path::Path;
 
+use crate::fmt::StdioLogFmt;
 use ordinary_monitor::LOG_FILE_FORMAT;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use tracing::level_filters::LevelFilter;
-use tracing_subscriber::fmt::format::FmtSpan;
-use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::util::SubscriberInitExt;
 
 #[derive(Clone, Debug)]
 pub enum LogLevel {
@@ -163,42 +162,26 @@ pub struct GlobalArgs {
     #[arg(long, global = true, default_value_t = std::env::home_dir().expect("failed to get home dir").join(".ordinary").to_str().expect("failed to convert to str").to_string())]
     pub data_dir: String,
 
-    /// logs events to stdio
-    ///
-    /// note: cannot be paired with `--stored-logs`
-    #[arg(long, global = true, default_value_t = false)]
-    pub stdio_logs: bool,
-
-    /// whether to pretty print stdio logs
-    ///
-    /// note: cannot be paired with `--stored-logs`
-    #[arg(long, global = true, default_value_t = false)]
-    pub stdio_pretty: bool,
-
-    /// whether to print stdio logs as json
-    ///
-    /// note: cannot be paired with `--stored-logs`
-    #[arg(long, global = true, default_value_t = false)]
-    pub stdio_json: bool,
-
-    /// persists JSON formatted log lines to <data-dir>/logs/
+    /// persists JSON formatted log lines to <data-dir>/logs/<domain>/
     #[arg(long, global = true, default_value_t = false)]
     pub stored_logs: bool,
 
-    // todo: allow setting log levels for api, app, storage, templates, actions and integrations
+    /// logs events to stdio
+    #[arg(long, global = true, default_value_t = false)]
+    pub stdio_logs: bool,
+
+    /// how to format stdio logs
+    #[arg(long, global = true, default_value_t = StdioLogFmt::Json)]
+    pub stdio_logs_fmt: StdioLogFmt,
+
+    // todo: allow setting log levels for api, app, storage, templates, actions and integrations, independently
     /// base log level for every component
     #[arg(long, global = true, default_value_t = LogLevel::Info)]
     pub log_level: LogLevel,
 
-    /// dictates whether timing information should be logged
-    ///
-    /// note: cannot be paired with `--stored-logs`
+    /// whether storage and certain payload sizes are logged
     #[arg(long, global = true, default_value_t = false)]
-    pub with_span_timing: bool,
-
-    /// whether storage sizes are logged
-    #[arg(long, global = true, default_value_t = false)]
-    pub log_size: bool,
+    pub log_sizes: bool,
 }
 
 #[derive(Subcommand, Debug)]
@@ -251,19 +234,6 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         dedicated_ports: bool,
 
-        /// max period of time logs are stored
-        #[arg(long, default_value_t = 3)]
-        log_ttl_days: u16,
-
-        /// max size (in bytes) per log file
-        #[arg(long, default_value_t = 10_000_000)]
-        log_rotation_file_size: u64,
-
-        /// max amount of time a log file is appended to
-        /// before being compressed and stored
-        #[arg(long, default_value_t = 60)]
-        log_rotation_mins: u16,
-
         /// Storage size in bytes (rounded up to nearest OS page size).
         #[arg(long, default_value_t = false)]
         swagger: bool,
@@ -306,6 +276,19 @@ pub struct AppApi {
     /// run with insecure cookies
     #[arg(long, default_value_t = false)]
     pub insecure_cookies: bool,
+
+    /// max period of time logs are stored
+    #[arg(long, default_value_t = 3)]
+    pub log_ttl_days: u16,
+
+    /// max size (in bytes) per log file
+    #[arg(long, default_value_t = 10_000_000)]
+    pub log_rotation_file_size: u64,
+
+    /// max amount of time a log file is appended to
+    /// before being compressed and stored
+    #[arg(long, default_value_t = 60)]
+    pub log_rotation_mins: u16,
 
     /// whether HTTP request and response headers are logged
     #[arg(long, default_value_t = false)]
@@ -368,56 +351,6 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
 
     std::fs::create_dir_all(&logs_dir)?;
 
-    let (base, pretty, json) =
-        if cli.global_args.stdio_logs || cli.global_args.stdio_pretty || cli.global_args.stdio_json
-        {
-            if cli.global_args.stdio_pretty {
-                (
-                    None,
-                    Some(tracing_subscriber::fmt::layer().pretty().with_span_events(
-                        if cli.global_args.with_span_timing {
-                            FmtSpan::CLOSE
-                        } else {
-                            FmtSpan::NONE
-                        },
-                    )),
-                    None,
-                )
-            } else if cli.global_args.stdio_json {
-                (
-                    None,
-                    None,
-                    Some(
-                        tracing_subscriber::fmt::layer()
-                            .json()
-                            .with_target(false)
-                            .with_current_span(false)
-                            .with_span_events(if cli.global_args.with_span_timing {
-                                FmtSpan::CLOSE
-                            } else {
-                                FmtSpan::NONE
-                            }),
-                    ),
-                )
-            } else {
-                (
-                    Some(
-                        tracing_subscriber::fmt::layer()
-                            .with_target(false)
-                            .with_span_events(if cli.global_args.with_span_timing {
-                                FmtSpan::CLOSE
-                            } else {
-                                FmtSpan::NONE
-                            }),
-                    ),
-                    None,
-                    None,
-                )
-            }
-        } else {
-            (None, None, None)
-        };
-
     let log_level_str = cli.global_args.log_level.to_string();
 
     let directives = [
@@ -450,43 +383,39 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
         .with_default_directive(cli.global_args.log_level.to_level_filter().into())
         .parse(directives_string)?;
 
-    let logger = if cli.global_args.stored_logs
-        && let Commands::Api {
+    let logger = if cli.global_args.stored_logs || cli.global_args.stdio_logs {
+        let mut args = None;
+
+        if let Commands::Api { app_api, .. } = &cli.commands {
+            args = Some(app_api);
+        }
+
+        if let Commands::App { app_api, .. } = &cli.commands {
+            args = Some(app_api);
+        }
+
+        if let Some(AppApi {
             log_ttl_days: _,
             log_rotation_file_size,
             log_rotation_mins,
             ..
-        } = cli.commands
-    {
-        Some(OrdinaryLogger::new(
-            &logs_dir,
-            filter,
-            log_rotation_mins,
-            usize::try_from(log_rotation_file_size)?,
-            LOG_FILE_FORMAT,
-            cli.global_args.log_size,
-        )?)
+        }) = args
+        {
+            Some(OrdinaryLogger::new(
+                cli.global_args.stored_logs,
+                cli.global_args.stdio_logs,
+                &cli.global_args.stdio_logs_fmt.to_string(),
+                &logs_dir,
+                filter,
+                *log_rotation_mins,
+                usize::try_from(*log_rotation_file_size)?,
+                LOG_FILE_FORMAT,
+                cli.global_args.log_sizes,
+            )?)
+        } else {
+            None
+        }
     } else {
-        let stored = cli.global_args.stored_logs.then_some(
-            tracing_subscriber::fmt::layer()
-                .json()
-                .with_target(false)
-                .with_current_span(false)
-                .with_span_events(if cli.global_args.with_span_timing {
-                    FmtSpan::CLOSE
-                } else {
-                    FmtSpan::NONE
-                }),
-        );
-
-        tracing_subscriber::registry()
-            .with(filter)
-            .with(base)
-            .with(pretty)
-            .with(json)
-            .with(stored)
-            .init();
-
         None
     };
 
@@ -515,7 +444,7 @@ pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()
                 project,
                 domain_override,
                 &cli.global_args.data_dir,
-                cli.global_args.log_size,
+                cli.global_args.log_sizes,
                 app_api.insecure,
                 app_api.insecure_cookies,
                 app_api.log_headers,
@@ -560,7 +489,7 @@ pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()
                 &api_init.environment,
                 &cli.global_args.data_dir,
                 api_init.storage_size,
-                cli.global_args.log_size,
+                cli.global_args.log_sizes,
                 app_api.insecure,
                 app_api.insecure_cookies,
                 app_api.log_headers,

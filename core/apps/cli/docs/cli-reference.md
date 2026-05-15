@@ -182,6 +182,15 @@ start the app, locally
 * `--insecure-cookies` — run with insecure cookies
 
   Default value: `false`
+* `--log-ttl-days <LOG_TTL_DAYS>` — max period of time logs are stored
+
+  Default value: `3`
+* `--log-rotation-file-size <LOG_ROTATION_FILE_SIZE>` — max size (in bytes) per log file
+
+  Default value: `10000000`
+* `--log-rotation-mins <LOG_ROTATION_MINS>` — max amount of time a log file is appended to before being compressed and stored
+
+  Default value: `60`
 * `--log-headers` — whether HTTP request and response headers are logged
 
   Default value: `false`
@@ -194,34 +203,28 @@ start the app, locally
 * `--data-dir <DATA_DIR>` — specify the data directory
 
   Default value: `~/.ordinary`
+* `--stored-logs` — persists JSON formatted log lines to <data-dir>/logs/<domain>/
+
+  Default value: `false`
 * `--stdio-logs` — logs events to stdio
 
   Default value: `false`
-* `--stdio-pretty` — whether to pretty print stdio logs
+* `--stdio-logs-fmt <STDIO_LOGS_FMT>` — how to format stdio logs
 
-  Default value: `false`
-* `--stdio-json` — whether to print stdio logs as json
+  Default value: `json`
 
-  Default value: `false`
-* `--stored-logs` — persists JSON formatted log lines to <data-dir>/logs/
+  Possible values: `concise`, `pretty`, `json`
 
-  Default value: `false`
 * `--log-level <LOG_LEVEL>` — base log level for every component
 
   Default value: `info`
 
   Possible values: `error`, `warn`, `info`, `debug`, `trace`
 
-* `--with-span-timing` — dictates whether timing information should be logged
+* `--log-sizes` — whether storage and certain payload sizes are logged
 
   Default value: `false`
-* `--log-file-rotation <LOG_FILE_ROTATION>` — rate at which new log files are generated
-
-  Default value: `minute`
-
-  Possible values: `day`, `hour`, `minute`, `never`
-
-* `--log-size` — whether storage sizes are logged
+* `-d`, `--disable-defaults` — disables these defaults set for development: `--stdio-logs` `--stdio-logs-fmt concise` `--insecure` `--insecure-cookies`
 
   Default value: `false`
 

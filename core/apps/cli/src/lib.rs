@@ -101,6 +101,14 @@ pub enum Commands {
 
         #[command(flatten)]
         global_args: GlobalArgs,
+
+        /// disables these defaults set for development:
+        /// `--stdio-logs`
+        /// `--stdio-logs-fmt concise`
+        /// `--insecure`
+        /// `--insecure-cookies`
+        #[arg(short, long, default_value_t = false)]
+        disable_defaults: bool,
     },
     /// combines `build`, `content update`, `assets write`,
     /// `templates upload`, `actions install`

@@ -36,6 +36,7 @@ async fn main() -> anyhow::Result<()> {
         use clap::{CommandFactory, Parser};
         use ordinary::Commands;
         use ordinary::{run, setup};
+        use ordinaryd::fmt::StdioLogFmt::Concise;
 
         clap_complete::CompleteEnv::with_factory(ordinary::Cli::command).complete();
 
@@ -49,10 +50,19 @@ async fn main() -> anyhow::Result<()> {
         }
 
         if let Commands::Start {
-            app_api,
-            global_args,
+            mut app_api,
+            mut global_args,
+            disable_defaults,
         } = cli.commands
         {
+            if !disable_defaults {
+                app_api.insecure = true;
+                app_api.insecure_cookies = true;
+
+                global_args.stdio_logs = true;
+                global_args.stdio_logs_fmt = Concise;
+            }
+
             let cli = ordinaryd::Cli {
                 commands: ordinaryd::Commands::App {
                     app_api,
