@@ -2107,6 +2107,7 @@ pub struct HttpCsp {
 
 impl HttpCsp {
     #[must_use]
+    #[allow(clippy::too_many_lines)]
     pub fn build_string(
         &self,
         base: &Self,
@@ -2114,6 +2115,7 @@ impl HttpCsp {
         inline_script_hashes: Option<Vec<String>>,
         script_urls: Option<Vec<String>>,
         secure: bool,
+        has_wasm: bool,
     ) -> String {
         let mut out = String::new();
 
@@ -2143,6 +2145,9 @@ impl HttpCsp {
         {
             if script_src.is_empty() {
                 script_src.push_str("'self'");
+                if has_wasm {
+                    script_src.push_str(" 'wasm-unsafe-eval'");
+                }
             }
 
             for hash in script_hashes {
@@ -2553,6 +2558,26 @@ impl OrdinaryConfig {
     #[instrument(skip_all, err, level = "debug")]
     pub fn validate(&self) -> anyhow::Result<()> {
         validate(self)
+    }
+
+    #[must_use]
+    pub fn has_ordinary_actions(&self) -> bool {
+        if let Some(actions) = &self.actions {
+            actions
+                .iter()
+                .find(|a| {
+                    for trigger in &a.triggered_by {
+                        if let ActionTrigger::Ordinary = trigger {
+                            return true;
+                        }
+                    }
+
+                    false
+                })
+                .is_some()
+        } else {
+            false
+        }
     }
 
     /// Check that all the configuration properties are within API specified

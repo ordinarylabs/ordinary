@@ -709,6 +709,7 @@ impl Template {
             csp_script,
             script_urls,
             secure,
+            app_config.has_ordinary_actions() || app_config.auth.is_some(),
         );
 
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);

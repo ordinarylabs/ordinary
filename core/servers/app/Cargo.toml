@@ -16,7 +16,7 @@ description = "Application server for Ordinary"
 license = "AGPL-3.0-only"
 readme = "README.md"
 categories = []
-include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/static"]
+include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/assets"]
 
 [features]
 default = ["server", "client"]
@@ -80,6 +80,9 @@ simd-json.workspace = true
 
 [dev-dependencies]
 reqwest = { workspace = true }
+
+[build-dependencies]
+wasm-bindgen-cli.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

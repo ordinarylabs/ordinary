@@ -116,7 +116,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let (state, reg_start_req) = AuthClient::registration_start_req(b"account", b"password")?;
 
     let reg_start_res = client
-        .post(format!("http://{addr}/accounts/registration/start"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/registration/start"
+        ))
         .body(reg_start_req)
         .send()
         .await?
@@ -127,7 +129,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         AuthClient::registration_finish_req(b"account", b"password", &state, &reg_start_res)?;
 
     let reg_finish_res = client
-        .post(format!("http://{addr}/accounts/registration/finish"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/registration/finish"
+        ))
         .body(reg_finish_req)
         .send()
         .await?
@@ -158,7 +162,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     let (state, login_start_req) = AuthClient::login_start_req(b"account", b"password")?;
     let login_start_res = client
-        .post(format!("http://{addr}/accounts/login/start"))
+        .post(format!("http://{addr}/.ordinary/v1/accounts/login/start"))
         .body(login_start_req)
         .send()
         .await?
@@ -184,7 +188,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         None,
     )?;
     let login_finish_res = client
-        .post(format!("http://{addr}/accounts/login/finish"))
+        .post(format!("http://{addr}/.ordinary/v1/accounts/login/finish"))
         .body(login_finish_req)
         .send()
         .await?
@@ -196,7 +200,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // !! get access (without cookies)
 
     let _access_token = client
-        .get(format!("http://{addr}/accounts/access"))
+        .get(format!("http://{addr}/.ordinary/v1/accounts/access"))
         .header(
             "authorization",
             format!("Bearer {}", b64.encode(refresh_token)),
@@ -211,7 +215,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // login start
     let (state, req) = AuthClient::reset_password_login_start_req(b"account", b"password")?;
     let res = client
-        .post(format!("http://{addr}/accounts/password/reset/login/start"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/password/reset/login/start"
+        ))
         .body(req)
         .send()
         .await?
@@ -229,7 +235,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     )?;
     let res = client
         .post(format!(
-            "http://{addr}/accounts/password/reset/login/finish"
+            "http://{addr}/.ordinary/v1/accounts/password/reset/login/finish"
         ))
         .body(req)
         .send()
@@ -244,7 +250,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let (state, req) = AuthClient::password_reset_registration_start_req(b"account", b"password2")?;
     let res = client
         .post(format!(
-            "http://{addr}/accounts/password/reset/registration/start"
+            "http://{addr}/.ordinary/v1/accounts/password/reset/registration/start"
         ))
         .body(req)
         .header(
@@ -261,7 +267,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         AuthClient::password_reset_registration_finish_req(b"account", b"password2", &state, &res)?;
     client
         .post(format!(
-            "http://{addr}/accounts/password/reset/registration/finish"
+            "http://{addr}/.ordinary/v1/accounts/password/reset/registration/finish"
         ))
         .body(req)
         .header(
@@ -275,7 +281,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // login start
     let (state, login_start_req) = AuthClient::login_start_req(b"account", b"password2")?;
     let login_start_res = client
-        .post(format!("http://{addr}/accounts/login/start"))
+        .post(format!("http://{addr}/.ordinary/v1/accounts/login/start"))
         .body(login_start_req)
         .send()
         .await?
@@ -292,7 +298,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         None,
     )?;
     client
-        .post(format!("http://{addr}/accounts/login/finish"))
+        .post(format!("http://{addr}/.ordinary/v1/accounts/login/finish"))
         .body(login_finish_req)
         .send()
         .await?
@@ -308,7 +314,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let (state, req) =
         AuthClient::forgot_password_start_req(b"account", b"password3", &hashed_recovery_code1)?;
     let res = client
-        .post(format!("http://{addr}/accounts/password/forgot/start"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/password/forgot/start"
+        ))
         .body(req)
         .send()
         .await?
@@ -324,7 +332,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         recovery_code1.as_bytes(),
     )?;
     client
-        .post(format!("http://{addr}/accounts/password/forgot/finish"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/password/forgot/finish"
+        ))
         .body(req)
         .send()
         .await?
@@ -333,7 +343,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // login start
     let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
     let res = client
-        .post(format!("http://{addr}/accounts/login/start"))
+        .post(format!("http://{addr}/.ordinary/v1/accounts/login/start"))
         .body(req)
         .send()
         .await?
@@ -344,7 +354,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let (req, _) =
         AuthClient::login_finish_req(b"account", b"password3", &mfa_hash, &state, &res, None)?;
     client
-        .post(format!("http://{addr}/accounts/login/finish"))
+        .post(format!("http://{addr}/.ordinary/v1/accounts/login/finish"))
         .body(req)
         .send()
         .await?
@@ -355,7 +365,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // mfa reset start
     let (state, req) = AuthClient::reset_totp_mfa_start_req(b"account", b"password3")?;
     let res = client
-        .post(format!("http://{addr}/accounts/mfa/totp/reset/start"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/mfa/totp/reset/start"
+        ))
         .body(req)
         .send()
         .await?
@@ -366,7 +378,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let (req, session_key) =
         AuthClient::reset_totp_mfa_finish_req(b"account", b"password3", &mfa_hash, &state, &res)?;
     let res = client
-        .post(format!("http://{addr}/accounts/mfa/totp/reset/finish"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/mfa/totp/reset/finish"
+        ))
         .body(req)
         .send()
         .await?
@@ -391,7 +405,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // login 2 start
     let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
     let res = client
-        .post(format!("http://{addr}/accounts/login/start"))
+        .post(format!("http://{addr}/.ordinary/v1/accounts/login/start"))
         .body(req)
         .send()
         .await?
@@ -402,7 +416,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let (req, _) =
         AuthClient::login_finish_req(b"account", b"password3", &mfa_hash2, &state, &res, None)?;
     client
-        .post(format!("http://{addr}/accounts/login/finish"))
+        .post(format!("http://{addr}/.ordinary/v1/accounts/login/finish"))
         .body(req)
         .send()
         .await?
@@ -418,7 +432,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let (state, req) =
         AuthClient::lost_totp_mfa_start_req(b"account", b"password3", &hashed_recovery_code2)?;
     let res = client
-        .post(format!("http://{addr}/accounts/mfa/totp/lost/start"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/mfa/totp/lost/start"
+        ))
         .body(req)
         .send()
         .await?
@@ -434,7 +450,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         recovery_code2.as_bytes(),
     )?;
     let res = client
-        .post(format!("http://{addr}/accounts/mfa/totp/lost/finish"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/mfa/totp/lost/finish"
+        ))
         .body(req)
         .send()
         .await?
@@ -459,7 +477,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // login 3 start
     let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
     let res = client
-        .post(format!("http://{addr}/accounts/login/start"))
+        .post(format!("http://{addr}/.ordinary/v1/accounts/login/start"))
         .body(req)
         .send()
         .await?
@@ -470,7 +488,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let (req, _) =
         AuthClient::login_finish_req(b"account", b"password3", &mfa_hash3, &state, &res, None)?;
     client
-        .post(format!("http://{addr}/accounts/login/finish"))
+        .post(format!("http://{addr}/.ordinary/v1/accounts/login/finish"))
         .body(req)
         .send()
         .await?
@@ -481,7 +499,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // reset recovery codes start
     let (state, req) = AuthClient::reset_recovery_codes_start_req(b"account", b"password3")?;
     let res = client
-        .post(format!("http://{addr}/accounts/recovery-codes/reset/start"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/recovery-codes/reset/start"
+        ))
         .body(req)
         .send()
         .await?
@@ -498,7 +518,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     )?;
     let res = client
         .post(format!(
-            "http://{addr}/accounts/recovery-codes/reset/finish"
+            "http://{addr}/.ordinary/v1/accounts/recovery-codes/reset/finish"
         ))
         .body(req)
         .send()
@@ -527,7 +547,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let (state, req) =
         AuthClient::forgot_password_start_req(b"account", b"password4", &hashed_recovery_code3)?;
     let res = client
-        .post(format!("http://{addr}/accounts/password/forgot/start"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/password/forgot/start"
+        ))
         .body(req)
         .send()
         .await?
@@ -543,7 +565,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         recovery_code3.as_bytes(),
     )?;
     client
-        .post(format!("http://{addr}/accounts/password/forgot/finish"))
+        .post(format!(
+            "http://{addr}/.ordinary/v1/accounts/password/forgot/finish"
+        ))
         .body(req)
         .send()
         .await?

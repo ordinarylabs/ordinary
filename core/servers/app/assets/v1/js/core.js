@@ -8,6 +8,12 @@ import {base64decode, base64encode, compress, decompress} from "./utils";
 const CORRELATION = 'ORDINARY_CORRELATION_ID';
 const SCHEMA = 'ORDINARY_SCHEMA';
 
+export const ALG = {
+    // 'Sha512': 'SHA-512',
+    // 'Sha384': 'SHA-384',
+    'Sha256': 'SHA-256',
+};
+
 let correlationId;
 
 export function getCorrelationId() {

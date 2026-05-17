@@ -106,6 +106,11 @@ const V1_JS: &str = include_str!(concat!(
     "/generated/v1/js/index.js"
 ));
 
+const V1_WASM: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/assets/v1/wasm/client_bg.wasm"
+));
+
 #[derive(Serialize, Deserialize, Debug)]
 struct ClientEvent {
     /// timestamp
@@ -581,6 +586,7 @@ impl OrdinaryAppServer {
                             None,
                             None,
                             secure,
+                            config.has_ordinary_actions() || config.auth.is_some(),
                         )
                     });
 
@@ -744,7 +750,7 @@ impl OrdinaryAppServer {
                 );
             }
 
-            let js_http_cache = Arc::new(HttpCache {
+            let prebuilt_http_cache = Arc::new(HttpCache {
                 cache_control: None,
                 expires: Some(60 * 60 * 3),
                 etag: Some(HttpEtag {
@@ -753,15 +759,16 @@ impl OrdinaryAppServer {
             });
 
             let v1_js = V1_JS.replace("{{ version }}", &config.version);
-            let v1_js_etag_str = get_etag_hash(v1_js.as_bytes(), Some(&js_http_cache));
+            let v1_js_etag_str = get_etag_hash(v1_js.as_bytes(), Some(&prebuilt_http_cache));
             let v1_js_etag = HeaderValue::from_str(v1_js_etag_str.as_str())?;
+            let prebuilt_http_cache_clone = prebuilt_http_cache.clone();
 
             router = router.route(
                 "/.ordinary/v1/js",
                 get(|headers: HeaderMap| async move {
                     let mut header_map = HeaderMap::with_capacity(4);
 
-                    if let Some(expires_s) = js_http_cache.expires {
+                    if let Some(expires_s) = prebuilt_http_cache_clone.expires {
                         let future =
                             UtcDateTime::now() + time::Duration::seconds(expires_s.cast_signed());
 
@@ -792,92 +799,135 @@ impl OrdinaryAppServer {
                 }),
             );
 
+
+
+            if state.config.auth.is_some() || state.config.has_ordinary_actions() {
+                let v1_wasm_etag_str = get_etag_hash(V1_WASM, Some(&prebuilt_http_cache));
+                let v1_wasm_etag = HeaderValue::from_str(v1_wasm_etag_str.as_str())?;
+
+                router = router.route(
+                    "/.ordinary/v1/wasm",
+                    get(|headers: HeaderMap| async move {
+                        let mut header_map = HeaderMap::with_capacity(4);
+
+                        if let Some(expires_s) = prebuilt_http_cache.expires {
+                            let future =
+                                UtcDateTime::now() + time::Duration::seconds(expires_s.cast_signed());
+
+                            if let Ok(formatted) = future.format(&GMT_FORMAT)
+                                && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
+                            {
+                                header_map.insert(EXPIRES, expires);
+                            }
+                        }
+
+                        header_map.insert(
+                            VARY,
+                            HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
+                        );
+
+                        if let Some(etag) = check_if_none_match(&headers, &v1_wasm_etag_str)
+                            && let Ok(etag_header) = HeaderValue::from_str(etag)
+                        {
+                            header_map.insert(ETAG, etag_header);
+
+                            return (StatusCode::NOT_MODIFIED, header_map).into_response();
+                        }
+
+                        header_map.insert(ETAG, v1_wasm_etag);
+                        header_map.insert(CONTENT_TYPE, HeaderValue::from_static("application/wasm"));
+
+                        (StatusCode::OK, header_map, V1_WASM).into_response()
+                    }),
+                );
+            }
+
             if state.config.auth.is_some() {
                 router = router // token
-                    .route("/accounts/access", get(ops::token::access))
+                    .route("/.ordinary/v1/accounts/access", get(ops::token::access))
                     // auth
                     .route(
-                        "/accounts/registration/start",
+                        "/.ordinary/v1/accounts/registration/start",
                         post(ops::registration::start),
                     )
                     .route(
-                        "/accounts/registration/finish",
+                        "/.ordinary/v1/accounts/registration/finish",
                         post(ops::registration::finish),
                     )
-                    .route("/accounts/login/start", post(ops::login::start))
-                    .route("/accounts/login/finish", post(ops::login::finish))
+                    .route("/.ordinary/v1/accounts/login/start", post(ops::login::start))
+                    .route("/.ordinary/v1/accounts/login/finish", post(ops::login::finish))
                     // for javascript-only
                     .route(
-                        "/accounts/registration/js",
+                        "/.ordinary/v1/accounts/registration/js",
                         post(ops::registration::hash_only),
                     )
-                    .route("/accounts/login/js", post(ops::login::hash_only))
+                    .route("/.ordinary/v1/accounts/login/js", post(ops::login::hash_only))
                     // reset password
                     .route(
-                        "/accounts/password/reset/login/start",
+                        "/.ordinary/v1/accounts/password/reset/login/start",
                         post(ops::password::reset_login_start),
                     )
                     .route(
-                        "/accounts/password/reset/login/finish",
+                        "/.ordinary/v1/accounts/password/reset/login/finish",
                         post(ops::password::reset_login_finish),
                     )
                     .route(
-                        "/accounts/password/reset/registration/start",
+                        "/.ordinary/v1/accounts/password/reset/registration/start",
                         post(ops::password::reset_registration_start),
                     )
                     .route(
-                        "/accounts/password/reset/registration/finish",
+                        "/.ordinary/v1/accounts/password/reset/registration/finish",
                         post(ops::password::reset_registration_finish),
                     )
                     // forgot password
                     .route(
-                        "/accounts/password/forgot/start",
+                        "/.ordinary/v1/accounts/password/forgot/start",
                         post(ops::password::forgot_start),
                     )
                     .route(
-                        "/accounts/password/forgot/finish",
+                        "/.ordinary/v1/accounts/password/forgot/finish",
                         post(ops::password::forgot_finish),
                     )
                     // reset totp mfa
                     .route(
-                        "/accounts/mfa/totp/reset/start",
+                        "/.ordinary/v1/accounts/mfa/totp/reset/start",
                         post(ops::mfa::reset_totp_start),
                     )
                     .route(
-                        "/accounts/mfa/totp/reset/finish",
+                        "/.ordinary/v1/accounts/mfa/totp/reset/finish",
                         post(ops::mfa::reset_totp_finish),
                     )
                     // lost totp mfa
                     .route(
-                        "/accounts/mfa/totp/lost/start",
+                        "/.ordinary/v1/accounts/mfa/totp/lost/start",
                         post(ops::mfa::lost_totp_start),
                     )
                     .route(
-                        "/accounts/mfa/totp/lost/finish",
+                        "/.ordinary/v1/accounts/mfa/totp/lost/finish",
                         post(ops::mfa::lost_totp_finish),
                     )
                     // delete account
-                    .route("/accounts/delete/start", post(ops::account::delete_start))
-                    .route("/accounts/delete/finish", post(ops::account::delete_finish))
+                    .route("/.ordinary/v1/accounts/delete/start", post(ops::account::delete_start))
+                    .route("/.ordinary/v1/accounts/delete/finish", post(ops::account::delete_finish))
                     // reset recovery codes
                     .route(
-                        "/accounts/recovery-codes/reset/start",
+                        "/.ordinary/v1/accounts/recovery-codes/reset/start",
                         post(ops::recovery::reset_codes_start),
                     )
                     .route(
-                        "/accounts/recovery-codes/reset/finish",
+                        "/.ordinary/v1/accounts/recovery-codes/reset/finish",
                         post(ops::recovery::reset_codes_finish),
                     );
 
                 if state.auth.config.cookies_enabled {
                     router = router
-                        .route("/accounts/registration/form", post(ops::registration::form))
-                        .route("/accounts/login/form", post(ops::login::form))
+                        .route("/.ordinary/v1/accounts/registration/form", post(ops::registration::form))
+                        .route("/.ordinary/v1/accounts/login/form", post(ops::login::form))
                         .route(
-                            "/accounts/access/redirect",
+                            "/.ordinary/v1/accounts/access/redirect",
                             get(ops::token::access_redirect),
                         )
-                        .route("/accounts/access/cookies", get(ops::token::access_cookies));
+                        .route("/.ordinary/v1/accounts/access/cookies", get(ops::token::access_cookies));
                 }
             }
 
@@ -920,7 +970,7 @@ impl OrdinaryAppServer {
             if let Some(action_configs) = &state.config.actions {
                 if !action_configs.is_empty() {
                     // todo: handle timeouts
-                    router = router.route("/actions/invoke/{idx}", post(ops::actions::invoke));
+                    router = router.route("/.ordinary/v1/actions/invoke/{idx}", post(ops::actions::invoke));
                 }
 
                 for config in action_configs {
@@ -970,7 +1020,7 @@ impl OrdinaryAppServer {
                 if !template_configs.is_empty() {
                     // todo: handle timeouts
                     router =
-                        router.route("/templates/query/{idx}/{*path}", get(ops::templates::query));
+                        router.route("/.ordinary/v1/templates/query/{idx}/{*path}", get(ops::templates::query));
                 }
 
                 for config in template_configs {
