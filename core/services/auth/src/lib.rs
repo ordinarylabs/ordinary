@@ -135,15 +135,14 @@ mod test {
         // valid
         assert!(validate_domain(&app_domains, "my.example.com"));
         assert!(validate_domain(&app_domains, "asdf.example.com"));
-        assert!(validate_domain(&app_domains, "asdf.sub.example.com"));
-
         assert!(validate_domain(&app_domains, "as-df.example.com"));
-        assert!(validate_domain(&app_domains, "a-sdf.sub.example.com"));
 
         // invalid
         assert!(!validate_domain(&app_domains, "asdf..example.com"));
         assert!(!validate_domain(&app_domains, "asdf-example.com"));
         assert!(!validate_domain(&app_domains, "asdf-.example.com"));
         assert!(!validate_domain(&app_domains, "asdf-.example.com"));
+        assert!(!validate_domain(&app_domains, "asdf.sub.example.com"));
+        assert!(!validate_domain(&app_domains, "a-sdf.sub.example.com"));
     }
 }
