@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+pub mod compression;
 pub mod json;
 pub mod middleware;
 mod server;

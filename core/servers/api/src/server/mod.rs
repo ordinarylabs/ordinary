@@ -856,7 +856,7 @@ impl OrdinaryApiServer {
                                         tracing::info_span!(
                                             "admin",
                                             domain = %api_domain_clone,
-                                            id = %rid
+                                            rid = %rid
                                                 .to_str()
                                                 .unwrap_or(Uuid::new_v4().to_string().as_str()),
                                             ip,
@@ -868,7 +868,7 @@ impl OrdinaryApiServer {
                                         tracing::info_span!(
                                             "admin",
                                             domain = %api_domain_clone,
-                                            id = %Uuid::new_v4(),
+                                            rid = %Uuid::new_v4(),
                                             ip,
                                             path = %req.uri().path(),
                                             query,
@@ -1384,7 +1384,7 @@ impl OrdinaryApiServer {
             bail!("failed to get shared runtime");
         };
 
-        async {
+        Box::pin(async {
             // todo: sleep this for 2 seconds or something to wait for the server to get started up
 
             let mut apps = state_clone.apps.write().await;
@@ -1438,7 +1438,7 @@ impl OrdinaryApiServer {
                                         entry.path().join("certs"),
                                         shared_rt.clone(),
                                         app_span,
-                                    ) {
+                                    ).await {
                                         Ok((port, app, kill_tx, stream_tx)) => {
                                             let cnames = app.config.cnames.clone();
 
@@ -1496,6 +1496,6 @@ impl OrdinaryApiServer {
 
             anyhow::Ok(())
 
-        }.instrument(server_span.clone()).await
+        }.instrument(server_span.clone())).await
     }
 }

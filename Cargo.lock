@@ -5518,6 +5518,7 @@ version = "0.6.0-pre.9"
 dependencies = [
  "ahash 0.8.12",
  "anyhow",
+ "async-compression",
  "axum",
  "base64 0.22.1",
  "blake2",

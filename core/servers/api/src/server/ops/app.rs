@@ -227,7 +227,9 @@ pub async fn deploy(
                     .clone()
                     .in_scope(|| tracing::info_span!("app", domain = %domain)),
             ),
-        ) {
+        )
+        .await
+        {
             Ok((port, app, kill_tx, stream_tx)) => {
                 let config_path = app_path.join("ordinary.json");
 
@@ -368,7 +370,9 @@ pub async fn patch(
                         .clone()
                         .in_scope(|| tracing::info_span!("app", domain = %domain)),
                 ),
-            ) {
+            )
+            .await
+            {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Some(wrapped_app) = apps.get(&domain) {
                         if let Err(err) = wrapped_app.kill_tx.send(()) {
@@ -652,7 +656,9 @@ pub async fn restart(
                         .clone()
                         .in_scope(|| tracing::info_span!("app", domain = %domain)),
                 ),
-            ) {
+            )
+            .await
+            {
                 Ok((port, app, kill_tx, stream_tx)) => {
                     if let Err(err) = wrapped_app.kill_tx.send(()) {
                         tracing::error!(%err, "kill failed");
@@ -955,7 +961,7 @@ async fn inner_dbs(
     clippy::fn_params_excessive_bools,
     clippy::type_complexity
 )]
-pub fn start(
+pub async fn start(
     state: &Arc<OrdinaryApiServerState>,
     config: &OrdinaryConfig,
     auth: Arc<Auth>,
@@ -1043,7 +1049,9 @@ pub fn start(
         Some(state.server_span.clone()),
         app_span.clone(),
         privileged_components,
-    ) {
+    )
+    .await
+    {
         Ok(app) => {
             let app = Arc::new(app);
 

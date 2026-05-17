@@ -160,19 +160,22 @@ pub async fn run(
     )?);
 
     tracing::debug!("instantiating app...");
-    let app = Arc::new(OrdinaryAppServer::new(
-        config.clone(),
-        limits,
-        auth,
-        storage,
-        !insecure,
-        !insecure_cookies,
-        log_headers,
-        log_ips,
-        None,
-        None,
-        None,
-    )?);
+    let app = Arc::new(
+        OrdinaryAppServer::new(
+            config.clone(),
+            limits,
+            auth,
+            storage,
+            !insecure,
+            !insecure_cookies,
+            log_headers,
+            log_ips,
+            None,
+            None,
+            None,
+        )
+        .await?,
+    );
 
     let app_clone = app.clone();
 

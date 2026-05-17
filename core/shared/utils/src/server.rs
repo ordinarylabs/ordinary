@@ -409,7 +409,7 @@ where
                                     tracing::warn_span!(
                                         "redirect",
                                         host,
-                                        id = %rid
+                                        rid = %rid
                                             .to_str()
                                             .unwrap_or(Uuid::new_v4().to_string().as_str()),
                                         ip,
@@ -421,7 +421,7 @@ where
                                     tracing::warn_span!(
                                         "redirect",
                                         host,
-                                        id = %Uuid::new_v4(),
+                                        rid = %Uuid::new_v4(),
                                         ip,
                                         path = %req.uri().path(),
                                         query,

@@ -30,7 +30,7 @@ use std::net::SocketAddr;
 use std::path::Path;
 use std::process;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
@@ -77,8 +77,10 @@ use async_compression::Level;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use blake2::digest::{FixedOutput, Mac};
 use getrandom::SysRng;
+use hyper::header::{CONTENT_ENCODING, LAST_MODIFIED};
 use hyper::{HeaderMap, Method, header};
 use mime::Mime;
+use ordinary_utils::compression::get_compressed;
 use ordinary_utils::json::JsonValuable;
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash, modify_etag_for_encoding};
 use ordinary_utils::{
@@ -110,6 +112,8 @@ const V1_WASM: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/assets/v1/wasm/client_bg.wasm"
 ));
+
+static V1_WASM_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 
 #[derive(Serialize, Deserialize, Debug)]
 struct ClientEvent {
@@ -244,7 +248,7 @@ impl OrdinaryAppServer {
         clippy::needless_pass_by_value,
         clippy::result_large_err
     )]
-    pub fn new(
+    pub async fn new(
         mut config: OrdinaryConfig,
         limits: OrdinaryApiLimits,
         auth: Arc<Auth>,
@@ -265,7 +269,7 @@ impl OrdinaryAppServer {
             tracing::info_span!("app", domain = %config.domain)
         };
 
-        app_span.in_scope(|| {
+        async {
             if let Some(assets) = &mut config.assets {
                 // todo: pass in default assets cache control from Ordinary API
                 assets.init("")?;
@@ -416,7 +420,7 @@ impl OrdinaryAppServer {
                             &config.actions,
                             privileged_components.clone(),
                         )
-                        .ok()
+                            .ok()
                     })
                     .collect::<Vec<Action>>();
 
@@ -491,10 +495,10 @@ impl OrdinaryAppServer {
                             for template_global in template_globals {
                                 if let Some(global) = globals_map.get(template_global)
                                     && let Err(err) = json_to_flexbuffer_vec(
-                                        &global.kind,
-                                        &global.value,
-                                        &mut globals_vec,
-                                    )
+                                    &global.kind,
+                                    &global.value,
+                                    &mut globals_vec,
+                                )
                                 {
                                     tracing::error!(%err);
                                 }
@@ -539,7 +543,7 @@ impl OrdinaryAppServer {
                             engine.clone(),
                             storage.clone(),
                         )
-                        .ok()
+                            .ok()
                     })
                     .collect::<Vec<Template>>();
 
@@ -758,6 +762,21 @@ impl OrdinaryAppServer {
                 }),
             });
 
+            let shared_last_modified_date = UtcDateTime::now();
+            let shared_last_modified_ts = shared_last_modified_date.unix_timestamp();
+
+            let Ok(shared_last_modified) = shared_last_modified_date.format(&GMT_FORMAT) else {
+                bail!("failed to format last_modified");
+            };
+
+            let Ok(shared_last_modified) = HeaderValue::from_str(&shared_last_modified) else {
+                bail!("failed to get header value for last_modified");
+            };
+
+            let shared_last_modified_clone = shared_last_modified.clone();
+
+            // todo: get this to a point where the JS is fetching the version from an endpoint.
+            // todo: currently blocking pre-compression
             let v1_js = V1_JS.replace("{{ version }}", &config.version);
             let v1_js_etag_str = get_etag_hash(v1_js.as_bytes(), Some(&prebuilt_http_cache));
             let v1_js_etag = HeaderValue::from_str(v1_js_etag_str.as_str())?;
@@ -765,8 +784,8 @@ impl OrdinaryAppServer {
 
             router = router.route(
                 "/.ordinary/v1/js",
-                get(|headers: HeaderMap| async move {
-                    let mut header_map = HeaderMap::with_capacity(4);
+                get(move |headers: HeaderMap| async move {
+                    let mut header_map = HeaderMap::with_capacity(5);
 
                     if let Some(expires_s) = prebuilt_http_cache_clone.expires {
                         let future =
@@ -783,6 +802,7 @@ impl OrdinaryAppServer {
                         VARY,
                         HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
                     );
+                    header_map.insert(LAST_MODIFIED, shared_last_modified_clone);
 
                     if let Some(etag) = check_if_none_match(&headers, &v1_js_etag_str)
                         && let Ok(etag_header) = HeaderValue::from_str(etag)
@@ -793,6 +813,14 @@ impl OrdinaryAppServer {
                     }
 
                     header_map.insert(ETAG, v1_js_etag);
+
+                    if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
+                        && let Ok(if_modified_since_str) = if_modified_since.to_str()
+                        && let Ok(if_modified_since) = UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
+                        && if_modified_since.unix_timestamp() >= shared_last_modified_ts {
+                        return (StatusCode::NOT_MODIFIED, header_map).into_response();
+                    }
+
                     header_map.insert(CONTENT_TYPE, HeaderValue::from_static("text/javascript"));
 
                     (StatusCode::OK, header_map, v1_js).into_response()
@@ -800,15 +828,24 @@ impl OrdinaryAppServer {
             );
 
 
-
             if state.config.auth.is_some() || state.config.has_ordinary_actions() {
                 let v1_wasm_etag_str = get_etag_hash(V1_WASM, Some(&prebuilt_http_cache));
                 let v1_wasm_etag = HeaderValue::from_str(v1_wasm_etag_str.as_str())?;
 
+                if V1_WASM_COMPRESSION.get().is_none() {
+                    let mut compression_map = HashMap::new();
+
+                    for compression in ["gzip", "zstd", "br", "deflate"] {
+                        compression_map.insert(compression.to_owned(), get_compressed(V1_WASM, compression).await);
+                    }
+
+                    let _ = V1_WASM_COMPRESSION.set(compression_map);
+                }
+
                 router = router.route(
                     "/.ordinary/v1/wasm",
-                    get(|headers: HeaderMap| async move {
-                        let mut header_map = HeaderMap::with_capacity(4);
+                    get(move |headers: HeaderMap| async move {
+                        let mut header_map = HeaderMap::with_capacity(6);
 
                         if let Some(expires_s) = prebuilt_http_cache.expires {
                             let future =
@@ -825,6 +862,7 @@ impl OrdinaryAppServer {
                             VARY,
                             HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
                         );
+                        header_map.insert(LAST_MODIFIED, shared_last_modified);
 
                         if let Some(etag) = check_if_none_match(&headers, &v1_wasm_etag_str)
                             && let Ok(etag_header) = HeaderValue::from_str(etag)
@@ -835,7 +873,22 @@ impl OrdinaryAppServer {
                         }
 
                         header_map.insert(ETAG, v1_wasm_etag);
+
+                        if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
+                            && let Ok(if_modified_since_str) = if_modified_since.to_str()
+                            && let Ok(if_modified_since) = UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
+                            && if_modified_since.unix_timestamp() >= shared_last_modified_ts {
+                            return (StatusCode::NOT_MODIFIED, header_map).into_response();
+                        }
+
                         header_map.insert(CONTENT_TYPE, HeaderValue::from_static("application/wasm"));
+
+                        if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
+                            && let Ok(compressions_str) = compressions.to_str() && let Some(compression_str) = compressions_str.split(',').collect::<Vec<_>>().first()
+                            && let Some(compression_map) = V1_WASM_COMPRESSION.get() && let Some(compressed) = compression_map.get(&compression_str.to_string()) && let Ok(compression_header) = HeaderValue::from_str(compression_str) {
+                            header_map.insert(CONTENT_ENCODING, compression_header);
+                            return (StatusCode::OK, header_map, compressed.clone()).into_response();
+                        }
 
                         (StatusCode::OK, header_map, V1_WASM).into_response()
                     }),
@@ -1110,7 +1163,7 @@ impl OrdinaryAppServer {
                                 uri,
                                 headers,
                             )
-                            .into_response();
+                                .into_response();
                         }
 
                         StatusCode::NOT_FOUND.into_response()
@@ -1211,7 +1264,7 @@ impl OrdinaryAppServer {
                                                 "app",
                                                 %domain,
                                                 host,
-                                                id = %rid.to_str().unwrap_or(
+                                                rid = %rid.to_str().unwrap_or(
                                                     Uuid::new_v4().to_string().as_str()
                                                 ),
                                                 ip,
@@ -1224,7 +1277,7 @@ impl OrdinaryAppServer {
                                                 "app",
                                                 %domain,
                                                 host,
-                                                id = %Uuid::new_v4(),
+                                                rid = %Uuid::new_v4(),
                                                 ip,
                                                 path = %req.uri().path(),
                                                 query,
@@ -1238,7 +1291,7 @@ impl OrdinaryAppServer {
                                                 "app",
                                                 %domain,
                                                 host,
-                                                id = %rid.to_str().unwrap_or(
+                                                rid = %rid.to_str().unwrap_or(
                                                     Uuid::new_v4().to_string().as_str()
                                                 ),
                                                 ip,
@@ -1251,7 +1304,7 @@ impl OrdinaryAppServer {
                                                 "app",
                                                 %domain,
                                                 host,
-                                                id = %Uuid::new_v4(),
+                                                rid = %Uuid::new_v4(),
                                                 ip,
                                                 path = %req.uri().path(),
                                                 query,
@@ -1340,7 +1393,7 @@ impl OrdinaryAppServer {
                 log_ips,
                 log_headers,
             })
-        })
+        }.instrument(app_span).await
     }
 
     #[allow(clippy::ref_option)]

@@ -377,7 +377,7 @@ fn process_response(
         && let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
         && let Ok(if_modified_since_str) = if_modified_since.to_str()
         && let Ok(if_modified_since) = UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
-        && let Ok(last_modified) = UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
+        && let Ok(last_modified) = UtcDateTime::parse(last_modified, &GMT_FORMAT)
         && if_modified_since >= last_modified
     {
         (StatusCode::NOT_MODIFIED, header_map).into_response()
