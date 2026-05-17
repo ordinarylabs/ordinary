@@ -13,7 +13,7 @@ use http_body_util::BodyExt;
 use hyper::HeaderMap;
 use ordinary_config::{HttpCache, HttpEtagAlgorithm, XXH3Variation};
 use std::hash::Hasher;
-use time::{OffsetDateTime, UtcDateTime};
+use time::UtcDateTime;
 
 pub async fn http_cache_middleware(
     last_modified: UtcDateTime,
@@ -45,7 +45,7 @@ pub async fn http_cache_middleware(
     } else if let Ok(etag_header) = HeaderValue::from_str(etag_str) {
         if let Some(if_modified_since) = req_headers.get(header::IF_MODIFIED_SINCE)
             && let Ok(if_modified_since_str) = if_modified_since.to_str()
-            && let Ok(if_modified_since) = OffsetDateTime::parse(if_modified_since_str, &GMT_FORMAT)
+            && let Ok(if_modified_since) = UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
             && if_modified_since >= last_modified
         {
             res_headers.insert(header::ETAG, etag_header);

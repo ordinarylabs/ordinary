@@ -15,7 +15,7 @@ use ordinary_template::TemplateResult;
 use ordinary_utils::get_host;
 use ordinary_utils::middleware::check_if_none_match;
 use std::sync::Arc;
-use time::{Duration, OffsetDateTime, UtcDateTime};
+use time::{Duration, UtcDateTime};
 
 pub async fn get(
     State(state): State<Arc<OrdinaryAppServerState>>,
@@ -228,8 +228,8 @@ fn get_asset_with_compression(
             } else if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
                 && let Ok(if_modified_since_str) = if_modified_since.to_str()
                 && let Ok(if_modified_since) =
-                    OffsetDateTime::parse(if_modified_since_str, &GMT_FORMAT)
-                && let Ok(last_modified) = OffsetDateTime::parse(last_modified, &GMT_FORMAT)
+                    UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
+                && let Ok(last_modified) = UtcDateTime::parse(last_modified, &GMT_FORMAT)
                 && if_modified_since >= last_modified
             {
                 return Some((StatusCode::NOT_MODIFIED, header_map).into_response());

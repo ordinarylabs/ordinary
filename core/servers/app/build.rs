@@ -10,19 +10,20 @@ use std::process::Command;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo::rustc-check-cfg=cfg(tracing_unstable)");
 
-    // ?? have to comment out when building with cross
-    Command::new("cargo")
-        .args([
-            "build",
-            "--release",
-            "--lib",
-            "--target",
-            "wasm32-unknown-unknown",
-            "--manifest-path",
-            "assets/v1/Cargo.toml",
-        ])
-        .output()?;
-    // ?? end
+    // ?? running cargo from build.rs blocks when using `cross`
+    if std::env::var("CROSS_TOOLCHAIN_PREFIX").is_err() {
+        Command::new("cargo")
+            .args([
+                "build",
+                "--release",
+                "--lib",
+                "--target",
+                "wasm32-unknown-unknown",
+                "--manifest-path",
+                "assets/v1/Cargo.toml",
+            ])
+            .output()?;
+    }
 
     wasm_bindgen_cli::wasm_bindgen::run_cli_with_args([
         "wasm-bindgen",
