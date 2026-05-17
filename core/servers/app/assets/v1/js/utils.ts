@@ -97,7 +97,6 @@ async function cachedFetch(moduleOrPath: string | Request | URL) {
 
         if (cacheResult) {
             if (cacheResult.expires && new Date(cacheResult.expires).valueOf() > new Date().valueOf()) {
-                console.log("expires");
                 return new Response(cacheResult.body, {headers: cacheResult.recv_headers});
             } else {
                 send_headers = cacheResult.send_headers;
