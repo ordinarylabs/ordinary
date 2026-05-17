@@ -78,6 +78,7 @@ async function getSetCache(url: string, item?: CacheItem) {
     });
 }
 
+// todo: look at the [Cache](https://developer.mozilla.org/en-US/docs/Web/API/Cache) API
 async function cachedFetch(moduleOrPath: string | Request | URL) {
     let url = "";
 
