@@ -82,6 +82,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary utils markdown to-html`↴](#ordinary-utils-markdown-to-html)
 * [`ordinary utils exif`↴](#ordinary-utils-exif)
 * [`ordinary utils exif tool`↴](#ordinary-utils-exif-tool)
+* [`ordinary utils wasm-opt`↴](#ordinary-utils-wasm-opt)
 
 ## `ordinary`
 
@@ -1051,8 +1052,9 @@ utility functions for aiding project development
 * `html` — utilities for managing HTML files
 * `css` — utilities for managing CSS files
 * `js` — utilities for managing JavaScript files
-* `markdown` — 
-* `exif` — 
+* `markdown` — utilities for manipulating Markdown files
+* `exif` — utilities for manipulating exif data
+* `wasm-opt` — [`wasm-opt`](https://github.com/WebAssembly/binaryen#wasm-opt) command
 
 
 
@@ -1182,6 +1184,8 @@ minify JavaScript files
 
 ## `ordinary utils markdown`
 
+utilities for manipulating Markdown files
+
 **Usage:** `ordinary utils markdown <COMMAND>`
 
 ###### **Subcommands:**
@@ -1210,6 +1214,8 @@ process and place an .html file next to the referenced .md file
 
 ## `ordinary utils exif`
 
+utilities for manipulating exif data
+
 **Usage:** `ordinary utils exif <COMMAND>`
 
 ###### **Subcommands:**
@@ -1227,6 +1233,18 @@ process and place an .html file next to the referenced .md file
 ###### **Arguments:**
 
 * `<ARGS>` — `exiftool` args: <https://exiftool.org/exiftool_pod.html>
+
+
+
+## `ordinary utils wasm-opt`
+
+[`wasm-opt`](https://github.com/WebAssembly/binaryen#wasm-opt) command
+
+**Usage:** `ordinary utils wasm-opt [ARGS]...`
+
+###### **Arguments:**
+
+* `<ARGS>` — `wasm-opt` args: `ordinary utils wasm-opt -- --help`
 
 
 
