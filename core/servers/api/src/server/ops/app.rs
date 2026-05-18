@@ -115,6 +115,7 @@ pub async fn log_files(
     .await
 }
 
+// todo: consolidate deploy/patch
 #[utoipa::path(
     post,
     path = "/app/deploy",
@@ -450,6 +451,7 @@ pub struct MigrateBody {
     _content: Vec<ContentObject>,
 }
 
+// todo: OpenAPI
 pub async fn migrate(
     State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
@@ -491,8 +493,7 @@ pub async fn migrate(
     .await
 }
 
-// todo: fn restart(config) (after kill)
-
+// todo: OpenAPI
 pub async fn list(
     State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
@@ -514,6 +515,7 @@ pub async fn list(
     })
 }
 
+// todo: OpenAPI
 pub async fn bridge(
     State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
@@ -726,6 +728,7 @@ pub async fn restart(
     .await
 }
 
+// todo: OpenAPI
 pub async fn erase(
     State(state): State<Arc<OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
@@ -766,6 +769,7 @@ pub async fn erase(
     .await
 }
 
+// todo: OpenAPI
 pub async fn accounts_list(
     State(state): State<Arc<OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
@@ -798,6 +802,7 @@ pub async fn accounts_list(
     .await
 }
 
+// todo: OpenAPI
 pub async fn invite(
     State(state): State<Arc<OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
