@@ -154,7 +154,7 @@ pub enum Accounts {
 }
 
 impl App {
-    #[allow(clippy::missing_panics_doc)]
+    #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
     pub async fn handle(
         &self,
         api_domain: Option<&str>,

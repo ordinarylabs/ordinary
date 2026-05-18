@@ -38,6 +38,9 @@ Ordinary Server
 
   Possible values: `concise`, `pretty`, `json`
 
+* `--journald-logs` — logs events to `journald` (only works on Linux distros that use `systemd`)
+
+  Default value: `false`
 * `--log-level <LOG_LEVEL>` — base log level for every component
 
   Default value: `info`
