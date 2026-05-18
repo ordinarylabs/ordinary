@@ -31,7 +31,30 @@ export function getCorrelationId() {
     return correlationId;
 }
 
+let version;
+
+export async function getVersion() {
+    if (version) return version;
+
+    try {
+        const res = await fetch('/.ordinary/version', {
+            headers: await getHeaders(),
+        });
+
+        version = await res.text();
+        return version;
+    } catch (err) {
+        console.error(err);
+        return '0.0.0';
+    }
+}
+
+let config;
+
+// todo: switch this to use `cachedFetch()`
 export async function getSchema() {
+    if (config) return config;
+
     const schema = localStorage.getItem(SCHEMA);
 
     if (schema) {
@@ -40,23 +63,21 @@ export async function getSchema() {
         const decoded = base64decode(encoded);
         const decompressed = decompress(decoded, 'application/json', compression);
 
-        const json = await decompressed.json();
+        config = await decompressed.json();
 
-        if (json.version === '{{ version }}') {
-            return json;
+        if (config.version === await getVersion()) {
+            return config;
         }
     }
-
-    let json;
 
     try {
         const res = await fetch('/.ordinary/schema', {
             headers: await getHeaders(),
         });
-        json = await res.json();
+        config = await res.json();
     } catch (e) {
-        json = {
-            version: '{{ version }}',
+        config = {
+            version: await getVersion(),
             flags: [],
             auth: {
                 cookies_enabled: false,
@@ -64,12 +85,12 @@ export async function getSchema() {
         };
     }
 
-    const [compression, compressed] = await compress(JSON.stringify(json), 'application/json');
+    const [compression, compressed] = await compress(JSON.stringify(config), 'application/json');
     const encoded = base64encode(compressed);
 
     localStorage.setItem(SCHEMA, `${compression},${encoded}`);
 
-    return json;
+    return config;
 }
 
 export async function tryCompress(value, mime, force) {
@@ -91,7 +112,7 @@ export async function getHeaders(params) {
         requestId = true,
         correlationId = true,
         authorization = false,
-    } = params;
+    } = params ?? {};
 
     const token = authorization ? await getAccess(cookies) : new Uint8Array([]);
 

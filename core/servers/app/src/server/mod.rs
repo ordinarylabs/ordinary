@@ -108,6 +108,8 @@ const V1_JS: &str = include_str!(concat!(
     "/generated/v1/js/index.js"
 ));
 
+static V1_JS_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
+
 const V1_WASM: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/assets/v1/wasm/client_bg.wasm"
@@ -734,6 +736,20 @@ impl OrdinaryAppServer {
                 }),
             );
 
+            router = router.route(
+                "/.ordinary/version",
+                get(
+                    |State(state): State<Arc<OrdinaryAppServerState>>| async move {
+                        (
+                            StatusCode::OK,
+                            [("content-type", "application/json")],
+                            state.config.version.clone(),
+                        )
+                            .into_response()
+                    }
+                ),
+            );
+
             if state.config.hide_schema != Some(true) {
                 router = router.route(
                     "/.ordinary/schema",
@@ -775,11 +791,19 @@ impl OrdinaryAppServer {
 
             let shared_last_modified_clone = shared_last_modified.clone();
 
-            // todo: get this to a point where the JS is fetching the version from an endpoint.
-            // todo: currently blocking pre-compression
-            let v1_js = V1_JS.replace("{{ version }}", &config.version);
-            let v1_js_etag_str = get_etag_hash(v1_js.as_bytes(), Some(&prebuilt_http_cache));
+            let v1_js_etag_str = get_etag_hash(V1_JS.as_bytes(), Some(&prebuilt_http_cache));
             let v1_js_etag = HeaderValue::from_str(v1_js_etag_str.as_str())?;
+
+            if V1_JS_COMPRESSION.get().is_none() {
+                let mut compression_map = HashMap::new();
+
+                for compression in ["gzip", "zstd", "br", "deflate"] {
+                    compression_map.insert(compression.to_owned(), get_compressed(V1_JS.as_bytes(), compression).await);
+                }
+
+                let _ = V1_JS_COMPRESSION.set(compression_map);
+            }
+
             let prebuilt_http_cache_clone = prebuilt_http_cache.clone();
 
             router = router.route(
@@ -823,7 +847,17 @@ impl OrdinaryAppServer {
 
                     header_map.insert(CONTENT_TYPE, HeaderValue::from_static("text/javascript"));
 
-                    (StatusCode::OK, header_map, v1_js).into_response()
+                    if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
+                        && let Ok(compressions_str) = compressions.to_str()
+                        && let Some(compression_str) = compressions_str.split(',').collect::<Vec<_>>().first()
+                        && let Some(compression_map) = V1_JS_COMPRESSION.get()
+                        && let Some(compressed) = compression_map.get(&compression_str.to_string())
+                        && let Ok(compression_header) = HeaderValue::from_str(compression_str) {
+                        header_map.insert(CONTENT_ENCODING, compression_header);
+                        return (StatusCode::OK, header_map, compressed.clone()).into_response();
+                    }
+
+                    (StatusCode::OK, header_map, V1_JS).into_response()
                 }),
             );
 
@@ -884,8 +918,11 @@ impl OrdinaryAppServer {
                         header_map.insert(CONTENT_TYPE, HeaderValue::from_static("application/wasm"));
 
                         if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
-                            && let Ok(compressions_str) = compressions.to_str() && let Some(compression_str) = compressions_str.split(',').collect::<Vec<_>>().first()
-                            && let Some(compression_map) = V1_WASM_COMPRESSION.get() && let Some(compressed) = compression_map.get(&compression_str.to_string()) && let Ok(compression_header) = HeaderValue::from_str(compression_str) {
+                            && let Ok(compressions_str) = compressions.to_str()
+                            && let Some(compression_str) = compressions_str.split(',').collect::<Vec<_>>().first()
+                            && let Some(compression_map) = V1_WASM_COMPRESSION.get()
+                            && let Some(compressed) = compression_map.get(&compression_str.to_string())
+                            && let Ok(compression_header) = HeaderValue::from_str(compression_str) {
                             header_map.insert(CONTENT_ENCODING, compression_header);
                             return (StatusCode::OK, header_map, compressed.clone()).into_response();
                         }

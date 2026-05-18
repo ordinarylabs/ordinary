@@ -23,6 +23,7 @@ type CacheItem = {
     recv_headers: CacheRecvHeaders,
 };
 
+// todo: compress the body
 async function getSetCache(url: string, item?: CacheItem) {
     return new Promise<CacheItem | undefined>((resolve, reject) => {
         const cacheDB = indexedDB.open("OrdinaryCache", 2);
@@ -79,7 +80,7 @@ async function getSetCache(url: string, item?: CacheItem) {
 }
 
 // todo: look at the [Cache](https://developer.mozilla.org/en-US/docs/Web/API/Cache) API
-async function cachedFetch(moduleOrPath: string | Request | URL) {
+export async function cachedFetch(moduleOrPath: string | Request | URL) {
     let url = "";
 
     if (typeof moduleOrPath === 'string') {

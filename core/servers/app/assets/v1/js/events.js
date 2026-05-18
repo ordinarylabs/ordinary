@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import {getCorrelationId, getSchema, tryCompress} from "./core";
+import {getCorrelationId, getSchema, getVersion, tryCompress} from "./core";
 import {getFlags} from "./flags";
 
 const MIN_EVENT_DELAY_S = 5;
@@ -40,6 +40,9 @@ export const events = {
 };
 
 async function recordEvent(level, message, fields) {
+    let config = (await getSchema());
+    const version = config?.version ?? await getVersion();
+
     const now = new Date();
     const flags = await getFlags();
 
@@ -50,7 +53,7 @@ async function recordEvent(level, message, fields) {
         ts: timestamp,
         tz: getTimezone(),
         lvl: level,
-        v: '{{ version }}',
+        v: version,
         cid: getCorrelationId(),
         mid: MEMORY_ID,
         p: location.pathname,
