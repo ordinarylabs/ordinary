@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import __wbg_init from "../wasm/client";
+import {getHeaders} from "./core";
 
 type CacheSendHeaders = {
     ["If-None-Match"]?: string,
@@ -13,7 +14,8 @@ type CacheRecvHeaders = {
     ["Content-Type"]?: string,
     Expires?: string,
     ETag?: string,
-    ["Last-Modified"]?: string
+    ["Last-Modified"]?: string,
+    ["Content-Encoding"]?: string,
 };
 
 type CacheItem = {
@@ -23,8 +25,20 @@ type CacheItem = {
     recv_headers: CacheRecvHeaders,
 };
 
-// todo: compress the body
+const CACHE = "cache";
+
 async function getSetCache(url: string, item?: CacheItem) {
+    if (item) {
+        const mime = item.recv_headers['Content-Type'];
+
+        if (mime) {
+            let [encoding, compressed] = await compress(item.body, mime);
+
+            item.recv_headers["Content-Encoding"] = encoding;
+            item.body = compressed;
+        }
+    }
+
     return new Promise<CacheItem | undefined>((resolve, reject) => {
         const cacheDB = indexedDB.open("OrdinaryCache", 2);
 
@@ -36,17 +50,17 @@ async function getSetCache(url: string, item?: CacheItem) {
             const db = cacheDB.result;
 
             db?.createObjectStore(
-                "cache",
+                CACHE,
                 {keyPath: 'url', autoIncrement: true}
             );
         };
 
-        cacheDB.onsuccess = () => {
+        cacheDB.onsuccess = async () => {
             const db = cacheDB.result;
 
             const cacheStore = db
-                .transaction("cache", "readwrite")
-                .objectStore("cache")
+                .transaction(CACHE, "readwrite")
+                .objectStore(CACHE)
 
             if (item) {
                 let req = cacheStore.put({
@@ -79,9 +93,11 @@ async function getSetCache(url: string, item?: CacheItem) {
     });
 }
 
-// todo: look at the [Cache](https://developer.mozilla.org/en-US/docs/Web/API/Cache) API
-export async function cachedFetch(moduleOrPath: string | Request | URL) {
+export async function cachedFetch(moduleOrPath: string | Request | URL, force?: boolean) {
     let url = "";
+
+    let send_headers: CacheSendHeaders = {};
+    let recv_headers: CacheRecvHeaders = {};
 
     if (typeof moduleOrPath === 'string') {
         url = moduleOrPath;
@@ -91,14 +107,11 @@ export async function cachedFetch(moduleOrPath: string | Request | URL) {
         url = moduleOrPath.href;
     }
 
-    let send_headers: CacheSendHeaders = {};
-    let recv_headers: CacheRecvHeaders = {};
-
     try {
         const cacheResult = await getSetCache(url);
 
         if (cacheResult) {
-            if (cacheResult.expires && new Date(cacheResult.expires).valueOf() > new Date().valueOf()) {
+            if (!force && cacheResult.expires && new Date(cacheResult.expires).valueOf() > new Date().valueOf()) {
                 return new Response(cacheResult.body, {headers: cacheResult.recv_headers});
             } else {
                 send_headers = cacheResult.send_headers;
@@ -108,7 +121,10 @@ export async function cachedFetch(moduleOrPath: string | Request | URL) {
         }
 
         let res = await fetch(moduleOrPath, {
-            headers: send_headers,
+            headers: {
+                ...send_headers,
+                ...(await getHeaders() ?? {}),
+            },
         });
 
         const content_type = res.headers.get("Content-Type");
@@ -162,7 +178,6 @@ export async function wasmInit() {
 }
 
 export function base64encode(value: Uint8Array<ArrayBuffer>) {
-    // @ts-ignore
     return value.toBase64({
         omitPadding: true,
         alphabet: "base64url"
@@ -170,26 +185,17 @@ export function base64encode(value: Uint8Array<ArrayBuffer>) {
 }
 
 export function base64decode(value: string) {
-    // @ts-ignore
     return Uint8Array.fromBase64(value, {
         alphabet: "base64url",
     });
 }
 
-export async function compress(value: string, mime: string) {
+export async function compress(value: string | Uint8Array<ArrayBuffer>, mime: string) {
     const blob = new Blob([value], {type: mime});
 
     const deflate = await (new Response(blob.stream().pipeThrough(
         new CompressionStream('deflate'),
     ))).bytes();
 
-    return ['deflate', deflate];
-}
-
-export function decompress(value: Uint8Array<ArrayBuffer>, mime: string, compression: "deflate" | "deflate-raw" | "gzip") {
-    const blob = new Blob([value], {type: mime});
-
-    return (new Response(blob.stream().pipeThrough(
-        new DecompressionStream(compression),
-    )));
+    return ['deflate', deflate] as const;
 }

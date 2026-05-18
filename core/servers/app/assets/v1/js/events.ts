@@ -31,25 +31,47 @@ function getTimezone() {
     return `UTC${offset >= 0 ? '+' : ''}${offset}`
 }
 
-export const events = {
-    trace: (msg, fields) => recordEvent('trace', msg, fields),
-    debug: (msg, fields) => recordEvent('debug', msg, fields),
-    info: (msg, fields) => recordEvent('info', msg, fields),
-    warn: (msg, fields) => recordEvent('warn', msg, fields),
-    error: (msg, fields) => recordEvent('error', msg, fields),
+type Level = 'TRACE' | 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
+
+export const events: {
+    [key: string]: (msg: string, fields: any) => Promise<void>
+} = {
+    trace: (msg, fields) => recordEvent('TRACE', msg, fields),
+    debug: (msg, fields) => recordEvent('DEBUG', msg, fields),
+    info: (msg, fields) => recordEvent('INFO', msg, fields),
+    warn: (msg, fields) => recordEvent('WARN', msg, fields),
+    error: (msg, fields) => recordEvent('ERROR', msg, fields),
 };
 
-async function recordEvent(level, message, fields) {
+interface ClientEvent {
+    ts: string,
+    tz: string,
+    lvl: Level,
+    v: string,
+    cid: string,
+    mid: string,
+    p: string,
+    q: string | null,
+    f: string | null,
+    fld: string | null,
+    flg: Record<string, string> | null,
+    msg: string,
+}
+
+const EVENTS = "events";
+const LEVEL = "lvl";
+
+async function recordEvent(level: Level, message: string, fields: any) {
     let config = (await getSchema());
     const version = config?.version ?? await getVersion();
 
     const now = new Date();
-    const flags = await getFlags();
+    const flags = await getFlags() ?? {};
 
-    // convert to microseconds
+    // converts to microseconds
     let timestamp = now.toISOString().slice(0, -1) + "000Z";
 
-    const event = {
+    const event: ClientEvent = {
         ts: timestamp,
         tz: getTimezone(),
         lvl: level,
@@ -70,26 +92,26 @@ async function recordEvent(level, message, fields) {
         console.error(evt);
     };
 
-    eventsDB.onupgradeneeded = (evt) => {
-        const db = evt.target.result;
+    eventsDB.onupgradeneeded = () => {
+        const db = eventsDB.result;
 
         const eventsStore = db.createObjectStore(
-            "events",
+            EVENTS,
             {keyPath: "ts", autoIncrement: true}
         );
 
-        eventsStore.createIndex("lvl", "lvl", {unique: false});
+        eventsStore.createIndex(LEVEL, LEVEL, {unique: false});
     };
 
-    eventsDB.onsuccess = (evt) => {
-        const db = evt.target.result;
+    eventsDB.onsuccess = () => {
+        const db = eventsDB.result;
 
-        if (level === 'error') {
+        if (level === 'ERROR') {
             flushEvents(db, event);
         } else {
             const eventsStore = db
-                .transaction("events", "readwrite")
-                .objectStore("events")
+                .transaction(EVENTS, "readwrite")
+                .objectStore(EVENTS)
 
             eventsStore.add(event);
             flushEventsDelayed(db);
@@ -97,9 +119,9 @@ async function recordEvent(level, message, fields) {
     };
 }
 
-let eventFlushTimeout = null;
+let eventFlushTimeout: null | number = null;
 
-async function flushEventsDelayed(db) {
+async function flushEventsDelayed(db: IDBDatabase) {
     if (eventFlushTimeout) clearTimeout(eventFlushTimeout);
 
     eventFlushTimeout = setTimeout(() => {
@@ -116,7 +138,7 @@ async function getActualDelayS() {
     return Math.floor(Math.random() * (maxDelayS - minDelayS + 1) + minDelayS);
 }
 
-async function flushEvents(db, immediate) {
+async function flushEvents(db: IDBDatabase, immediate?: ClientEvent) {
     const clientConfig = (await getSchema())?.logging?.client;
 
     const maxBuffer = clientConfig?.max_buffer ?? MAX_EVENT_BUFFER;
@@ -129,19 +151,29 @@ async function flushEvents(db, immediate) {
     const tsThreshold = now.toISOString();
 
     const eventsStore = db
-        .transaction("events", "readwrite")
-        .objectStore("events");
+        .transaction(EVENTS, "readwrite")
+        .objectStore(EVENTS);
 
-    const levelIndex = eventsStore.index("lvl");
+    const levelIndex = eventsStore.index(LEVEL);
 
     const outEvents = immediate ? [immediate] : [];
     let lastCount = 0;
 
-    levelIndex.openCursor().onsuccess = async (evt) => {
-        const cursor = evt.target.result;
+    const levelCursor = levelIndex.openCursor();
+
+    levelCursor.onsuccess = async () => {
+        const cursor = levelCursor.result;
 
         if (cursor) {
-            lastCount = levelIndex.count();
+            const levelCount = levelIndex.count();
+
+            levelCount.onsuccess = () => {
+                lastCount = levelCount.result;
+            };
+
+            levelCount.onerror = (evt) => {
+                console.error(evt);
+            };
 
             if (cursor.value.ts < tsThreshold || lastCount > maxBuffer || outEvents.length < maxBatch) {
                 outEvents.push(cursor.value);

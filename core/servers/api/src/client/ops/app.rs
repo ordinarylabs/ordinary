@@ -97,7 +97,7 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
         .unwrap_or(Uuid::new_v4())
         .to_string();
 
-    let mut app_config = OrdinaryConfig::get_for_send(proj_path)?;
+    let mut app_config = OrdinaryConfig::get(proj_path)?.for_send()?;
     app_config.validate()?;
 
     set_contacts(&mut app_config)?;
@@ -134,7 +134,7 @@ pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
         .unwrap_or(Uuid::new_v4())
         .to_string();
 
-    let mut app_config = OrdinaryConfig::get_for_send(proj_path)?;
+    let mut app_config = OrdinaryConfig::get(proj_path)?.for_send()?;
     app_config.validate()?;
 
     set_contacts(&mut app_config)?;

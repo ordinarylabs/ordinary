@@ -20,6 +20,7 @@ categories = ["authentication"]
 [features]
 default = ["core", "client"]
 client = ["dep:qrcodegen"]
+wasm = ["uuid/js"]
 core = [
     "dep:saferlmdb",
     "dep:uuid",

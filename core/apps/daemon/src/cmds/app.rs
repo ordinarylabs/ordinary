@@ -45,6 +45,7 @@ pub async fn run(
 
     tracing::debug!("reading config...");
     let mut config = OrdinaryConfig::get(project_dir)?;
+    config.validate()?;
 
     OrdinaryAppServer::validate_cnames(&config).await?;
 
@@ -162,7 +163,7 @@ pub async fn run(
     tracing::debug!("instantiating app...");
     let app = Arc::new(
         OrdinaryAppServer::new(
-            config.clone(),
+            config.for_send()?,
             limits,
             auth,
             storage,

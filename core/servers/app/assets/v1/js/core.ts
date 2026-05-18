@@ -3,10 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import {getAccess} from "./auth"
-import {base64decode, base64encode, compress, decompress} from "./utils";
+import {base64encode, cachedFetch, compress} from "./utils";
 
 const CORRELATION = 'ORDINARY_CORRELATION_ID';
-const SCHEMA = 'ORDINARY_SCHEMA';
 
 export const ALG = {
     // 'Sha512': 'SHA-512',
@@ -14,12 +13,12 @@ export const ALG = {
     'Sha256': 'SHA-256',
 };
 
-let correlationId;
+let correlationId: string;
 
 export function getCorrelationId() {
     if (correlationId) return correlationId;
 
-    correlationId = sessionStorage.getItem(CORRELATION);
+    correlationId = sessionStorage.getItem(CORRELATION) ?? '';
 
     if (correlationId) {
         return correlationId;
@@ -31,7 +30,7 @@ export function getCorrelationId() {
     return correlationId;
 }
 
-let version;
+let version: string;
 
 export async function getVersion() {
     if (version) return version;
@@ -49,32 +48,41 @@ export async function getVersion() {
     }
 }
 
-let config;
+interface Flag {
+    name: string,
+    options: { name: string, percentage: number }[]
+}
 
-// todo: switch this to use `cachedFetch()`
+interface OrdinaryConfig {
+    version: string,
+    logging?: {
+        client?: {
+            max_delay?: number,
+            min_delay?: number,
+            max_buffer?: number,
+            min_buffer?: number,
+        }
+    },
+    flags?: Flag[],
+    auth?: {
+        cookies_enabled?: boolean,
+    }
+}
+
+const SCHEMA_PATH = '/.ordinary/schema';
+let config: OrdinaryConfig;
+
 export async function getSchema() {
     if (config) return config;
 
-    const schema = localStorage.getItem(SCHEMA);
-
-    if (schema) {
-        const [compression, encoded] = schema.split(',');
-
-        const decoded = base64decode(encoded);
-        const decompressed = decompress(decoded, 'application/json', compression);
-
-        config = await decompressed.json();
-
-        if (config.version === await getVersion()) {
-            return config;
-        }
-    }
-
     try {
-        const res = await fetch('/.ordinary/schema', {
-            headers: await getHeaders(),
-        });
+        const res = await cachedFetch(SCHEMA_PATH);
         config = await res.json();
+
+        if (config.version !== await getVersion()) {
+            const res = await cachedFetch(SCHEMA_PATH, true);
+            config = await res.json();
+        }
     } catch (e) {
         config = {
             version: await getVersion(),
@@ -85,15 +93,10 @@ export async function getSchema() {
         };
     }
 
-    const [compression, compressed] = await compress(JSON.stringify(config), 'application/json');
-    const encoded = base64encode(compressed);
-
-    localStorage.setItem(SCHEMA, `${compression},${encoded}`);
-
     return config;
 }
 
-export async function tryCompress(value, mime, force) {
+export async function tryCompress(value: string, mime: string, force: boolean) {
     const [compression, compressed] = await compress(value, mime)
     const useCompressed = compressed.length < value.length || force;
 
@@ -106,7 +109,12 @@ export async function tryCompress(value, mime, force) {
     };
 }
 
-export async function getHeaders(params) {
+export async function getHeaders(params?: {
+    cookies?: boolean,
+    requestId?: boolean,
+    correlationId?: boolean,
+    authorization?: boolean,
+}) {
     const {
         cookies = true,
         requestId = true,

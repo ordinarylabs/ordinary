@@ -2525,41 +2525,35 @@ impl OrdinaryConfig {
 
     /// gets ordinary.json from project path, deserializes to struct and
     /// strips out all client-only values.
-    pub fn get_for_send(proj_path: &str) -> anyhow::Result<OrdinaryConfig> {
-        let path = Path::new(proj_path).join("ordinary.json");
-        let config_json = fs_err::read_to_string(&path)?;
+    pub fn for_send(&self) -> anyhow::Result<OrdinaryConfig> {
+        let mut config = self.clone();
 
-        match serde_json::from_str::<OrdinaryConfig>(config_json.as_str()) {
-            Ok(mut config) => {
-                config.lifecycle = None;
+        config.lifecycle = None;
 
-                if let Some(content) = config.content.as_mut() {
-                    content.update = None;
+        if let Some(content) = config.content.as_mut() {
+            content.update = None;
 
-                    for def in &mut content.definitions {
-                        def.lifecycle = None;
-                    }
-                }
-
-                if let Some(templates) = config.templates.as_mut() {
-                    for template in templates {
-                        template.path = None;
-                        template.wasm_opt = None;
-                        template.minify = None;
-                    }
-                }
-
-                if let Some(actions) = config.actions.as_mut() {
-                    for action in actions {
-                        action.wasm_opt = None;
-                        action.dir_path = None;
-                    }
-                }
-
-                Ok(config)
+            for def in &mut content.definitions {
+                def.lifecycle = None;
             }
-            Err(err) => bail!("{}: {err}", path.display()),
         }
+
+        if let Some(templates) = config.templates.as_mut() {
+            for template in templates {
+                template.path = None;
+                template.wasm_opt = None;
+                template.minify = None;
+            }
+        }
+
+        if let Some(actions) = config.actions.as_mut() {
+            for action in actions {
+                action.wasm_opt = None;
+                action.dir_path = None;
+            }
+        }
+
+        Ok(config)
     }
 
     /// check that all configuration values are internally consistent

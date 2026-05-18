@@ -666,21 +666,21 @@ impl OrdinaryAppServer {
                                         let event = JsonValuable(value);
 
                                         match level {
-                                            "trace" => tracing::trace!(
+                                            "TRACE" => tracing::trace!(
                                                 evt = tracing::field::valuable(&event),
                                                 "{message}"
                                             ),
-                                            "debug" => tracing::debug!(
+                                            "DEBUG" => tracing::debug!(
                                                 evt = tracing::field::valuable(&event),
                                                 "{message}"
                                             ),
-                                            "info" => {
+                                            "INFO" => {
                                                 tracing::info!(
                                                     evt = tracing::field::valuable(&event),
                                                     "{message}"
                                                 );
                                             }
-                                            "warn" => {
+                                            "WARN" => {
                                                 tracing::warn!(
                                                     evt = tracing::field::valuable(&event),
                                                     "{message}"
@@ -697,10 +697,10 @@ impl OrdinaryAppServer {
                                 #[cfg(not(tracing_unstable))]
                                 {
                                     match event.level.as_ref() {
-                                        "trace" => tracing::trace!(evt = debug(&event)),
-                                        "debug" => tracing::debug!(evt = debug(&event)),
-                                        "info" => tracing::info!(evt = debug(&event)),
-                                        "warn" => tracing::warn!(evt = debug(&event)),
+                                        "TRACE" => tracing::trace!(evt = debug(&event)),
+                                        "DEBUG" => tracing::debug!(evt = debug(&event)),
+                                        "INFO" => tracing::info!(evt = debug(&event)),
+                                        "WARN" => tracing::warn!(evt = debug(&event)),
                                         _ => tracing::error!(evt = debug(&event)),
                                     }
                                 }
@@ -742,33 +742,13 @@ impl OrdinaryAppServer {
                     |State(state): State<Arc<OrdinaryAppServerState>>| async move {
                         (
                             StatusCode::OK,
-                            [("content-type", "application/json")],
+                            [("content-type", "text/plain")],
                             state.config.version.clone(),
                         )
                             .into_response()
                     }
                 ),
             );
-
-            if state.config.hide_schema != Some(true) {
-                router = router.route(
-                    "/.ordinary/schema",
-                    get(
-                        |State(state): State<Arc<OrdinaryAppServerState>>| async move {
-                            if let Some(schema) = &state.schema {
-                                (
-                                    StatusCode::OK,
-                                    [("content-type", "application/json")],
-                                    schema.to_owned(),
-                                )
-                                    .into_response()
-                            } else {
-                                StatusCode::NOT_FOUND.into_response()
-                            }
-                        },
-                    ),
-                );
-            }
 
             let prebuilt_http_cache = Arc::new(HttpCache {
                 cache_control: None,
@@ -789,7 +769,80 @@ impl OrdinaryAppServer {
                 bail!("failed to get header value for last_modified");
             };
 
+            if state.config.hide_schema != Some(true) && let Some(schema) = &state.schema {
+                let schema = schema.to_owned();
+
+                let shared_last_modified_clone = shared_last_modified.clone();
+                let prebuilt_http_cache_clone = prebuilt_http_cache.clone();
+
+                let schema_etag_str = get_etag_hash(schema.as_bytes(), Some(&prebuilt_http_cache));
+                let schema_etag = HeaderValue::from_str(schema_etag_str.as_str())?;
+
+                let mut compression_map = HashMap::new();
+
+                for compression in ["gzip", "zstd", "br", "deflate"] {
+                    compression_map.insert(compression.to_owned(), get_compressed(schema.as_bytes(), compression).await);
+                }
+
+                router = router.route(
+                    "/.ordinary/schema",
+                    get(
+                        move |headers: HeaderMap| async move {
+                            let mut header_map = HeaderMap::with_capacity(5);
+
+                            if let Some(expires_s) = prebuilt_http_cache_clone.expires {
+                                let future =
+                                    UtcDateTime::now() + time::Duration::seconds(expires_s.cast_signed());
+
+                                if let Ok(formatted) = future.format(&GMT_FORMAT)
+                                    && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
+                                {
+                                    header_map.insert(EXPIRES, expires);
+                                }
+                            }
+
+                            header_map.insert(
+                                VARY,
+                                HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
+                            );
+                            header_map.insert(LAST_MODIFIED, shared_last_modified_clone);
+
+                            if let Some(etag) = check_if_none_match(&headers, &schema_etag_str)
+                                && let Ok(etag_header) = HeaderValue::from_str(etag)
+                            {
+                                header_map.insert(ETAG, etag_header);
+
+                                return (StatusCode::NOT_MODIFIED, header_map).into_response();
+                            }
+
+                            header_map.insert(ETAG, schema_etag);
+
+                            if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
+                                && let Ok(if_modified_since_str) = if_modified_since.to_str()
+                                && let Ok(if_modified_since) = UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
+                                && if_modified_since.unix_timestamp() >= shared_last_modified_ts {
+                                return (StatusCode::NOT_MODIFIED, header_map).into_response();
+                            }
+
+                            header_map.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+
+                            if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
+                                && let Ok(compressions_str) = compressions.to_str()
+                                && let Some(compression_str) = compressions_str.split(',').collect::<Vec<_>>().first()
+                                && let Some(compressed) = compression_map.get(&compression_str.to_string())
+                                && let Ok(compression_header) = HeaderValue::from_str(compression_str) {
+                                header_map.insert(CONTENT_ENCODING, compression_header);
+                                return (StatusCode::OK, header_map, compressed.clone()).into_response();
+                            }
+
+                            (StatusCode::OK, header_map, schema).into_response()
+                        },
+                    ),
+                );
+            }
+
             let shared_last_modified_clone = shared_last_modified.clone();
+            let prebuilt_http_cache_clone = prebuilt_http_cache.clone();
 
             let v1_js_etag_str = get_etag_hash(V1_JS.as_bytes(), Some(&prebuilt_http_cache));
             let v1_js_etag = HeaderValue::from_str(v1_js_etag_str.as_str())?;
@@ -803,8 +856,6 @@ impl OrdinaryAppServer {
 
                 let _ = V1_JS_COMPRESSION.set(compression_map);
             }
-
-            let prebuilt_http_cache_clone = prebuilt_http_cache.clone();
 
             router = router.route(
                 "/.ordinary/v1/js",
