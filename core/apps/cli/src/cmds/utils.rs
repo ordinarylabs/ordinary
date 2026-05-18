@@ -10,7 +10,7 @@ use ordinary_build::PercentageDisplay;
 use std::env::home_dir;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 use std::time::SystemTime;
 use uuid::Uuid;
 
@@ -43,13 +43,21 @@ pub enum Utils {
         #[command(subcommand)]
         js: Js,
     },
+    /// utilities for manipulating Markdown files
     Markdown {
         #[command(subcommand)]
         markdown: Markdown,
     },
+    /// utilities for manipulating exif data
     Exif {
         #[command(subcommand)]
         exif: Exif,
+    },
+    /// [`wasm-opt`](https://github.com/WebAssembly/binaryen#wasm-opt) command
+    WasmOpt {
+        /// `wasm-opt` args: `ordinary utils wasm-opt -- --help`
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
     },
 }
 
@@ -182,28 +190,49 @@ impl Utils {
                     }
 
                     let output = Command::new(exiftool_path).args(args).output()?;
-
-                    if output.status.success() {
-                        for line in std::str::from_utf8(&output.stderr)?.split('\n') {
-                            if !line.trim().is_empty() {
-                                tracing::info!(stderr = %line);
-                            }
-                        }
-                        println!("{}", std::str::from_utf8(&output.stdout)?);
-                    } else {
-                        for line in std::str::from_utf8(&output.stderr)?.split('\n') {
-                            if !line.trim().is_empty() {
-                                tracing::error!(stderr = %line);
-                            }
-                        }
-                        println!("{}", std::str::from_utf8(&output.stdout)?);
-                    }
+                    print_output(&output)?;
                 }
             },
+            Self::WasmOpt { args } => {
+                let wasm_opt_path = home_dir()
+                    .expect("home dir doesn't exist")
+                    .join(".ordinary")
+                    .join("bin")
+                    .join("wasm-opt");
+
+                if !wasm_opt_path.exists() {
+                    tracing::warn!(
+                        "wasm-opt not installed at {} (built WASM modules will not be further optimized) - for install, run `ordinary doctor --fix wasm-opt`",
+                        wasm_opt_path.display()
+                    );
+                }
+
+                let output = Command::new(wasm_opt_path).args(args).output()?;
+                print_output(&output)?;
+            }
         }
 
         Ok(())
     }
+}
+
+fn print_output(output: &Output) -> anyhow::Result<()> {
+    if output.status.success() {
+        for line in std::str::from_utf8(&output.stderr)?.split('\n') {
+            if !line.trim().is_empty() {
+                tracing::info!(stderr = %line);
+            }
+        }
+        println!("{}", std::str::from_utf8(&output.stdout)?);
+    } else {
+        for line in std::str::from_utf8(&output.stderr)?.split('\n') {
+            if !line.trim().is_empty() {
+                tracing::error!(stderr = %line);
+            }
+        }
+        println!("{}", std::str::from_utf8(&output.stdout)?);
+    }
+    Ok(())
 }
 
 #[allow(clippy::redundant_else, clippy::cast_precision_loss)]
