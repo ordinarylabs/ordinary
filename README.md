@@ -96,13 +96,13 @@ oridnary doctor --fix wasm,wasm-opt,exiftool
 ### Build
 
 ```sh
-ordinary build -p examples/static -v
+ordinary build -p examples/basic -v
 ```
 
 ### Run
 
 ```sh
-ordinary start -p ./examples/static --port 8080 --insecure
+ordinary start -p examples/basic --port 8080 --insecure
 ```
 
 View at <http://localhost:8080>.
@@ -125,10 +125,10 @@ docker build -t ordinaryd .
 
 ### Run
 
-(after `ordinary build -p ./examples/static`).
+(after `ordinary build -p examples/basic`).
 
 ```sh
-docker run -p 8080:80 -v ./examples/static:/ordinaryd/project:ro ordinaryd
+docker run -p 8080:80 -v ./examples/basic:/ordinaryd/project:ro ordinaryd
 ```
 
 ## Build From Source
