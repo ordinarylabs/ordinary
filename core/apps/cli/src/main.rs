@@ -5,6 +5,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::path::Path;
+
 #[allow(clippy::too_many_lines)]
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -55,6 +57,13 @@ async fn main() -> anyhow::Result<()> {
             disable_defaults,
         } = cli.commands
         {
+            let project = cli.project.to_path_buf();
+
+            let env_file = Path::new(&project).join(".env");
+            if env_file.exists() {
+                dotenv::from_path(env_file)?;
+            }
+
             if !disable_defaults {
                 app_api.insecure = true;
                 app_api.insecure_cookies = true;
@@ -66,9 +75,7 @@ async fn main() -> anyhow::Result<()> {
             let cli = ordinaryd::Cli {
                 commands: ordinaryd::Commands::App {
                     app_api,
-                    project: cli
-                        .project
-                        .to_path_buf()
+                    project: project
                         .to_str()
                         .expect("failed to convert to string")
                         .to_string(),
