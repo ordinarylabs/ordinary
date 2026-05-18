@@ -7,8 +7,11 @@ use clap::Subcommand;
 use clio::ClioPath;
 use comfy_table::Table;
 use ordinary_api::client::OrdinaryApiClient;
+use ordinary_build::traverse;
+use ordinary_config::OrdinaryConfig;
 use ordinary_monitor::LogFileMetadata;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 #[derive(Clone, Debug)]
 pub enum LogFormat {
@@ -87,6 +90,8 @@ pub enum App {
         #[command(subcommand)]
         accounts: Accounts,
     },
+    /// list all HTTP routes
+    Routes,
 }
 
 #[derive(Subcommand, Debug)]
@@ -243,6 +248,58 @@ impl App {
                     print!("{res}");
                 }
             },
+            Self::Routes => {
+                let config = OrdinaryConfig::get(project)?;
+
+                println!("ROUTES\n");
+
+                if let Some(assets) = config.assets {
+                    println!("assets:");
+
+                    let base_route = assets.base_route.as_str();
+                    let assets_dir = Path::new(project).join(&assets.dir_path);
+
+                    traverse(&assets_dir, &|entry| {
+                        let path = entry.path();
+                        let path = path.strip_prefix(&assets_dir)?;
+
+                        if base_route == "/" {
+                            println!("- GET /{}", path.display());
+                        } else {
+                            println!("- GET {base_route}/{}", path.display());
+                        }
+
+                        Ok(())
+                    })?;
+
+                    println!();
+                }
+
+                if let Some(templates) = config.templates {
+                    println!("templates:");
+
+                    for template in templates {
+                        println!("- GET {}", template.route);
+                    }
+
+                    println!();
+                }
+
+                if let Some(redirects) = config.redirects
+                    && let Some(redirects) = redirects.route
+                {
+                    println!("redirects:");
+
+                    for redirect in redirects {
+                        println!(
+                            "- {} {} [ {} -> {} ]",
+                            redirect.method, redirect.condition, redirect.rule.0, redirect.rule.1
+                        );
+                    }
+
+                    println!();
+                }
+            }
         }
 
         Ok(())

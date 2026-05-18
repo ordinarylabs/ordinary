@@ -15,7 +15,7 @@ use hashbrown::HashSet;
 use ordinary_types::{Field, Kind};
 use serde::{Deserialize, Serialize};
 use std::env;
-use std::fmt::Write;
+use std::fmt::{Display, Formatter, Write};
 use std::path::Path;
 use std::process::Command;
 use tracing::instrument;
@@ -2271,6 +2271,15 @@ pub enum RedirectMethod {
     Temporary,
     /// 308 <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/308>
     Permanent,
+}
+
+impl Display for RedirectMethod {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Temporary => write!(f, "TEMPORARY"),
+            Self::Permanent => write!(f, "PERMANENT"),
+        }
+    }
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]

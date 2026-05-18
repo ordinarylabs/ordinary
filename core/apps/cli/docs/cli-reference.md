@@ -65,6 +65,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app logs search`↴](#ordinary-app-logs-search)
 * [`ordinary app accounts`↴](#ordinary-app-accounts)
 * [`ordinary app accounts list`↴](#ordinary-app-accounts-list)
+* [`ordinary app routes`↴](#ordinary-app-routes)
 * [`ordinary secrets`↴](#ordinary-secrets)
 * [`ordinary secrets store`↴](#ordinary-secrets-store)
 * [`ordinary doctor`↴](#ordinary-doctor)
@@ -215,6 +216,9 @@ start the app, locally
 
   Possible values: `concise`, `pretty`, `json`
 
+* `--journald-logs` — logs events to `journald` (only works on Linux distros that use `systemd`)
+
+  Default value: `false`
 * `--log-level <LOG_LEVEL>` — base log level for every component
 
   Default value: `info`
@@ -813,6 +817,7 @@ manage applications running on `ordinaryd`
 * `download` — download an application as static files
 * `logs` — query application logs
 * `accounts` — manage application accounts
+* `routes` — list all HTTP routes
 
 
 
@@ -980,6 +985,14 @@ manage application accounts
 list application accounts
 
 **Usage:** `ordinary app accounts list`
+
+
+
+## `ordinary app routes`
+
+list all HTTP routes
+
+**Usage:** `ordinary app routes`
 
 
 
