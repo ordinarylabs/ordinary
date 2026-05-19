@@ -17,7 +17,6 @@
     "dir_path": "./.vitepress/dist",
     "base_route": "/",
     "append_index_html": true,
-    "append_html_ext": true,
     "minify_html": true,
     "html_csp": {
       "style_src": "'self' 'unsafe-inline'",
