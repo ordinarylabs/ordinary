@@ -170,12 +170,10 @@ pub async fn deploy(
 
         if state.stored_logs
             && let Some(monitor) = &*state.monitor
-            && let Err(err) = monitor
-                .add(
-                    config.domain.as_str(),
-                    &config.cnames.clone().unwrap_or_default(),
-                )
-                .await
+            && let Err(err) = monitor.add(
+                config.domain.as_str(),
+                &config.cnames.clone().unwrap_or_default(),
+            )
         {
             tracing::error!(%err, "failed to add domain to log manager");
         }

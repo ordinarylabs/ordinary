@@ -1404,7 +1404,6 @@ impl OrdinaryApiServer {
                                     config.domain.as_str(),
                                     &config.cnames.clone().unwrap_or_default(),
                                 )
-                                .await
                             {
                                 tracing::error!(%err, "failed to add domain to log manager");
                             }
