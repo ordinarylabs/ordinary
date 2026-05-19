@@ -50,11 +50,17 @@ pub fn get_asset_to_res(
 
             let mut path = path.unwrap_or_default();
 
-            if append_index_html && (path.is_empty() || path.ends_with('/')) {
-                path.push_str("index.html");
-            }
+            let mut ext = path.rsplit_once('.').map(|(_, ext)| ext);
 
-            let ext = path.rsplit_once('.').map(|(_, ext)| ext);
+            if append_index_html {
+                if path.is_empty() || path.ends_with('/') {
+                    path.push_str("index.html");
+                    ext = Some("html");
+                } else if ext.is_none() {
+                    path.push_str("/index.html");
+                    ext = Some("html");
+                }
+            }
 
             let ext = if let Some(ext) = ext {
                 ext

@@ -107,10 +107,16 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
         }
     }
 
-    if let Some(assets) = &config.assets
-        && !assets.base_route.starts_with('/')
-    {
-        bail!("assets base route must start with leading forward slash");
+    if let Some(assets) = &config.assets {
+        if !assets.base_route.starts_with('/') {
+            bail!("assets base route must start with leading forward slash");
+        }
+
+        if assets.append_index_html == Some(true) && assets.append_html_ext == Some(true) {
+            tracing::warn!(
+                "'assets.append_index_html' and 'assets.append_index_ext' will conflict at runtime with 'assets.append_index_html' taking precedence. only one or the other should be selected."
+            );
+        }
     }
 
     if let Some(globals) = &config.globals {

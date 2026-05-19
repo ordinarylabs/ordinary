@@ -1305,13 +1305,17 @@ pub struct AssetsConfig {
     pub base_route: String,
 
     /// whether to add `index.html` to the base route
-    /// and the end of routes containing a trailing slash.
+    /// and the end of routes having a trailing slash
+    /// or missing an extension.
     ///
-    /// i.e. `https://example.com/static`, `https://example.com/static/`
-    /// and `https://example.com/static/{*path}/` would return the contents of
+    /// i.e. `https://example.com/static`, `https://example.com/static/`,
+    /// `https://example.com/static/{*path}/` and `https://example.com/static/{*path}`
+    /// (with no extension) would return the contents of
     /// `/static/index.html` or `/static/{*path}/index.html`.
     ///
     /// primarily useful when serving a generated static site.
+    ///
+    /// Note: cannot be used with `append_index_ext`
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub append_index_html: Option<bool>,
@@ -1332,6 +1336,8 @@ pub struct AssetsConfig {
     /// `/static/about.html`.
     ///
     /// primarily useful when serving a generated static site.
+    ///
+    /// Note: cannot be used with `append_index_html`
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub append_html_ext: Option<bool>,
