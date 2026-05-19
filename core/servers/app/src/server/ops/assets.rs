@@ -23,7 +23,7 @@ pub async fn get(
     uri: Uri,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    get_asset_to_res(state, path.map(|p| p.0), uri, headers)
+    get_asset_to_res(state, path.map(|p| p.0), uri, headers, false)
 }
 
 #[allow(clippy::needless_pass_by_value, clippy::too_many_lines)]
@@ -32,6 +32,7 @@ pub fn get_asset_to_res(
     path: Option<String>,
     uri: Uri,
     headers: HeaderMap,
+    bail: bool,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("assets");
 
@@ -145,11 +146,18 @@ pub fn get_asset_to_res(
                     }
                     Err(err) => tracing::warn!("{err}"),
                 }
-            } else if let Some(error_config) = &state.config.error
+            } else if !bail
+                && let Some(error_config) = &state.config.error
                 && let Some(asset_name) = &error_config.asset
             {
-                return get_asset_to_res(state.clone(), Some(asset_name.clone()), uri, headers)
-                    .into_response();
+                return get_asset_to_res(
+                    state.clone(),
+                    Some(asset_name.clone()),
+                    uri,
+                    headers,
+                    true,
+                )
+                .into_response();
             }
 
             StatusCode::NOT_FOUND.into_response()

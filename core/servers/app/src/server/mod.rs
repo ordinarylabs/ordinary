@@ -1250,6 +1250,7 @@ impl OrdinaryAppServer {
                                 Some(asset_name.clone()),
                                 uri,
                                 headers,
+                                true,
                             )
                                 .into_response();
                         }

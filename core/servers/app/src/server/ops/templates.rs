@@ -293,6 +293,7 @@ pub async fn get(
                 Some(asset_name.clone()),
                 uri.clone(),
                 headers.clone(),
+                true,
             )
             .into_response());
         }
