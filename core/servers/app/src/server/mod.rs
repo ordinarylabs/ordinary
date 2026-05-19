@@ -1795,6 +1795,8 @@ impl OrdinaryAppServer {
             get_etag_hash(content, None)
         };
 
+        let pre_compression_size = content.len();
+
         if let Some(compression) = compression {
             etag.push(compression.as_char());
 
@@ -1837,10 +1839,11 @@ impl OrdinaryAppServer {
 
         asset_builder_vec.end_vector();
 
-        self.state
-            .storage
-            .asset
-            .put(path, asset_builder.view(), compression)?;
+        self.state.storage.asset.put(
+            path,
+            asset_builder.view(),
+            compression.map(|c| (c, pre_compression_size)),
+        )?;
 
         Ok(())
     }

@@ -9,8 +9,17 @@ use parking_lot::Mutex;
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
+use std::fmt::{Display, Formatter};
 use std::sync::Arc;
 use tracing::{Level, instrument};
+
+pub struct PercentageDisplay(pub f64);
+
+impl Display for PercentageDisplay {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:.2}%", self.0)
+    }
+}
 
 pub struct AssetStore {
     limits: AssetsLimits,
@@ -64,18 +73,19 @@ impl AssetStore {
         })
     }
 
+    #[allow(clippy::cast_precision_loss)]
     #[instrument(skip_all, err)]
     pub fn put(
         &self,
         path: &str,
         asset: &[u8],
-        compression: Option<&CompressionAlgorithm>,
+        compression: Option<(&CompressionAlgorithm, usize)>,
     ) -> anyhow::Result<()> {
         let mut key = BytesMut::with_capacity(path.len() + 1);
         key.put(path.as_bytes());
 
         if let Some(compression) = compression {
-            key.put_u8(compression.as_u8());
+            key.put_u8(compression.0.as_u8());
         }
 
         let size = (key.len() + asset.len()) as u64;
@@ -109,20 +119,34 @@ impl AssetStore {
         *store_size += size;
 
         if self.log_size {
+            let (reduction, source_size) = if let Some((_, pre_compression_size)) = compression {
+                (
+                    Some(tracing::field::display(PercentageDisplay(
+                        ((pre_compression_size as f64 - size as f64) / pre_compression_size as f64)
+                            * 100.0,
+                    ))),
+                    pre_compression_size as u64,
+                )
+            } else {
+                (None, size)
+            };
+
             tracing::info!(
                 %path,
-                compression = %match compression {
-                    Some(c) => c.as_str(),
+                store.size = %bytesize::ByteSize(*store_size).display().si_short(),
+                asset.compression = %match compression {
+                    Some(c) => c.0.as_str(),
                     None => "none"
                 },
-                size.asset = %bytesize::ByteSize(size).display().si_short(),
-                size.store = %bytesize::ByteSize(*store_size).display().si_short()
+                asset.size.source = %bytesize::ByteSize(source_size).display().si_short(),
+                asset.size.compressed = compression.is_some().then_some(display(bytesize::ByteSize(size).display().si_short())),
+                asset.size.reduction = reduction,
             );
         } else {
             tracing::info!(
                 %path,
                 compression = %match compression {
-                    Some(c) => c.as_str(),
+                    Some(c) => c.0.as_str(),
                     None => "none",
                 }
             );

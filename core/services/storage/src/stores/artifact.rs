@@ -111,7 +111,7 @@ impl ArtifactStore {
             tracing::info!(
                 size.source = %bytesize::ByteSize((key.len() + content.len()) as u64).display().si_short(),
                 size.compressed = %bytesize::ByteSize((key.len() + compressed.len()) as u64).display().si_short(),
-                size.store = %bytesize::ByteSize(*store_size).display().si_short(),
+                size.stored = %bytesize::ByteSize(*store_size).display().si_short(),
                 "size"
             );
         }

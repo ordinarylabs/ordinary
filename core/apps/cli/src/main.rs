@@ -70,6 +70,7 @@ async fn main() -> anyhow::Result<()> {
 
                 global_args.stdio_logs = true;
                 global_args.stdio_logs_fmt = Concise;
+                global_args.log_sizes = true;
             }
 
             let cli = ordinaryd::Cli {
