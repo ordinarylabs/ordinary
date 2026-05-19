@@ -1,0 +1,39 @@
+{
+  "domain": "jekyll.example.com",
+  "contacts": ["support@ordinarylabs.io"],
+  "version": "0.1.0",
+  "port": 4433,
+  "redirect_port": 8080,
+  "storage_size": 10000000,
+  "lifecycle": {
+    "build": {
+      "before": [["bundle", "exec", "jekyll", "build"]]
+    }
+  },
+  "error": {
+    "asset": "404.html"
+  },
+  "assets": {
+    "dir_path": "./_site",
+    "base_route": "/",
+    "append_index_html": true,
+    "append_html_ext": true,
+    "minify_html": true,
+    "html_csp": {
+      "style_src": "'self' 'unsafe-inline'"
+    },
+    "http": {
+      "expires": 600
+    },
+    "precompression": [
+      "Brotli",
+      {
+        "Zstd": {
+          "level": 17
+        }
+      },
+      "Deflate",
+      "Gzip"
+    ]
+  }
+}

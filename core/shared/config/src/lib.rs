@@ -54,6 +54,7 @@ pub struct AssetsLimits {
     /// - "xml"
     /// - "html"
     /// - "css"
+    /// - "css.map"
     /// - "csv"
     /// - "js"
     /// - "png"
@@ -95,6 +96,7 @@ impl Default for AssetsLimits {
                 "xml".into(),
                 "html".into(),
                 "css".into(),
+                "css.map".into(),
                 "csv".into(),
                 "js".into(),
                 "png".into(),
