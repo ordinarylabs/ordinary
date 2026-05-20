@@ -133,7 +133,20 @@ docker run -p 8080:80 -v ./examples/basic:/ordinaryd/project:ro ordinaryd
 
 ## Build From Source
 
-In order to build from source you'll need to have `rust` and `esbuild` installed.
+In order to build from source you'll need to have `rust`/`cargo` and `esbuild` installed.
+
+```sh
+## clone
+git clone https://codeberg.org/ordinarylabs/Ordinary.git
+
+## install CLI
+cargo install --path Ordinary/core/apps/cli/ --debug 
+## `--debug` is optional but will make installation much faster
+## and won't meaningfully impact local development performance
+
+## install daemon (can take a bit)
+cargo install --path Ordinary/core/apps/daemon/ 
+```
 
 ## 'AI' Usage
 
