@@ -5,8 +5,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::path::Path;
-
 #[allow(clippy::too_many_lines)]
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -39,6 +37,7 @@ async fn main() -> anyhow::Result<()> {
         use ordinary::Commands;
         use ordinary::{run, setup};
         use ordinaryd::fmt::StdioLogFmt::Concise;
+        use std::path::Path;
 
         clap_complete::CompleteEnv::with_factory(ordinary::Cli::command).complete();
 

@@ -923,6 +923,7 @@ pub fn run() {
         stdio_logs: true,
         stdio_logs_fmt: ordinaryd::fmt::StdioLogFmt::Concise,
         journald_logs: false,
+        stdio_logs_timing: true,
     };
 
     let ordinaryd_init_args = Cli {

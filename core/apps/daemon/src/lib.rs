@@ -186,6 +186,10 @@ pub struct GlobalArgs {
     /// whether storage and certain payload sizes are logged
     #[arg(long, global = true, default_value_t = false)]
     pub log_sizes: bool,
+
+    /// whether span timing is logged
+    #[arg(long, global = true, default_value_t = false)]
+    pub stdio_logs_timing: bool,
 }
 
 #[derive(Subcommand, Debug)]
@@ -416,6 +420,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
                 usize::try_from(*log_rotation_file_size)?,
                 LOG_FILE_FORMAT,
                 cli.global_args.log_sizes,
+                cli.global_args.stdio_logs_timing,
             )?)
         } else {
             None

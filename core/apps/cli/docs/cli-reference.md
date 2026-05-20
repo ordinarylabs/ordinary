@@ -229,6 +229,9 @@ start the app, locally
 * `--log-sizes` — whether storage and certain payload sizes are logged
 
   Default value: `false`
+* `--stdio-logs-timing` — whether span timing is logged
+
+  Default value: `false`
 * `-d`, `--disable-defaults` — disables these defaults set for development: `--stdio-logs` `--stdio-logs-fmt concise` `--insecure` `--insecure-cookies`
 
   Default value: `false`

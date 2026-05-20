@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use time::format_description::BorrowedFormatItem;
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
@@ -34,20 +35,36 @@ impl OrdinaryLogger {
         rotation_file_size: usize,
         date_format: &'static [BorrowedFormatItem<'static>],
         log_size: bool,
+        stdio_logs_timing: bool,
     ) -> anyhow::Result<OrdinaryLogger> {
         create_dir_all(logs_dir)?;
 
         let concise_layer = if stdio && stdio_fmt == "concise" {
-            Some(tracing_subscriber::fmt::layer().with_target(false))
+            Some(
+                tracing_subscriber::fmt::layer()
+                    .with_target(false)
+                    .with_span_events(if stdio_logs_timing {
+                        FmtSpan::CLOSE
+                    } else {
+                        FmtSpan::NONE
+                    }),
+            )
         } else {
             None
         };
 
-        let pretty_layer = if stdio && stdio_fmt == "pretty" {
-            Some(tracing_subscriber::fmt::layer().pretty())
-        } else {
-            None
-        };
+        let pretty_layer =
+            if stdio && stdio_fmt == "pretty" {
+                Some(tracing_subscriber::fmt::layer().pretty().with_span_events(
+                    if stdio_logs_timing {
+                        FmtSpan::CLOSE
+                    } else {
+                        FmtSpan::NONE
+                    },
+                ))
+            } else {
+                None
+            };
 
         let journald_layer = if journald {
             Some(tracing_journald::layer()?)

@@ -615,7 +615,6 @@ impl Template {
             && let Some(stored_cache) = &cache_config.stored
         {
             let storage_clone = self.storage.clone();
-            let storage_clone2 = self.storage.clone();
 
             let cache_config_clone = stored_cache.clone();
             let idx = self.config.idx;
@@ -624,33 +623,6 @@ impl Template {
                 info_span!("template", i = &self.config.idx, nm = %self.config.name);
 
             let cache_span = template_span.in_scope(|| info_span!("cache"));
-            let cache_span_clone = cache_span.clone();
-
-            // todo: pass this default and a range check from Ordinary API
-            let (mut sync_min, mut sync_max) =
-                cache_config_clone.sync_interval.unwrap_or((60, 60 * 3));
-
-            sync_min *= 1000;
-            sync_max *= 1000;
-
-            tokio::spawn(async move {
-                loop {
-                    // todo: break on app kill
-
-                    let cache_sync_interval_ms = rand::random_range(sync_min..sync_max);
-
-                    tokio::time::sleep(Duration::from_millis(cache_sync_interval_ms)).await;
-
-                    async {
-                        if let Err(err) = storage_clone.cache.sync(&CacheRead::Template, idx).await
-                        {
-                            tracing::error!(%err, "failed to sync cache");
-                        }
-                    }
-                    .instrument(cache_span.clone())
-                    .await;
-                }
-            });
 
             if let StoredCachePolicy::Permanent = stored_cache.policy {
                 // don't start the cache_clean task
@@ -670,15 +642,17 @@ impl Template {
 
                         tokio::time::sleep(Duration::from_millis(cache_clean_interval_ms)).await;
 
-                        cache_span_clone.in_scope(|| {
-                            if let Err(err) = storage_clone2.cache.clean_cache(
-                                &CacheRead::Template,
-                                &cache_config_clone,
-                                idx,
-                            ) {
+                        async {
+                            if let Err(err) = storage_clone
+                                .cache
+                                .clean_cache(&CacheRead::Template, &cache_config_clone, idx)
+                                .await
+                            {
                                 tracing::error!(%err, "failed to clean cache");
                             }
-                        });
+                        }
+                        .instrument(cache_span.clone())
+                        .await;
                     }
                 });
             }
@@ -686,7 +660,7 @@ impl Template {
     }
 
     #[instrument(skip_all, err)]
-    pub fn set_wasm(
+    pub async fn set_wasm(
         &self,
         src: &[u8],
         app_config: &OrdinaryConfig,
@@ -726,11 +700,12 @@ impl Template {
                 .put(self.idx, ArtifactKind::Template, builder.view())
         })?;
 
-        let mut lock = self.module.write();
-        let module = Module::new(&self.engine, src)?;
+        {
+            let mut lock = self.module.write();
+            let module = Module::new(&self.engine, src)?;
 
-        *lock = Some(module);
-        drop(lock);
+            *lock = Some(module);
+        }
 
         if let Ok(mime) = self.mime.to_str()
             && matches!(mime, "text/html" | "text/html; charset=utf-8" | "text/xml")
@@ -743,11 +718,14 @@ impl Template {
 
         let span = storage_span.in_scope(|| info_span!("cache"));
 
-        span.in_scope(|| {
+        async {
             self.storage
                 .cache
                 .artifact_evict(CacheRead::Template, self.idx)
-        })?;
+                .await
+        }
+        .instrument(span)
+        .await?;
 
         Ok(())
     }

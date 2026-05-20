@@ -14,7 +14,7 @@ use http::StatusCode;
 use parking_lot::RwLock;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tracing::instrument;
+use tracing::{Instrument, instrument};
 
 use ordinary_auth::Auth;
 use ordinary_config::{
@@ -238,7 +238,7 @@ impl Action {
     }
 
     #[instrument(skip_all, err)]
-    pub fn set_wasm(&self, src: &[u8]) -> anyhow::Result<()> {
+    pub async fn set_wasm(&self, src: &[u8]) -> anyhow::Result<()> {
         let storage_span = tracing::info_span!("storage");
         let span = storage_span.in_scope(|| tracing::info_span!("artifact"));
 
@@ -248,19 +248,23 @@ impl Action {
                 .put(self.idx, ArtifactKind::Action, src)
         })?;
 
-        let mut lock = self.module.write();
-        let module = Module::new(&self.engine, src)?;
+        {
+            let mut lock = self.module.write();
+            let module = Module::new(&self.engine, src)?;
 
-        *lock = Some(module);
-        drop(lock);
+            *lock = Some(module);
+        }
 
         let span = storage_span.in_scope(|| tracing::info_span!("cache"));
 
-        span.in_scope(|| {
+        async {
             self.storage
                 .cache
                 .artifact_evict(CacheRead::Action, self.idx)
-        })?;
+                .await
+        }
+        .instrument(span)
+        .await?;
 
         Ok(())
     }

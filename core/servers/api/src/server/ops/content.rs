@@ -56,7 +56,7 @@ pub async fn update(
         let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
-            if let Err(err) = wrapped_app.app.update_content(&objects) {
+            if let Err(err) = wrapped_app.app.update_content(&objects).await {
                 tracing::error!(%err, "failed to update content");
             } else {
                 tracing::info!("content updated");

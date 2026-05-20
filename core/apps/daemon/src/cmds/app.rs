@@ -187,7 +187,7 @@ pub async fn run(
 
         let objects: Vec<ordinary_types::ContentObject> = serde_json::from_str(&objects_json)?;
 
-        app.update_content(&objects)?;
+        app.update_content(&objects).await?;
     }
 
     tracing::debug!("copying assets...");
@@ -291,7 +291,7 @@ pub async fn run(
                 .join("target/wasm32-wasip1/release/action.wasm");
             let action_bytes = std::fs::read(path)?;
 
-            app.set_action(config.idx, action_bytes.as_slice())?;
+            app.set_action(config.idx, action_bytes.as_slice()).await?;
         }
     }
 

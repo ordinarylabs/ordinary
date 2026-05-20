@@ -59,7 +59,7 @@ pub async fn install(
         let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
-            match wrapped_app.app.set_action(idx, &body[..]) {
+            match wrapped_app.app.set_action(idx, &body[..]).await {
                 Ok(name) => {
                     tracing::info!(name, "installed");
                     return (StatusCode::OK, Bytes::new());

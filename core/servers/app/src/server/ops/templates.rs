@@ -58,6 +58,7 @@ fn insert_headers(
     }
 }
 
+#[axum::debug_handler]
 #[allow(clippy::too_many_lines)]
 pub async fn get(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
@@ -144,14 +145,21 @@ pub async fn get(
                 {
                     set_compression_opts(headers, &mut compression_opts, &cache_span, stored_cache);
 
-                    if let Ok(Some((hit, compression))) = cache_span.in_scope(|| {
-                        state.storage.cache.check(
-                            &CacheRead::Template,
-                            &compression_opts,
-                            template.idx,
-                            path_and_query,
-                        )
-                    }) && let Ok(root) = flexbuffers::Reader::get_root(hit.as_ref())
+                    if let Ok(Some((hit, compression))) = async {
+                        state
+                            .storage
+                            .cache
+                            .check(
+                                &CacheRead::Template,
+                                &compression_opts,
+                                template.idx,
+                                path_and_query,
+                            )
+                            .await
+                    }
+                    .instrument(cache_span.clone())
+                    .await
+                        && let Ok(root) = flexbuffers::Reader::get_root(hit.as_ref())
                     {
                         let root_vec = root.as_vector();
 
@@ -217,23 +225,28 @@ pub async fn get(
                                         etag.push(compression.as_char());
                                     }
 
-                                    if let Err(err) = state.storage.cache.write(
-                                        CacheWrite::Template(
-                                            etag.as_str(),
-                                            last_modified_str,
-                                            &res,
-                                        ),
-                                        cache_compression,
-                                        template.idx,
-                                        stored_cache,
-                                        path_and_query,
-                                        // todo: pass in `Model` dependency UUIDs
-                                        if template.config.content.is_some() {
-                                            vec![CacheDependency::Content]
-                                        } else {
-                                            vec![]
-                                        },
-                                    ) {
+                                    if let Err(err) = state
+                                        .storage
+                                        .cache
+                                        .write(
+                                            CacheWrite::Template(
+                                                etag.as_str(),
+                                                last_modified_str,
+                                                &res,
+                                            ),
+                                            cache_compression,
+                                            template.idx,
+                                            stored_cache,
+                                            path_and_query,
+                                            // todo: pass in `Model` dependency UUIDs
+                                            if template.config.content.is_some() {
+                                                vec![CacheDependency::Content]
+                                            } else {
+                                                vec![]
+                                            },
+                                        )
+                                        .await
+                                    {
                                         tracing::error!(%err, "failed to write to cache");
                                     }
                                 }

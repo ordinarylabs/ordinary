@@ -1601,19 +1601,22 @@ impl OrdinaryAppServer {
         self.state.storage.model.list_model(model_idx, cursor)
     }
 
-    pub fn update_content(&self, objects: &Vec<ContentObject>) -> anyhow::Result<()> {
+    pub async fn update_content(&self, objects: &Vec<ContentObject>) -> anyhow::Result<()> {
         let storage_span = tracing::info_span!("storage");
         let span = storage_span.in_scope(|| tracing::info_span!("content"));
 
         span.in_scope(|| self.state.storage.content.update(objects))?;
 
         let span = storage_span.in_scope(|| tracing::info_span!("cache"));
-        span.in_scope(|| {
+        async {
             self.state
                 .storage
                 .cache
                 .dependency_evict(vec![CacheDependency::Content])
-        })?;
+                .await
+        }
+        .instrument(span)
+        .await?;
 
         Ok(())
     }
@@ -1867,7 +1870,9 @@ impl OrdinaryAppServer {
                 span.record("nm", tracing::field::display(&template.config.name));
                 span.record("i", template.config.idx);
 
-                template.set_wasm(bin, &self.config, csp_style, csp_script, secure)?;
+                template
+                    .set_wasm(bin, &self.config, csp_style, csp_script, secure)
+                    .await?;
 
                 Ok(template.config.name.clone())
             } else {
@@ -1878,25 +1883,25 @@ impl OrdinaryAppServer {
         .await
     }
 
-    pub fn set_action(&self, pos: u8, bin: &[u8]) -> anyhow::Result<String> {
+    pub async fn set_action(&self, pos: u8, bin: &[u8]) -> anyhow::Result<String> {
         let span = tracing::info_span!(
             "action",
             nm = tracing::field::Empty,
             i = tracing::field::Empty
         );
 
-        span.in_scope(|| {
-            if let Some(action) = self.state.actions.get(pos as usize) {
-                span.record("nm", tracing::field::display(&action.config.name));
-                span.record("i", action.config.idx);
+        if let Some(action) = self.state.actions.get(pos as usize) {
+            span.record("nm", tracing::field::display(&action.config.name));
+            span.record("i", action.config.idx);
 
-                action.set_wasm(bin)?;
+            async { action.set_wasm(bin).await }
+                .instrument(span)
+                .await?;
 
-                Ok(action.config.name.clone())
-            } else {
-                bail!("no action with idx: {pos}")
-            }
-        })
+            Ok(action.config.name.clone())
+        } else {
+            span.in_scope(|| bail!("no action with idx: {pos}"))
+        }
     }
 
     pub async fn handle_stream(

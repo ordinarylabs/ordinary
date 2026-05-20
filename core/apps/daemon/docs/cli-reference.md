@@ -50,6 +50,9 @@ Ordinary Server
 * `--log-sizes` — whether storage and certain payload sizes are logged
 
   Default value: `false`
+* `--stdio-logs-timing` — whether span timing is logged
+
+  Default value: `false`
 
 
 

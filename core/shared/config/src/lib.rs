@@ -143,7 +143,6 @@ pub struct CacheLimits {
     pub max_size_range: (u64, u64),
     pub max_count_range: (usize, usize),
 
-    pub sync_interval_ranges: ((u64, u64), (u64, u64)),
     pub clean_interval_ranges: ((u64, u64), (u64, u64)),
 }
 
@@ -153,7 +152,6 @@ impl Default for CacheLimits {
             max_size_range: (1_000_000, 10_000_000),
             max_count_range: (100, 500),
 
-            sync_interval_ranges: ((2, 14), (18, 30)),
             clean_interval_ranges: ((5, 10), (15, 20)),
         }
     }
@@ -794,13 +792,6 @@ pub struct StoredCache {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub clean_interval: Option<(u64, u64)>,
-
-    /// Rate at which the in-memory variables are synced to persistent.
-    ///
-    /// Option<(min, max)>
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub sync_interval: Option<(u64, u64)>,
 
     /// Whether a cached item should also track the of models and content
     /// which it depends on, and evict when they are modified.
@@ -2684,33 +2675,6 @@ impl OrdinaryConfig {
                             limits.storage.cache.max_count_range.1,
                             template.name
                         );
-                    }
-
-                    if let Some((sync_interval_min, sync_interval_max)) = stored_cache.sync_interval
-                    {
-                        if sync_interval_min < limits.storage.cache.sync_interval_ranges.0.0
-                            || sync_interval_min > limits.storage.cache.sync_interval_ranges.0.1
-                        {
-                            bail!(
-                                "template cache sync_interval min {} is not within range [{}, {}] for {}",
-                                sync_interval_min,
-                                limits.storage.cache.sync_interval_ranges.0.0,
-                                limits.storage.cache.sync_interval_ranges.0.1,
-                                template.name
-                            );
-                        }
-
-                        if sync_interval_max < limits.storage.cache.sync_interval_ranges.1.0
-                            || sync_interval_max > limits.storage.cache.sync_interval_ranges.1.1
-                        {
-                            bail!(
-                                "template cache sync_interval min {} is not within range [{}, {}] for {}",
-                                sync_interval_max,
-                                limits.storage.cache.sync_interval_ranges.1.0,
-                                limits.storage.cache.sync_interval_ranges.1.1,
-                                template.name
-                            );
-                        }
                     }
 
                     if let Some((clean_interval_min, clean_interval_max)) =
