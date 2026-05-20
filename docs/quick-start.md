@@ -8,6 +8,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 ## Install CLI
 
+Prebuilt releases are provided [here](https://codeberg.org/ordinarylabs/Ordinary/releases).
+
+**Note:** When building from source, [`esbuild`](https://esbuild.github.io/getting-started/#install-esbuild)
+will need to be installed because it is used to bundle the
+[built-in](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/servers/app/assets/v1)
+TypeScript/JavaScript files.
+
 ### git
 
 ```sh
