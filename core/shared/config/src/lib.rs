@@ -1288,7 +1288,9 @@ pub struct TemplateConfig {
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct AssetsConfig {
     /// Relative path to assets directory.
-    pub dir_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub dir_path: Option<String>,
 
     /// Note: must start with a `/` and cannot end with a `/` unless
     /// `/` is the entire route.
@@ -2357,7 +2359,9 @@ pub struct OrdinaryConfig {
 
     /// list of email addresses that can be used to contact
     /// the application owner or administrators.
-    pub contacts: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub contacts: Option<Vec<String>>,
 
     /// whether contacts should be hidden (defaults to `true`)
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2368,7 +2372,9 @@ pub struct OrdinaryConfig {
     pub version: String,
 
     /// Storage size in bytes (rounded up to nearest OS page size).
-    pub storage_size: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default = "OrdinaryConfig::default_storage_size")]
+    pub storage_size: Option<u64>,
 
     /// Default request timeout.
     ///
@@ -2529,6 +2535,10 @@ impl OrdinaryConfig {
 
         config.lifecycle = None;
 
+        if let Some(assets) = config.assets.as_mut() {
+            assets.dir_path = None;
+        }
+
         if let Some(content) = config.content.as_mut() {
             content.update = None;
 
@@ -2561,6 +2571,14 @@ impl OrdinaryConfig {
     pub fn validate(&self) -> anyhow::Result<()> {
         validate(self)
     }
+
+    // defaults
+    #[must_use]
+    #[allow(clippy::unnecessary_wraps)]
+    pub fn default_storage_size() -> Option<u64> {
+        Some(5_000_000)
+    }
+    // end defaults
 
     #[must_use]
     pub fn has_ordinary_actions(&self) -> bool {
@@ -2758,7 +2776,9 @@ impl OrdinaryConfig {
             }
         }
 
-        if self.storage_size > limits.storage.max_app_storage {
+        if let Some(storage_size) = self.storage_size
+            && storage_size > limits.storage.max_app_storage
+        {
             bail!("storage size is greater than limit");
         }
 

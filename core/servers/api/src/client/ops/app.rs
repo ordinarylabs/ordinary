@@ -18,12 +18,16 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 fn set_contacts(app_config: &mut OrdinaryConfig) -> anyhow::Result<()> {
-    if app_config.contacts.is_empty() {
+    if app_config.contacts.is_none()
+        || app_config.contacts.as_ref().map(|c| c.is_empty()) == Some(true)
+    {
         if let Ok(contacts) = std::env::var("ORDINARY_CONTACTS") {
-            app_config.contacts = contacts
-                .split(',')
-                .map(ToString::to_string)
-                .collect::<Vec<String>>();
+            app_config.contacts = Some(
+                contacts
+                    .split(',')
+                    .map(ToString::to_string)
+                    .collect::<Vec<String>>(),
+            );
         } else {
             bail!(
                 r#""contacts" array is empty in `ordinary.json` and no `ORDINARY_CONTACTS` environment variable is present.

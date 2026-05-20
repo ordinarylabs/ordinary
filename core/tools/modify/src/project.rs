@@ -138,9 +138,9 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
         domain: domain.to_string(),
 
         version: "0.1.0".into(),
-        contacts: vec![],
+        contacts: Some(vec![]),
 
-        storage_size: 10_000_000,
+        storage_size: Some(5_000_000),
 
         port: Some(4433),
         redirect_port: Some(8080),
@@ -151,11 +151,11 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
         }]),
 
         fragments: Some(FragmentsConfig {
-            dir_path: "./fragments".to_string(),
+            dir_path: "fragments".to_string(),
         }),
         error: None,
         assets: Some(AssetsConfig {
-            dir_path: "./assets".to_string(),
+            dir_path: Some("assets".to_string()),
             ..Default::default()
         }),
 

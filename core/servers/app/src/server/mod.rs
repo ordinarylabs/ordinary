@@ -285,8 +285,13 @@ impl OrdinaryAppServer {
                 let mut config = config.clone();
 
                 if config.hide_contacts != Some(false) {
-                    config.contacts = vec![];
+                    config.contacts = None;
                 }
+
+                config.hide_contacts = None;
+                config.storage_size = None;
+                config.port = None;
+                config.redirect_port = None;
 
                 let mut schema_str = serde_json::to_string(&config)?;
 
@@ -2186,6 +2191,8 @@ impl OrdinaryAppServer {
                                 let contacts = self
                                     .config
                                     .contacts
+                                    .as_ref()
+                                    .unwrap_or(&vec![])
                                     .iter()
                                     .map(|c| format!("mailto:{c}"))
                                     .collect::<Vec<String>>();

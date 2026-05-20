@@ -61,9 +61,14 @@ pub async fn run(
 
     let ps = page_size::get() as u64;
 
+    let storage_size = match &config.storage_size {
+        Some(s) => *s,
+        None => OrdinaryConfig::default_storage_size().unwrap_or_default(),
+    };
+
     // round up to full OS page
-    let remainder = config.storage_size % ps;
-    let mapsize = (config.storage_size - remainder) + ps;
+    let remainder = storage_size % ps;
+    let mapsize = (storage_size - remainder) + ps;
 
     tracing::info!(mapsize = %bytesize::ByteSize(mapsize).display().si_short());
 
@@ -192,7 +197,11 @@ pub async fn run(
 
     tracing::debug!("copying assets...");
     if let Some(assets) = config.assets {
-        let parent_path = &project_path.join(&assets.dir_path);
+        let Some(assets_dir_path) = &assets.dir_path else {
+            bail!("assets.dir_path cannot be unset");
+        };
+
+        let parent_path = &project_path.join(assets_dir_path);
 
         let assets_path_content = Arc::new(Mutex::new(Vec::new()));
 

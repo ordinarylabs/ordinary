@@ -862,9 +862,14 @@ async fn inner_dbs(
 
     let ps = page_size::get() as u64;
 
+    let storage_size = match &config.storage_size {
+        Some(s) => *s,
+        None => OrdinaryConfig::default_storage_size().unwrap_or_default(),
+    };
+
     // round up to full OS page
-    let remainder = config.storage_size % ps;
-    let mapsize = (config.storage_size - remainder) + ps;
+    let remainder = storage_size % ps;
+    let mapsize = (storage_size - remainder) + ps;
 
     tracing::info!(mapsize = %bytesize::ByteSize(mapsize).display().si_short());
 
@@ -986,8 +991,11 @@ pub async fn start(
         ordinary_app::server::ProvisionMode::Localhost => (None, None),
         ordinary_app::server::ProvisionMode::Staging
         | ordinary_app::server::ProvisionMode::Production => {
-            let contacts = config
-                .contacts
+            let Some(contacts) = &config.contacts else {
+                return Err("contacts cannot be unset");
+            };
+
+            let contacts = contacts
                 .iter()
                 .map(|c| format!("mailto:{c}"))
                 .collect::<Vec<String>>();

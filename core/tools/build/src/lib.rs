@@ -822,7 +822,11 @@ extensions = ["js", "json"]
             assets.base_route.as_str()
         };
 
-        let dir_path = Path::new(&assets.dir_path);
+        let Some(assets_dir_path) = &assets.dir_path else {
+            bail!("assets.dir_path cannot be unset");
+        };
+
+        let dir_path = Path::new(&assets_dir_path);
         let gen_path = Path::new(".ordinary").join("gen");
 
         if exiftool_path.exists() {
@@ -854,7 +858,11 @@ extensions = ["js", "json"]
             }
         }
 
-        let gen_path = gen_path.join(&assets.dir_path);
+        let Some(assets_dir_path) = &assets.dir_path else {
+            bail!("assets.dir_path cannot be unset");
+        };
+
+        let gen_path = gen_path.join(assets_dir_path);
         create_dir_all(&gen_path)?;
 
         traverse(dir_path, &|entry| {

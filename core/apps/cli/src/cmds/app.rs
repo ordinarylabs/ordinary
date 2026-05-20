@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::cmds::accounts::get_current_account;
+use anyhow::bail;
 use clap::Subcommand;
 use clio::ClioPath;
 use comfy_table::Table;
@@ -254,10 +255,14 @@ impl App {
                 println!("ROUTES\n");
 
                 if let Some(assets) = config.assets {
+                    let Some(assets_dir_path) = &assets.dir_path else {
+                        bail!("assets.dir_path cannot be unset");
+                    };
+
                     println!("assets:");
 
                     let base_route = assets.base_route.as_str();
-                    let assets_dir = Path::new(project).join(&assets.dir_path);
+                    let assets_dir = Path::new(project).join(assets_dir_path);
 
                     traverse(&assets_dir, &|entry| {
                         let path = entry.path();

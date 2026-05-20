@@ -17,7 +17,7 @@ fn get_post_process_path(
     asset_path: &str,
     assets: &AssetsConfig,
     path: &Path,
-) -> PathBuf {
+) -> anyhow::Result<PathBuf> {
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         let use_gen_path = match ext {
             "css" => assets.minify_css == Some(true),
@@ -29,20 +29,24 @@ fn get_post_process_path(
             _ => false,
         };
 
+        let Some(assets_dir_path) = &assets.dir_path else {
+            bail!("assets.dir_path cannot be unset");
+        };
+
         if use_gen_path {
             let gen_path = Path::new(proj_path)
                 .join(".ordinary")
                 .join("gen")
-                .join(&assets.dir_path)
+                .join(&assets_dir_path)
                 .join(asset_path);
 
             if gen_path.exists() {
-                return gen_path;
+                return Ok(gen_path);
             }
         }
     }
 
-    path.into()
+    Ok(path.into())
 }
 
 async fn make_write_req(
@@ -59,7 +63,11 @@ async fn make_write_req(
             return Ok(());
         }
 
-        let dir_path_components = Path::new(&assets_config.dir_path)
+        let Some(assets_dir_path) = &assets_config.dir_path else {
+            bail!("assets.dir_path cannot be unset");
+        };
+
+        let dir_path_components = Path::new(assets_dir_path)
             .components()
             .filter(|c| matches!(c, Component::Normal(_)))
             .collect::<Vec<_>>();
@@ -173,14 +181,18 @@ pub async fn write(
     let config = OrdinaryConfig::get(proj_path)?;
 
     if let Some(assets) = &config.assets {
-        let path = Path::new(proj_path).join(&assets.dir_path).join(asset_path);
+        let Some(assets_dir_path) = &assets.dir_path else {
+            bail!("assets.dir_path cannot be unset");
+        };
+
+        let path = Path::new(proj_path).join(assets_dir_path).join(asset_path);
 
         if path.ends_with(".DS_Store") {
             tracing::warn!("ignoring .DS_Store");
             return Ok(());
         }
 
-        let real_path = get_post_process_path(proj_path, asset_path, assets, &path);
+        let real_path = get_post_process_path(proj_path, asset_path, assets, &path)?;
         let correlation_id = api_client.correlation_id.map(|id| id.to_string());
         let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
@@ -208,9 +220,13 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
     let paths: Arc<Mutex<Vec<(PathBuf, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
 
     if let Some(assets) = &config.assets {
-        tracing::info!("gathering asset paths from {}...", assets.dir_path);
+        let Some(assets_dir_path) = &assets.dir_path else {
+            bail!("assets.dir_path cannot be unset");
+        };
 
-        let parent_path = Path::new(proj_path).join(&assets.dir_path);
+        tracing::info!("gathering asset paths from {}...", assets_dir_path);
+
+        let parent_path = Path::new(proj_path).join(assets_dir_path);
 
         traverse(&parent_path, &|entry| {
             if let Ok(path) = entry.path().strip_prefix(&parent_path) {
@@ -221,9 +237,11 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
                     let paths = Arc::clone(&paths);
                     let mut paths = paths.lock();
 
-                    let real_path =
-                        get_post_process_path(proj_path, path_str, assets, &entry.path());
-                    paths.push((path.to_path_buf(), real_path));
+                    if let Ok(real_path) =
+                        get_post_process_path(proj_path, path_str, assets, &entry.path())
+                    {
+                        paths.push((path.to_path_buf(), real_path));
+                    }
                 }
             }
         })?;

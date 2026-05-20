@@ -28,8 +28,8 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     let config = OrdinaryConfig {
         domain: "example.com".into(),
         version: "0.1.0".into(),
-        contacts: vec![],
-        storage_size: 10_000_000,
+        contacts: None,
+        storage_size: Some(10_000_000),
         port: Some(8080),
         auth: Some(AuthConfig {
             ..Default::default()
