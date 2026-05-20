@@ -12,6 +12,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // ?? running cargo from build.rs blocks when using `cross`
     if std::env::var("CROSS_TOOLCHAIN_PREFIX").is_err() {
+        Command::new("rustup")
+            .args(["target", "add", "wasm32-unknown-unknown"])
+            .output()?;
+
         Command::new("cargo")
             .args([
                 "build",

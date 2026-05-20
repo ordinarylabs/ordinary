@@ -17,10 +17,35 @@ The Ordinary CLI is built with [Clap](https://docs.rs/clap/latest/clap/).
 
 ## Installation
 
+Prebuilt releases are provided [here](https://codeberg.org/ordinarylabs/Ordinary/releases).
+
+When building from source, [`esbuild`](https://esbuild.github.io/getting-started/#install-esbuild) 
+will need to be installed because it is used to bundle the 
+[built-in](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/servers/app/assets/v1)
+TypeScript/JavaScript.
+
+### git
+
+```sh
+## clone
+git clone https://codeberg.org/ordinarylabs/Ordinary.git
+
+## install
+cargo install --path Ordinary/core/apps/cli/ --debug 
+## `--debug` is optional but will make installation much faster
+## and won't meaningfully impact local development performance
+```
+
+### crates.io
+
 ```sh
 ## ordinary CLI
 cargo install ordinary@0.6.0-pre.9
+```
 
+## Setup
+
+```sh
 ## install system components
 ordinary doctor --fix wasm,wasm-opt,exiftool
 ```

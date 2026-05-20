@@ -15,9 +15,27 @@ Server daemon for Ordinary.
 
 ## Installation
 
-From [releases](https://codeberg.org/ordinarylabs/Ordinary/releases) or using cargo.
+Prebuilt releases are provided [here](https://codeberg.org/ordinarylabs/Ordinary/releases).
+
+When building from source, [`esbuild`](https://esbuild.github.io/getting-started/#install-esbuild)
+will need to be installed because it is used to bundle the
+[built-in](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/servers/app/assets/v1)
+TypeScript/JavaScript.
+
+### git
 
 ```sh
+## clone
+git clone https://codeberg.org/ordinarylabs/Ordinary.git
+
+## install (will take awhile)
+cargo install --path Ordinary/core/apps/daemon/ 
+```
+
+### crates.io
+
+```sh
+## ordinary daemon
 cargo install ordinaryd@0.6.0-pre.9
 ```
 

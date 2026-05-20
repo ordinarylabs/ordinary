@@ -6,9 +6,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 # Quick Start
 
-## Install CLIs
+## Install CLI
+
+### git
 
 ```sh
+## clone
+git clone https://codeberg.org/ordinarylabs/Ordinary.git
+
+## install
+cargo install --path Ordinary/core/apps/cli/ --debug 
+## `--debug` is optional but will make installation much faster
+## and won't meaningfully impact local development performance
+```
+
+### crates.io
+
+```sh
+## ordinary CLI
 cargo install ordinary@0.6.0-pre.9
 ```
 
