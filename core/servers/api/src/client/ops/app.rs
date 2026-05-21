@@ -19,7 +19,10 @@ use uuid::Uuid;
 
 fn set_contacts(app_config: &mut OrdinaryConfig) -> anyhow::Result<()> {
     if app_config.contacts.is_none()
-        || app_config.contacts.as_ref().map(|c| c.is_empty()) == Some(true)
+        || app_config
+            .contacts
+            .as_ref()
+            .is_some_and(std::vec::Vec::is_empty)
     {
         if let Ok(contacts) = std::env::var("ORDINARY_CONTACTS") {
             app_config.contacts = Some(

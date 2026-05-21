@@ -37,7 +37,7 @@ fn get_post_process_path(
             let gen_path = Path::new(proj_path)
                 .join(".ordinary")
                 .join("gen")
-                .join(&assets_dir_path)
+                .join(assets_dir_path)
                 .join(asset_path);
 
             if gen_path.exists() {

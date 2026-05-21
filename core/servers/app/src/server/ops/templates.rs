@@ -442,7 +442,7 @@ fn set_compression_opts(
                         }
                     }
                     CompressionAlgorithm::All => {
-                        tracing::error!("should not be able to hit 'CompressionAlgorithm::All'")
+                        tracing::error!("should not be able to hit 'CompressionAlgorithm::All'");
                     }
                 }
             }

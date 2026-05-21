@@ -1836,7 +1836,7 @@ impl OrdinaryAppServer {
                     asset_builder_vec.push(flexbuffers::Blob(encoder.into_inner().as_slice()));
                 }
                 CompressionAlgorithm::All => {
-                    tracing::error!("should not be able to hit 'CompressionAlgorithm::All'")
+                    tracing::error!("should not be able to hit 'CompressionAlgorithm::All'");
                 }
             }
         } else {
