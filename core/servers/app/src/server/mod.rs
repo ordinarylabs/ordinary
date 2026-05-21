@@ -104,15 +104,15 @@ use tower_http::timeout::TimeoutLayer;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
 
 const V1_JS: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/generated/v1/js/index.js"
+env!("CARGO_MANIFEST_DIR"),
+"/generated/v1/js/index.js"
 ));
 
 static V1_JS_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 
 const V1_WASM: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/assets/v1/wasm/client_bg.wasm"
+env!("CARGO_MANIFEST_DIR"),
+"/assets/v1/wasm/client_bg.wasm"
 ));
 
 static V1_WASM_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
@@ -1620,8 +1620,8 @@ impl OrdinaryAppServer {
                 .dependency_evict(vec![CacheDependency::Content])
                 .await
         }
-        .instrument(span)
-        .await?;
+            .instrument(span)
+            .await?;
 
         Ok(())
     }
@@ -1778,8 +1778,8 @@ impl OrdinaryAppServer {
                 bail!("no assets configured for this project")
             }
         }
-        .instrument(span)
-        .await
+            .instrument(span)
+            .await
     }
 
     // todo: compress on client
@@ -1888,8 +1888,8 @@ impl OrdinaryAppServer {
                 bail!("no template with idx: {pos}")
             }
         }
-        .instrument(span.clone())
-        .await
+            .instrument(span.clone())
+            .await
     }
 
     pub async fn set_action(&self, pos: u8, bin: &[u8]) -> anyhow::Result<String> {
@@ -1996,7 +1996,7 @@ impl OrdinaryAppServer {
     ) -> anyhow::Result<()>
     where
         P: AsRef<Path>,
-        F: Future<Output = ()> + Send + 'static,
+        F: Future<Output=()> + Send + 'static,
     {
         let span = tracing::info_span!("server", pid = process::id(), domain = &self.config.domain);
         let span_clone = span.clone();
@@ -2036,7 +2036,7 @@ impl OrdinaryAppServer {
 
                 let handler = async move |uri: Uri,
                                           headers: HeaderMap|
-                            -> anyhow::Result<Redirect, StatusCode> {
+                                          -> anyhow::Result<Redirect, StatusCode> {
                     // todo: handle localhost redirecting
                     if let Some(host) = get_host(&headers, &uri)
                         && (host == domain || cnames_clone.contains(&host))
@@ -2065,8 +2065,8 @@ impl OrdinaryAppServer {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .with_graceful_shutdown(signal())
-                .await
+                    .with_graceful_shutdown(signal())
+                    .await
                 {
                     tracing::error!(%err, "server closed");
                 }
@@ -2088,8 +2088,8 @@ impl OrdinaryAppServer {
                     listener,
                     service.into_make_service_with_connect_info::<SocketAddr>(),
                 )
-                .with_graceful_shutdown(signal())
-                .await?;
+                    .with_graceful_shutdown(signal())
+                    .await?;
 
                 Ok(())
             }
@@ -2172,7 +2172,7 @@ impl OrdinaryAppServer {
                                             &signal_tx,
                                             &close_rx,
                                         )
-                                        .await;
+                                            .await;
                                     }
                                     Err(_) => {
                                         span.in_scope(|| {
@@ -2214,9 +2214,9 @@ impl OrdinaryAppServer {
                                     ServerConfig::builder_with_provider(Arc::new(
                                         ring::default_provider(),
                                     ))
-                                    .with_safe_default_protocol_versions()?
-                                    .with_no_client_auth()
-                                    .with_cert_resolver(state.resolver());
+                                        .with_safe_default_protocol_versions()?
+                                        .with_no_client_auth()
+                                        .with_cert_resolver(state.resolver());
 
                                 default_rustls_config.alpn_protocols =
                                     vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -2287,7 +2287,7 @@ impl OrdinaryAppServer {
                                     Duration::from_secs(3),
                                     LazyConfigAcceptor::new(Acceptor::default(), cnx),
                                 )
-                                .await
+                                    .await
                                 {
                                     Ok(start_handshake) => {
                                         let start_handshake = match start_handshake {
@@ -2335,7 +2335,7 @@ impl OrdinaryAppServer {
                                                     &signal_tx,
                                                     &close_rx,
                                                 )
-                                                .await
+                                                    .await
                                                 {
                                                     tls_span.in_scope(|| {
                                                         tracing::error!(%err, "handshake");
