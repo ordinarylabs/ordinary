@@ -18,12 +18,13 @@ readme = "README.md"
 categories = ["config"]
 
 [features]
-default = []
+default = ["arrayvec/serde"]
 utoipa = ["dep:utoipa", "ordinary-types/utoipa"]
 
 [dependencies]
 ordinary-types.workspace = true
 
+arrayvec.workspace = true
 anyhow.workspace = true
 hashbrown.workspace = true
 serde.workspace = true

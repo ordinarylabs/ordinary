@@ -58,7 +58,6 @@ fn insert_headers(
     }
 }
 
-#[axum::debug_handler]
 #[allow(clippy::too_many_lines)]
 pub async fn get(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
@@ -416,7 +415,7 @@ fn set_compression_opts(
     stored_cache: &StoredCache,
 ) {
     cache_span.in_scope(|| {
-        if let Some(compression) = &stored_cache.compression
+        if let Some(compression) = &stored_cache.internal_compression
             && let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
             && let Ok(compressions_str) = compressions.to_str()
         {
@@ -441,6 +440,9 @@ fn set_compression_opts(
                         if compressions_str.contains("gzip") {
                             compression_opts.push(CacheCompression::Gzip);
                         }
+                    }
+                    CompressionAlgorithm::All => {
+                        tracing::error!("should not be able to hit 'CompressionAlgorithm::All'")
                     }
                 }
             }

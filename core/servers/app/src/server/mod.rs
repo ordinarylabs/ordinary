@@ -1762,7 +1762,8 @@ impl OrdinaryAppServer {
                     mime::APPLICATION_OCTET_STREAM
                 };
 
-                if !no_compress && let Some(precompression) = &assets_config.precompression {
+                if !no_compress && let Some(precompression) = &assets_config.internal_precompression
+                {
                     for alg in precompression {
                         self.put_asset_with_compression(path, content, Some(alg), &mime)
                             .await?;
@@ -1833,6 +1834,9 @@ impl OrdinaryAppServer {
                     encoder.write_all(content).await?;
                     encoder.shutdown().await?;
                     asset_builder_vec.push(flexbuffers::Blob(encoder.into_inner().as_slice()));
+                }
+                CompressionAlgorithm::All => {
+                    tracing::error!("should not be able to hit 'CompressionAlgorithm::All'")
                 }
             }
         } else {

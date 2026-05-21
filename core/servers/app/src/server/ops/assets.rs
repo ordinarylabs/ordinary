@@ -95,7 +95,7 @@ pub fn get_asset_to_res(
             let mut skip_check = false;
 
             if !no_compress
-                && let Some(precompression) = &assets_config.precompression
+                && let Some(precompression) = &assets_config.internal_precompression
                 && let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
                 && let Ok(compressions_str) = compressions.to_str()
             {

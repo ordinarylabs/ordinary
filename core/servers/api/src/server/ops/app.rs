@@ -134,7 +134,7 @@ pub async fn log_files(
 pub async fn deploy(
     State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
-    Json(config): Json<OrdinaryConfig>,
+    Json(mut config): Json<OrdinaryConfig>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("app", domain = %config.domain);
     let span = span.in_scope(|| tracing::info_span!("deploy", version = %config.version));
@@ -203,6 +203,8 @@ pub async fn deploy(
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             }
         };
+
+        config.load_internal_compression();
 
         match start(
             &state,
@@ -298,7 +300,7 @@ pub async fn deploy(
 pub async fn patch(
     State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
-    Json(config): Json<OrdinaryConfig>,
+    Json(mut config): Json<OrdinaryConfig>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("app", domain = %config.domain);
     let span = span.in_scope(|| tracing::info_span!("patch", version = %config.version));
@@ -342,6 +344,8 @@ pub async fn patch(
             Ok(a) => a,
             Err(err) => return err.into_response(),
         };
+
+        config.load_internal_compression();
 
         let mut apps = state.apps.write().await;
         let dbs = state.dbs.lock().await;
@@ -453,7 +457,10 @@ pub struct MigrateBody {
 pub async fn migrate(
     State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
-    Json(MigrateBody { config, _content }): Json<MigrateBody>,
+    Json(MigrateBody {
+        mut config,
+        _content,
+    }): Json<MigrateBody>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("app", domain = %config.domain);
     let span = span.in_scope(|| tracing::info_span!("migrate", version = %config.version));
@@ -477,6 +484,8 @@ pub async fn migrate(
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
+
+        config.load_internal_compression();
 
         let apps = state.apps.read().await;
 

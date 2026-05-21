@@ -8,9 +8,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 mod validate;
+
 use crate::validate::validate;
 
 use anyhow::bail;
+use arrayvec::ArrayVec;
 use hashbrown::HashSet;
 use ordinary_types::{Field, Kind};
 use serde::{Deserialize, Serialize};
@@ -684,8 +686,9 @@ impl Default for AuthConfig {
 
 /// Compression algorithms
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 pub enum CompressionAlgorithm {
+    All,
     Gzip,
     Zstd { level: u8 },
     Brotli,
@@ -696,6 +699,7 @@ impl CompressionAlgorithm {
     #[must_use]
     pub fn as_u8(&self) -> u8 {
         match self {
+            Self::All => 0,
             Self::Gzip => 1,
             Self::Zstd { level: _ } => 2,
             Self::Brotli => 3,
@@ -706,6 +710,7 @@ impl CompressionAlgorithm {
     #[must_use]
     pub fn as_char(&self) -> char {
         match self {
+            Self::All => '0',
             Self::Gzip => '1',
             Self::Zstd { level: _ } => '2',
             Self::Brotli => '3',
@@ -716,6 +721,7 @@ impl CompressionAlgorithm {
     #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
+            Self::All => "",
             Self::Gzip => "gzip",
             Self::Zstd { level: _ } => "zstd",
             Self::Brotli => "br",
@@ -749,7 +755,11 @@ pub struct StoredCache {
     /// Which compression formats should be stored
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub compression: Option<Vec<CompressionAlgorithm>>,
+    pub compression: Option<CompressionAlgorithms>,
+
+    #[serde(skip_serializing)]
+    #[serde(default)]
+    pub internal_compression: Option<ArrayVec<CompressionAlgorithm, 4>>,
 
     /// Upper limit on total time a cached item can be stored
     ///
@@ -1286,6 +1296,41 @@ pub struct TemplateConfig {
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
+pub struct CompressionAlgorithms(pub Vec<CompressionAlgorithm>);
+
+impl CompressionAlgorithms {
+    #[must_use]
+    fn get_list(&self) -> ArrayVec<CompressionAlgorithm, 4> {
+        let mut list = ArrayVec::<CompressionAlgorithm, 4>::new();
+        let mut has_all = false;
+
+        for alg in &self.0 {
+            if *alg == CompressionAlgorithm::All {
+                has_all = true;
+            } else if !list.contains(alg) {
+                list.push(alg.clone());
+            }
+        }
+
+        if has_all {
+            for alg in [
+                CompressionAlgorithm::Brotli,
+                CompressionAlgorithm::Zstd { level: 17 },
+                CompressionAlgorithm::Deflate,
+                CompressionAlgorithm::Gzip,
+            ] {
+                if !list.contains(&alg) {
+                    list.push(alg);
+                }
+            }
+        }
+
+        list
+    }
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct AssetsConfig {
     /// Relative path to assets directory.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1361,7 +1406,11 @@ pub struct AssetsConfig {
     /// Serving priority is dictated by specified order.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub precompression: Option<Vec<CompressionAlgorithm>>,
+    pub precompression: Option<CompressionAlgorithms>,
+
+    #[serde(skip_serializing)]
+    #[serde(default)]
+    pub internal_precompression: Option<ArrayVec<CompressionAlgorithm, 4>>,
 
     /// Determines whether CSS files should be minified,
     /// prior to write.
@@ -2522,9 +2571,32 @@ impl OrdinaryConfig {
         let path = Path::new(proj_path).join("ordinary.json");
         let config_json = fs_err::read_to_string(&path)?;
 
-        match serde_json::from_str::<OrdinaryConfig>(config_json.as_str()) {
-            Ok(config) => Ok(config),
+        let mut config = match serde_json::from_str::<OrdinaryConfig>(config_json.as_str()) {
+            Ok(config) => config,
             Err(err) => bail!("{}: {err}", path.display()),
+        };
+
+        config.load_internal_compression();
+
+        Ok(config)
+    }
+
+    pub fn load_internal_compression(&mut self) {
+        if let Some(assets) = self.assets.as_mut()
+            && let Some(precompression) = &assets.precompression
+        {
+            assets.internal_precompression = Some(precompression.get_list());
+        }
+
+        if let Some(templates) = self.templates.as_mut() {
+            for template in templates {
+                if let Some(cache) = template.cache.as_mut()
+                    && let Some(stored) = cache.stored.as_mut()
+                    && let Some(compression) = &stored.compression
+                {
+                    stored.internal_compression = Some(compression.get_list());
+                }
+            }
         }
     }
 
