@@ -5,8 +5,8 @@
 use anyhow::bail;
 use clap::Subcommand;
 use ordinary_config::{
-    AssetsConfig, CompressionAlgorithm, CompressionAlgorithms, HttpCache, HttpCacheControl,
-    HttpCsp, OrdinaryConfig,
+    AssetsConfig, CompressionAlgorithm, CompressionAlgorithms, ErrorConfig, HttpCache,
+    HttpCacheControl, HttpCsp, OrdinaryConfig,
 };
 use std::io::Write;
 use std::path::Path;
@@ -19,12 +19,22 @@ pub enum Init {
         domain: String,
         /// assets `dir_path`
         dir_path: String,
-        /// if there are inline styles in the generated files
-        #[arg(long, default_value_t = false)]
+        /// contacts for Let's Encrypt (auto-TLS) [source](https://docs.rs/rustls-acme/latest/rustls_acme/struct.AcmeConfig.html#method.contact_push)
+        #[arg(long, value_delimiter = ',', num_args = 1..)]
+        contacts: Option<Vec<String>>,
+
+        /// include generated 404.html as error page
+        #[arg(long, short, default_value_t = false)]
+        error_page: bool,
+        /// accommodate inline styles in the generated files
+        #[arg(long, short('s'), default_value_t = false)]
         inline_styles: bool,
-        /// if there are inline scripts in the generated files
-        #[arg(long, default_value_t = false)]
+        /// accommodate inline scripts in the generated files
+        #[arg(long, short('r'), default_value_t = false)]
         inline_scripts: bool,
+        /// accommodate inline images in the generated files
+        #[arg(long, short('m'), default_value_t = false)]
+        inline_images: bool,
     },
 }
 
@@ -34,9 +44,21 @@ impl Init {
             Init::Ssg {
                 domain,
                 dir_path,
+                contacts,
+                error_page,
                 inline_styles,
                 inline_scripts,
+                inline_images,
             } => {
+                let error = if *error_page {
+                    Some(ErrorConfig {
+                        asset: Some("404.html".into()),
+                        ..Default::default()
+                    })
+                } else {
+                    None
+                };
+
                 let html_csp = if *inline_scripts || *inline_styles {
                     Some(HttpCsp {
                         script_src: if *inline_scripts {
@@ -49,6 +71,11 @@ impl Init {
                         } else {
                             None
                         },
+                        img_src: if *inline_images {
+                            Some("'self' data: 'unsafe-eval'".into())
+                        } else {
+                            None
+                        },
                         ..Default::default()
                     })
                 } else {
@@ -57,12 +84,15 @@ impl Init {
 
                 let config = OrdinaryConfig {
                     domain: domain.to_owned(),
-                    version: "0.1.0".to_string(),
+                    contacts: contacts.to_owned(),
+                    version: "0.1.0".into(),
                     port: Some(4433),
+
+                    error,
 
                     assets: Some(AssetsConfig {
                         dir_path: Some(dir_path.to_owned()),
-                        base_route: "/".to_string(),
+                        base_route: "/".into(),
                         append_index_html: Some(true),
                         html_csp,
                         http: Some(HttpCache {

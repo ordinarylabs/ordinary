@@ -1983,7 +1983,7 @@ pub struct ActionConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct ErrorConfig {
     /// Refers to the error template by name.
     ///

@@ -6,6 +6,8 @@ This document contains the help content for the `ordinary` command-line program.
 
 * [`ordinary`↴](#ordinary)
 * [`ordinary new`↴](#ordinary-new)
+* [`ordinary init`↴](#ordinary-init)
+* [`ordinary init ssg`↴](#ordinary-init-ssg)
 * [`ordinary build`↴](#ordinary-build)
 * [`ordinary start`↴](#ordinary-start)
 * [`ordinary publish`↴](#ordinary-publish)
@@ -93,6 +95,7 @@ Ordinary CLI
 ###### **Subcommands:**
 
 * `new` — create a new Ordinary project
+* `init` — initialize in an existing project
 * `build` — build your Ordinary project
 * `start` — start the app, locally
 * `publish` — combines `build`, `content update`, `assets write`, `templates upload`, `actions install`
@@ -143,6 +146,47 @@ create a new Ordinary project
 * `--path <PATH>` — project path
 
   Default value: `.`
+
+
+
+## `ordinary init`
+
+initialize in an existing project
+
+**Usage:** `ordinary init <COMMAND>`
+
+###### **Subcommands:**
+
+* `ssg` — write assets to application running on `ordinaryd` instance
+
+
+
+## `ordinary init ssg`
+
+write assets to application running on `ordinaryd` instance
+
+**Usage:** `ordinary init ssg [OPTIONS] <DOMAIN> <DIR_PATH>`
+
+###### **Arguments:**
+
+* `<DOMAIN>` — project domain
+* `<DIR_PATH>` — assets `dir_path`
+
+###### **Options:**
+
+* `--contacts <CONTACTS>` — contacts for Let's Encrypt (auto-TLS) [source](https://docs.rs/rustls-acme/latest/rustls_acme/struct.AcmeConfig.html#method.contact_push)
+* `-e`, `--error-page` — include generated 404.html as error page
+
+  Default value: `false`
+* `-s`, `--inline-styles` — accommodate inline styles in the generated files
+
+  Default value: `false`
+* `-r`, `--inline-scripts` — accommodate inline scripts in the generated files
+
+  Default value: `false`
+* `-m`, `--inline-images` — accommodate inline images in the generated files
+
+  Default value: `false`
 
 
 
