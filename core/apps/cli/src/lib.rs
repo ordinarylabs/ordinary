@@ -22,6 +22,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 use crate::cmds::accounts::get_current_account;
 use crate::cmds::secrets::Secrets;
 
+use crate::cmds::init::Init;
 use crate::cmds::utils::Utils;
 pub use cmds::{
     accounts::Accounts, actions::Actions, app::App, assets::Assets, content::Content,
@@ -85,6 +86,11 @@ pub enum Commands {
         /// project path
         #[arg(long, default_value = ".")]
         path: String,
+    },
+    /// initialize in an existing project
+    Init {
+        #[command(subcommand)]
+        init: Init,
     },
     /// build your Ordinary project
     ///
@@ -263,6 +269,9 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
 
     match &cli.commands {
         Commands::New { path, domain } => ordinary_modify::project::new(path, domain)?,
+        Commands::Init { init } => {
+            init.handle(project)?;
+        }
         Commands::Build { ignore_cache } => {
             let env_file = Path::new(project).join(".env");
             if env_file.exists() {

@@ -842,7 +842,7 @@ pub struct HttpEtag {
 /// HTTP Cache-Control.
 /// See: <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control>
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct HttpCacheControl {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -953,7 +953,7 @@ impl HttpCacheControl {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct HttpCache {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
