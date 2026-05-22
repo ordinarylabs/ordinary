@@ -21,15 +21,14 @@
   "assets": {
     "dir_path": "./assets",
     "minify_css": true,
-    "precompression": [
-      "Brotli",
-      {
-        "Zstd": {
-          "level": 17
-        }
+    "http": {
+      "cache_control": {
+        "max_age": 3600
       },
-      "Deflate",
-      "Gzip"
+      "expires": 3600
+    },
+    "precompression": [
+      "All"
     ]
   },
   "templates": [
@@ -46,17 +45,16 @@
       "route": "/",
       "wasm_opt": "Level4",
       "cache": {
+        "http": {
+          "cache_control": {
+            "max_age": 3600
+          },
+          "expires": 3600
+        },
         "stored": {
           "policy": "Permanent",
           "compression": [
-            "Brotli",
-            {
-              "Zstd": {
-                "level": 22
-              }
-            },
-            "Deflate",
-            "Gzip"
+            "All"
           ]
         }
       }

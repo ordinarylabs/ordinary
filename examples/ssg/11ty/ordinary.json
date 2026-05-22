@@ -1,13 +1,20 @@
 {
   "domain": "eleventy.example.com",
-  "contacts": ["support@ordinarylabs.io"],
+  "contacts": [
+    "support@ordinarylabs.io"
+  ],
   "version": "0.1.0",
   "port": 4433,
   "redirect_port": 8080,
   "storage_size": 10000000,
   "lifecycle": {
     "build": {
-      "before": [["npx", "@11ty/eleventy"]]
+      "before": [
+        [
+          "npx",
+          "@11ty/eleventy"
+        ]
+      ]
     }
   },
   "assets": {
@@ -19,17 +26,13 @@
       "style_src": "'self' 'unsafe-inline'"
     },
     "http": {
-      "expires": 600
+      "cache_control": {
+        "max_age": 3600
+      },
+      "expires": 3600
     },
     "precompression": [
-      "Brotli",
-      {
-        "Zstd": {
-          "level": 17
-        }
-      },
-      "Deflate",
-      "Gzip"
+      "All"
     ]
   }
 }
