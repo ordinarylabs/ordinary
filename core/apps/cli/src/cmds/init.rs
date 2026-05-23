@@ -13,14 +13,14 @@ use std::path::Path;
 
 #[derive(Subcommand, Debug)]
 pub enum Init {
-    /// write assets to application running on `ordinaryd` instance
+    /// generate an `ordinary.json` config to deploy your SSG to a running instance of `ordinaryd`
     Ssg {
         /// project domain
         domain: String,
         /// assets `dir_path`
         dir_path: String,
         /// contacts for Let's Encrypt (auto-TLS) [source](https://docs.rs/rustls-acme/latest/rustls_acme/struct.AcmeConfig.html#method.contact_push)
-        #[arg(long, value_delimiter = ',', num_args = 1..)]
+        #[arg(long, short, value_delimiter = ',', num_args = 1..)]
         contacts: Option<Vec<String>>,
 
         /// include generated 404.html as error page
@@ -59,14 +59,14 @@ impl Init {
                     None
                 };
 
-                let html_csp = if *inline_scripts || *inline_styles {
+                let html_csp = if *inline_scripts || *inline_styles || *inline_images {
                     Some(HttpCsp {
                         script_src: if *inline_scripts {
                             Some("'self' 'unsafe-inline'".into())
                         } else {
                             None
                         },
-                        style_src: if *inline_scripts {
+                        style_src: if *inline_styles {
                             Some("'self' 'unsafe-inline'".into())
                         } else {
                             None
@@ -87,6 +87,7 @@ impl Init {
                     contacts: contacts.to_owned(),
                     version: "0.1.0".into(),
                     port: Some(4433),
+                    storage_size: Some(10_000_000),
 
                     error,
 
