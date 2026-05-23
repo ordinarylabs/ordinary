@@ -6,8 +6,8 @@ This document contains the help content for the `ordinary` command-line program.
 
 * [`ordinary`↴](#ordinary)
 * [`ordinary new`↴](#ordinary-new)
-* [`ordinary init`↴](#ordinary-init)
-* [`ordinary init ssg`↴](#ordinary-init-ssg)
+* [`ordinary ssg`↴](#ordinary-ssg)
+* [`ordinary ssg init`↴](#ordinary-ssg-init)
 * [`ordinary build`↴](#ordinary-build)
 * [`ordinary start`↴](#ordinary-start)
 * [`ordinary publish`↴](#ordinary-publish)
@@ -95,7 +95,7 @@ Ordinary CLI
 ###### **Subcommands:**
 
 * `new` — create a new Ordinary project
-* `init` — initialize in an existing project
+* `ssg` — manage static site configuration
 * `build` — build your Ordinary project
 * `start` — start the app, locally
 * `publish` — combines `build`, `content update`, `assets write`, `templates upload`, `actions install`
@@ -149,23 +149,23 @@ create a new Ordinary project
 
 
 
-## `ordinary init`
+## `ordinary ssg`
 
-initialize in an existing project
+manage static site configuration
 
-**Usage:** `ordinary init <COMMAND>`
+**Usage:** `ordinary ssg <COMMAND>`
 
 ###### **Subcommands:**
 
-* `ssg` — write assets to application running on `ordinaryd` instance
+* `init` — generate an `ordinary.json` config to deploy your SSG to a running instance of `ordinaryd`
 
 
 
-## `ordinary init ssg`
+## `ordinary ssg init`
 
-write assets to application running on `ordinaryd` instance
+generate an `ordinary.json` config to deploy your SSG to a running instance of `ordinaryd`
 
-**Usage:** `ordinary init ssg [OPTIONS] <DOMAIN> <DIR_PATH>`
+**Usage:** `ordinary ssg init [OPTIONS] <DOMAIN> <DIR_PATH>`
 
 ###### **Arguments:**
 
@@ -174,7 +174,7 @@ write assets to application running on `ordinaryd` instance
 
 ###### **Options:**
 
-* `--contacts <CONTACTS>` — contacts for Let's Encrypt (auto-TLS) [source](https://docs.rs/rustls-acme/latest/rustls_acme/struct.AcmeConfig.html#method.contact_push)
+* `-c`, `--contacts <CONTACTS>` — contacts for Let's Encrypt (auto-TLS) [source](https://docs.rs/rustls-acme/latest/rustls_acme/struct.AcmeConfig.html#method.contact_push)
 * `-e`, `--error-page` — include generated 404.html as error page
 
   Default value: `false`

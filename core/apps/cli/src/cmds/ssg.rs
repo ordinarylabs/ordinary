@@ -12,9 +12,9 @@ use std::io::Write;
 use std::path::Path;
 
 #[derive(Subcommand, Debug)]
-pub enum Init {
+pub enum Ssg {
     /// generate an `ordinary.json` config to deploy your SSG to a running instance of `ordinaryd`
-    Ssg {
+    Init {
         /// project domain
         domain: String,
         /// assets `dir_path`
@@ -38,10 +38,10 @@ pub enum Init {
     },
 }
 
-impl Init {
+impl Ssg {
     pub fn handle(&self, project: &str) -> anyhow::Result<()> {
         match self {
-            Init::Ssg {
+            Ssg::Init {
                 domain,
                 dir_path,
                 contacts,
