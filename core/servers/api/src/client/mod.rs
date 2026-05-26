@@ -294,12 +294,6 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::app::deploy(self, proj_path).await
     }
 
-    /// patch app config on API server
-    #[instrument(skip(self), err)]
-    pub async fn patch(&self, proj_path: &str) -> anyhow::Result<u16> {
-        ops::app::patch(self, proj_path).await
-    }
-
     /// kill app on API server
     #[instrument(skip(self), err)]
     pub async fn kill(&self, proj_path: &str) -> anyhow::Result<()> {

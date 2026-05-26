@@ -167,9 +167,9 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     api_client.deploy(project).await?;
 
-    // !! patch
+    // !! deploy x2
 
-    api_client.patch(project).await?;
+    api_client.deploy(project).await?;
 
     // !! kill
 

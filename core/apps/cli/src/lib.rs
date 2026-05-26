@@ -300,11 +300,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
 
             let config = OrdinaryConfig::get(project)?;
 
-            // todo: only deploy if never published
             client.deploy(project).await?;
-
-            // todo: only patch if has been published
-            client.patch(project).await?;
 
             if config.content.is_some() {
                 client.update(project).await?;

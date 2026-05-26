@@ -61,6 +61,7 @@ utoipa-swagger-ui = { workspace = true, features = ["axum", "vendored"], optiona
 ordinary-config = { workspace = true, features = ["utoipa"] }
 ordinary-monitor.workspace = true
 
+simd-json.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 serde.workspace = true

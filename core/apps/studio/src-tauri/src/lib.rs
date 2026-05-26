@@ -323,39 +323,6 @@ async fn deploy(proj_path: &str) -> Result<u16, ()> {
     get_deployed(proj_path).await
 }
 
-#[instrument]
-async fn get_patched(proj_path: &str) -> Result<u16, ()> {
-    let Ok(client) = OrdinaryApiClient::new(
-        "http://localhost:8080",
-        "root",
-        Some("api.ordinary.local"),
-        false,
-        USER_AGENT,
-        false,
-    ) else {
-        return Err(());
-    };
-
-    load_env(proj_path);
-
-    match client.patch(proj_path).await {
-        Ok(port) => {
-            tracing::info!("deployed and running on port {}", port);
-            Ok(port)
-        }
-        Err(err) => {
-            tracing::error!(%err, "failed to patch");
-            Err(())
-        }
-    }
-}
-
-#[tauri::command]
-#[instrument]
-async fn patch(proj_path: &str) -> Result<u16, ()> {
-    get_patched(proj_path).await
-}
-
 #[tauri::command]
 #[instrument]
 async fn kill(proj_path: &str) -> Result<(), ()> {
@@ -664,13 +631,7 @@ async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
         }
     };
 
-    // todo: only deploy if never published
     if let Err(err) = client.deploy(proj_path).await {
-        tracing::error!(%err);
-    }
-
-    // todo: only patch if has been published
-    if let Err(err) = client.patch(proj_path).await {
         tracing::error!(%err);
     }
 
@@ -769,7 +730,7 @@ async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> R
         Err(err) => tracing::error!("{err}"),
     }
 
-    get_patched(proj_path).await
+    get_deployed(proj_path).await
 }
 
 #[tauri::command]
@@ -778,7 +739,7 @@ async fn new_content_def(proj_path: &str, name: &str, fields: &str) -> Result<u1
     match ordinary_modify::content::add_def(proj_path, &name.to_string(), fields) {
         Ok(()) => {
             tracing::info!("new content definition!");
-            get_patched(proj_path).await
+            get_deployed(proj_path).await
         }
         Err(err) => {
             tracing::error!("{err}");
@@ -793,7 +754,7 @@ async fn edit_content_def(proj_path: &str, idx: u8, name: &str, fields: &str) ->
     match ordinary_modify::content::edit_def(proj_path, idx, Some(name.to_string()), fields) {
         Ok(()) => {
             tracing::info!("edit content definition!");
-            get_patched(proj_path).await
+            get_deployed(proj_path).await
         }
         Err(err) => {
             tracing::error!("{err}");
@@ -1027,7 +988,6 @@ pub fn run() {
                 register,
                 login,
                 deploy,
-                patch,
                 kill,
                 app_accounts_list,
                 items_list,

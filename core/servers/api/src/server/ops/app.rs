@@ -13,6 +13,7 @@ use rand_chacha::rand_core::{Rng, SeedableRng};
 use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
 use serde::Deserialize;
+use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
 
 use axum::body::Bytes;
@@ -115,9 +116,8 @@ pub async fn log_files(
     .await
 }
 
-// todo: consolidate deploy/patch
 #[utoipa::path(
-    post,
+    put,
     path = "/app/deploy",
     tag = APPLICATION,
     request_body(content = OrdinaryConfig, content_type = "application/json"),
@@ -168,49 +168,48 @@ pub async fn deploy(
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
-        if state.stored_logs
-            && let Some(monitor) = &*state.monitor
-            && let Err(err) = monitor.add(
-                config.domain.as_str(),
-                &config.cnames.clone().unwrap_or_default(),
-            )
-        {
-            tracing::error!(%err, "failed to add domain to log manager");
-        }
+        config.load_internal_compression();
+        let app_path = state.apps_dir.join(&config.domain);
 
         let mut apps = state.apps.write().await;
 
-        if let Some(wrapped_app) = apps.get(&domain) {
-            tracing::error!("app is already running");
-            return (
-                StatusCode::CONFLICT,
-                Bytes::copy_from_slice(&wrapped_app.port.to_be_bytes()),
-            )
-                .into_response();
-        }
+        let is_first_deploy = !apps.contains_key(&domain);
 
-        let app_path = state.apps_dir.join(&config.domain);
-
-        if app_path.join("ordinary.json").exists() {
-            tracing::error!("app has already been deployed");
-            return StatusCode::CONFLICT.into_response();
-        }
-
-        let (auth_clone, storage_clone) = match dbs(&state, &config, &app_path, None).await {
-            Ok(value) => value,
-            Err(err) => {
-                tracing::error!(%err);
-                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        let (auth, storage) = if is_first_deploy {
+            if state.stored_logs
+                && let Some(monitor) = &*state.monitor
+                && let Err(err) = monitor.add(
+                    config.domain.as_str(),
+                    &config.cnames.clone().unwrap_or_default(),
+                )
+            {
+                tracing::error!(%err, "failed to add domain to log manager");
             }
-        };
 
-        config.load_internal_compression();
+            let (auth, storage) = match dbs(&state, &config, &app_path, None).await {
+                Ok(value) => value,
+                Err(err) => {
+                    tracing::error!(%err);
+                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                }
+            };
+
+            (auth, storage)
+        } else {
+            let dbs = state.dbs.lock().await;
+            let Some((_env, auth, storage)) = dbs.get(&domain) else {
+                tracing::error!("failed to get dbs for existing app");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            };
+
+            (auth.clone(), storage.clone())
+        };
 
         match start(
             &state,
             &config,
-            auth_clone,
-            storage_clone,
+            auth,
+            storage,
             match state
                 .provision_mode
                 .as_ref()
@@ -232,18 +231,42 @@ pub async fn deploy(
         .await
         {
             Ok((port, app, kill_tx, stream_tx)) => {
+                if let Some(wrapped_app) = apps.get(&domain) {
+                    if let Err(err) = wrapped_app.kill_tx.send(()) {
+                        tracing::error!(%err, "kill failed");
+                    } else {
+                        tracing::info!(
+                            wrapped_app.port,
+                            version = &wrapped_app.app.config.version,
+                            "killed"
+                        );
+                    }
+                }
+
                 let config_path = app_path.join("ordinary.json");
 
-                let mut config_file =
-                    File::create(config_path).expect("failed to create config file");
-                config_file
-                    .write_all(
-                        serde_json::to_string_pretty(&*app.config)
-                            .expect("failed to serialize config")
-                            .as_bytes(),
-                    )
-                    .expect("failed to write config");
-                config_file.flush().expect("failed to flush config");
+                let Ok(mut config_file) = tokio::fs::File::create(config_path).await else {
+                    tracing::error!("failed to create ordinary.json");
+                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                };
+
+                let ordinary_json = match simd_json::serde::to_vec_pretty(&*app.config) {
+                    Ok(oj) => oj,
+                    Err(err) => {
+                        tracing::error!(%err, "failed to serialize ordinary.json");
+                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                    }
+                };
+
+                if let Err(err) = config_file.write_all(&ordinary_json).await {
+                    tracing::error!(%err, "failed to write_all ordinary.json");
+                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                }
+
+                if let Err(err) = config_file.flush().await {
+                    tracing::error!(%err, "failed to flush ordinary.json");
+                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                }
 
                 let cnames = app.config.cnames.clone();
 
@@ -276,171 +299,6 @@ pub async fn deploy(
                 (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes())).into_response()
             }
             Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-        }
-    }
-    .instrument(span)
-    .await
-}
-
-#[utoipa::path(
-    patch,
-    path = "/app/patch",
-    tag = APPLICATION,
-    request_body(content = OrdinaryConfig, content_type = "application/json"),
-    responses(
-        (status = 500, description = "internal error"),
-        (status = 401, description = "unauthorized for operation"),
-        (status = 200, description = "patch application success, return port as BE bytes", body = [u8]),
-    ),
-    security(
-        ("access" = []),
-    ),
-)]
-#[allow(clippy::too_many_lines)]
-pub async fn patch(
-    State(state): State<Arc<OrdinaryApiServerState>>,
-    headers: HeaderMap,
-    Json(mut config): Json<OrdinaryConfig>,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = %config.domain);
-    let span = span.in_scope(|| tracing::info_span!("patch", version = %config.version));
-
-    let domain = config.domain.clone();
-
-    let account =
-        span.in_scope(
-            || match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
-                Ok(account) => Ok(account),
-                Err(code) => Err((code, Bytes::new())),
-            },
-        );
-
-    if let Err(err) = OrdinaryAppServer::validate_cnames(&config).await {
-        span.in_scope(|| {
-            tracing::error!(%err);
-        });
-
-        return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
-    }
-
-    let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    };
-
-    async {
-        if let Err(err) = config.validate() {
-            tracing::error!(%err);
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
-        }
-
-        if let Err(err) =
-            config.check_config_against_limits(&state.config.limits, &state.privileged_domains)
-        {
-            tracing::error!(%err);
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
-        }
-
-        match account {
-            Ok(a) => a,
-            Err(err) => return err.into_response(),
-        };
-
-        config.load_internal_compression();
-
-        let mut apps = state.apps.write().await;
-        let dbs = state.dbs.lock().await;
-
-        if let Some((_env, auth, storage)) = dbs.get(&domain) {
-            match start(
-                &state,
-                &config,
-                auth.clone(),
-                storage.clone(),
-                match state
-                    .provision_mode
-                    .as_ref()
-                    .unwrap_or(&ProvisionMode::Localhost)
-                {
-                    ProvisionMode::Localhost => ordinary_app::server::ProvisionMode::Localhost,
-                    ProvisionMode::Staging => ordinary_app::server::ProvisionMode::Staging,
-                    ProvisionMode::Production => ordinary_app::server::ProvisionMode::Production,
-                },
-                state.apps_dir.join(&domain).join("certs"),
-                shared_rt,
-                Some(
-                    state
-                        .server_span
-                        .clone()
-                        .in_scope(|| tracing::info_span!("app", domain = %domain)),
-                ),
-            )
-            .await
-            {
-                Ok((port, app, kill_tx, stream_tx)) => {
-                    if let Some(wrapped_app) = apps.get(&domain) {
-                        if let Err(err) = wrapped_app.kill_tx.send(()) {
-                            tracing::error!(%err, "kill failed");
-                        } else {
-                            tracing::info!(
-                                wrapped_app.port,
-                                version = &wrapped_app.app.config.version,
-                                "killed"
-                            );
-                        }
-                    }
-
-                    let config_path = state.apps_dir.join(&domain).join("ordinary.json");
-
-                    let mut config_file =
-                        File::create(config_path).expect("failed to create config file");
-                    config_file
-                        .write_all(
-                            serde_json::to_string_pretty(&*app.config)
-                                .expect("failed to serialize config")
-                                .as_bytes(),
-                        )
-                        .expect("failed to write config");
-                    config_file.flush().expect("failed to flush config");
-
-                    let cnames = app.config.cnames.clone();
-
-                    let static_secret = StaticSecret::random_from_rng(OsRng);
-                    let public_key = PublicKey::from(&static_secret);
-
-                    let app = Arc::new(WrappedOrdinaryAppServer {
-                        port,
-                        app,
-                        kill_tx,
-                        stream_tx,
-                        dh_keypair: (static_secret, public_key),
-                    });
-
-                    if let Some(cnames) = cnames {
-                        for cname in cnames {
-                            apps.insert(cname, app.clone());
-                        }
-                    }
-
-                    apps.insert(domain, app);
-
-                    drop(apps);
-                    drop(dbs);
-
-                    if port > 0 {
-                        tracing::info!(port, "patched");
-                    } else {
-                        tracing::info!("patched");
-                    }
-
-                    (StatusCode::OK, Bytes::copy_from_slice(&port.to_be_bytes())).into_response()
-                }
-                Err(err) => {
-                    tracing::error!(%err, "start failed");
-                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
-                }
-            }
-        } else {
-            StatusCode::NOT_FOUND.into_response()
         }
     }
     .instrument(span)

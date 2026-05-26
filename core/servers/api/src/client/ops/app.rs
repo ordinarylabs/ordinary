@@ -18,12 +18,7 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 fn set_contacts(app_config: &mut OrdinaryConfig) -> anyhow::Result<()> {
-    if app_config.contacts.is_none()
-        || app_config
-            .contacts
-            .as_ref()
-            .is_some_and(std::vec::Vec::is_empty)
-    {
+    if app_config.contacts.is_none() || app_config.contacts.as_ref().is_some_and(Vec::is_empty) {
         if let Ok(contacts) = std::env::var("ORDINARY_CONTACTS") {
             app_config.contacts = Some(
                 contacts
@@ -118,43 +113,7 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
 
     let res = api_client
         .client
-        .post(format!("{}/v1/app/deploy", api_client.addr))
-        .body(compress_zstd(
-            serde_json::to_string(&app_config)?.as_bytes(),
-        )?)
-        .header("x-correlation-id", correlation_id)
-        .header("Content-Encoding", "zstd")
-        .header(
-            "Authorization",
-            format!("Bearer {}", b64.encode(access_token)),
-        )
-        .header("Content-Type", "application/json")
-        .send()
-        .await?;
-
-    check_port(res).await
-}
-
-pub async fn patch(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
-    let correlation_id = api_client
-        .correlation_id
-        .unwrap_or(Uuid::new_v4())
-        .to_string();
-
-    let mut app_config = OrdinaryConfig::get(proj_path)?.for_send()?;
-    app_config.validate()?;
-
-    set_contacts(&mut app_config)?;
-    check_limits(api_client, &correlation_id, &mut app_config).await?;
-
-    let access_token = api_client
-        .get_access(None, Some(correlation_id.clone()))
-        .await?;
-
-    tracing::info!("patching app...");
-    let res = api_client
-        .client
-        .patch(format!("{}/v1/app/patch", api_client.addr))
+        .put(format!("{}/v1/app/deploy", api_client.addr))
         .body(compress_zstd(
             serde_json::to_string(&app_config)?.as_bytes(),
         )?)

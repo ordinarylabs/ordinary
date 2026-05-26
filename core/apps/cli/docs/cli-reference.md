@@ -54,7 +54,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary accounts switch`↴](#ordinary-accounts-switch)
 * [`ordinary app`↴](#ordinary-app)
 * [`ordinary app deploy`↴](#ordinary-app-deploy)
-* [`ordinary app patch`↴](#ordinary-app-patch)
 * [`ordinary app migrate`↴](#ordinary-app-migrate)
 * [`ordinary app kill`↴](#ordinary-app-kill)
 * [`ordinary app restart`↴](#ordinary-app-restart)
@@ -857,8 +856,7 @@ manage applications running on `ordinaryd`
 
 ###### **Subcommands:**
 
-* `deploy` — deploy a new application
-* `patch` — push a configuration level change
+* `deploy` — deploy a changes to ordinary.json
 * `migrate` — push a configuration change which will modify the shape of your data stores
 * `kill` — kill a running instance of the application
 * `restart` — restart a running instance of the application
@@ -871,17 +869,9 @@ manage applications running on `ordinaryd`
 
 ## `ordinary app deploy`
 
-deploy a new application
+deploy a changes to ordinary.json
 
 **Usage:** `ordinary app deploy`
-
-
-
-## `ordinary app patch`
-
-push a configuration level change
-
-**Usage:** `ordinary app patch`
 
 
 

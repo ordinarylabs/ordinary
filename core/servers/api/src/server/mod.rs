@@ -31,7 +31,7 @@ use tokio_rustls::StartHandshake;
 use axum::Router;
 use axum::http::HeaderName;
 use axum::response::Response;
-use axum::routing::{delete, get, patch, post, put};
+use axum::routing::{delete, get, post, put};
 
 use axum::http::StatusCode;
 use tower_http::classify::ServerErrorsFailureClass;
@@ -175,7 +175,6 @@ impl Modify for Security {
     ops::app::log_files_metadata,
     ops::app::log_files,
     ops::app::deploy,
-    ops::app::patch,
     ops::app::kill,
     ops::app::restart,
     ops::templates::upload,
@@ -806,8 +805,7 @@ impl OrdinaryApiServer {
             .route("/v1/app/accounts/invite", get(ops::app::invite))
             .route("/v1/app/accounts", get(ops::app::accounts_list))
             // app ops
-            .route("/v1/app/deploy", post(ops::app::deploy))
-            .route("/v1/app/patch", patch(ops::app::patch))
+            .route("/v1/app/deploy", put(ops::app::deploy))
             .route("/v1/app/migrate", put(ops::app::migrate))
             .route("/v1/app/bridge", put(ops::app::bridge))
             .route("/v1/app/kill", put(ops::app::kill))

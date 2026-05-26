@@ -121,10 +121,6 @@ export async function deploy(projPath: string): Promise<number> {
     return await invoke('deploy', {projPath});
 }
 
-export async function patch(projPath: string): Promise<number> {
-    return await invoke('patch', {projPath});
-}
-
 export async function kill(projPath: string): Promise<void> {
     return await invoke('kill', {projPath});
 }

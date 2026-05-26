@@ -50,10 +50,8 @@ impl clap::ValueEnum for LogFormat {
 
 #[derive(Subcommand, Debug)]
 pub enum App {
-    /// deploy a new application
+    /// deploy a changes to ordinary.json
     Deploy,
-    /// push a configuration level change
-    Patch,
     /// push a configuration change which will
     /// modify the shape of your data stores
     ///
@@ -176,10 +174,6 @@ impl App {
         match self {
             Self::Deploy => {
                 let port = client.deploy(project).await?;
-                tracing::info!("running on port: {port}");
-            }
-            Self::Patch => {
-                let port = client.patch(project).await?;
                 tracing::info!("running on port: {port}");
             }
             Self::Migrate => {
