@@ -35,8 +35,8 @@ ordinary-auth = { workspace = true, features = ["core", "client"] }
 ordinary-types.workspace = true
 ordinary-monitor.workspace = true
 
-mimalloc = { version = "0.1.48", optional = true }
-tikv-jemallocator = { version = "0.6.1", optional = true }
+mimalloc = { workspace = true, optional = true }
+tikv-jemallocator = { workspace = true, optional = true }
 
 clap.workspace = true
 clap_complete = { workspace = true, optional = true }
