@@ -358,7 +358,7 @@ impl OrdinaryApiServer {
                 domain: domain.into(),
                 contacts: api_contacts.to_vec(),
                 // todo: pass in as a flag
-                public_dns_ip: [8, 8, 8, 8],
+                public_dns_ip: None,
                 env_name: env_name.to_string(),
                 limits,
             };

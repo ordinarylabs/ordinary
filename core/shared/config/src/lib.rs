@@ -22,11 +22,6 @@ use std::path::Path;
 use std::process::Command;
 use tracing::instrument;
 
-fn default_public_dns_ip() -> [u8; 4] {
-    // todo: make this something other than goog
-    [8, 8, 8, 8]
-}
-
 fn default_env_name() -> String {
     "development".to_string()
 }
@@ -35,8 +30,9 @@ fn default_env_name() -> String {
 pub struct OrdinaryApiConfig {
     pub domain: String,
     pub contacts: Vec<String>,
-    #[serde(default = "default_public_dns_ip")]
-    pub public_dns_ip: [u8; 4],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub public_dns_ip: Option<[u8; 4]>,
     #[serde(default = "default_env_name")]
     pub env_name: String,
     #[serde(default)]

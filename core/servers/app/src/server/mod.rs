@@ -324,7 +324,7 @@ impl OrdinaryAppServer {
         async {
             if let Some(assets) = &mut config.assets {
                 // todo: pass in default assets cache control from Ordinary API
-                assets.init("")?;
+                assets.init("max-age=600")?;
             }
 
             let mut registration_actions = vec![];
