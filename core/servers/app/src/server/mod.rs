@@ -30,7 +30,7 @@ use std::net::SocketAddr;
 use std::path::Path;
 use std::process;
 use std::str::FromStr;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
@@ -68,9 +68,6 @@ use rustls_acme::caches::DirCache;
 use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
 use tokio_rustls::rustls::crypto::ring;
 
-use trust_dns_resolver::TokioAsyncResolver;
-use trust_dns_resolver::config::{ResolverConfig, ResolverOpts};
-
 use crate::server::ops::assets::get_asset_to_res;
 use anyhow::bail;
 use async_compression::Level;
@@ -102,6 +99,59 @@ use tower_http::cors::{Any, CorsLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
+
+use hickory_resolver::{TokioResolver, net::runtime::TokioRuntimeProvider};
+
+static DNS_RESOLVER: LazyLock<TokioResolver> = LazyLock::new(|| {
+    use std::future::pending;
+    use std::sync::{Arc, Condvar, Mutex};
+    use std::thread;
+
+    let pair = Arc::new((Mutex::new(None::<TokioResolver>), Condvar::new()));
+    let pair2 = pair.clone();
+
+    thread::spawn(move || {
+        let runtime = tokio::runtime::Runtime::new().expect("failed to launch Runtime");
+
+        let resolver = {
+            #[cfg(any(unix, windows))]
+            {
+                TokioResolver::builder(TokioRuntimeProvider::default())
+                    .and_then(hickory_resolver::ResolverBuilder::build)
+            }
+            #[cfg(not(any(unix, windows)))]
+            {
+                use hickory_resolver::config::{QUAD9, ResolverConfig, ResolverOpts};
+
+                TokioResolver::new(
+                    ResolverConfig::udp_and_tcp(&QUAD9),
+                    ResolverOpts::default(),
+                    runtime.handle().clone(),
+                )
+            }
+        };
+
+        let (lock, cvar) = &*pair2;
+        let mut started = lock.lock().expect("failed to get lock");
+
+        let resolver = resolver.expect("failed to create hickory-resolver");
+
+        *started = Some(resolver);
+        cvar.notify_one();
+        drop(started);
+
+        runtime.block_on(pending::<()>());
+    });
+
+    let (lock, cvar) = &*pair;
+    let mut resolver = lock.lock().expect("failed to get lock");
+    while resolver.is_none() {
+        resolver = cvar.wait(resolver).expect("failed to wait on resolver");
+    }
+
+    let resolver = resolver.take();
+    resolver.expect("resolver should not be none")
+});
 
 const V1_JS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -199,26 +249,27 @@ struct OrdinaryAppServerState {
 }
 
 impl OrdinaryAppServer {
-    // todo: pass in a public_dns_ip that can overwrite `trust-dns-resolver`'s default goog IP
     pub async fn validate_cnames(config: &OrdinaryConfig) -> anyhow::Result<()> {
         let domain = &config.domain;
-        let resolver =
-            TokioAsyncResolver::tokio(ResolverConfig::default(), ResolverOpts::default());
 
         if let Some(custom_domains) = &config.cnames {
             for custom_domain in custom_domains {
                 let mut is_valid = false;
 
-                let response = resolver.txt_lookup(format!("{custom_domain}.")).await;
+                let response = DNS_RESOLVER.txt_lookup(format!("{custom_domain}.")).await;
 
                 match response {
                     Ok(txt_records) => {
-                        for record in txt_records {
-                            if let Some(txt_domain) = record.to_string().strip_prefix("ordinary=")
-                                && txt_domain == domain
+                        'outer: for record in txt_records.answers() {
+                            if let Some(txt_domain) =
+                                record.data.to_string().strip_prefix("ordinary=")
                             {
-                                is_valid = true;
-                                break;
+                                for txt_domain in txt_domain.split(',') {
+                                    if txt_domain == domain {
+                                        is_valid = true;
+                                        break 'outer;
+                                    }
+                                }
                             }
                         }
                     }
@@ -233,8 +284,7 @@ impl OrdinaryAppServer {
                 } else {
                     tracing::error!(%custom_domain, "invalid");
                     bail!(
-                        "could not find DNS TXT record ordinary={} on {custom_domain}. you may need to wait a bit or double check that it was configured properly.",
-                        config.domain
+                        "could not find DNS TXT record ordinary={domain} on {custom_domain}. you may need to wait a bit or double check that it was configured properly.",
                     );
                 }
             }

@@ -32,7 +32,7 @@ ordinary-integration.workspace = true
 ordinary-auth.workspace = true
 ordinary-utils.workspace = true
 
-trust-dns-resolver.workspace = true
+hickory-resolver.workspace = true
 
 anyhow.workspace = true
 async-compression = { workspace = true, features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }

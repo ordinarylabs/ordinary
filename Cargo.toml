@@ -131,7 +131,7 @@ valuable = "0.1.1"
 criterion = "0.8.2"
 utoipa = "5.5.0"
 getrandom = { version = "0.4.2", features = ["sys_rng"] }
-trust-dns-resolver = "0.23.2"
+hickory-resolver = "0.26.1"
 totp-rs = "5.7.1"
 wasm-bindgen = "0.2.122"
 wasm-bindgen-cli = "0.2.122"
