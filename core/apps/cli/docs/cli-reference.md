@@ -57,6 +57,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app migrate`↴](#ordinary-app-migrate)
 * [`ordinary app kill`↴](#ordinary-app-kill)
 * [`ordinary app restart`↴](#ordinary-app-restart)
+* [`ordinary app erase`↴](#ordinary-app-erase)
 * [`ordinary app download`↴](#ordinary-app-download)
 * [`ordinary app logs`↴](#ordinary-app-logs)
 * [`ordinary app logs sync`↴](#ordinary-app-logs-sync)
@@ -871,6 +872,7 @@ manage applications running on `ordinaryd`
 * `migrate` — push a configuration change which will modify the shape of your data stores
 * `kill` — kill a running instance of the application
 * `restart` — restart a running instance of the application
+* `erase` — fully erase all content of the application from the host
 * `download` — download an application as static files
 * `logs` — query application logs
 * `accounts` — manage application accounts
@@ -909,6 +911,14 @@ kill a running instance of the application
 restart a running instance of the application
 
 **Usage:** `ordinary app restart`
+
+
+
+## `ordinary app erase`
+
+fully erase all content of the application from the host
+
+**Usage:** `ordinary app erase`
 
 
 

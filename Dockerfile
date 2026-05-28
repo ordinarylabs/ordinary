@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-only
 
-FROM rust:1.95.0-alpine AS builder
+FROM rust:1.96.0-alpine AS builder
 
 WORKDIR /ordinaryd
 

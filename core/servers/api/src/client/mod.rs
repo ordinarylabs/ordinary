@@ -307,6 +307,12 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::app::restart(self, proj_path).await
     }
 
+    /// erase app on API server
+    #[instrument(skip(self), err)]
+    pub async fn erase(&self, proj_path: &str) -> anyhow::Result<()> {
+        ops::app::erase(self, proj_path).await
+    }
+
     /// root info
     #[instrument(skip_all, err)]
     pub async fn root_get_info(&self) -> anyhow::Result<ApiInfo> {

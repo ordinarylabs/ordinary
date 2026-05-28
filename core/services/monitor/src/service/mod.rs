@@ -32,6 +32,11 @@ impl OrdinaryMonitorService {
         self.logger.add_domain(domain, cnames)
     }
 
+    #[instrument(skip(self), err)]
+    pub fn erase(&self, domain: &str, cnames: &Vec<String>) -> anyhow::Result<()> {
+        self.logger.erase_domain(domain, cnames)
+    }
+
     #[instrument(skip_all, err)]
     pub async fn metadata(&self, domain: &str) -> anyhow::Result<Vec<LogFileMetadata>> {
         self.logger.list_files(domain).await

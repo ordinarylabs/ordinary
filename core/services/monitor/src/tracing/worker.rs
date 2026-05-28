@@ -20,6 +20,8 @@ pub enum Msg {
     Shutdown,
     /// (domain, cnames)
     AddRoute(String, Vec<String>),
+    /// (domain, cnames)
+    RemoveRoute(String, Vec<String>),
 }
 
 pub struct Route(pub(super) String);
@@ -70,6 +72,11 @@ impl OrdinaryWorkerGuard {
         self.sender.send(Msg::AddRoute(domain, cnames))?;
         Ok(())
     }
+
+    pub fn remove_route(&self, domain: String, cnames: Vec<String>) -> anyhow::Result<()> {
+        self.sender.send(Msg::RemoveRoute(domain, cnames))?;
+        Ok(())
+    }
 }
 
 pub struct OrdinaryWorker {
@@ -84,7 +91,7 @@ pub struct OrdinaryWorker {
 
     stdio_writer: io::Stdout,
     router: HashMap<String, usize>,
-    writers: Vec<OrdinaryWriter>,
+    writers: Vec<Option<OrdinaryWriter>>,
     system_writer: OrdinaryWriter,
 
     receiver: Receiver<Msg>,
@@ -134,6 +141,7 @@ impl OrdinaryWorker {
         if let Some(route) = route
             && let Some(idx) = self.router.get(route)
             && let Some(file) = self.writers.get_mut(*idx)
+            && let Some(file) = file
         {
             file.write_all(msg.as_ref())
         } else {
@@ -148,7 +156,7 @@ impl OrdinaryWorker {
     fn flush_all(&mut self) -> io::Result<()> {
         self.system_writer.flush()?;
 
-        for writer in &mut self.writers {
+        for writer in self.writers.iter_mut().flatten() {
             writer.flush()?;
         }
 
@@ -164,7 +172,7 @@ impl OrdinaryWorker {
             self.date_format,
         ) {
             Ok(writer) => {
-                self.writers.push(writer);
+                self.writers.push(Some(writer));
                 let idx = self.writers.len() - 1;
 
                 self.router.insert(domain.to_owned(), idx);
@@ -175,6 +183,27 @@ impl OrdinaryWorker {
             }
             Err(err) => {
                 eprintln!("{err}");
+            }
+        }
+    }
+
+    fn remove_route(&mut self, domain: &String, cnames: &Vec<String>) {
+        self.router.remove(domain);
+
+        for cname in cnames {
+            self.router.remove(cname);
+        }
+
+        if let Some(idx) = self.router.get(domain) {
+            if let Some(writer) = self.writers.get_mut(*idx)
+                && let Some(writer) = writer
+                && let Err(err) = writer.erase()
+            {
+                tracing::error!(%err);
+            }
+
+            if self.writers.len() > *idx {
+                self.writers[*idx] = None;
             }
         }
     }
@@ -193,6 +222,12 @@ impl OrdinaryWorker {
             Ok(Msg::AddRoute(route, cnames)) => {
                 if self.stored {
                     self.add_route(route, cnames);
+                }
+                Ok(WorkerState::Continue)
+            }
+            Ok(Msg::RemoveRoute(route, cnames)) => {
+                if self.stored {
+                    self.remove_route(route, cnames);
                 }
                 Ok(WorkerState::Continue)
             }
@@ -215,6 +250,12 @@ impl OrdinaryWorker {
             Ok(Msg::AddRoute(route, cnames)) => {
                 if self.stored {
                     self.add_route(route, cnames);
+                }
+                Ok(WorkerState::Continue)
+            }
+            Ok(Msg::RemoveRoute(route, cnames)) => {
+                if self.stored {
+                    self.remove_route(route, cnames);
                 }
                 Ok(WorkerState::Continue)
             }

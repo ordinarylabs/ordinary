@@ -149,11 +149,14 @@ pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow
         req = req.header("x-correlation-id", correlation_id);
     }
 
-    req.send().await?;
+    let res = req.send().await?;
 
-    tracing::info!("app killed.");
-
-    Ok(())
+    if res.status().is_success() {
+        tracing::info!("app killed.");
+        Ok(())
+    } else {
+        bail!("{}", res.status())
+    }
 }
 
 pub async fn restart(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
@@ -181,6 +184,38 @@ pub async fn restart(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> any
     let res = req.send().await?;
 
     check_port(res).await
+}
+
+pub async fn erase(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
+    let correlation_id = api_client.correlation_id.map(|id| id.to_string());
+
+    let config = OrdinaryConfig::get(proj_path)?;
+
+    let access_token = api_client.get_access(None, correlation_id.clone()).await?;
+
+    tracing::info!("erasing app...");
+    let mut req = api_client
+        .client
+        .delete(format!("{}/v1/app/erase", api_client.addr))
+        .query(&[("d", config.domain)])
+        .header("Content-Encoding", "zstd")
+        .header(
+            "Authorization",
+            format!("Bearer {}", b64.encode(access_token)),
+        );
+
+    if let Some(correlation_id) = correlation_id {
+        req = req.header("x-correlation-id", correlation_id);
+    }
+
+    let res = req.send().await?;
+
+    if res.status().is_success() {
+        tracing::info!("app erased.");
+        Ok(())
+    } else {
+        bail!("{}", res.status())
+    }
 }
 
 #[allow(clippy::missing_panics_doc, clippy::ref_option)]

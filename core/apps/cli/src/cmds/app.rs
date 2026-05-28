@@ -32,8 +32,8 @@ pub enum App {
     Kill,
     /// restart a running instance of the application
     Restart,
-    // /// fully erase all content of the application from the host
-    // Erase,
+    /// fully erase all content of the application from the host
+    Erase,
     /// download an application as static files
     Download {
         /// url override. will use project domain by default
@@ -100,9 +100,9 @@ impl App {
                 let port = client.restart(project).await?;
                 tracing::info!("running on port: {port}");
             }
-            // Self::Erase => {
-            //     tracing::info!("todo: erase {project}");
-            // }
+            Self::Erase => {
+                client.erase(project).await?;
+            }
             Self::Download { url, out } => {
                 let out = out.to_str().expect("failed to convert to string");
 

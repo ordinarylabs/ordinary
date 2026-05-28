@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::fs::create_dir_all;
+use std::fs::{File, create_dir_all, remove_dir_all};
 use std::io;
 use std::path::{Path, PathBuf};
 use time::format_description::BorrowedFormatItem;
@@ -13,7 +13,7 @@ pub struct OrdinaryWriter {
     rotation_file_size: usize,
     date_format: &'static [BorrowedFormatItem<'static>],
 
-    file: std::fs::File,
+    file: File,
     size: usize,
     cutoff: i64,
     dir: PathBuf,
@@ -64,7 +64,7 @@ impl OrdinaryWriter {
         } else {
             let now = UtcDateTime::now().truncate_to_second();
             let path = dir.join(now.format(date_format)?);
-            let file = std::fs::File::create(&path)?;
+            let file = File::create(&path)?;
 
             (
                 now + Duration::minutes(i64::from(rotation_mins)),
@@ -86,6 +86,13 @@ impl OrdinaryWriter {
             dir: dir.clone(),
             path,
         })
+    }
+
+    pub fn erase(&mut self) -> anyhow::Result<()> {
+        self.file = File::create("/tmp/ordinary")?;
+        remove_dir_all(&self.dir)?;
+
+        Ok(())
     }
 }
 
@@ -123,11 +130,11 @@ impl io::Write for OrdinaryWriter {
             {
                 self.file.flush()?;
 
-                let mut source = std::fs::File::open(&self.path)?;
+                let mut source = File::open(&self.path)?;
                 let compression_path = self.path.with_added_extension("zst");
 
                 let mut encoder = {
-                    let target = std::fs::File::create(&compression_path)?;
+                    let target = File::create(&compression_path)?;
                     zstd::Encoder::new(target, 17)?
                 };
 
@@ -137,7 +144,7 @@ impl io::Write for OrdinaryWriter {
                 let old_path = self.path.clone();
                 let new_path = self.dir.join(&new_date);
 
-                self.file = std::fs::File::create(&new_path)?;
+                self.file = File::create(&new_path)?;
                 self.size = 0;
                 self.cutoff = (now + Duration::minutes(i64::from(rotation_mins))).unix_timestamp();
                 self.path = new_path;

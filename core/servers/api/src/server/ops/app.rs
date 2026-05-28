@@ -178,6 +178,15 @@ pub async fn deploy(
         let is_first_deploy = !config_path.exists();
 
         let (auth, storage) = if is_first_deploy {
+            // can be redeployed after being erased so long as the
+            // user accounts are still active and not locked
+            let erased_path = app_path.join("erased");
+            if erased_path.exists()
+                && let Err(err) = tokio::fs::remove_file(&erased_path).await
+            {
+                tracing::error!(%err);
+            }
+
             if state.stored_logs
                 && let Some(monitor) = &*state.monitor
                 && let Err(err) = monitor.add(
@@ -199,7 +208,6 @@ pub async fn deploy(
             (auth, storage)
         } else {
             let killed_path = app_path.join("killed");
-
             if killed_path.exists()
                 && let Err(err) = tokio::fs::remove_file(&killed_path).await
             {
@@ -631,7 +639,20 @@ pub async fn restart(
     .await
 }
 
-// todo: OpenAPI
+#[utoipa::path(
+    delete,
+    path = "/app/erase",
+    tag = APPLICATION,
+    params(Params),
+    responses(
+        (status = 500, description = "internal error"),
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "erase application success"),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
 pub async fn erase(
     State(state): State<Arc<OrdinaryApiServerState>>,
     Query(Params { d }): Query<Params>,
@@ -645,7 +666,7 @@ pub async fn erase(
     async {
         match crate::server::check_ordinary_auth(&state, &headers, 9, &domain) {
             Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
+            Err(code) => return code.into_response(),
         };
 
         let apps = state.apps.read().await;
@@ -654,19 +675,74 @@ pub async fn erase(
             if let Err(err) = wrapped_app.kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
             } else {
+                let erased_path = state.apps_dir.join(&domain).join("erased");
+
+                match tokio::fs::File::create(&erased_path).await {
+                    Ok(mut erased_file) => {
+                        let Ok(content) = UtcDateTime::now().format(LOG_FILE_FORMAT) else {
+                            tracing::error!("failed to format date");
+                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                        };
+
+                        if let Err(err) = erased_file.write_all(content.as_bytes()).await {
+                            tracing::error!(%err);
+                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                        }
+
+                        if let Err(err) = erased_file.flush().await {
+                            tracing::error!(%err);
+                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                        }
+                    }
+                    Err(err) => {
+                        tracing::error!(%err);
+                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                    }
+                }
+
+                if let Some(monitor) = &*state.monitor
+                    && let Err(err) = monitor.erase(
+                        domain.as_str(),
+                        &wrapped_app.app.config.cnames.clone().unwrap_or_default(),
+                    )
+                {
+                    tracing::error!(%err);
+                }
+
+                let killed_path = state.apps_dir.join(&domain).join("killed");
+                let config_path = state.apps_dir.join(&domain).join("ordinary.json");
+
+                for file in [killed_path, config_path] {
+                    if file.exists()
+                        && let Err(err) = tokio::fs::remove_file(&file).await
+                    {
+                        tracing::error!(%err);
+                    }
+                }
+
+                let certs_path = state.apps_dir.join(&domain).join("certs");
+                let data_path = state.apps_dir.join(&domain).join("data");
+                let keys_path = state.apps_dir.join(&domain).join("keys");
+
+                for dir in [certs_path, data_path, keys_path] {
+                    if dir.exists()
+                        && let Err(err) = tokio::fs::remove_dir_all(&dir).await
+                    {
+                        tracing::error!(%err);
+                    }
+                }
+
                 tracing::info!(
                     port = wrapped_app.port,
                     version = &wrapped_app.app.config.version,
-                    "killed"
+                    "erased"
                 );
             }
+
+            return StatusCode::OK.into_response();
         }
 
-        // todo: erase all but a tombstone at the self.apps_dir.join(domain)
-        // todo: to prevent later deployment by non-owner in scenario where
-        // todo: domain's DNS record still points to the IP.
-
-        (StatusCode::OK, Bytes::new())
+        StatusCode::NOT_FOUND.into_response()
     }
     .instrument(span)
     .await

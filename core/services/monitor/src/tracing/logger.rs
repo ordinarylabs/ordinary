@@ -110,7 +110,13 @@ impl OrdinaryLogger {
         if let Some(guard) = &*self.guard {
             guard.add_route(domain.to_owned(), cnames.to_vec())?;
         }
+        Ok(())
+    }
 
+    pub fn erase_domain(&self, domain: &str, cnames: &[String]) -> anyhow::Result<()> {
+        if let Some(guard) = &*self.guard {
+            guard.remove_route(domain.to_owned(), cnames.to_vec())?;
+        }
         Ok(())
     }
 
