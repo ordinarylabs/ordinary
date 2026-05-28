@@ -34,7 +34,7 @@ use crate::server::{OrdinaryApiServerState, ProvisionMode};
 use anyhow::{anyhow, bail};
 use getrandom::SysRng;
 use ordinary_action::PrivilegedComponents;
-use ordinary_monitor::{LogFileMetadata, LogLine};
+use ordinary_monitor::{LOG_FILE_FORMAT, LogFileMetadata, LogLine};
 use ordinary_utils::shutdown_signal;
 use std::fs;
 use std::fs::File;
@@ -42,6 +42,7 @@ use std::io::Write;
 use std::net::{Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
+use time::UtcDateTime;
 use utoipa::IntoParams;
 use x25519_dalek::{PublicKey, StaticSecret};
 
@@ -173,7 +174,8 @@ pub async fn deploy(
 
         let mut apps = state.apps.write().await;
 
-        let is_first_deploy = !apps.contains_key(&domain);
+        let config_path = app_path.join("ordinary.json");
+        let is_first_deploy = !config_path.exists();
 
         let (auth, storage) = if is_first_deploy {
             if state.stored_logs
@@ -196,6 +198,14 @@ pub async fn deploy(
 
             (auth, storage)
         } else {
+            let killed_path = app_path.join("killed");
+
+            if killed_path.exists()
+                && let Err(err) = tokio::fs::remove_file(&killed_path).await
+            {
+                tracing::error!(%err);
+            }
+
             let dbs = state.dbs.lock().await;
             let Some((_env, auth, storage)) = dbs.get(&domain) else {
                 tracing::error!("failed to get dbs for existing app");
@@ -243,8 +253,6 @@ pub async fn deploy(
                     }
                 }
 
-                let config_path = app_path.join("ordinary.json");
-
                 let Ok(mut config_file) = tokio::fs::File::create(config_path).await else {
                     tracing::error!("failed to create ordinary.json");
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -288,7 +296,6 @@ pub async fn deploy(
                 }
 
                 apps.insert(domain, app);
-                drop(apps);
 
                 if port > 0 {
                     tracing::info!(port, "deployed");
@@ -437,23 +444,55 @@ pub async fn kill(
             Err(code) => return code.into_response(),
         };
 
-        let apps = state.apps.read().await;
+        let mut config = None;
+        let mut apps = state.apps.write().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
             if let Err(err) = wrapped_app.kill_tx.send(()) {
                 tracing::error!(%err, "kill failed");
             } else {
-                let config_path = state.apps_dir.join(&domain).join("ordinary.json");
-                fs::remove_file(&config_path).expect("failed to remove config.json");
+                let killed_path = state.apps_dir.join(&domain).join("killed");
 
-                // todo: remove from `apps` map
+                match tokio::fs::File::create(&killed_path).await {
+                    Ok(mut killed_file) => {
+                        let Ok(content) = UtcDateTime::now().format(LOG_FILE_FORMAT) else {
+                            tracing::error!("failed to format date");
+                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                        };
 
-                tracing::info!(
-                    port = wrapped_app.port,
-                    version = %wrapped_app.app.config.version,
-                    "killed"
-                );
+                        if let Err(err) = killed_file.write_all(content.as_bytes()).await {
+                            tracing::error!(%err);
+                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                        }
+
+                        if let Err(err) = killed_file.flush().await {
+                            tracing::error!(%err);
+                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                        }
+                    }
+                    Err(err) => {
+                        tracing::error!(%err);
+                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                    }
+                }
+
+                config = Some(wrapped_app.app.config.clone());
             }
+        }
+
+        if let Some(config) = config {
+            if let Some(cnames) = &config.cnames {
+                for cname in cnames {
+                    apps.remove(cname);
+                }
+            }
+
+            apps.remove(&config.domain);
+
+            tracing::info!(
+                version = %config.version,
+                "killed"
+            );
         }
 
         StatusCode::OK.into_response()
@@ -469,7 +508,7 @@ pub async fn kill(
     responses(
         (status = 500, description = "internal error"),
         (status = 401, description = "unauthorized for operation"),
-        (status = 200, description = "patch application success, return port as BE bytes", body = [u8]),
+        (status = 200, description = "restart application success, return port as BE bytes", body = [u8]),
     ),
     security(
         ("access" = []),
@@ -495,15 +534,28 @@ pub async fn restart(
             Err(code) => return code.into_response(),
         };
 
+        let app_path = state.apps_dir.join(&domain);
+
+        let killed_path = app_path.join("killed");
+
+        if killed_path.exists()
+            && let Err(err) = tokio::fs::remove_file(&killed_path).await
+        {
+            tracing::error!(%err);
+        }
+
+        let config_path = app_path.join("ordinary.json");
+
         let mut apps = state.apps.write().await;
         let dbs = state.dbs.lock().await;
 
         if let Some((_env, auth, storage)) = dbs.get(&domain)
-            && let Some(wrapped_app) = apps.get(&domain)
+            && let Ok(mut config_bytes) = tokio::fs::read(&config_path).await
+            && let Ok(config) = simd_json::from_slice::<OrdinaryConfig>(&mut config_bytes[..])
         {
             match start(
                 &state,
-                &wrapped_app.app.config,
+                &config,
                 auth.clone(),
                 storage.clone(),
                 match state
@@ -527,28 +579,17 @@ pub async fn restart(
             .await
             {
                 Ok((port, app, kill_tx, stream_tx)) => {
-                    if let Err(err) = wrapped_app.kill_tx.send(()) {
-                        tracing::error!(%err, "kill failed");
-                    } else {
-                        tracing::info!(
-                            wrapped_app.port,
-                            version = &wrapped_app.app.config.version,
-                            "killed"
-                        );
+                    if let Some(wrapped_app) = apps.get(&domain) {
+                        if let Err(err) = wrapped_app.kill_tx.send(()) {
+                            tracing::error!(%err, "kill failed");
+                        } else {
+                            tracing::info!(
+                                wrapped_app.port,
+                                version = &wrapped_app.app.config.version,
+                                "killed"
+                            );
+                        }
                     }
-
-                    let config_path = state.apps_dir.join(&domain).join("ordinary.json");
-
-                    let mut config_file =
-                        File::create(config_path).expect("failed to create config file");
-                    config_file
-                        .write_all(
-                            serde_json::to_string_pretty(&*app.config)
-                                .expect("failed to serialize config")
-                                .as_bytes(),
-                        )
-                        .expect("failed to write config");
-                    config_file.flush().expect("failed to flush config");
 
                     let cnames = app.config.cnames.clone();
 
@@ -570,9 +611,6 @@ pub async fn restart(
                     }
 
                     apps.insert(domain, app);
-
-                    drop(apps);
-                    drop(dbs);
 
                     if port > 0 {
                         tracing::info!(port, "restarted");
@@ -1097,13 +1135,13 @@ pub async fn start(
                         }
                     }
 
-                    // todo: allow shutdown_signal to be passed in as callbacks to OrdinaryApiServer::start
                     let socket_fut =
                         app_clone.start(listener, None, mode, configs, shutdown_signal);
 
                     tokio::select! {
                         channel = channel_fut => channel,
                         socket = socket_fut => socket,
+                        // todo: graceful shutdown open TCP connections
                         _ = kill_rx.recv() => Err(anyhow!("killed")),
                     }
                 } else {
@@ -1119,6 +1157,7 @@ pub async fn start(
 
                     tokio::select! {
                         channel = channel_fut => channel,
+                        // todo: graceful shutdown open TCP connections
                         _ = kill_rx.recv() => Err(anyhow!("killed")),
                     }
                 };

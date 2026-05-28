@@ -1492,9 +1492,10 @@ impl OrdinaryApiServer {
 
             for entry in fs::read_dir(&self.apps_dir)?.flatten() {
                 let config_path = entry.path().join("ordinary.json");
+                let killed_path = entry.path().join("killed");
 
-                match fs::read_to_string(&config_path) {
-                    Ok(config_str) => match serde_json::from_str::<OrdinaryConfig>(&config_str) {
+                match fs::read(&config_path) {
+                    Ok(mut config_bytes) => match simd_json::from_slice::<OrdinaryConfig>(&mut config_bytes[..]) {
                         Ok(config) => {
                             let domain = config.domain.clone();
 
@@ -1537,7 +1538,7 @@ impl OrdinaryApiServer {
                                         },
                                         entry.path().join("certs"),
                                         shared_rt.clone(),
-                                        app_span,
+                                        app_span.clone(),
                                     ).await {
                                         Ok((port, app, kill_tx, stream_tx)) => {
                                             let cnames = app.config.cnames.clone();
@@ -1548,7 +1549,7 @@ impl OrdinaryApiServer {
                                             let app = Arc::new(WrappedOrdinaryAppServer {
                                                 port,
                                                 app,
-                                                kill_tx,
+                                                kill_tx: kill_tx.clone(),
                                                 stream_tx,
                                                 dh_keypair: (static_secret, public_key),
                                             });
@@ -1563,14 +1564,34 @@ impl OrdinaryApiServer {
                                                 domain,
                                                 app,
                                             );
+
+                                            if killed_path.exists() && let Some(app_span) = app_span {
+                                                async {
+                                                    if let Err(err) = kill_tx.send(()) {
+                                                        tracing::error!(%err);
+                                                    }
+
+                                                    if let Ok(since) = tokio::fs::read_to_string(killed_path).await {
+                                                        tracing::info!(%since, "killed");
+                                                    }
+                                                }.instrument(app_span).await;
+                                            }
                                         }
                                         Err(err) => {
-                                            tracing::error!(%err, domain, "failed to start app");
+                                            if let Some(app_span) = app_span {
+                                                app_span.in_scope(|| {
+                                                    tracing::error!(%err, "failed to start app");
+                                                });
+                                            }
                                         }
                                     }
                                 }
                                 Err(err) => {
-                                    tracing::error!(%err, domain, "failed to init dbs");
+                                    if let Some(app_span) = app_span {
+                                        app_span.in_scope(|| {
+                                            tracing::error!(%err, "failed to init dbs");
+                                        });
+                                    }
                                 }
                             }
                         }
