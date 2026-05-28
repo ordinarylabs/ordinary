@@ -22,6 +22,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 use crate::cmds::accounts::get_current_account;
 use crate::cmds::secrets::Secrets;
 
+use crate::cmds::root::Root;
 use crate::cmds::ssg::Ssg;
 use crate::cmds::utils::Utils;
 pub use cmds::{
@@ -166,6 +167,10 @@ pub enum Commands {
     Secrets {
         #[command(subcommand)]
         secrets: Secrets,
+    },
+    Root {
+        #[command(subcommand)]
+        root: Root,
     },
     /// ensure that all the correct system components are installed
     Doctor {
@@ -398,6 +403,10 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                     project,
                     cli.insecure,
                 )
+                .await?;
+        }
+        Commands::Root { root } => {
+            root.handle(api_domain, cli.danger_accept_invalid_certs, cli.insecure)
                 .await?;
         }
         Commands::Doctor { fix } => {

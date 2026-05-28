@@ -69,6 +69,14 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app routes`↴](#ordinary-app-routes)
 * [`ordinary secrets`↴](#ordinary-secrets)
 * [`ordinary secrets store`↴](#ordinary-secrets-store)
+* [`ordinary root`↴](#ordinary-root)
+* [`ordinary root info`↴](#ordinary-root-info)
+* [`ordinary root logs`↴](#ordinary-root-logs)
+* [`ordinary root logs sync`↴](#ordinary-root-logs-sync)
+* [`ordinary root logs sync info`↴](#ordinary-root-logs-sync-info)
+* [`ordinary root logs sync file`↴](#ordinary-root-logs-sync-file)
+* [`ordinary root logs sync all`↴](#ordinary-root-logs-sync-all)
+* [`ordinary root logs search`↴](#ordinary-root-logs-search)
 * [`ordinary doctor`↴](#ordinary-doctor)
 * [`ordinary utils`↴](#ordinary-utils)
 * [`ordinary utils uuid`↴](#ordinary-utils-uuid)
@@ -107,6 +115,7 @@ Ordinary CLI
 * `accounts` — manage accounts connected to `ordinaryd`
 * `app` — manage applications running on `ordinaryd`
 * `secrets` — manage secrets in your Ordinary application
+* `root` — 
 * `doctor` — ensure that all the correct system components are installed
 * `utils` — utility functions for aiding project development
 
@@ -1058,6 +1067,115 @@ Note: currently requires a restart via `ordinary app restart` after being stored
 
 * `<NAME>` — secret name
 * `<SECRET>` — secret value
+
+
+
+## `ordinary root`
+
+**Usage:** `ordinary root <COMMAND>`
+
+###### **Subcommands:**
+
+* `info` — get system and process info for the Ordinary API server
+* `logs` — query system and application logs
+
+
+
+## `ordinary root info`
+
+get system and process info for the Ordinary API server
+
+**Usage:** `ordinary root info`
+
+
+
+## `ordinary root logs`
+
+query system and application logs
+
+**Usage:** `ordinary root logs <COMMAND>`
+
+###### **Subcommands:**
+
+* `sync` — sync files, indexes and tables
+* `search` — search the tantivy index
+
+
+
+## `ordinary root logs sync`
+
+sync files, indexes and tables
+
+**Usage:** `ordinary root logs sync <COMMAND>`
+
+###### **Subcommands:**
+
+* `info` — get information about remote and local log files
+* `file` — sync a single file
+* `all` — repair local state for all out of sync (⚠️) and remote files not yet downloaded (❌)
+
+
+
+## `ordinary root logs sync info`
+
+get information about remote and local log files.
+
+- "✅" remote and local are synced - "❌" not found on remote *or* local - "⚠️" present on both but local is out of sync
+
+**Usage:** `ordinary root logs sync info`
+
+
+
+## `ordinary root logs sync file`
+
+sync a single file
+
+**Usage:** `ordinary root logs sync file <NAME>`
+
+###### **Arguments:**
+
+* `<NAME>` — file name
+
+
+
+## `ordinary root logs sync all`
+
+repair local state for all out of sync (⚠️) and remote files not yet downloaded (❌)
+
+**Usage:** `ordinary root logs sync all [OPTIONS]`
+
+###### **Options:**
+
+* `-f`, `--force <FORCE>` — download all files from the server, overwriting everything you have locally.
+
+   Note: will preserve the state of any files the server no longer has a record of.
+
+  Possible values: `true`, `false`
+
+
+
+
+## `ordinary root logs search`
+
+search the tantivy index
+
+**Usage:** `ordinary root logs search [OPTIONS] <FORMAT> <QUERY>`
+
+###### **Arguments:**
+
+* `<FORMAT>` — format
+
+  Possible values: `all`, `top`, `count`
+
+* `<QUERY>` — [reference](https://quickwit.io/docs/reference/query-language)
+
+###### **Options:**
+
+* `--limit <LIMIT>` — limit (when using 'top' format)
+* `-s`, `--sync <SYNC>` — whether to sync from remote
+
+  Possible values: `true`, `false`
+
 
 
 

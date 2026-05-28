@@ -17,7 +17,7 @@ use ordinary_config::OrdinaryApiLimits;
 use ordinary_monitor::service::OrdinaryMonitorService;
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder, Environment};
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use rand_chacha::rand_core::Rng;
 use rand_chacha::rand_core::SeedableRng;
 use sha2::{Digest, Sha256};
@@ -71,6 +71,7 @@ use ordinary_utils::{
     get_bearer_token_as_bytes, get_host, redirect_service, response_for_panic,
     rustls_server_config, shutdown_signal,
 };
+use sysinfo::{Pid, System};
 use time::UtcDateTime;
 use tokio::sync::watch;
 use tokio::sync::watch::{Receiver, Sender};
@@ -172,6 +173,7 @@ impl Modify for Security {
     ops::accounts::account_delete_finish,
     ops::root::log_files_metadata,
     ops::root::log_files,
+    ops::root::info,
     ops::app::log_files_metadata,
     ops::app::log_files,
     ops::app::deploy,
@@ -308,6 +310,9 @@ pub struct OrdinaryApiServerState {
     pub close_rx: Arc<RwLock<Option<Receiver<()>>>>,
 
     pub privileged_domains: HashSet<String>,
+
+    pub pid: Pid,
+    pub system: Arc<Mutex<System>>,
 }
 
 #[derive(PartialEq, Clone)]
@@ -555,10 +560,12 @@ impl OrdinaryApiServer {
     {
         use axum::extract::State;
 
+        let pid = process::id();
+
         let start_span = tracing::info_span!(
             "start",
             env = &self.config.env_name,
-            pid = process::id(),
+            pid,
             domain = %self.config.domain
         );
 
@@ -569,6 +576,8 @@ impl OrdinaryApiServer {
         let api_domain_clone = self.config.domain.clone();
 
         let limits = serde_json::to_string(&self.config.limits)?;
+
+        let system = System::new_all();
 
         let state = start_span.in_scope(|| {
             Arc::new(OrdinaryApiServerState {
@@ -605,6 +614,9 @@ impl OrdinaryApiServer {
                     .iter()
                     .cloned()
                     .collect::<HashSet<_>>(),
+
+                pid: Pid::from(pid as usize),
+                system: Arc::new(Mutex::new(system)),
             })
         });
 
@@ -797,6 +809,7 @@ impl OrdinaryApiServer {
             .route("/v1/apps", get(ops::app::list))
             .route("/v1/logs/metadata", get(ops::root::log_files_metadata))
             .route("/v1/logs/files/{file}", get(ops::root::log_files))
+            .route("/v1/info", get(ops::root::info))
             // admin ops
             .route("/v1/accounts/invite", get(ops::accounts::invite))
             .route("/v1/accounts", get(ops::accounts::list))

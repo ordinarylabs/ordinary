@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 use tracing::instrument;
 
+use crate::ApiInfo;
 use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use ordinary_monitor::LogFileMetadata;
 use reqwest::Client;
@@ -306,10 +307,48 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::app::restart(self, proj_path).await
     }
 
+    /// root info
+    #[instrument(skip_all, err)]
+    pub async fn root_get_info(&self) -> anyhow::Result<ApiInfo> {
+        ops::root::info(self, None).await
+    }
+
+    /// get the local logs metadata
+    #[instrument(skip_all, err)]
+    pub fn root_logs_local_metadata(&self) -> anyhow::Result<Vec<LogFileMetadata>> {
+        ops::logs::logs_local_metadata("root", false)
+    }
+
+    /// get the remote logs metadata
+    #[instrument(skip_all, err)]
+    pub async fn root_logs_remote_metadata(&self) -> anyhow::Result<Vec<LogFileMetadata>> {
+        ops::logs::logs_remote_metadata(self, "root", None, false).await
+    }
+
+    #[instrument(skip_all, err)]
+    pub async fn root_logs_sync(
+        &self,
+        force: Option<bool>,
+        file: Option<&str>,
+    ) -> anyhow::Result<()> {
+        ops::logs::logs_sync(self, "root", force, file, false).await
+    }
+
+    /// query an app's logs
+    #[instrument(skip_all, err)]
+    pub fn root_logs_search(
+        &self,
+        query: &str,
+        format: &str,
+        limit: &Option<usize>,
+    ) -> anyhow::Result<String> {
+        ops::app::logs_search("root", query, format, limit)
+    }
+
     /// get the local logs metadata
     #[instrument(skip_all, err)]
     pub fn app_logs_local_metadata(&self, proj_path: &str) -> anyhow::Result<Vec<LogFileMetadata>> {
-        ops::app::logs_local_metadata(proj_path)
+        ops::logs::logs_local_metadata(proj_path, true)
     }
 
     /// get the remote logs metadata
@@ -318,7 +357,7 @@ impl<'a> OrdinaryApiClient<'a> {
         &self,
         proj_path: &str,
     ) -> anyhow::Result<Vec<LogFileMetadata>> {
-        ops::app::logs_remote_metadata(self, proj_path, None).await
+        ops::logs::logs_remote_metadata(self, proj_path, None, true).await
     }
 
     #[instrument(skip_all, err)]
@@ -328,7 +367,7 @@ impl<'a> OrdinaryApiClient<'a> {
         force: Option<bool>,
         file: Option<&str>,
     ) -> anyhow::Result<()> {
-        ops::app::logs_sync(self, proj_path, force, file).await
+        ops::logs::logs_sync(self, proj_path, force, file, true).await
     }
 
     /// query an app's logs

@@ -14,6 +14,9 @@
     clippy::similar_names
 )]
 
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
 /// Client components for facilitating interaction with [`OrdinaryApiServer`]
 #[cfg(feature = "client")]
 pub mod client;
@@ -107,4 +110,28 @@ pub fn api_account_claims() -> Vec<ordinary_types::Field> {
         },
         permissions_field(2),
     ]
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct ApiInfo {
+    pub system_cpu_count: usize,
+    pub system_cpu_usage: String,
+
+    pub system_memory_total: String,
+    pub system_memory_used: String,
+    pub system_memory_free: String,
+    pub system_memory_available: String,
+
+    pub process_cpu_usage: String,
+    pub process_cpu_time: String,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub process_threads: Option<usize>,
+
+    pub process_memory_real: String,
+    pub process_memory_virtual: String,
+
+    pub process_disk_read: String,
+    pub process_disk_write: String,
 }

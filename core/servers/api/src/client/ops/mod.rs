@@ -7,6 +7,7 @@ pub mod actions;
 pub mod app;
 pub mod assets;
 pub mod content;
+pub mod logs;
 pub mod models;
 pub mod root;
 pub mod secrets;
