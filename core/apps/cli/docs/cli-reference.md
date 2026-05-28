@@ -77,6 +77,8 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary root logs sync file`↴](#ordinary-root-logs-sync-file)
 * [`ordinary root logs sync all`↴](#ordinary-root-logs-sync-all)
 * [`ordinary root logs search`↴](#ordinary-root-logs-search)
+* [`ordinary root lock`↴](#ordinary-root-lock)
+* [`ordinary root unlock`↴](#ordinary-root-unlock)
 * [`ordinary doctor`↴](#ordinary-doctor)
 * [`ordinary utils`↴](#ordinary-utils)
 * [`ordinary utils uuid`↴](#ordinary-utils-uuid)
@@ -1078,6 +1080,8 @@ Note: currently requires a restart via `ordinary app restart` after being stored
 
 * `info` — get system and process info for the Ordinary API server
 * `logs` — query system and application logs
+* `lock` — lock resources to prevent abuse
+* `unlock` — unlock resources upon resolution
 
 
 
@@ -1176,6 +1180,30 @@ search the tantivy index
 
   Possible values: `true`, `false`
 
+
+
+
+## `ordinary root lock`
+
+lock resources to prevent abuse
+
+**Usage:** `ordinary root lock --account <ACCOUNT>`
+
+###### **Options:**
+
+* `-a`, `--account <ACCOUNT>` — account to be locked
+
+
+
+## `ordinary root unlock`
+
+unlock resources upon resolution
+
+**Usage:** `ordinary root unlock --account <ACCOUNT>`
+
+###### **Options:**
+
+* `-a`, `--account <ACCOUNT>` — account to be unlocked
 
 
 

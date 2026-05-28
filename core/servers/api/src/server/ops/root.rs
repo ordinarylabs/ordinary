@@ -13,9 +13,11 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use hyper::HeaderMap;
 use ordinary_monitor::LogLine;
+use serde::Deserialize;
 use std::fmt::{Display, Formatter};
 use std::sync::Arc;
 use tracing::Instrument;
+use utoipa::IntoParams;
 
 #[utoipa::path(
     get,
@@ -193,6 +195,86 @@ pub async fn info(
             Json(api_info).into_response()
         } else {
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    })
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct LockParams {
+    /// account name
+    a: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/lock",
+    tags = [ROOT],
+    params(LockParams),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "successfully locked"),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn lock(
+    State(state): State<Arc<OrdinaryApiServerState>>,
+    Query(query): Query<LockParams>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let span = tracing::info_span!("root");
+    let span = span.in_scope(|| tracing::info_span!("lock"));
+
+    span.in_scope(|| {
+        match crate::server::check_ordinary_auth(&state, &headers, 1, "root") {
+            Ok(account) => account,
+            Err(code) => return code.into_response(),
+        };
+
+        match state.account_lock_manager.lock_account(query.a.as_str()) {
+            Ok(()) => StatusCode::OK.into_response(),
+            Err(err) => {
+                tracing::error!(%err);
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            }
+        }
+    })
+}
+
+#[utoipa::path(
+    post,
+    path = "/unlock",
+    tags = [ROOT],
+    params(LockParams),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "successfully unlocked"),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn unlock(
+    State(state): State<Arc<OrdinaryApiServerState>>,
+    Query(query): Query<LockParams>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let span = tracing::info_span!("root");
+    let span = span.in_scope(|| tracing::info_span!("lock"));
+
+    span.in_scope(|| {
+        match crate::server::check_ordinary_auth(&state, &headers, 1, "root") {
+            Ok(account) => account,
+            Err(code) => return code.into_response(),
+        };
+
+        match state.account_lock_manager.unlock_account(query.a.as_str()) {
+            Ok(()) => StatusCode::OK.into_response(),
+            Err(err) => {
+                tracing::error!(%err);
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            }
         }
     })
 }

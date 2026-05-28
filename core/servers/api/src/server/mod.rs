@@ -16,10 +16,13 @@ use ordinary_app::server::OrdinaryAppServer;
 use ordinary_config::OrdinaryApiLimits;
 use ordinary_monitor::service::OrdinaryMonitorService;
 use ordinary_storage::Storage;
-use ordinary_storage::saferlmdb::{self, EnvBuilder, Environment};
 use parking_lot::{Mutex, RwLock};
 use rand_chacha::rand_core::Rng;
 use rand_chacha::rand_core::SeedableRng;
+use saferlmdb::{
+    self as lmdb, Database, DatabaseOptions, EnvBuilder, Environment, ReadTransaction,
+    WriteTransaction, put,
+};
 use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::process;
@@ -174,6 +177,8 @@ impl Modify for Security {
     ops::root::log_files_metadata,
     ops::root::log_files,
     ops::root::info,
+    ops::root::lock,
+    ops::root::unlock,
     ops::app::log_files_metadata,
     ops::app::log_files,
     ops::app::deploy,
@@ -188,6 +193,71 @@ impl Modify for Security {
     ops::actions::install,
 ))]
 pub struct OrdinaryApiOpenApi;
+
+pub struct AccountLockManager {
+    env: Arc<Environment>,
+    lock_db: Arc<Database<'static>>,
+}
+
+impl AccountLockManager {
+    pub fn new(env: &Arc<Environment>) -> anyhow::Result<Self> {
+        let lock_db = Arc::new(Database::open(
+            env.clone(),
+            Some("locked"),
+            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
+        )?);
+
+        Ok(Self {
+            env: env.clone(),
+            lock_db,
+        })
+    }
+
+    pub fn lock_account(&self, account: &str) -> anyhow::Result<()> {
+        if account == "root" {
+            bail!("cannot lock the root account");
+        }
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+            access.put(
+                &self.lock_db,
+                account.as_bytes(),
+                &[0u8],
+                &put::Flags::empty(),
+            )?;
+        }
+
+        txn.commit()?;
+        Ok(())
+    }
+
+    pub fn unlock_account(&self, account: &str) -> anyhow::Result<()> {
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+            access.del_key(&self.lock_db, account.as_bytes())?;
+        }
+
+        txn.commit()?;
+
+        Ok(())
+    }
+
+    pub fn is_locked(&self, account: &str) -> anyhow::Result<bool> {
+        let txn = ReadTransaction::new(self.env.clone())?;
+        let access = txn.access();
+
+        let is_locked = access
+            .get::<[u8], [u8]>(&self.lock_db, account.as_bytes())
+            .is_ok();
+
+        Ok(is_locked)
+    }
+}
 
 /// "admin" 0 | "read" 1 | "write" 2 | "update" 3 | "upload" 4 | "install" 5 | "deploy" 6 | "bridge" 7 | "kill" 8 | "erase" 9
 pub(crate) fn check_ordinary_auth(
@@ -238,6 +308,19 @@ pub(crate) fn check_ordinary_auth(
                                 },
                                 "granted"
                             );
+
+                            match state.account_lock_manager.is_locked(account) {
+                                Ok(is_locked) => {
+                                    if is_locked {
+                                        tracing::error!(%account, "locked");
+                                        return Err(StatusCode::UNAUTHORIZED);
+                                    }
+                                }
+                                Err(err) => {
+                                    tracing::error!(%err);
+                                    return Err(StatusCode::UNAUTHORIZED);
+                                }
+                            }
 
                             return Ok(account.to_string());
                         }
@@ -313,6 +396,8 @@ pub struct OrdinaryApiServerState {
 
     pub pid: Pid,
     pub system: Arc<Mutex<System>>,
+
+    pub account_lock_manager: Arc<AccountLockManager>,
 }
 
 #[derive(PartialEq, Clone)]
@@ -329,7 +414,7 @@ pub enum SecurityMode<T: AsRef<Path>> {
 
 pub struct OrdinaryApiServer {
     auth: Arc<Auth>,
-    _env: Arc<Environment>,
+    env: Arc<Environment>,
     config: OrdinaryApiConfig,
     apps: AppServers,
     apps_dir: PathBuf,
@@ -523,7 +608,7 @@ impl OrdinaryApiServer {
             Ok(OrdinaryApiServer {
                 config,
                 auth,
-                _env: env,
+                env,
                 apps: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
                 apps_dir,
                 monitor,
@@ -579,6 +664,8 @@ impl OrdinaryApiServer {
 
         let system = System::new_all();
 
+        let account_lock_manager = Arc::new(AccountLockManager::new(&self.env)?);
+
         let state = start_span.in_scope(|| {
             Arc::new(OrdinaryApiServerState {
                 domain: self.config.domain.clone(),
@@ -617,6 +704,7 @@ impl OrdinaryApiServer {
 
                 pid: Pid::from(pid as usize),
                 system: Arc::new(Mutex::new(system)),
+                account_lock_manager,
             })
         });
 
@@ -810,6 +898,8 @@ impl OrdinaryApiServer {
             .route("/v1/logs/metadata", get(ops::root::log_files_metadata))
             .route("/v1/logs/files/{file}", get(ops::root::log_files))
             .route("/v1/info", get(ops::root::info))
+            .route("/v1/lock", post(ops::root::lock))
+            .route("/v1/unlock", post(ops::root::unlock))
             // admin ops
             .route("/v1/accounts/invite", get(ops::accounts::invite))
             .route("/v1/accounts", get(ops::accounts::list))

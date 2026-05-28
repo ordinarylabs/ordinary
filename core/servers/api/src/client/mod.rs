@@ -313,6 +313,18 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::root::info(self, None).await
     }
 
+    /// locks an account
+    #[instrument(skip_all, err)]
+    pub async fn root_lock_account(&self, account: &str) -> anyhow::Result<()> {
+        ops::root::set_lock(self, None, account, true).await
+    }
+
+    /// unlocks a locked account
+    #[instrument(skip_all, err)]
+    pub async fn root_unlock_account(&self, account: &str) -> anyhow::Result<()> {
+        ops::root::set_lock(self, None, account, false).await
+    }
+
     /// get the local logs metadata
     #[instrument(skip_all, err)]
     pub fn root_logs_local_metadata(&self) -> anyhow::Result<Vec<LogFileMetadata>> {

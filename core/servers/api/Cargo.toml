@@ -32,6 +32,7 @@ server = [
     "dep:rand_chacha",
     "dep:utoipa",
     "dep:utoipa-swagger-ui",
+    "dep:saferlmdb",
     "ordinary-auth/core",
     "ordinary-action",
     "ordinary-monitor/service",
@@ -49,6 +50,7 @@ ordinary-auth = { workspace = true }
 ordinary-types.workspace = true
 axum-extra = { workspace = true, optional = true }
 tokio-util = { workspace = true, optional = true }
+saferlmdb = { workspace = true, optional = true }
 
 tokio-rustls = { workspace = true, optional = true }
 rustls-acme = { workspace = true, optional = true }

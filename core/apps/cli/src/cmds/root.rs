@@ -17,6 +17,18 @@ pub enum Root {
         #[command(subcommand)]
         logs: Logs,
     },
+    /// lock resources to prevent abuse
+    Lock {
+        /// account to be locked
+        #[arg(short, long)]
+        account: String,
+    },
+    /// unlock resources upon resolution
+    Unlock {
+        /// account to be unlocked
+        #[arg(short, long)]
+        account: String,
+    },
 }
 
 impl Root {
@@ -71,6 +83,12 @@ impl Root {
                     }
                 },
             },
+            Self::Lock { account } => {
+                client.root_lock_account(account.as_str()).await?;
+            }
+            Self::Unlock { account } => {
+                client.root_unlock_account(account.as_str()).await?;
+            }
         }
 
         Ok(())
