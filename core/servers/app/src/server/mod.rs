@@ -1950,6 +1950,7 @@ impl OrdinaryAppServer {
         stream: TokioIo<TlsStream<TcpStream>>,
         signal_tx: &Sender<()>,
         close_rx: &Receiver<()>,
+        terminate_rx: Option<&mut Receiver<u8>>,
     ) {
         let hyper_service = hyper::service::service_fn(move |request: Request<Incoming>| {
             let mut tower_service = Extension(ConnectInfo(addr)).layer(tower_service.clone());
@@ -1966,23 +1967,45 @@ impl OrdinaryAppServer {
         let mut conn = pin!(builder.serve_connection_with_upgrades(stream, hyper_service));
         let mut signal_closed = pin!(signal_tx.closed().fuse());
 
-        loop {
-            tokio::select! {
-                result = conn.as_mut() => {
-                    match result {
-                        Ok(()) => span.in_scope(|| tracing::info!("closed")),
-                        Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
-                    }
+        if let Some(terminate_rx) = terminate_rx {
+            loop {
+                tokio::select! {
+                    result = conn.as_mut() => {
+                        match result {
+                            Ok(()) => span.in_scope(|| tracing::info!("closed")),
+                            Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
+                        }
 
-                    break;
+                        break;
+                    }
+                    () = &mut signal_closed => {
+                        span.in_scope(|| tracing::warn!("shutdown"));
+                        conn.as_mut().graceful_shutdown();
+                    }
+                    _ = terminate_rx.changed() => {
+                        span.in_scope(|| tracing::warn!("shutdown"));
+                        conn.as_mut().graceful_shutdown();
+                    }
                 }
-                () = &mut signal_closed => {
-                    span.in_scope(|| tracing::warn!("shutdown"));
-                    conn.as_mut().graceful_shutdown();
+            }
+        } else {
+            loop {
+                tokio::select! {
+                    result = conn.as_mut() => {
+                        match result {
+                            Ok(()) => span.in_scope(|| tracing::info!("closed")),
+                            Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
+                        }
+
+                        break;
+                    }
+                    () = &mut signal_closed => {
+                        span.in_scope(|| tracing::warn!("shutdown"));
+                        conn.as_mut().graceful_shutdown();
+                    }
                 }
             }
         }
-
         drop(close_rx);
     }
 
@@ -1997,6 +2020,7 @@ impl OrdinaryAppServer {
         default_rustls_config: Arc<ServerConfig>,
         signal_tx: &Sender<()>,
         close_rx: &Receiver<()>,
+        terminate_rx: Option<&mut Receiver<u8>>,
     ) -> anyhow::Result<()> {
         if is_tls_alpn_challenge(&start_handshake.client_hello()) {
             acme_span.in_scope(|| tracing::info!(evt = %"validation", "TLS-ALPN-01"));
@@ -2009,7 +2033,16 @@ impl OrdinaryAppServer {
 
             let stream = TokioIo::new(as_stream);
 
-            Self::handle_stream(tls_span, tower_service, addr, stream, signal_tx, close_rx).await;
+            Self::handle_stream(
+                tls_span,
+                tower_service,
+                addr,
+                stream,
+                signal_tx,
+                close_rx,
+                terminate_rx,
+            )
+            .await;
         }
 
         Ok(())
@@ -2201,6 +2234,7 @@ impl OrdinaryAppServer {
                                             stream,
                                             &signal_tx,
                                             &close_rx,
+                                            None,
                                         )
                                         .await;
                                     }
@@ -2364,6 +2398,7 @@ impl OrdinaryAppServer {
                                                     default_rustls_config,
                                                     &signal_tx,
                                                     &close_rx,
+                                                    None,
                                                 )
                                                 .await
                                                 {

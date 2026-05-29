@@ -250,7 +250,7 @@ pub async fn deploy(
         {
             Ok((port, app, terminate_tx, stream_tx)) => {
                 if let Some(wrapped_app) = apps.get(&domain) {
-                    if let Err(err) = wrapped_app.terminate_tx.send(()) {
+                    if let Err(err) = wrapped_app.terminate_tx.send(0) {
                         tracing::error!(%err, "terminate failed");
                     } else {
                         tracing::info!(
@@ -577,7 +577,7 @@ pub async fn restart(
             {
                 Ok((port, app, terminate_tx, stream_tx)) => {
                     if let Some(wrapped_app) = apps.get(&domain) {
-                        if let Err(err) = wrapped_app.terminate_tx.send(()) {
+                        if let Err(err) = wrapped_app.terminate_tx.send(0) {
                             tracing::error!(%err, "terminate failed");
                         } else {
                             tracing::info!(
@@ -661,7 +661,7 @@ pub async fn erase(
         let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
-            if let Err(err) = wrapped_app.terminate_tx.send(()) {
+            if let Err(err) = wrapped_app.terminate_tx.send(0) {
                 tracing::error!(%err, "terminate failed");
             } else {
                 let erased_path = state.apps_dir.join(&domain).join("erased");
@@ -952,7 +952,7 @@ pub async fn start(
     (
         u16,
         Arc<OrdinaryAppServer>,
-        tokio::sync::broadcast::Sender<()>,
+        tokio::sync::watch::Sender<u8>,
         tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
     ),
     &'static str,
@@ -1045,7 +1045,7 @@ pub async fn start(
             let app_clone = app.clone();
 
             let (tx, rx) = oneshot::channel();
-            let (terminate_tx, mut terminate_rx) = tokio::sync::broadcast::channel::<()>(1);
+            let (terminate_tx, mut terminate_rx) = tokio::sync::watch::channel(1);
 
             let server_span = state.server_span.clone();
 
@@ -1103,6 +1103,7 @@ pub async fn start(
                 let channel_app = app_clone.clone();
                 let configs_clone = configs.clone();
                 let app_span_clone2 = app_span_clone.clone();
+                let terminate_rx_clone = terminate_rx.clone();
 
                 let channel_fut = async move {
                     if let Some((challenge_rustls_config, default_rustls_config)) = configs_clone
@@ -1133,6 +1134,7 @@ pub async fn start(
                             let default_rustls_config = default_rustls_config.clone();
 
                             let tls_span = tls_span.clone();
+                            let mut terminate_rx_clone = terminate_rx_clone.clone();
 
                             tokio::spawn(async move {
                                 if let Err(err) = OrdinaryAppServer::handle_handshake(
@@ -1145,6 +1147,7 @@ pub async fn start(
                                     default_rustls_config,
                                     &signal_tx,
                                     &close_rx,
+                                    Some(&mut terminate_rx_clone),
                                 )
                                 .await
                                 {
@@ -1207,7 +1210,7 @@ pub async fn start(
                         channel = channel_fut => channel,
                         socket = socket_fut => socket,
                         // todo: graceful shutdown open TCP connections
-                        _ = terminate_rx.recv() => Err(anyhow!("terminated")),
+                        _ = terminate_rx.changed() => Err(anyhow!("terminated")),
                     }
                 } else {
                     if let Err(err) = tx.send(0) {
@@ -1223,7 +1226,7 @@ pub async fn start(
                     tokio::select! {
                         channel = channel_fut => channel,
                         // todo: graceful shutdown open TCP connections
-                        _ = terminate_rx.recv() => Err(anyhow!("terminated")),
+                        _ = terminate_rx.changed() => Err(anyhow!("terminated")),
                     }
                 };
 
