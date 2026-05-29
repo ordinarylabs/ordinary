@@ -18,13 +18,13 @@ use sha2::{Digest, Sha256};
 
 #[test]
 fn integration() -> Result<(), Box<dyn Error>> {
-    let store_dir = Path::new(".ordinary").join("store");
+    let auth_dir = Path::new(".ordinary").join("auth");
 
-    if std::fs::read_dir(&store_dir).is_ok() {
-        std::fs::remove_dir_all(&store_dir)?;
+    if auth_dir.exists() {
+        std::fs::remove_dir_all(&auth_dir)?;
     }
 
-    std::fs::create_dir_all(&store_dir)?;
+    std::fs::create_dir_all(&auth_dir)?;
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;
@@ -32,7 +32,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         env_builder.set_mapsize(16384 * 64 * 10)?;
         env_builder.set_maxdbs(13)?;
         env_builder.open(
-            store_dir.to_str().expect("store dir is not str"),
+            auth_dir.to_str().expect("store dir is not str"),
             &saferlmdb::open::Flags::empty(),
             0o600,
         )?
@@ -368,10 +368,20 @@ fn integration() -> Result<(), Box<dyn Error>> {
         AuthClient::delete_account_finish_req(b"account", b"password4", &mfa_hash3, &state, &res)?;
     auth.delete_account_finish(req)?;
 
+    // todo: test that all operations fail when using "account" as account name
+
     drop(auth);
     drop(env);
 
     // !! invite codes
+
+    let invite_dir = Path::new(".ordinary").join("invite");
+
+    if invite_dir.exists() {
+        std::fs::remove_dir_all(&invite_dir)?;
+    }
+
+    std::fs::create_dir_all(&invite_dir)?;
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;
@@ -379,7 +389,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         env_builder.set_mapsize(16384 * 64 * 10)?;
         env_builder.set_maxdbs(13)?;
         env_builder.open(
-            store_dir.to_str().expect("store dir is not str"),
+            invite_dir.to_str().expect("store dir is not str"),
             &saferlmdb::open::Flags::empty(),
             0o600,
         )?

@@ -5313,7 +5313,6 @@ dependencies = [
  "ordinary-types",
  "ordinary-utils",
  "rand_chacha 0.10.0",
- "rayon",
  "regex",
  "reqwest",
  "rustls-acme",
@@ -5330,7 +5329,6 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
- "wasm-bindgen-cli",
  "x25519-dalek",
 ]
 

@@ -75,15 +75,11 @@ mime.workspace = true
 cookie.workspace = true
 
 rustls-acme.workspace = true
-rayon.workspace = true
 
 simd-json.workspace = true
 
 [dev-dependencies]
 reqwest = { workspace = true }
-
-[build-dependencies]
-wasm-bindgen-cli.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

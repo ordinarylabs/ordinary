@@ -310,11 +310,17 @@ impl Auth {
 
             if existing_account.is_none() {
                 if access.get::<[u8], [u8]>(&self.account_db, account).is_ok() {
-                    bail!("account has already been registered.");
+                    bail!(
+                        "account {} has already been registered.",
+                        std::str::from_utf8(account)?
+                    );
                 }
 
                 if access.get::<[u8], [u8]>(&self.state_db, account).is_ok() {
-                    bail!("account has already been registered.");
+                    bail!(
+                        "account {} has already been registered.",
+                        std::str::from_utf8(account)?
+                    );
                 }
             }
 
@@ -439,6 +445,10 @@ impl Auth {
                 let serialized_opaque_and_invite_claims =
                     access.get::<[u8], [u8]>(&self.state_db, account)?;
 
+                if serialized_opaque_and_invite_claims == b"deleted" {
+                    bail!("{} has been deleted", std::str::from_utf8(account)?);
+                }
+
                 if serialized_opaque_and_invite_claims.len() > 168 {
                     invite_claims = Some(Bytes::copy_from_slice(
                         &serialized_opaque_and_invite_claims[168..],
@@ -477,6 +487,10 @@ impl Auth {
             } else {
                 let account_record: &[u8] = access.get(&self.account_db, account)?;
 
+                if account_record == b"deleted" {
+                    bail!("{} has been deleted", std::str::from_utf8(account)?);
+                }
+
                 let password_file = crate::registration::server_finish(client_finish)?;
 
                 let mut password_file =
@@ -490,6 +504,10 @@ impl Auth {
 
                 let serialized_opaque_and_invite_claims =
                     access.get::<[u8], [u8]>(&self.state_db, account)?;
+
+                if serialized_opaque_and_invite_claims == b"deleted" {
+                    bail!("{} has been deleted", std::str::from_utf8(account)?);
+                }
 
                 if serialized_opaque_and_invite_claims.len() > 168 {
                     invite_claims = Some(Bytes::copy_from_slice(
@@ -589,6 +607,10 @@ impl Auth {
 
             let account_record: &[u8] = access.get(&self.account_db, account)?;
 
+            if account_record == b"deleted" {
+                bail!("{} has been deleted", std::str::from_utf8(account)?);
+            }
+
             let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
 
             let nonce = XNonce::from_slice(&account_record[144..168]);
@@ -665,6 +687,10 @@ impl Auth {
 
             let account_record: &[u8] = access.get(&self.account_db, account)?;
 
+            if account_record == b"deleted" {
+                bail!("{} has been deleted", std::str::from_utf8(account)?);
+            }
+
             let cipher = {
                 use chacha20poly1305::aead::KeyInit;
                 XChaCha20Poly1305::new(&self.encryption_key.into())
@@ -704,6 +730,10 @@ impl Auth {
             };
 
             let server_start: &[u8] = access.get(&self.state_db, account)?;
+
+            if server_start == b"deleted" {
+                bail!("{} has been deleted", std::str::from_utf8(account)?);
+            }
 
             let (encrypted_refresh_token, key, verifier) = crate::login::server_finish(
                 self,
@@ -817,7 +847,14 @@ impl Auth {
 
         let access = txn.access();
 
-        let read_recovery_codes = access.get(&self.recovery_db, &account[..])?;
+        let read_recovery_codes = access.get(&self.recovery_db, account.as_ref())?;
+
+        if read_recovery_codes == b"deleted" {
+            bail!(
+                "{} has been deleted",
+                std::str::from_utf8(account.as_ref())?
+            );
+        }
 
         let is_valid_recovery_code = check_code(&recovery_code[..], read_recovery_codes)?;
 
@@ -850,7 +887,14 @@ impl Auth {
         {
             let mut access = txn.access();
 
-            let read_recovery_codes = access.get(&self.recovery_db, &account[..])?;
+            let read_recovery_codes = access.get(&self.recovery_db, account.as_ref())?;
+
+            if read_recovery_codes == b"deleted" {
+                bail!(
+                    "{} has been deleted",
+                    std::str::from_utf8(account.as_ref())?
+                );
+            }
 
             let (is_valid_recovery_code, stored_codes) =
                 consume_code(&recovery_code[..], read_recovery_codes)?;
@@ -905,6 +949,11 @@ impl Auth {
             encrypted_mfa_secret.extend_from_slice(&nonce);
 
             let account_record: &[u8] = access.get(&self.account_db, account)?;
+
+            if account_record == b"deleted" {
+                bail!("{} has been deleted", std::str::from_utf8(account)?);
+            }
+
             let mut account_record = account_record.to_vec();
 
             account_record.splice(168..228, encrypted_mfa_secret);
@@ -953,6 +1002,10 @@ impl Auth {
 
         let read_recovery_codes = access.get(&self.recovery_db, account)?;
 
+        if read_recovery_codes == b"deleted" {
+            bail!("{} has been deleted", std::str::from_utf8(account)?);
+        }
+
         let is_valid_recovery_code = check_code(&recovery_code[..], read_recovery_codes)?;
 
         if !is_valid_recovery_code {
@@ -985,6 +1038,10 @@ impl Auth {
 
             let read_recovery_codes = access.get(&self.recovery_db, account)?;
 
+            if read_recovery_codes == b"deleted" {
+                bail!("{} has been deleted", std::str::from_utf8(account)?);
+            }
+
             let (is_valid_recovery_code, stored_codes) =
                 consume_code(&recovery_code[..], read_recovery_codes)?;
 
@@ -1008,6 +1065,11 @@ impl Auth {
                 encrypted_mfa_secret.extend_from_slice(&nonce);
 
                 let account_record: &[u8] = access.get(&self.account_db, account)?;
+
+                if account_record == b"deleted" {
+                    bail!("{} has been deleted", std::str::from_utf8(account)?);
+                }
+
                 let mut account_record = account_record.to_vec();
 
                 account_record.splice(168..228, encrypted_mfa_secret);
@@ -1098,7 +1160,9 @@ impl Auth {
 
         {
             let mut access = txn.access();
-            access.del_key(&self.account_db, account)?;
+            access.put(&self.account_db, account, b"deleted", &put::Flags::empty())?;
+            access.put(&self.state_db, account, b"deleted", &put::Flags::empty())?;
+            access.put(&self.recovery_db, account, b"deleted", &put::Flags::empty())?;
         }
 
         txn.commit()?;
@@ -1190,6 +1254,11 @@ impl Auth {
         {
             let mut access = txn.access();
             let account_record: &[u8] = access.get(&self.account_db, account)?;
+
+            if account_record == b"deleted" {
+                bail!("{} has been deleted", std::str::from_utf8(account)?);
+            }
+
             let mut account_record = account_record.to_vec();
 
             if account_record.len() > 460 {
@@ -1413,6 +1482,10 @@ impl Auth {
             let access = txn.access();
 
             let account_record: &[u8] = access.get(&self.account_db, account.as_bytes())?;
+
+            if account_record == b"deleted" {
+                bail!("{account} has been deleted");
+            }
 
             let user_claims = flexbuffers::Reader::get_root(&account_record[460..])?.as_vector();
 
