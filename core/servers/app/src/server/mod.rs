@@ -78,6 +78,7 @@ use hickory_resolver::TokioResolver;
 use hyper::header::{CONTENT_ENCODING, LAST_MODIFIED};
 use hyper::{HeaderMap, Method, header};
 use mime::Mime;
+use ordinary_assets::{APP_V1_JS, APP_V1_WASM};
 use ordinary_utils::compression::get_compressed;
 use ordinary_utils::json::JsonValuable;
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash, modify_etag_for_encoding};
@@ -101,18 +102,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
 
-const V1_JS: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/generated/v1/js/index.js"
-));
-
 static V1_JS_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
-
-const V1_WASM: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/assets/v1/wasm/client_bg.wasm"
-));
-
 static V1_WASM_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -853,14 +843,14 @@ impl OrdinaryAppServer {
             let shared_last_modified_clone = shared_last_modified.clone();
             let prebuilt_http_cache_clone = prebuilt_http_cache.clone();
 
-            let v1_js_etag_str = get_etag_hash(V1_JS.as_bytes(), Some(&prebuilt_http_cache));
+            let v1_js_etag_str = get_etag_hash(APP_V1_JS.as_bytes(), Some(&prebuilt_http_cache));
             let v1_js_etag = HeaderValue::from_str(v1_js_etag_str.as_str())?;
 
             if V1_JS_COMPRESSION.get().is_none() {
                 let mut compression_map = HashMap::new();
 
                 for compression in ["gzip", "zstd", "br", "deflate"] {
-                    compression_map.insert(compression.to_owned(), get_compressed(V1_JS.as_bytes(), compression).await);
+                    compression_map.insert(compression.to_owned(), get_compressed(APP_V1_JS.as_bytes(), compression).await);
                 }
 
                 let _ = V1_JS_COMPRESSION.set(compression_map);
@@ -917,20 +907,20 @@ impl OrdinaryAppServer {
                         return (StatusCode::OK, header_map, compressed.clone()).into_response();
                     }
 
-                    (StatusCode::OK, header_map, V1_JS).into_response()
+                    (StatusCode::OK, header_map, APP_V1_JS).into_response()
                 }),
             );
 
 
             if state.config.auth.is_some() || state.config.has_ordinary_actions() {
-                let v1_wasm_etag_str = get_etag_hash(V1_WASM, Some(&prebuilt_http_cache));
+                let v1_wasm_etag_str = get_etag_hash(APP_V1_WASM, Some(&prebuilt_http_cache));
                 let v1_wasm_etag = HeaderValue::from_str(v1_wasm_etag_str.as_str())?;
 
                 if V1_WASM_COMPRESSION.get().is_none() {
                     let mut compression_map = HashMap::new();
 
                     for compression in ["gzip", "zstd", "br", "deflate"] {
-                        compression_map.insert(compression.to_owned(), get_compressed(V1_WASM, compression).await);
+                        compression_map.insert(compression.to_owned(), get_compressed(APP_V1_WASM, compression).await);
                     }
 
                     let _ = V1_WASM_COMPRESSION.set(compression_map);
@@ -987,7 +977,7 @@ impl OrdinaryAppServer {
                             return (StatusCode::OK, header_map, compressed.clone()).into_response();
                         }
 
-                        (StatusCode::OK, header_map, V1_WASM).into_response()
+                        (StatusCode::OK, header_map, APP_V1_WASM).into_response()
                     }),
                 );
             }

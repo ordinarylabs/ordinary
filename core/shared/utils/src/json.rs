@@ -23,10 +23,14 @@ impl Valuable for JsonValuable {
             Json::Array(ref array) => JsonValuableArray::new(array).as_value(),
             Json::Bool(ref value) => value.as_value(),
             Json::Number(ref num) => {
-                if num.is_f64() {
-                    Value::F64(num.as_f64().unwrap())
-                } else if num.is_i64() {
-                    Value::I64(num.as_i64().unwrap())
+                if num.is_f64()
+                    && let Some(num) = num.as_f64()
+                {
+                    Value::F64(num)
+                } else if num.is_i64()
+                    && let Some(num) = num.as_i64()
+                {
+                    Value::I64(num)
                 } else {
                     unreachable!()
                 }
@@ -42,10 +46,14 @@ impl Valuable for JsonValuable {
             Json::Array(ref array) => JsonValuableArray::new(array).visit(visit),
             Json::Bool(ref value) => value.visit(visit),
             Json::Number(ref num) => {
-                if num.is_f64() {
-                    num.as_f64().unwrap().visit(visit)
-                } else if num.is_i64() {
-                    num.as_i64().unwrap().visit(visit)
+                if num.is_f64()
+                    && let Some(num) = num.as_f64()
+                {
+                    num.visit(visit);
+                } else if num.is_i64()
+                    && let Some(num) = num.as_i64()
+                {
+                    num.visit(visit);
                 } else {
                     unreachable!()
                 }
@@ -74,7 +82,7 @@ impl Valuable for JsonValuableMap {
     }
 
     fn visit(&self, visit: &mut dyn Visit) {
-        for (k, v) in self.0.iter() {
+        for (k, v) in &self.0 {
             visit.visit_entry(k.as_value(), JsonValuable::new(v).as_value());
         }
     }
@@ -105,7 +113,7 @@ impl Valuable for JsonValuableArray {
     }
 
     fn visit(&self, visit: &mut dyn Visit) {
-        for v in self.0.iter() {
+        for v in &self.0 {
             visit.visit_value(JsonValuable::new(v).as_value());
         }
     }

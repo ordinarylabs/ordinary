@@ -58,6 +58,7 @@ pub async fn http_cache_middleware(
     (parts, body_bytes).into_response()
 }
 
+#[must_use]
 pub fn get_etag_hash(content: &[u8], http_cache: Option<&HttpCache>) -> String {
     if let Some(http_cache) = http_cache
         && let Some(etag_config) = &http_cache.etag

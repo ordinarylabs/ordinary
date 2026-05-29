@@ -1,0 +1,26 @@
+[package]
+name = "ordinary-assets"
+
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+edition.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+description = "Built static assets for Ordinary"
+readme = "README.md"
+categories = []
+
+[dependencies]
+
+[build-dependencies]
+wasm-bindgen-cli.workspace = true
+
+[lints.clippy]
+unwrap_used = "deny"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
