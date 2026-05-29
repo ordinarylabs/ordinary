@@ -360,7 +360,7 @@ pub(crate) fn check_ordinary_auth(
 pub struct WrappedOrdinaryAppServer {
     port: u16,
     app: Arc<OrdinaryAppServer>,
-    kill_tx: tokio::sync::broadcast::Sender<()>,
+    terminate_tx: tokio::sync::broadcast::Sender<()>,
     stream_tx: tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
     dh_keypair: (StaticSecret, PublicKey),
 }
@@ -1541,7 +1541,7 @@ impl OrdinaryApiServer {
                                         shared_rt.clone(),
                                         app_span.clone(),
                                     ).await {
-                                        Ok((port, app, kill_tx, stream_tx)) => {
+                                        Ok((port, app, terminate_tx, stream_tx)) => {
                                             let cnames = app.config.cnames.clone();
 
                                             let static_secret = StaticSecret::random_from_rng(OsRng);
@@ -1550,7 +1550,7 @@ impl OrdinaryApiServer {
                                             let app = Arc::new(WrappedOrdinaryAppServer {
                                                 port,
                                                 app,
-                                                kill_tx: kill_tx.clone(),
+                                                terminate_tx: terminate_tx.clone(),
                                                 stream_tx,
                                                 dh_keypair: (static_secret, public_key),
                                             });
@@ -1568,10 +1568,6 @@ impl OrdinaryApiServer {
 
                                             if killed_path.exists() && let Some(app_span) = app_span {
                                                 async {
-                                                    if let Err(err) = kill_tx.send(()) {
-                                                        tracing::error!(%err);
-                                                    }
-
                                                     if let Ok(since) = tokio::fs::read_to_string(killed_path).await {
                                                         tracing::info!(%since, "killed");
                                                     }

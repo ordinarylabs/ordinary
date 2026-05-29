@@ -248,10 +248,10 @@ pub async fn deploy(
         )
         .await
         {
-            Ok((port, app, kill_tx, stream_tx)) => {
+            Ok((port, app, terminate_tx, stream_tx)) => {
                 if let Some(wrapped_app) = apps.get(&domain) {
-                    if let Err(err) = wrapped_app.kill_tx.send(()) {
-                        tracing::error!(%err, "kill failed");
+                    if let Err(err) = wrapped_app.terminate_tx.send(()) {
+                        tracing::error!(%err, "terminate failed");
                     } else {
                         tracing::info!(
                             wrapped_app.port,
@@ -292,7 +292,7 @@ pub async fn deploy(
                 let app = Arc::new(WrappedOrdinaryAppServer {
                     port,
                     app,
-                    kill_tx,
+                    terminate_tx,
                     stream_tx,
                     dh_keypair: (static_secret, public_key),
                 });
@@ -575,10 +575,10 @@ pub async fn restart(
             )
             .await
             {
-                Ok((port, app, kill_tx, stream_tx)) => {
+                Ok((port, app, terminate_tx, stream_tx)) => {
                     if let Some(wrapped_app) = apps.get(&domain) {
-                        if let Err(err) = wrapped_app.kill_tx.send(()) {
-                            tracing::error!(%err, "kill failed");
+                        if let Err(err) = wrapped_app.terminate_tx.send(()) {
+                            tracing::error!(%err, "terminate failed");
                         } else {
                             tracing::info!(
                                 wrapped_app.port,
@@ -596,7 +596,7 @@ pub async fn restart(
                     let app = Arc::new(WrappedOrdinaryAppServer {
                         port,
                         app,
-                        kill_tx,
+                        terminate_tx,
                         stream_tx,
                         dh_keypair: (static_secret, public_key),
                     });
@@ -661,8 +661,8 @@ pub async fn erase(
         let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
-            if let Err(err) = wrapped_app.kill_tx.send(()) {
-                tracing::error!(%err, "kill failed");
+            if let Err(err) = wrapped_app.terminate_tx.send(()) {
+                tracing::error!(%err, "terminate failed");
             } else {
                 let erased_path = state.apps_dir.join(&domain).join("erased");
 
@@ -1045,7 +1045,7 @@ pub async fn start(
             let app_clone = app.clone();
 
             let (tx, rx) = oneshot::channel();
-            let (kill_tx, mut kill_rx) = tokio::sync::broadcast::channel::<()>(1);
+            let (terminate_tx, mut terminate_rx) = tokio::sync::broadcast::channel::<()>(1);
 
             let server_span = state.server_span.clone();
 
@@ -1207,7 +1207,7 @@ pub async fn start(
                         channel = channel_fut => channel,
                         socket = socket_fut => socket,
                         // todo: graceful shutdown open TCP connections
-                        _ = kill_rx.recv() => Err(anyhow!("killed")),
+                        _ = terminate_rx.recv() => Err(anyhow!("terminated")),
                     }
                 } else {
                     if let Err(err) = tx.send(0) {
@@ -1223,7 +1223,7 @@ pub async fn start(
                     tokio::select! {
                         channel = channel_fut => channel,
                         // todo: graceful shutdown open TCP connections
-                        _ = kill_rx.recv() => Err(anyhow!("killed")),
+                        _ = terminate_rx.recv() => Err(anyhow!("terminated")),
                     }
                 };
 
@@ -1328,7 +1328,7 @@ pub async fn start(
             }
 
             match rx.recv() {
-                Ok(port) => return Ok((port, app, kill_tx, stream_tx)),
+                Ok(port) => return Ok((port, app, terminate_tx, stream_tx)),
                 Err(err) => tracing::error!(?err, "failed to receive port"),
             }
         }
