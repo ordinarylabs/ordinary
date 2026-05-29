@@ -72,6 +72,21 @@ pub enum Accounts {
         #[command(subcommand)]
         recovery_codes: RecoveryCodes,
     },
+    /// delete account
+    Delete {
+        /// url where `orindaryd` is running
+        host: String,
+        /// name of your account with the host
+        account: String,
+
+        /// password for your existing account
+        #[arg(long)]
+        password: Option<String>,
+
+        /// 6 digit TOTP MFA code
+        #[arg(long)]
+        mfa: Option<String>,
+    },
     /// invite another user to a project
     Invite {
         /// name of the account to be invited & registered
@@ -438,6 +453,27 @@ impl Accounts {
                         Self::print_recovery_codes(&recovery_codes_str);
                     }
                 }
+            }
+            Self::Delete {
+                host,
+                account,
+                password,
+                mfa,
+            } => {
+                let client = OrdinaryApiClient::new(
+                    host,
+                    account,
+                    api_domain,
+                    accept_invalid_certs,
+                    crate::USER_AGENT,
+                    false,
+                )?;
+
+                // todo: pull from elsewhere if None
+                let password = password.to_owned().unwrap_or_default();
+                let mfa = mfa.to_owned().unwrap_or_default();
+
+                client.delete_account(&password, &mfa).await?;
             }
             Self::Invite {
                 account: their_account,

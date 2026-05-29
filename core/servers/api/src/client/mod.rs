@@ -272,6 +272,12 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::account::recovery_codes_reset(self, password, mfa_code).await
     }
 
+    /// delete API account
+    #[instrument(skip_all, err)]
+    pub async fn delete_account(&self, password: &str, mfa_code: &str) -> anyhow::Result<()> {
+        ops::account::delete(self, password, mfa_code).await
+    }
+
     /// invite API account
     #[instrument(skip(self), err)]
     pub async fn invite_api_account(

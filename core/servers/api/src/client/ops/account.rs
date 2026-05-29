@@ -704,7 +704,64 @@ pub async fn recovery_codes_reset(
     Ok(recovery_codes)
 }
 
-// todo: /accounts/delete/
+pub async fn delete(
+    api_client: &OrdinaryApiClient<'_>,
+    password: &str,
+    mfa_code: &str,
+) -> anyhow::Result<()> {
+    let correlation_id = api_client
+        .correlation_id
+        .unwrap_or(uuid::Uuid::new_v4())
+        .to_string();
+
+    let (password, _) = api_client.get_password_hash_and_domain(password);
+    let (mfa_code, _) = api_client.get_password_hash_and_domain(mfa_code);
+
+    let (state, delete_start_req) =
+        AuthClient::delete_account_start_req(api_client.account.as_bytes(), &password)?;
+
+    tracing::info!("delete starting...");
+    let res = api_client
+        .client
+        .post(format!("{}/v1/accounts/delete/start", api_client.addr))
+        .body(compress_zstd(&delete_start_req[..])?)
+        .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
+        .send()
+        .await?;
+
+    if !res.status().is_success() {
+        bail!("failed 'delete start' request. status: {}", res.status());
+    }
+
+    let delete_start_res = res.bytes().await?;
+
+    let delete_finish_req = AuthClient::delete_account_finish_req(
+        api_client.account.as_bytes(),
+        &password,
+        &mfa_code,
+        &state,
+        &delete_start_res,
+    )?;
+
+    tracing::info!("finishing delete...");
+    let res = api_client
+        .client
+        .post(format!("{}/v1/accounts/delete/finish", api_client.addr))
+        .body(compress_zstd(&delete_finish_req[..])?)
+        .header("Content-Encoding", "zstd")
+        .header("x-correlation-id", correlation_id.as_str())
+        .send()
+        .await?;
+
+    if !res.status().is_success() {
+        bail!("failed 'delete finish' request. status: {}", res.status());
+    }
+
+    tracing::info!("account deleted.");
+
+    Ok(())
+}
 
 pub async fn invite_account(
     api_client: &OrdinaryApiClient<'_>,

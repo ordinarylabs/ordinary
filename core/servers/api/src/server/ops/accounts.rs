@@ -861,11 +861,24 @@ pub async fn account_delete_start(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
 
-    span.in_scope(|| match state.auth.delete_account_start(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+    span.in_scope(|| {
+        if body.len() > 4 {
+            let account_len = body[0] as usize;
+            let raw_account = &body[1..=account_len];
+            if let Ok(raw_account_str) = std::str::from_utf8(raw_account)
+                && raw_account_str == "root"
+            {
+                tracing::error!("cannot delete root user");
+                return (StatusCode::FORBIDDEN, "cannot delete root user").into_response();
+            }
+        }
+
+        match state.auth.delete_account_start(body) {
+            Ok(v) => (StatusCode::OK, v).into_response(),
+            Err(err) => {
+                tracing::error!(%err);
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            }
         }
     })
 }
@@ -889,11 +902,24 @@ pub async fn account_delete_finish(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth");
 
-    span.in_scope(|| match state.auth.delete_account_finish(body) {
-        Ok(()) => StatusCode::OK,
-        Err(err) => {
-            tracing::error!(%err);
-            StatusCode::INTERNAL_SERVER_ERROR
+    span.in_scope(|| {
+        if body.len() > 4 {
+            let account_len = body[0] as usize;
+            let raw_account = &body[1..=account_len];
+            if let Ok(raw_account_str) = std::str::from_utf8(raw_account)
+                && raw_account_str == "root"
+            {
+                tracing::error!("cannot delete root user");
+                return (StatusCode::FORBIDDEN, "cannot delete root user").into_response();
+            }
+        }
+
+        match state.auth.delete_account_finish(body) {
+            Ok(()) => StatusCode::OK.into_response(),
+            Err(err) => {
+                tracing::error!(%err);
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            }
         }
     })
 }

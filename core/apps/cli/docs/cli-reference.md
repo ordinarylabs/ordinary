@@ -48,6 +48,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary accounts mfa lost`↴](#ordinary-accounts-mfa-lost)
 * [`ordinary accounts recovery-codes`↴](#ordinary-accounts-recovery-codes)
 * [`ordinary accounts recovery-codes reset`↴](#ordinary-accounts-recovery-codes-reset)
+* [`ordinary accounts delete`↴](#ordinary-accounts-delete)
 * [`ordinary accounts invite`↴](#ordinary-accounts-invite)
 * [`ordinary accounts current`↴](#ordinary-accounts-current)
 * [`ordinary accounts list`↴](#ordinary-accounts-list)
@@ -633,6 +634,7 @@ manage accounts connected to `ordinaryd`
 * `password` — password management
 * `mfa` — MFA management
 * `recovery-codes` — recovery code management
+* `delete` — delete account
 * `invite` — invite another user to a project
 * `current` — display info for current account
 * `list` — list all logged in accounts
@@ -808,6 +810,24 @@ reset recovery codes
 ###### **Options:**
 
 * `--password <PASSWORD>` — account password
+* `--mfa <MFA>` — 6 digit TOTP MFA code
+
+
+
+## `ordinary accounts delete`
+
+delete account
+
+**Usage:** `ordinary accounts delete [OPTIONS] <HOST> <ACCOUNT>`
+
+###### **Arguments:**
+
+* `<HOST>` — url where `orindaryd` is running
+* `<ACCOUNT>` — name of your account with the host
+
+###### **Options:**
+
+* `--password <PASSWORD>` — password for your existing account
 * `--mfa <MFA>` — 6 digit TOTP MFA code
 
 
