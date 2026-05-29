@@ -12,6 +12,7 @@ rust-version.workspace = true
 description = "Built static assets for Ordinary"
 readme = "README.md"
 categories = []
+include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md"]
 
 [dependencies]
 
