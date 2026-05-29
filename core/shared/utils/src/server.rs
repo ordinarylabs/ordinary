@@ -356,6 +356,7 @@ pub fn acme_task(
     });
 }
 
+#[allow(clippy::too_many_lines)]
 pub fn redirect_service<H, T, S>(
     span_clone: Span,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,

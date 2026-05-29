@@ -15,6 +15,7 @@ use ordinary_config::{HttpCache, HttpEtagAlgorithm, XXH3Variation};
 use std::hash::Hasher;
 use time::UtcDateTime;
 
+#[allow(clippy::similar_names)]
 pub async fn http_cache_middleware(
     last_modified: UtcDateTime,
     req_headers: HeaderMap,

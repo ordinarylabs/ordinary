@@ -11,7 +11,7 @@ pub fn read_mem(caller: &mut Caller<'_, WasiCtx>, ptr: i32, buf: &mut [u8]) -> a
         bail!("no mem");
     };
 
-    mem.read(caller.as_context_mut(), ptr as usize, buf)?;
+    mem.read(caller.as_context_mut(), usize::try_from(ptr)?, buf)?;
     Ok(())
 }
 
@@ -38,15 +38,22 @@ pub fn write_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64> 
         return None;
     };
 
-    match mem.write(caller.as_context_mut(), ptr as usize, bytes) {
-        Ok(()) => {}
-        Err(_) => return None,
-    }
-
-    let ptr64 = i64::from(ptr) << 32;
-    let Ok(len64) = i64::try_from(len) else {
+    let Ok(usize_ptr) = usize::try_from(ptr) else {
         return None;
     };
 
-    Some(ptr64 | len64)
+    if mem
+        .write(caller.as_context_mut(), usize_ptr, bytes)
+        .is_err()
+    {
+        return None;
+    }
+
+    let i64_ptr = i64::from(ptr) << 32;
+
+    let Ok(i64_len) = i64::try_from(len) else {
+        return None;
+    };
+
+    Some(i64_ptr | i64_len)
 }
