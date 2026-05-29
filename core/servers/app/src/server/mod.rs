@@ -1950,7 +1950,7 @@ impl OrdinaryAppServer {
         stream: TokioIo<TlsStream<TcpStream>>,
         signal_tx: &Sender<()>,
         close_rx: &Receiver<()>,
-        terminate_rx: Option<&mut Receiver<u8>>,
+        terminate_rx: Option<&mut Receiver<bool>>,
     ) {
         let hyper_service = hyper::service::service_fn(move |request: Request<Incoming>| {
             let mut tower_service = Extension(ConnectInfo(addr)).layer(tower_service.clone());
@@ -2020,7 +2020,7 @@ impl OrdinaryAppServer {
         default_rustls_config: Arc<ServerConfig>,
         signal_tx: &Sender<()>,
         close_rx: &Receiver<()>,
-        terminate_rx: Option<&mut Receiver<u8>>,
+        terminate_rx: Option<&mut Receiver<bool>>,
     ) -> anyhow::Result<()> {
         if is_tls_alpn_challenge(&start_handshake.client_hello()) {
             acme_span.in_scope(|| tracing::info!(evt = %"validation", "TLS-ALPN-01"));

@@ -360,7 +360,7 @@ pub(crate) fn check_ordinary_auth(
 pub struct WrappedOrdinaryAppServer {
     port: u16,
     app: Arc<OrdinaryAppServer>,
-    terminate_tx: Sender<u8>,
+    terminate_tx: Sender<bool>,
     stream_tx: tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
     dh_keypair: (StaticSecret, PublicKey),
 }
