@@ -5312,6 +5312,7 @@ dependencies = [
  "ordinary-template",
  "ordinary-types",
  "ordinary-utils",
+ "parking_lot",
  "rand_chacha 0.10.0",
  "regex",
  "reqwest",

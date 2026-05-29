@@ -453,50 +453,39 @@ pub async fn kill(
         };
 
         let mut config = None;
-        let mut apps = state.apps.write().await;
+        let apps = state.apps.read().await;
 
         if let Some(wrapped_app) = apps.get(&domain) {
-            if let Err(err) = wrapped_app.kill_tx.send(()) {
-                tracing::error!(%err, "kill failed");
-            } else {
-                let killed_path = state.apps_dir.join(&domain).join("killed");
+            let killed_path = state.apps_dir.join(&domain).join("killed");
 
-                match tokio::fs::File::create(&killed_path).await {
-                    Ok(mut killed_file) => {
-                        let Ok(content) = UtcDateTime::now().format(LOG_FILE_FORMAT) else {
-                            tracing::error!("failed to format date");
-                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                        };
+            match tokio::fs::File::create(&killed_path).await {
+                Ok(mut killed_file) => {
+                    let Ok(content) = UtcDateTime::now().format(LOG_FILE_FORMAT) else {
+                        tracing::error!("failed to format date");
+                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                    };
 
-                        if let Err(err) = killed_file.write_all(content.as_bytes()).await {
-                            tracing::error!(%err);
-                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                        }
-
-                        if let Err(err) = killed_file.flush().await {
-                            tracing::error!(%err);
-                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                        }
+                    if let Err(err) = killed_file.write_all(content.as_bytes()).await {
+                        tracing::error!(%err);
+                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                     }
-                    Err(err) => {
+
+                    if let Err(err) = killed_file.flush().await {
                         tracing::error!(%err);
                         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                     }
                 }
-
-                config = Some(wrapped_app.app.config.clone());
-            }
-        }
-
-        if let Some(config) = config {
-            if let Some(cnames) = &config.cnames {
-                for cname in cnames {
-                    apps.remove(cname);
+                Err(err) => {
+                    tracing::error!(%err);
+                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 }
             }
 
-            apps.remove(&config.domain);
+            wrapped_app.app.set_killed(true);
+            config = Some(wrapped_app.app.config.clone());
+        }
 
+        if let Some(config) = config {
             tracing::info!(
                 version = %config.version,
                 "killed"

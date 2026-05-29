@@ -1605,10 +1605,12 @@ impl OrdinaryApiServer {
                         }
                     },
                     Err(err) => {
-                        if let Some(path_str) = config_path.to_str() {
-                            tracing::warn!(%err, path = path_str, "failed to read config file");
-                        } else {
-                            tracing::warn!(%err, "failed to read config file");
+                        if !entry.path().join("erased").exists() {
+                            if let Some(path_str) = config_path.to_str() {
+                                tracing::warn!(%err, path = path_str, "failed to read config file");
+                            } else {
+                                tracing::warn!(%err, "failed to read config file");
+                            }
                         }
                     }
                 }

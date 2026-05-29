@@ -60,6 +60,8 @@ blake2.workspace = true
 regex.workspace = true
 url.workspace = true
 
+parking_lot.workspace = true
+
 tokio-rustls.workspace = true
 tower-service.workspace = true
 

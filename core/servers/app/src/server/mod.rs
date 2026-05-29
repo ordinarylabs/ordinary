@@ -86,6 +86,7 @@ use ordinary_utils::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
     get_host, redirect_service, response_for_panic, rustls_server_config,
 };
+use parking_lot::RwLock;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use regex::Regex;
 use std::fmt::Debug;
@@ -184,9 +185,21 @@ struct OrdinaryAppServerState {
     html_asset_reporting_endpoints: (HeaderName, HeaderValue),
 
     secure_cookies: bool,
+
+    is_killed: Arc<RwLock<bool>>,
 }
 
 impl OrdinaryAppServer {
+    #[must_use]
+    pub fn get_is_killed(&self) -> bool {
+        *self.state.is_killed.read()
+    }
+
+    pub fn set_killed(&self, val: bool) {
+        let mut lock = self.state.is_killed.write();
+        *lock = val;
+    }
+
     pub async fn validate_cnames(config: &OrdinaryConfig) -> anyhow::Result<()> {
         let domain = &config.domain;
 
@@ -601,6 +614,7 @@ impl OrdinaryAppServer {
                 config.domain,
             );
 
+            let is_killed = Arc::new(RwLock::new(false));
             let config = Arc::new(config);
 
             let state = Arc::new(OrdinaryAppServerState {
@@ -621,6 +635,7 @@ impl OrdinaryAppServer {
                     HeaderName::from_static("reporting-endpoints"),
                     HeaderValue::from_str(reporting_endpoints.as_str())?,
                 ),
+                is_killed: is_killed.clone(),
             });
 
             let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
@@ -1323,6 +1338,27 @@ impl OrdinaryAppServer {
                     ),
                 ));
             }
+
+            let is_killed_clone = is_killed.clone();
+
+            service = service.layer(ServiceBuilder::new().layer(
+                ValidateRequestHeaderLayer::custom(move |_: &mut Request<_>| -> Result<(), Response<_>> {
+                    let lock = is_killed_clone.read();
+
+                    if *lock {
+                        Err((
+                            StatusCode::SERVICE_UNAVAILABLE,
+                            [
+                                (CONTENT_TYPE, "text/html")
+                            ],
+                            "<h1>503 Service Unavailable</h1>"
+                        ).into_response())
+                    } else {
+                        Ok(())
+                    }
+                })
+            ));
+
 
             service = service.layer(
                 ServiceBuilder::new()
