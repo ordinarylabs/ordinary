@@ -121,6 +121,7 @@ exceptions = [
     { allow = ["AGPL-3.0-only"], crate = "ordinary-monitor" },
     { allow = ["AGPL-3.0-only"], crate = "ordinary-template" },
     { allow = ["AGPL-3.0-only"], crate = "ordinary-utils" },
+    { allow = ["AGPL-3.0-only"], crate = "ordinary-assets" },
     { allow = ["AGPL-3.0-only"], crate = "ordinary-config" },
     { allow = ["AGPL-3.0-only"], crate = "ordinary-types" },
     { allow = ["AGPL-3.0-only"], crate = "ordinary-storage" },

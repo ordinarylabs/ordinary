@@ -31,6 +31,7 @@ cargo publish -p ordinary-doctor --allow-dirty --no-verify
 
 cargo publish -p ordinary-monitor --allow-dirty --no-verify
 cargo publish -p ordinary-utils --allow-dirty --no-verify
+cargo publish -p ordinary-assets --allow-dirty --no-verify
 
 cargo publish -p ordinary-auth --allow-dirty --no-verify
 cargo publish -p ordinary-storage --allow-dirty --no-verify
