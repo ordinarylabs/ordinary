@@ -36,7 +36,7 @@ const HOOKS_POSTS_SRC_MAIN_RS: &[u8] = include_bytes!(concat!(
 
 const HOOKS_POSTS_CARGO_TOML: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/static/project/hooks/posts/Cargo.toml"
+    "/static/project/hooks/posts/Freight.toml"
 ));
 
 const TMP_CSS: &[u8] = include_bytes!(concat!(

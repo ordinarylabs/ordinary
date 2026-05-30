@@ -710,7 +710,7 @@ impl OrdinaryAppServer {
 
                                 #[cfg(not(tracing_unstable))]
                                 {
-                                    match event.level.as_ref() {
+                                    match event.lvl.as_ref() {
                                         "TRACE" => tracing::trace!(evt = debug(&event)),
                                         "DEBUG" => tracing::debug!(evt = debug(&event)),
                                         "INFO" => tracing::info!(evt = debug(&event)),

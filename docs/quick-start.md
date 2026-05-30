@@ -31,7 +31,7 @@ cargo install --path Ordinary/core/apps/cli/ --debug
 
 ```sh
 ## ordinary CLI
-cargo install ordinary@0.6.0-pre.9
+cargo install ordinary@0.6.0-pre.13
 ```
 
 ## Install Components

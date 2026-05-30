@@ -8,8 +8,8 @@ set -e
 set -x
 
 # generate docs
-cargo run -p ordinary --features docs
-cargo run -p ordinaryd --features docs
+#cargo run -p ordinary --features docs
+#cargo run -p ordinaryd --features docs
 
 # add licence and copyright header to files
 #reuse annotate \

@@ -16,7 +16,7 @@ license.workspace = true
 description = "Application server for Ordinary"
 readme = "README.md"
 categories = []
-include = ["/src", "LICENSE", "README.md", "SECURITY.md"]
+include = ["/src", "LICENSE", "README.md", "SECURITY.md", "build.rs"]
 
 [features]
 default = ["server", "client"]

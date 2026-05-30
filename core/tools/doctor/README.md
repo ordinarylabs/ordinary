@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 # Ordinary Doctor
 
-[![crates.io](https://img.shields.io/crates/v/ordinary-doctor.svg)](https://crates.io/crates/ordinary-doctor/0.6.0-pre.9)
-[![docs.rs](https://img.shields.io/docsrs/ordinary-doctor/0.6.0-pre.9)](https://docs.rs/ordinary-doctor/0.6.0-pre.9)
-[![dependency status](https://deps.rs/crate/ordinary-doctor/0.6.0-pre.9/status.svg)](https://deps.rs/crate/ordinary-doctor/0.6.0-pre.9)
+[![crates.io](https://img.shields.io/crates/v/ordinary-doctor.svg)](https://crates.io/crates/ordinary-doctor/0.6.0-pre.13)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-doctor/0.6.0-pre.13)](https://docs.rs/ordinary-doctor/0.6.0-pre.13)
+[![dependency status](https://deps.rs/crate/ordinary-doctor/0.6.0-pre.13/status.svg)](https://deps.rs/crate/ordinary-doctor/0.6.0-pre.13)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 System check tool for Ordinary.

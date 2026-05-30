@@ -17,6 +17,8 @@ description = "Project manipulation tool for Ordinary"
 readme = "README.md"
 categories = []
 
+include = ["/static", "/src", "LICENSE", "README.md"]
+
 [dependencies]
 ordinary-config.workspace = true
 ordinary-types.workspace = true
