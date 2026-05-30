@@ -113,6 +113,9 @@ impl OrdinaryWriter {
             let ttl_str = ttl_str.as_str();
 
             let filtered = entries.flatten().filter_map(|entry| {
+                // todo: this deletes logs in the log file with a created date, which are newer than the file name
+                // todo: another option might be to sort and then delete only up to the one just before the last
+                // todo: that meets the `file_str < ttl_str` criteria.
                 if let Some(file_str) = entry.file_name().to_str()
                     && file_str < ttl_str
                 {
