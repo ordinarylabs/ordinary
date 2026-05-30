@@ -286,8 +286,8 @@ pub struct AppApi {
     pub insecure_cookies: bool,
 
     /// max period of time logs are stored
-    #[arg(long, default_value_t = 3)]
-    pub log_ttl_days: u16,
+    #[arg(long, default_value_t = 72)]
+    pub log_ttl_hours: u16,
 
     /// max size (in bytes) per log file
     #[arg(long, default_value_t = 10_000_000)]
@@ -403,7 +403,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
         }
 
         if let Some(AppApi {
-            log_ttl_days: _,
+            log_ttl_hours,
             log_rotation_file_size,
             log_rotation_mins,
             ..
@@ -416,6 +416,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
                 cli.global_args.journald_logs,
                 &logs_dir,
                 filter,
+                *log_ttl_hours,
                 *log_rotation_mins,
                 usize::try_from(*log_rotation_file_size)?,
                 LOG_FILE_FORMAT,

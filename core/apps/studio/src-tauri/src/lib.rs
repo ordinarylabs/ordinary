@@ -918,7 +918,7 @@ pub fn run() {
                 log_headers: true,
                 log_ips: false,
                 redacted_header_hash: "none".to_string(),
-                log_ttl_days: 3,
+                log_ttl_hours: 72,
                 log_rotation_file_size: 10_000_000,
                 log_rotation_mins: 60,
             },

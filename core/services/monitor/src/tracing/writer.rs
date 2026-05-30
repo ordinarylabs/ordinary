@@ -13,6 +13,8 @@ pub struct OrdinaryWriter {
     rotation_file_size: usize,
     date_format: &'static [BorrowedFormatItem<'static>],
 
+    ttl_hours: u16,
+
     file: File,
     size: usize,
     cutoff: i64,
@@ -24,10 +26,13 @@ impl OrdinaryWriter {
     pub fn new(
         logs_dir: &Path,
         domain: &str,
+        ttl_hours: u16,
         rotation_mins: u16,
         rotation_file_size: usize,
         date_format: &'static [BorrowedFormatItem<'static>],
     ) -> anyhow::Result<Self> {
+        let now = UtcDateTime::now();
+
         let dir = logs_dir.join(domain);
         create_dir_all(&dir)?;
 
@@ -62,7 +67,7 @@ impl OrdinaryWriter {
                 path.clone(),
             )
         } else {
-            let now = UtcDateTime::now().truncate_to_second();
+            let now = now.truncate_to_second();
             let path = dir.join(now.format(date_format)?);
             let file = File::create(&path)?;
 
@@ -75,23 +80,52 @@ impl OrdinaryWriter {
 
         let size = usize::try_from(file.metadata()?.len())?;
 
-        Ok(Self {
+        let writer = Self {
             rotation_mins,
             rotation_file_size,
             date_format,
+
+            ttl_hours,
 
             file,
             size,
             cutoff: cutoff.unix_timestamp(),
             dir: dir.clone(),
             path,
-        })
+        };
+
+        writer.clean_up(now)?;
+        Ok(writer)
     }
 
     pub fn erase(&mut self) -> anyhow::Result<()> {
         self.file = File::create("/tmp/ordinary")?;
         remove_dir_all(&self.dir)?;
 
+        Ok(())
+    }
+
+    fn clean_up(&self, now: UtcDateTime) -> io::Result<()> {
+        let entries = std::fs::read_dir(&self.dir)?;
+        let ttl = now - Duration::hours(i64::from(self.ttl_hours));
+
+        if let Ok(ttl_str) = ttl.format(&self.date_format) {
+            let ttl_str = ttl_str.as_str();
+
+            let filtered = entries.flatten().filter_map(|entry| {
+                if let Some(file_str) = entry.file_name().to_str()
+                    && file_str < ttl_str
+                {
+                    Some(self.dir.join(file_str))
+                } else {
+                    None
+                }
+            });
+
+            for file_name in filtered {
+                std::fs::remove_file(&file_name)?;
+            }
+        }
         Ok(())
     }
 }
@@ -150,6 +184,8 @@ impl io::Write for OrdinaryWriter {
                 self.path = new_path;
 
                 std::fs::remove_file(&old_path)?;
+
+                self.clean_up(now)?;
             }
         }
 

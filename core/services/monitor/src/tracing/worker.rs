@@ -85,6 +85,7 @@ pub struct OrdinaryWorker {
 
     logs_dir: PathBuf,
 
+    ttl_hours: u16,
     rotation_mins: u16,
     rotation_file_size: usize,
     date_format: &'static [BorrowedFormatItem<'static>],
@@ -104,6 +105,7 @@ impl OrdinaryWorker {
         stdio: bool,
         stored: bool,
         logs_dir: PathBuf,
+        ttl_hours: u16,
         rotation_mins: u16,
         rotation_file_size: usize,
         date_format: &'static [BorrowedFormatItem<'static>],
@@ -115,6 +117,7 @@ impl OrdinaryWorker {
         let system_writer = OrdinaryWriter::new(
             &logs_dir,
             "system",
+            ttl_hours,
             rotation_mins,
             rotation_file_size,
             date_format,
@@ -124,6 +127,7 @@ impl OrdinaryWorker {
             stdio,
             stored,
             logs_dir,
+            ttl_hours,
             rotation_mins,
             rotation_file_size,
             date_format,
@@ -167,6 +171,7 @@ impl OrdinaryWorker {
         match OrdinaryWriter::new(
             &self.logs_dir,
             domain,
+            self.ttl_hours,
             self.rotation_mins,
             self.rotation_file_size,
             self.date_format,
