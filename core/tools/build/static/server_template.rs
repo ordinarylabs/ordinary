@@ -127,11 +127,13 @@ mod filters {
     }
 }
 
+#[link(wasm_import_module = "env")]
 unsafe extern "C" {
     fn host_get_input() -> i64;
     fn host_set_output(ptr: i32, len: i32) -> i32;
 }
 
+#[link(wasm_import_module = "env")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn alloc(len: usize) -> *mut u8 {
     let mut buf: Vec<u8> = Vec::with_capacity(len);
