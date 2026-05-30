@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 # Ordinary CLI
 
-[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.6.0-pre.13)
-[![docs.rs](https://img.shields.io/docsrs/ordinary/0.6.0-pre.13)](https://docs.rs/ordinary/0.6.0-pre.13)
-[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.13/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.13)
+[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.6.0-pre.14)
+[![docs.rs](https://img.shields.io/docsrs/ordinary/0.6.0-pre.14)](https://docs.rs/ordinary/0.6.0-pre.14)
+[![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.14/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.14)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Command line tools for Ordinary.
@@ -40,7 +40,7 @@ cargo install --path Ordinary/core/apps/cli/ --debug
 
 ```sh
 ## ordinary CLI
-cargo install ordinary@0.6.0-pre.13
+cargo install ordinary@0.6.0-pre.14
 ```
 
 ## Setup
