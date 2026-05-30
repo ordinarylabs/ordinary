@@ -11,7 +11,7 @@ use std::env::home_dir;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::time::SystemTime;
+use time::UtcDateTime;
 use uuid::Uuid;
 
 #[derive(Subcommand, Debug)]
@@ -27,6 +27,11 @@ pub enum Utils {
         /// unit of time
         #[arg(short, long, default_value = "seconds")]
         unit: Time,
+        /// formatting (uses `time` crate <https://time-rs.github.io/book/api/format-description.html>)
+        ///
+        /// i.e. `"[year]/[month]/[day] [hour]:[minute]:[second]"`
+        #[arg(short, long)]
+        fmt: Option<String>,
     },
     /// utilities for managing HTML files
     Html {
@@ -120,18 +125,41 @@ pub enum Exif {
 }
 
 impl Utils {
-    #[allow(clippy::redundant_else)]
+    #[allow(clippy::redundant_else, clippy::too_many_lines)]
     pub fn handle(&self) -> anyhow::Result<()> {
         match self {
             Self::Uuid { v } => match v {
                 UuidVersion::V4 => println!("{}", Uuid::new_v4()),
                 UuidVersion::V7 => println!("{}", Uuid::now_v7()),
             },
-            Self::Timestamp { unit } => {
-                let timestamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?;
+            Self::Timestamp { unit, fmt } => {
+                let mut timestamp = UtcDateTime::now();
 
-                match unit {
-                    Time::Seconds => println!("{}", timestamp.as_secs()),
+                timestamp = match unit {
+                    Time::Seconds => timestamp.truncate_to_second(),
+                    Time::Millis => timestamp.truncate_to_millisecond(),
+                    Time::Micros => timestamp.truncate_to_microsecond(),
+                    Time::Nanos => timestamp,
+                };
+
+                if let Some(fmt) = fmt {
+                    let format_desc = time::format_description::parse(fmt)?;
+                    let formatted = timestamp.format(&format_desc)?;
+                    println!("{formatted}");
+                } else {
+                    let secs = timestamp.unix_timestamp();
+                    let nanos = timestamp.unix_timestamp_nanos();
+
+                    match unit {
+                        Time::Seconds => println!("{secs}"),
+                        Time::Millis => {
+                            println!("{}", (secs * 1000) + (i64::try_from(nanos)? / 1000 / 1000));
+                        }
+                        Time::Micros => {
+                            println!("{}", (secs * 1000 * 1000) + (i64::try_from(nanos)? / 1000));
+                        }
+                        Time::Nanos => println!("{nanos}"),
+                    }
                 }
             }
             Self::Html { html } => match html {

@@ -240,9 +240,9 @@ start the app, locally
 * `--insecure-cookies` — run with insecure cookies
 
   Default value: `false`
-* `--log-ttl-days <LOG_TTL_DAYS>` — max period of time logs are stored
+* `--log-ttl-hours <LOG_TTL_HOURS>` — max period of time logs are stored
 
-  Default value: `3`
+  Default value: `72`
 * `--log-rotation-file-size <LOG_ROTATION_FILE_SIZE>` — max size (in bytes) per log file
 
   Default value: `10000000`
@@ -1300,8 +1300,11 @@ generate a UNIX timestamp for the current time (i.e. `date +%s`)
 
   Default value: `seconds`
 
-  Possible values: `seconds`
+  Possible values: `seconds`, `millis`, `micros`, `nanos`
 
+* `-f`, `--fmt <FMT>` — formatting (uses `time` crate <https://time-rs.github.io/book/api/format-description.html>)
+
+   i.e. `"[year]/[month]/[day] [hour]:[minute]:[second]"`
 
 
 
