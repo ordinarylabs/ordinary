@@ -76,22 +76,9 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 
 ### Install
 
-Rust and WebAssembly components.
-
-```sh
-## rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-```
-
-`ordinary` CLI.
-
-```sh
-## ordinary CLI
-cargo install ordinary@0.6.0-pre.14
-
-## system components
-oridnary doctor --fix wasm,wasm-opt,exiftool
-```
+- [rust](https://rust-lang.org/tools/install/)
+- [CLI](core/apps/cli/README.md#Installation)
+- [daemon](core/apps/daemon/README.md#Installation)
 
 ### Build
 
@@ -109,7 +96,7 @@ View at <http://localhost:8080>.
 
 ### Help
 
-Run the help command to see what other flags can be set (e.g. `--stdio-logs`).
+Run the help command to see what other flags can be set.
 
 ```sh
 ordinary start --help

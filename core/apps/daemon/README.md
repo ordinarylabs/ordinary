@@ -35,8 +35,10 @@ cargo install --path Ordinary/core/apps/daemon/
 ### crates.io
 
 ```sh
-## ordinary daemon
 cargo install ordinaryd@0.6.0-pre.14
+
+## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
+cargo binstall ordinaryd@0.6.0-pre.14
 ```
 
 ## Quick Start

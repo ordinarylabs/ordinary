@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 [![dependency status](https://deps.rs/crate/ordinary/0.6.0-pre.14/status.svg)](https://deps.rs/crate/ordinary/0.6.0-pre.14)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
-Command line tools for Ordinary.
+Command line interface for Ordinary.
 
 The Ordinary CLI is built with [Clap](https://docs.rs/clap/latest/clap/).
 
@@ -41,6 +41,9 @@ cargo install --path Ordinary/core/apps/cli/ --debug
 ```sh
 ## ordinary CLI
 cargo install ordinary@0.6.0-pre.14
+
+## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
+cargo binstall ordinary@0.6.0-pre.14
 ```
 
 ## Setup
