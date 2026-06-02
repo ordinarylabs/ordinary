@@ -92,23 +92,41 @@ pub(crate) fn before_all(config: &OrdinaryConfig, project: &Path) -> anyhow::Res
 pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> {
     tracing::info!("building...");
 
+    let config = OrdinaryConfig::get(".")?;
+    config.validate()?;
+
     let bin_path = home_dir()
         .expect("home dir doesn't exist")
         .join(".ordinary")
         .join("bin");
 
     let wasm_opt_path = bin_path.join("wasm-opt");
-
-    if !wasm_opt_path.exists() {
-        tracing::warn!(
-            "wasm-opt not installed at {} (built WASM modules will not be further optimized) - for install, run `ordinary doctor --fix wasm-opt`",
-            wasm_opt_path.display()
-        );
-    }
-
     let exiftool_path = bin_path.join("exiftool").join("exiftool");
 
-    if !exiftool_path.exists() {
+    let has_wasm = !config.templates.as_ref().unwrap_or(&vec![]).is_empty()
+        && !config.actions.as_ref().unwrap_or(&vec![]).is_empty();
+
+    if has_wasm {
+        let output = Command::new("cargo").arg("--version").output()?;
+
+        if !output.status.success() {
+            tracing::error!(
+                "Rust does not appear to be installed. - for install, run `ordinary doctor --fix rust`",
+            );
+            bail!(
+                "Rust does not appear to be installed. - for install, run `ordinary doctor --fix rust`"
+            );
+        }
+
+        if !wasm_opt_path.exists() {
+            tracing::warn!(
+                "wasm-opt not installed at {} (built WASM modules will not be further optimized) - for install, run `ordinary doctor --fix wasm-opt`",
+                wasm_opt_path.display()
+            );
+        }
+    }
+
+    if !exiftool_path.exists() && config.assets.is_some() {
         tracing::warn!(
             "exiftool not installed at {} (images won't be stripped prior to upload) - for install, run `ordinary doctor --fix exiftool`",
             exiftool_path.display()
@@ -120,9 +138,6 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
     let path = Path::new(path);
     set_current_dir(path)?;
     let project_dir = current_dir()?;
-
-    let config = OrdinaryConfig::get(".")?;
-    config.validate()?;
 
     before_all(&config, path)?;
 
