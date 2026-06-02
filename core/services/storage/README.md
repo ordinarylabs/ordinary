@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 # Ordinary Storage
 
-[![crates.io](https://img.shields.io/crates/v/ordinary-storage.svg)](https://crates.io/crates/ordinary-storage/0.6.0-pre.14)
-[![docs.rs](https://img.shields.io/docsrs/ordinary-storage/0.6.0-pre.14)](https://docs.rs/ordinary-storage/0.6.0-pre.14)
-[![dependency status](https://deps.rs/crate/ordinary-storage/0.6.0-pre.14/status.svg)](https://deps.rs/crate/ordinary-storage/0.6.0-pre.14)
+[![crates.io](https://img.shields.io/crates/v/ordinary-storage.svg)](https://crates.io/crates/ordinary-storage/0.6.0)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-storage/0.6.0)](https://docs.rs/ordinary-storage/0.6.0)
+[![dependency status](https://deps.rs/crate/ordinary-storage/0.6.0/status.svg)](https://deps.rs/crate/ordinary-storage/0.6.0)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Storage for Ordinary.

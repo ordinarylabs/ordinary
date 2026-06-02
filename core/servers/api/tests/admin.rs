@@ -26,7 +26,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
 
     let environment_dir = Path::new(".ordinary").join("environments").join("test");
 
-    if std::fs::read_dir(&environment_dir).is_ok() {
+    if environment_dir.exists() {
         std::fs::remove_dir_all(&environment_dir)?;
     }
 

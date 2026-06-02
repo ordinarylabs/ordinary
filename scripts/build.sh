@@ -27,33 +27,31 @@ platform=$(rustc -vV | sed -n 's|host: ||p')
 mkdir -p release
 
 # ordinary (cli)
-zip -r release/ordinary-"$platform".zip target/release/ordinary
+cp target/release/ordinary release/ordinary-"$platform"
+zip -r release/ordinary-"$platform".zip release/ordinary-"$platform"
 openssl dgst -sha256 -out release/ordinary-"$platform".zip.sha256 release/ordinary-"$platform".zip
-
-zip -r release/ordinary-x86_64-unknown-linux-gnu.zip target/x86_64-unknown-linux-gnu/release/ordinary
-openssl dgst -sha256 -out release/ordinary-x86_64-unknown-linux-gnu.zip.sha256 release/ordinary-x86_64-unknown-linux-gnu.zip
-
-zip -r release/ordinary-aarch64-unknown-linux-gnu.zip target/aarch64-unknown-linux-gnu/release/ordinary
-openssl dgst -sha256 -out release/ordinary-aarch64-unknown-linux-gnu.zip.sha256 release/ordinary-aarch64-unknown-linux-gnu.zip
-
-zip -r release/ordinary-x86_64-unknown-linux-musl.zip target/x86_64-unknown-linux-musl/release/ordinary
-openssl dgst -sha256 -out release/ordinary-x86_64-unknown-linux-musl.zip.sha256 release/ordinary-x86_64-unknown-linux-musl.zip
-
-zip -r release/ordinary-aarch64-unknown-linux-musl.zip target/aarch64-unknown-linux-musl/release/ordinary
-openssl dgst -sha256 -out release/ordinary-aarch64-unknown-linux-musl.zip.sha256 release/ordinary-aarch64-unknown-linux-musl.zip
+rm release/ordinary-"$platform"
 
 # ordinaryd (daemon)
+cp target/release/ordinaryd release/ordinaryd-"$platform"
 zip -r release/ordinaryd-"$platform".zip target/release/ordinaryd
 openssl dgst -sha256 -out release/ordinaryd-"$platform".zip.sha256 release/ordinaryd-"$platform".zip
+rm release/ordinaryd-"$platform"
 
-zip -r release/ordinaryd-x86_64-unknown-linux-gnu.zip target/x86_64-unknown-linux-gnu/release/ordinaryd
-openssl dgst -sha256 -out release/ordinaryd-x86_64-unknown-linux-gnu.zip.sha256 release/ordinaryd-x86_64-unknown-linux-gnu.zip
+# ordinary (cli)
+for platform in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+do
+  cp target/"$platform"/release/ordinary release/ordinary-"$platform"
+  zip -r release/ordinary-"$platform".zip release/ordinary-"$platform"
+  openssl dgst -sha256 -out release/ordinary-"$platform".zip.sha256 release/ordinary-"$platform".zip
+  rm release/ordinary-"$platform"
+done
 
-zip -r release/ordinaryd-aarch64-unknown-linux-gnu.zip target/aarch64-unknown-linux-gnu/release/ordinaryd
-openssl dgst -sha256 -out release/ordinaryd-aarch64-unknown-linux-gnu.zip.sha256 release/ordinaryd-aarch64-unknown-linux-gnu.zip
-
-zip -r release/ordinaryd-x86_64-unknown-linux-musl.zip target/x86_64-unknown-linux-musl/release/ordinaryd
-openssl dgst -sha256 -out release/ordinaryd-x86_64-unknown-linux-musl.zip.sha256 release/ordinaryd-x86_64-unknown-linux-musl.zip
-
-zip -r release/ordinaryd-aarch64-unknown-linux-musl.zip target/aarch64-unknown-linux-musl/release/ordinaryd
-openssl dgst -sha256 -out release/ordinaryd-aarch64-unknown-linux-musl.zip.sha256 release/ordinaryd-aarch64-unknown-linux-musl.zip
+# ordinaryd (daemon)
+for platform in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+do
+  cp target/"$platform"/release/ordinaryd release/ordinaryd-"$platform"
+  zip -r release/ordinaryd-"$platform".zip release/ordinaryd-"$platform"
+  openssl dgst -sha256 -out release/ordinaryd-"$platform".zip.sha256 release/ordinaryd-"$platform".zip
+  rm release/ordinaryd-"$platform"
+done

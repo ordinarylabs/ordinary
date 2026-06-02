@@ -92,6 +92,12 @@ pub(crate) fn before_all(config: &OrdinaryConfig, project: &Path) -> anyhow::Res
 pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> {
     tracing::info!("building...");
 
+    let start_dir = current_dir()?;
+
+    let path = Path::new(path);
+    set_current_dir(path)?;
+    let project_dir = current_dir()?;
+
     let config = OrdinaryConfig::get(".")?;
     config.validate()?;
 
@@ -132,12 +138,6 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
             exiftool_path.display()
         );
     }
-
-    let start_dir = current_dir()?;
-
-    let path = Path::new(path);
-    set_current_dir(path)?;
-    let project_dir = current_dir()?;
 
     before_all(&config, path)?;
 
