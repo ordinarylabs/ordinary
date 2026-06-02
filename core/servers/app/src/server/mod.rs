@@ -1498,7 +1498,7 @@ impl OrdinaryAppServer {
 
                         // todo: make it possible to set a flag to include
                         // todo: the crate version as well.
-                        HeaderValue::from_static("Ordinary"),
+                        HeaderValue::from_static("ordinaryd"),
                     )),
             );
 

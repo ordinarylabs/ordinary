@@ -484,7 +484,7 @@ where
                 .layer(PropagateRequestIdLayer::new(request_id_header))
                 .layer(SetResponseHeaderLayer::if_not_present(
                     header::SERVER,
-                    HeaderValue::from_static("Ordinary"),
+                    HeaderValue::from_static("ordinaryd"),
                 )),
         )
 }

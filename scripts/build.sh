@@ -27,33 +27,33 @@ platform=$(rustc -vV | sed -n 's|host: ||p')
 mkdir -p release
 
 # ordinary (cli)
-cp ./target/release/ordinary ./release/ordinary-"$platform"
-openssl dgst -sha256 -out ./release/ordinary-"$platform".sha256 ./release/ordinary-"$platform"
+zip -r release/ordinary-"$platform".zip target/release/ordinary
+openssl dgst -sha256 -out release/ordinary-"$platform".zip.sha256 release/ordinary-"$platform".zip
 
-cp ./target/x86_64-unknown-linux-gnu/release/ordinary ./release/ordinary-x86_64-unknown-linux-gnu
-openssl dgst -sha256 -out ./release/ordinary-x86_64-unknown-linux-gnu.sha256 ./release/ordinary-x86_64-unknown-linux-gnu
+zip -r release/ordinary-x86_64-unknown-linux-gnu.zip target/x86_64-unknown-linux-gnu/release/ordinary
+openssl dgst -sha256 -out release/ordinary-x86_64-unknown-linux-gnu.zip.sha256 release/ordinary-x86_64-unknown-linux-gnu.zip
 
-cp ./target/aarch64-unknown-linux-gnu/release/ordinary ./release/ordinary-aarch64-unknown-linux-gnu
-openssl dgst -sha256 -out ./release/ordinary-aarch64-unknown-linux-gnu.sha256 ./release/ordinary-aarch64-unknown-linux-gnu
+zip -r release/ordinary-aarch64-unknown-linux-gnu.zip target/aarch64-unknown-linux-gnu/release/ordinary
+openssl dgst -sha256 -out release/ordinary-aarch64-unknown-linux-gnu.zip.sha256 release/ordinary-aarch64-unknown-linux-gnu.zip
 
-cp ./target/x86_64-unknown-linux-musl/release/ordinary ./release/ordinary-x86_64-unknown-linux-musl
-openssl dgst -sha256 -out ./release/ordinary-x86_64-unknown-linux-musl.sha256 ./release/ordinary-x86_64-unknown-linux-musl
+zip -r release/ordinary-x86_64-unknown-linux-musl.zip target/x86_64-unknown-linux-musl/release/ordinary
+openssl dgst -sha256 -out release/ordinary-x86_64-unknown-linux-musl.zip.sha256 release/ordinary-x86_64-unknown-linux-musl.zip
 
-cp ./target/aarch64-unknown-linux-musl/release/ordinary ./release/ordinary-aarch64-unknown-linux-musl
-openssl dgst -sha256 -out ./release/ordinary-aarch64-unknown-linux-musl.sha256 ./release/ordinary-aarch64-unknown-linux-musl
+zip -r release/ordinary-aarch64-unknown-linux-musl.zip target/aarch64-unknown-linux-musl/release/ordinary
+openssl dgst -sha256 -out release/ordinary-aarch64-unknown-linux-musl.zip.sha256 release/ordinary-aarch64-unknown-linux-musl.zip
 
 # ordinaryd (daemon)
-cp ./target/release/ordinaryd ./release/ordinaryd-"$platform"
-openssl dgst -sha256 -out ./release/ordinaryd-"$platform".sha256 ./release/ordinaryd-"$platform"
+zip -r release/ordinaryd-"$platform".zip target/release/ordinaryd
+openssl dgst -sha256 -out release/ordinaryd-"$platform".zip.sha256 release/ordinaryd-"$platform".zip
 
-cp ./target/x86_64-unknown-linux-gnu/release/ordinaryd ./release/ordinaryd-x86_64-unknown-linux-gnu
-openssl dgst -sha256 -out ./release/ordinaryd-x86_64-unknown-linux-gnu.sha256 ./release/ordinaryd-x86_64-unknown-linux-gnu
+zip -r release/ordinaryd-x86_64-unknown-linux-gnu.zip target/x86_64-unknown-linux-gnu/release/ordinaryd
+openssl dgst -sha256 -out release/ordinaryd-x86_64-unknown-linux-gnu.zip.sha256 release/ordinaryd-x86_64-unknown-linux-gnu.zip
 
-cp ./target/aarch64-unknown-linux-gnu/release/ordinaryd ./release/ordinaryd-aarch64-unknown-linux-gnu
-openssl dgst -sha256 -out ./release/ordinaryd-aarch64-unknown-linux-gnu.sha256 ./release/ordinaryd-aarch64-unknown-linux-gnu
+zip -r release/ordinaryd-aarch64-unknown-linux-gnu.zip target/aarch64-unknown-linux-gnu/release/ordinaryd
+openssl dgst -sha256 -out release/ordinaryd-aarch64-unknown-linux-gnu.zip.sha256 release/ordinaryd-aarch64-unknown-linux-gnu.zip
 
-cp ./target/x86_64-unknown-linux-musl/release/ordinaryd ./release/ordinaryd-x86_64-unknown-linux-musl
-openssl dgst -sha256 -out ./release/ordinaryd-x86_64-unknown-linux-musl.sha256 ./release/ordinaryd-x86_64-unknown-linux-musl
+zip -r release/ordinaryd-x86_64-unknown-linux-musl.zip target/x86_64-unknown-linux-musl/release/ordinaryd
+openssl dgst -sha256 -out release/ordinaryd-x86_64-unknown-linux-musl.zip.sha256 release/ordinaryd-x86_64-unknown-linux-musl.zip
 
-cp ./target/aarch64-unknown-linux-musl/release/ordinaryd ./release/ordinaryd-aarch64-unknown-linux-musl
-openssl dgst -sha256 -out ./release/ordinaryd-aarch64-unknown-linux-musl.sha256 ./release/ordinaryd-aarch64-unknown-linux-musl
+zip -r release/ordinaryd-aarch64-unknown-linux-musl.zip target/aarch64-unknown-linux-musl/release/ordinaryd
+openssl dgst -sha256 -out release/ordinaryd-aarch64-unknown-linux-musl.zip.sha256 release/ordinaryd-aarch64-unknown-linux-musl.zip
