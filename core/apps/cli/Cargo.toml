@@ -69,3 +69,4 @@ unwrap_used = "deny"
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.zip"
 pkg-fmt = "zip"
+bin-dir = "release/{ name }-{ target }"
