@@ -65,3 +65,8 @@ pulldown-cmark.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.zip"
+pkg-fmt = "zip"
+bin-dir = "{ bin }"
