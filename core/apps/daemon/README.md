@@ -41,6 +41,16 @@ cargo install ordinaryd@0.6.0-pre.14
 cargo binstall ordinaryd@0.6.0-pre.14
 ```
 
+### Homebrew
+
+```sh
+## add the Ordinary Labs tap
+brew tap ordinarylabs/tap --custom-remote https://codeberg.org/ordinarylabs/homebrew-tap
+
+## supported for `aarch64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`
+brew install ordinaryd
+```
+
 ## Quick Start
 
 Initialize a new instance.

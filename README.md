@@ -76,9 +76,9 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 
 ### Install
 
-- [rust](https://rust-lang.org/tools/install/)
-- [CLI](core/apps/cli/README.md#Installation)
-- [daemon](core/apps/daemon/README.md#Installation)
+- [Rust](https://rust-lang.org/tools/install/)
+- [CLI](core/apps/cli/README.md#installation)
+- [daemon](core/apps/daemon/README.md#installation)
 
 ### Build
 
