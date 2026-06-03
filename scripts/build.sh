@@ -34,7 +34,7 @@ rm release/ordinary-"$platform"
 
 # ordinaryd (daemon)
 cp target/release/ordinaryd release/ordinaryd-"$platform"
-zip -r release/ordinaryd-"$platform".zip target/release/ordinaryd
+zip -r release/ordinaryd-"$platform".zip release/ordinaryd-"$platform"
 openssl dgst -sha256 -out release/ordinaryd-"$platform".zip.sha256 release/ordinaryd-"$platform".zip
 rm release/ordinaryd-"$platform"
 
