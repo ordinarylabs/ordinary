@@ -15,7 +15,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.6.0"
+version = "0.7.0"
 license = "AGPL-3.0-only"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -26,28 +26,28 @@ rust-version = "1.96.0"
 
 [workspace.dependencies]
 # internal
-ordinary-types = { path = "core/shared/types", version = "0.6.0" }
-ordinary-config = { path = "core/shared/config", version = "0.6.0" }
+ordinary-types = { path = "core/shared/types", version = "0.7.0" }
+ordinary-config = { path = "core/shared/config", version = "0.7.0" }
 
-ordinary-app = { path = "core/servers/app", version = "0.6.0" }
-ordinary-api = { path = "core/servers/api", version = "0.6.0", default-features = false }
+ordinary-app = { path = "core/servers/app", version = "0.7.0" }
+ordinary-api = { path = "core/servers/api", version = "0.7.0", default-features = false }
 
-ordinary-auth = { path = "core/services/auth", version = "0.6.0", default-features = false }
-ordinary-storage = { path = "core/services/storage", version = "0.6.0" }
-ordinary-action = { path = "core/services/action", version = "0.6.0" }
-ordinary-template = { path = "core/services/template", version = "0.6.0" }
-ordinary-integration = { path = "core/services/integration", version = "0.6.0" }
-ordinary-monitor = { path = "core/services/monitor", version = "0.6.0", default-features = false }
+ordinary-auth = { path = "core/services/auth", version = "0.7.0", default-features = false }
+ordinary-storage = { path = "core/services/storage", version = "0.7.0" }
+ordinary-action = { path = "core/services/action", version = "0.7.0" }
+ordinary-template = { path = "core/services/template", version = "0.7.0" }
+ordinary-integration = { path = "core/services/integration", version = "0.7.0" }
+ordinary-monitor = { path = "core/services/monitor", version = "0.7.0", default-features = false }
 
-ordinary-build = { path = "core/tools/build", version = "0.6.0" }
-ordinary-doctor = { path = "core/tools/doctor", version = "0.6.0" }
-ordinary-download = { path = "core/tools/download", version = "0.6.0" }
-ordinary-modify = { path = "core/tools/modify", version = "0.6.0" }
+ordinary-build = { path = "core/tools/build", version = "0.7.0" }
+ordinary-doctor = { path = "core/tools/doctor", version = "0.7.0" }
+ordinary-download = { path = "core/tools/download", version = "0.7.0" }
+ordinary-modify = { path = "core/tools/modify", version = "0.7.0" }
 
-ordinary-utils = { path = "core/shared/utils", version = "0.6.0" }
-ordinary-assets = { path = "core/shared/assets", version = "0.6.0" }
+ordinary-utils = { path = "core/shared/utils", version = "0.7.0" }
+ordinary-assets = { path = "core/shared/assets", version = "0.7.0" }
 
-ordinaryd = { path = "core/apps/daemon", version = "0.6.0" }
+ordinaryd = { path = "core/apps/daemon", version = "0.7.0" }
 
 # external
 base64 = "0.22.1"
@@ -59,7 +59,7 @@ saferlmdb = "0.9.35"
 serde = { version = "1.0.228", features = ["derive"] }
 argon2 = "0.5.3"
 parking_lot = "0.12.5"
-uuid = { version = "1.23.2", features = ["v7", "v4"] }
+uuid = { version = "1.23.3", features = ["v7", "v4"] }
 oneshot = { version = "0.2.1", default-features = false, features = ["std"] }
 flexbuffers = { package = "fexbluffers", version = "0.1.3" }
 serde_json = "1.0.150"
@@ -99,10 +99,11 @@ tower-http = { version = "0.6.11", features = [
     "catch-panic",
     "timeout",
     "cors",
-    "validate-request"
+    "validate-request",
+    "propagate-header"
 ] }
-wasi-common = "45.0.0"
-wasmtime = "45.0.0"
+wasi-common = "45.0.1"
+wasmtime = "45.0.1"
 clap = { version = "4.6.1", features = ["derive"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 clap-markdown = "0.1.5"
@@ -112,7 +113,7 @@ clio = { version = "0.3.5", features = ["clap-parse"] }
 zstd = "0.13.3"
 x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
 tokio-rustls = { version = "0.26.4", default-features = false, features = ["tls12", "ring"] }
-rustls-acme = { version = "0.15.2", default-features = false, features = ["tls12", "webpki-roots", "ring"] }
+rustls-acme = { version = "0.15.3", default-features = false, features = ["tls12", "webpki-roots", "ring"] }
 tokio-stream = "0.1.18"
 tantivy = "0.26.1"
 rand_chacha = { version = "0.10.0" }
@@ -127,21 +128,21 @@ ahash = "0.8.12"
 time = { version = "0.3.47", features = ["macros"] }
 rand = "0.10.1"
 page_size = "0.6.0"
-http = "1.4.1"
+http = "1.4.2"
 valuable = "0.1.1"
 criterion = "0.8.2"
 utoipa = "5.5.0"
 getrandom = { version = "0.4.2", features = ["sys_rng"] }
 hickory-resolver = "0.26.1"
 totp-rs = "5.7.1"
-wasm-bindgen = "0.2.122"
-wasm-bindgen-cli = "0.2.122"
+wasm-bindgen = "0.2.123"
+wasm-bindgen-cli = "0.2.123"
 swc_html_minifier = "55.0.0"
 swc_html_parser = "23.0.0"
-swc_common = "23.0.0"
+swc_common = "23.0.1"
 swc_html_codegen = "24.0.0"
-swc_ecma_minifier = "55.0.0"
-swc = "66.0.0"
+swc_ecma_minifier = "55.0.1"
+swc = "66.0.1"
 swc_html_ast = "23.0.0"
 lightningcss = "1.0.0-alpha.71"
 anyhow = "1.0.102"
@@ -157,12 +158,13 @@ reqwest = { version = "0.13.4", default-features = false, features = [
     "http2",
     "system-proxy",
     "rustls-no-provider",
-    "query"
+    "query",
+    "stream"
 ] }
 rgp = { version = "0.5.2", default-features = false }
 rayon = "1.12.0"
 ref-cast = "1.0.25"
-regex = "1.12.3"
+regex = "1.12.4"
 comfy-table = "7.2.2"
 ureq = "3.3.0"
 fs-err = "3.3.0"
@@ -180,6 +182,8 @@ tikv-jemallocator = "0.7.0"
 
 sysinfo = "0.39.3"
 num_threads = "0.1.7"
+
+schemars = { version = "1.2.1", features = ["preserve_order"] }
 
 [profile.dev]
 incremental = true

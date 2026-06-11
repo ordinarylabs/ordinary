@@ -12,7 +12,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-include = ["/generated", "/src", "LICENSE", "README.md", "/docs"]
+include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/docs"]
 description = "Ordinary CLI"
 license = "AGPL-3.0-only"
 readme = "README.md"
@@ -37,7 +37,7 @@ ordinary-monitor.workspace = true
 ordinary-build.workspace = true
 ordinary-api = { path = "../../servers/api", default-features = false, features = [
     "client",
-], version = "0.6.0" }
+], version = "0.7.0" }
 ordinary-config.workspace = true
 
 clio.workspace = true

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::server::{APPLICATION, OrdinaryApiServerState};
+use crate::server::{APPLICATION, OrdinaryApiServerState, Server};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -53,9 +53,11 @@ pub async fn items_list(
 
         tracing::info!(account, "listing");
 
-        let apps = state.apps.read().await;
+        let servers = state.servers.read().await;
 
-        if let Some(wrapped_app) = apps.get(&domain) {
+        if let Some(server) = servers.get(&domain)
+            && let Server::App(wrapped_app) = server
+        {
             match wrapped_app.app.list_items(idx, None) {
                 Ok(items) => return (StatusCode::OK, items),
                 Err(err) => tracing::error!(%err, "failed to list items"),

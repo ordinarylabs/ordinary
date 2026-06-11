@@ -24,14 +24,14 @@ use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::Response;
 use axum::response::{IntoResponse, Redirect};
-use axum::routing::{MethodRouter, delete, get, post, put};
+use axum::routing::{MethodRouter, any, delete, get, post, put};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process;
 use std::str::FromStr;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
 use tokio_rustls::LazyConfigAcceptor;
 use tokio_rustls::StartHandshake;
@@ -69,26 +69,28 @@ use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
 use tokio_rustls::rustls::crypto::ring;
 
 use crate::server::ops::assets::get_asset_to_res;
-use anyhow::bail;
+use anyhow::{Error, bail};
 use async_compression::Level;
+use axum::body::Body;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use blake2::digest::{FixedOutput, Mac};
 use getrandom::SysRng;
 use hickory_resolver::TokioResolver;
 use hyper::header::{CONTENT_ENCODING, LAST_MODIFIED};
-use hyper::{HeaderMap, Method, header};
+use hyper::{HeaderMap, Method, Version, header};
 use mime::Mime;
 use ordinary_assets::{APP_V1_JS, APP_V1_WASM};
 use ordinary_utils::compression::get_compressed;
 use ordinary_utils::json::JsonValuable;
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash, modify_etag_for_encoding};
 use ordinary_utils::{
-    GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
-    get_host, redirect_service, response_for_panic, rustls_server_config,
+    GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, SERVER, WrappedRedactedHashingAlg,
+    get_host, get_mapped_ip_for_addr, redirect_service, response_for_panic, rustls_server_config,
 };
 use parking_lot::RwLock;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use regex::Regex;
+use reqwest::redirect::Policy;
 use std::fmt::Debug;
 use std::pin::pin;
 use time::UtcDateTime;
@@ -99,9 +101,11 @@ use tokio_rustls::rustls::server::Acceptor;
 use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{Any, CorsLayer};
-use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::propagate_header::PropagateHeaderLayer;
+use tower_http::set_header::{SetRequestHeaderLayer, SetResponseHeaderLayer};
 use tower_http::timeout::TimeoutLayer;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
+use url::Url;
 
 static V1_JS_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 static V1_WASM_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
@@ -161,6 +165,7 @@ pub struct OrdinaryAppServer {
     state: Arc<OrdinaryAppServerState>,
     limits: OrdinaryApiLimits,
     pub service: Router,
+    pub proxies: Arc<HashMap<String, (Router, Option<u16>)>>,
     pub log_ips: bool,
     pub log_headers: bool,
 }
@@ -187,6 +192,11 @@ struct OrdinaryAppServerState {
     secure_cookies: bool,
 
     is_killed: Arc<RwLock<bool>>,
+
+    reqwest_client: reqwest::Client,
+
+    redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
+    log_headers: bool,
 }
 
 impl OrdinaryAppServer {
@@ -200,54 +210,80 @@ impl OrdinaryAppServer {
         *lock = val;
     }
 
-    pub async fn validate_cnames(config: &OrdinaryConfig) -> anyhow::Result<()> {
+    pub async fn verify_custom_domains(config: &OrdinaryConfig) -> anyhow::Result<()> {
         let domain = &config.domain;
+
+        if let Some(proxies) = &config.proxies {
+            for proxy in proxies {
+                if let Some(proxy_domain) = &proxy.domain {
+                    let span = tracing::info_span!("lookup", proxy.domain = %proxy_domain);
+
+                    async {
+                        Self::custom_domain_dns_lookup(config, domain, proxy_domain, true).await?
+                    }
+                    .instrument(span)
+                    .await?;
+                }
+            }
+        }
 
         if let Some(cnames) = &config.cnames {
             for cname in cnames {
                 let span = tracing::info_span!("lookup", %cname);
 
-                async {
-                    let mut is_valid = false;
-
-                    let resolver = TokioResolver::builder_tokio()?.build()?;
-
-                    match resolver.txt_lookup(format!("{cname}.")).await {
-                        Ok(txt_records) => {
-                            'outer: for record in txt_records.answers() {
-                                if let Some(txt_domain) =
-                                    record.data.to_string().strip_prefix("ordinary=")
-                                {
-                                    for txt_domain in txt_domain.split(',') {
-                                        if txt_domain == domain {
-                                            is_valid = true;
-                                            break 'outer;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Err(err) => {
-                            tracing::error!(%err, "no TXT");
-                            bail!(err);
-                        }
-                    }
-
-                    if is_valid {
-                        tracing::info!("valid");
-                        Ok(())
-                    } else {
-                        tracing::error!("invalid");
-                        bail!(
-                            "could not find DNS TXT record ordinary={} on {cname}. you may need to wait a bit or double check that it was configured properly.",
-                            &config.domain
-                        );
-                    }
-                }.instrument(span).await?;
+                async { Self::custom_domain_dns_lookup(config, domain, cname, false).await? }
+                    .instrument(span)
+                    .await?;
             }
         }
 
         Ok(())
+    }
+
+    async fn custom_domain_dns_lookup(
+        config: &OrdinaryConfig,
+        domain: &str,
+        custom: &str,
+        is_proxy: bool,
+    ) -> Result<Result<(), Error>, Error> {
+        let mut is_valid = false;
+
+        let resolver = TokioResolver::builder_tokio()?.build()?;
+
+        match resolver.txt_lookup(format!("{custom}.")).await {
+            Ok(txt_records) => {
+                'outer: for record in txt_records.answers() {
+                    if let Some(txt_domain) = record.data.to_string().strip_prefix(if is_proxy {
+                        "ordinary-proxy="
+                    } else {
+                        "ordinary="
+                    }) {
+                        for txt_domain in txt_domain.split(',') {
+                            if txt_domain == domain {
+                                is_valid = true;
+                                break 'outer;
+                            }
+                        }
+                    }
+                }
+            }
+            Err(err) => {
+                tracing::error!(%err, "no TXT");
+                bail!(err);
+            }
+        }
+
+        Ok(if is_valid {
+            tracing::info!("valid");
+            Ok(())
+        } else {
+            tracing::error!("invalid");
+            bail!(
+                "could not find DNS TXT record ordinary{}={} on {custom}. you may need to wait a bit or double check that it was configured properly.",
+                if is_proxy { "-proxy" } else { "" },
+                &config.domain
+            );
+        })
     }
 
     #[allow(
@@ -269,6 +305,7 @@ impl OrdinaryAppServer {
         server_span: Option<Span>,
         app_span: Option<Span>,
         privileged_components: Option<PrivilegedComponents>,
+        api_domain: Option<String>,
     ) -> anyhow::Result<OrdinaryAppServer> {
         let app_span = if let Some(app_span) = app_span {
             app_span
@@ -636,6 +673,16 @@ impl OrdinaryAppServer {
                     HeaderValue::from_str(reporting_endpoints.as_str())?,
                 ),
                 is_killed: is_killed.clone(),
+                reqwest_client: reqwest::Client::builder()
+                    .use_rustls_tls()
+                    .no_brotli()
+                    .no_deflate()
+                    .no_gzip()
+                    .no_zstd()
+                    .redirect(Policy::none())
+                    .build()?,
+                redacted_hash: redacted_hash.clone(),
+                log_headers,
             });
 
             let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
@@ -792,7 +839,7 @@ impl OrdinaryAppServer {
                 let schema_etag_str = get_etag_hash(schema.as_bytes(), Some(&prebuilt_http_cache));
                 let schema_etag = HeaderValue::from_str(schema_etag_str.as_str())?;
 
-                let mut compression_map = HashMap::new();
+                let mut compression_map = HashMap::with_capacity(4);
 
                 for compression in ["gzip", "zstd", "br", "deflate"] {
                     compression_map.insert(compression.to_owned(), get_compressed(schema.as_bytes(), compression).await);
@@ -851,6 +898,11 @@ impl OrdinaryAppServer {
 
                             (StatusCode::OK, header_map, schema).into_response()
                         },
+                    ).route_layer(SetResponseHeaderLayer::overriding(
+                        ETAG,
+                        modify_etag_for_encoding,
+                    )).route_layer(
+                        PropagateHeaderLayer::new(header::VIA)
                     ),
                 );
             }
@@ -862,7 +914,7 @@ impl OrdinaryAppServer {
             let v1_js_etag = HeaderValue::from_str(v1_js_etag_str.as_str())?;
 
             if V1_JS_COMPRESSION.get().is_none() {
-                let mut compression_map = HashMap::new();
+                let mut compression_map = HashMap::with_capacity(4);
 
                 for compression in ["gzip", "zstd", "br", "deflate"] {
                     compression_map.insert(compression.to_owned(), get_compressed(APP_V1_JS.as_bytes(), compression).await);
@@ -923,7 +975,12 @@ impl OrdinaryAppServer {
                     }
 
                     (StatusCode::OK, header_map, APP_V1_JS).into_response()
-                }),
+                }).route_layer(SetResponseHeaderLayer::overriding(
+                    ETAG,
+                    modify_etag_for_encoding,
+                )).route_layer(
+                    PropagateHeaderLayer::new(header::VIA)
+                ),
             );
 
 
@@ -932,7 +989,7 @@ impl OrdinaryAppServer {
                 let v1_wasm_etag = HeaderValue::from_str(v1_wasm_etag_str.as_str())?;
 
                 if V1_WASM_COMPRESSION.get().is_none() {
-                    let mut compression_map = HashMap::new();
+                    let mut compression_map = HashMap::with_capacity(4);
 
                     for compression in ["gzip", "zstd", "br", "deflate"] {
                         compression_map.insert(compression.to_owned(), get_compressed(APP_V1_WASM, compression).await);
@@ -993,7 +1050,12 @@ impl OrdinaryAppServer {
                         }
 
                         (StatusCode::OK, header_map, APP_V1_WASM).into_response()
-                    }),
+                    }).route_layer(SetResponseHeaderLayer::overriding(
+                        ETAG,
+                        modify_etag_for_encoding,
+                    )).route_layer(
+                        PropagateHeaderLayer::new(header::VIA)
+                    ),
                 );
             }
 
@@ -1122,6 +1184,239 @@ impl OrdinaryAppServer {
                 }
             }
 
+            let mut proxy_services = HashMap::with_capacity(config.proxies.as_ref().map(Vec::len).unwrap_or_default());
+
+            if let Some(proxies) = &config.proxies {
+                for proxy in proxies {
+                    let forwarded_by = format!("_{}", Uuid::now_v7());
+                    let forwarded_proto = format!("http{}", if secure {
+                        "s"
+                    } else {
+                        ""
+                    });
+
+                    let parsed_target = Url::parse(&proxy.target)?;
+                    let target_base_has_no_path = parsed_target.path() == "/";
+
+                    let target_base = proxy.target.clone();
+
+                    let target_base_without_trailing_slash = match proxy.target.strip_suffix("/") {
+                        Some(t) => t.to_string(),
+                        None => proxy.target.clone(),
+                    };
+
+                    let target_base_without_trailing_slash_clone = target_base_without_trailing_slash.clone();
+
+                    if let Some(route) = &proxy.path {
+                        let proxy_domain = config.domain.clone();
+                        let proxy_domain_clone = proxy_domain.clone();
+                        let forwarded_by_clone = forwarded_by.clone();
+                        let forwarded_proto_clone = forwarded_proto.clone();
+
+
+                        router = router.route(route, any(async move |State(state): State<Arc<OrdinaryAppServerState>>, axum::extract::Path(path): axum::extract::Path<String>, req: axum::extract::Request| {
+                            let uri = req.uri();
+
+                            let query = uri.query();
+
+                            let uri = match query {
+                                Some(q) => format!("{target_base_without_trailing_slash}/{path}{q}"),
+                                None => format!("{target_base_without_trailing_slash}/{path}"),
+                            };
+
+                            Self::send_proxy_req(&state, req, &uri, &forwarded_by_clone, &forwarded_proto_clone, state.log_headers, state.redacted_hash.clone(), &proxy_domain).await.into_response()
+                        }));
+
+                        if let Some(route) = route.clone().strip_suffix("{*path}") {
+                            router = router.route(route, any(async move |State(state): State<Arc<OrdinaryAppServerState>>, req: axum::extract::Request| {
+                                let uri = req.uri();
+
+                                let query = uri.query();
+
+                                let uri = match query {
+                                    Some(q) => if target_base_has_no_path {
+                                        format!("{target_base_without_trailing_slash_clone}/{q}")
+                                    } else {
+                                        format!("{target_base}{q}")
+                                    },
+                                    None => target_base,
+                                };
+
+                                Self::send_proxy_req(&state, req, &uri, &forwarded_by, &forwarded_proto, state.log_headers, state.redacted_hash.clone(), &proxy_domain_clone).await.into_response()
+                            }));
+                        }
+                    } else if let Some(domain) = &proxy.domain {
+                        let domain = domain.clone();
+                        let domain_clone = domain.clone();
+                        let proxy_domain = domain.clone();
+
+                        let server_span = server_span.clone();
+                        let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
+
+                        let redacted_hash = redacted_hash.clone();
+                        let redacted_hash_clone = redacted_hash.clone();
+
+                        let proxy_service = Router::new().fallback(async move |State(state): State<Arc<OrdinaryAppServerState>>, req: axum::extract::Request| {
+                            if *state.is_killed.read() {
+                                return (
+                                    StatusCode::SERVICE_UNAVAILABLE,
+                                    [
+                                        (CONTENT_TYPE, "text/html")
+                                    ],
+                                    "<h1>503 Service Unavailable</h1>"
+                                ).into_response();
+                            }
+
+
+                            let src_uri = req.uri();
+
+                            let path_and_query = src_uri.path_and_query().map_or(src_uri.path(), |pq| pq.as_str());
+
+                            let target_uri = format!("{target_base_without_trailing_slash}{path_and_query}");
+
+                            Self::send_proxy_req(&state, req, &target_uri, &forwarded_by, &forwarded_proto, state.log_headers, state.redacted_hash.clone(), &proxy_domain).await.into_response()
+                        }).with_state(state.clone()).layer(
+                            ServiceBuilder::new()
+                                .layer(CatchPanicLayer::custom(response_for_panic))
+                                .layer(RequestDecompressionLayer::new())
+                                .layer(CompressionLayer::new()),
+                        ).layer(
+                            ServiceBuilder::new()
+                                .layer(SetRequestIdLayer::new(
+                                    request_id_header.clone(),
+                                    MakeRequestUuid,
+                                ))
+                                .layer(
+                                    TraceLayer::new_for_http()
+                                        .make_span_with(move |req: &Request<_>| {
+                                            let request_id = req.headers().get(REQUEST_ID_HEADER);
+                                            let host =
+                                                get_host(req.headers(), req.uri()).map(tracing::field::display);
+
+                                            let ip = ordinary_utils::get_display_ip(
+                                                log_ips,
+                                                req,
+                                            );
+
+                                            let query = req.uri().query().map(tracing::field::display);
+
+                                            if let Some(server_span) = &server_span {
+                                                server_span.in_scope(|| match request_id {
+                                                    Some(rid) => {
+                                                        tracing::info_span!(
+                                                            "proxy",
+                                                            %domain,
+                                                            host,
+                                                            rid = %rid.to_str().unwrap_or(
+                                                                Uuid::new_v4().to_string().as_str()
+                                                            ),
+                                                            ip,
+                                                            path = %req.uri().path(),
+                                                            query,
+                                                        )
+                                                    }
+                                                    None => {
+                                                        tracing::info_span!(
+                                                            "proxy",
+                                                            %domain,
+                                                            host,
+                                                            rid = %Uuid::new_v4(),
+                                                            ip,
+                                                            path = %req.uri().path(),
+                                                            query,
+                                                        )
+                                                    }
+                                                })
+                                            } else {
+                                                match request_id {
+                                                    Some(rid) => {
+                                                        tracing::info_span!(
+                                                            "proxy",
+                                                            %domain,
+                                                            host,
+                                                            rid = %rid.to_str().unwrap_or(
+                                                                Uuid::new_v4().to_string().as_str()
+                                                            ),
+                                                            ip,
+                                                            path = req.uri().path(),
+                                                            query,
+                                                        )
+                                                    }
+                                                    None => {
+                                                        tracing::info_span!(
+                                                            "proxy",
+                                                            %domain,
+                                                            host,
+                                                            rid = %Uuid::new_v4(),
+                                                            ip,
+                                                            path = %req.uri().path(),
+                                                            query,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        })
+                                        .on_request(move |req: &Request<_>, _: &Span| {
+                                            let hd = log_headers
+                                                .then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
+
+                                            #[cfg(tracing_unstable)]
+                                            let headers = log_headers.then_some(tracing::field::valuable(&hd));
+                                            #[cfg(not(tracing_unstable))]
+                                            let headers = log_headers.then_some(tracing::field::debug(&hd));
+
+                                            tracing::info!(
+                                                version = ?req.version(),
+                                                method = %req.method(),
+                                                headers,
+                                                "req"
+                                            );
+                                        })
+                                        .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
+                                            let hd = log_headers.then_some(HeadersDebug(
+                                                res.headers(),
+                                                redacted_hash_clone.clone(),
+                                            ));
+
+                                            #[cfg(tracing_unstable)]
+                                            let headers = log_headers.then_some(tracing::field::valuable(&hd));
+
+                                            #[cfg(not(tracing_unstable))]
+                                            let headers = log_headers.then_some(tracing::field::debug(&hd));
+
+                                            let status = res.status().as_u16();
+                                            let latency = LatencyDisplay(latency.as_nanos() as f64);
+
+                                            if status >= 500 {
+                                                tracing::error!(status, headers, %latency, "res");
+                                            } else if status >= 400 {
+                                                tracing::warn!(status, headers, %latency, "res");
+                                            } else {
+                                                tracing::info!(status, headers, %latency, "res");
+                                            }
+                                        })
+                                        .on_failure(
+                                            |error: ServerErrorsFailureClass, _: Duration, _: &Span| {
+                                                tracing::error!(
+                                                    err = %error,
+                                                    "fail"
+                                                );
+                                            },
+                                        ),
+                                )
+                                .layer(PropagateRequestIdLayer::new(request_id_header))
+                                .layer(SetResponseHeaderLayer::if_not_present(
+                                    header::SERVER,
+                                    HeaderValue::from_static(SERVER),
+                                ))
+                            ,
+                        );
+
+                        proxy_services.insert(domain_clone, (proxy_service, proxy.port));
+                    }
+                }
+            }
+
             if let Some(action_configs) = &state.config.actions {
                 if !action_configs.is_empty() {
                     // todo: handle timeouts
@@ -1163,7 +1458,9 @@ impl OrdinaryAppServer {
                             }
                         };
 
-                        mr = mr.route_layer(timeout_layer);
+                        mr = mr.route_layer(timeout_layer).route_layer(
+                            PropagateHeaderLayer::new(header::VIA)
+                        );
                         mr = Self::apply_cors_to_route(&state.config.cors, &config.cors, mr);
 
                         router = router.route(route, mr);
@@ -1175,7 +1472,12 @@ impl OrdinaryAppServer {
                 if !template_configs.is_empty() {
                     // todo: handle timeouts
                     router =
-                        router.route("/.ordinary/v1/templates/query/{idx}/{*path}", get(ops::templates::query));
+                        router.route("/.ordinary/v1/templates/query/{idx}/{*path}", get(ops::templates::query).route_layer(SetResponseHeaderLayer::overriding(
+                            ETAG,
+                            modify_etag_for_encoding,
+                        ))).route_layer(
+                            PropagateHeaderLayer::new(header::VIA)
+                        );
                 }
 
                 for config in template_configs {
@@ -1187,9 +1489,14 @@ impl OrdinaryAppServer {
                     );
 
                     let mut route =
-                        get(ops::templates::get).route_layer(TimeoutLayer::with_status_code(
+                        get(ops::templates::get).route_layer(ServiceBuilder::new().layer(TimeoutLayer::with_status_code(
                             StatusCode::REQUEST_TIMEOUT,
                             Duration::from_secs(timeout_s),
+                        )).layer(SetResponseHeaderLayer::overriding(
+                            ETAG,
+                            modify_etag_for_encoding,
+                        )).layer(
+                            PropagateHeaderLayer::new(header::VIA)
                         ));
 
                     route = Self::apply_cors_to_route(&state.config.cors, &config.cors, route);
@@ -1206,17 +1513,32 @@ impl OrdinaryAppServer {
                     assets.base_route.as_str()
                 };
 
-                router = router.route(&format!("{base_route}/{{*path}}"), get(ops::assets::get));
+                router = router.route(&format!("{base_route}/{{*path}}"), get(ops::assets::get).route_layer(SetResponseHeaderLayer::overriding(
+                    ETAG,
+                    modify_etag_for_encoding,
+                )).route_layer(
+                    PropagateHeaderLayer::new(header::VIA)
+                ));
 
                 if assets.append_index_html == Some(true)
                     && assets.skip_base_route_index_html != Some(true)
                 {
                     if base_route.is_empty() {
-                        router = router.route("/", get(ops::assets::get));
+                        router = router.route("/", get(ops::assets::get).route_layer(SetResponseHeaderLayer::overriding(
+                            ETAG,
+                            modify_etag_for_encoding,
+                        )).route_layer(
+                            PropagateHeaderLayer::new(header::VIA)
+                        ));
                     } else {
                         router = router
                             .route(base_route, get(ops::assets::get))
-                            .route(&format!("{base_route}/"), get(ops::assets::get));
+                            .route(&format!("{base_route}/"), get(ops::assets::get).route_layer(SetResponseHeaderLayer::overriding(
+                                ETAG,
+                                modify_etag_for_encoding,
+                            )).route_layer(
+                                PropagateHeaderLayer::new(header::VIA)
+                            ));
                     }
                 }
             }
@@ -1274,6 +1596,7 @@ impl OrdinaryAppServer {
                 );
 
             let domain = Arc::new(config.domain.clone());
+            let domain_clone = config.domain.clone();
 
             let mut service = router.with_state(state.clone()).layer(
                 ServiceBuilder::new()
@@ -1373,11 +1696,10 @@ impl OrdinaryAppServer {
                                 let host =
                                     get_host(req.headers(), req.uri()).map(tracing::field::display);
 
-                                let ip = log_ips.then(|| {
-                                    req.extensions()
-                                        .get::<ConnectInfo<SocketAddr>>()
-                                        .map(|addr| tracing::field::display(addr.ip()))
-                                });
+                                let ip = ordinary_utils::get_display_ip(
+                                    log_ips,
+                                    req,
+                                );
 
                                 let query = req.uri().query().map(tracing::field::display);
 
@@ -1486,19 +1808,31 @@ impl OrdinaryAppServer {
                                 },
                             ),
                     )
-                    .layer(SetResponseHeaderLayer::overriding(
-                        ETAG,
-                        modify_etag_for_encoding,
+                    .layer(SetRequestHeaderLayer::overriding(
+                        header::VIA,
+                        move |req: &Request<_>| {
+                            let req_version = match req.version() {
+                                Version::HTTP_09 => "0.9",
+                                Version::HTTP_10 => "1.0",
+                                Version::HTTP_11 => "1.1",
+                                Version::HTTP_2 => "2.0",
+                                Version::HTTP_3 => "3.0",
+                                _ => unreachable!(),
+                            };
+
+                            if let Some(api_domain) = &api_domain {
+                                HeaderValue::from_str(&format!("{req_version} {api_domain} (ordinaryd)"))
+                                    .ok()
+                            } else {
+                                HeaderValue::from_str(&format!("{req_version} {domain_clone} (ordinaryd)"))
+                                    .ok()
+                            }
+                        },
                     ))
                     .layer(PropagateRequestIdLayer::new(request_id_header))
                     .layer(SetResponseHeaderLayer::if_not_present(
                         header::SERVER,
-                        // todo: make it so a host can pass in their
-                        // todo: domain for the "server" header.
-
-                        // todo: make it possible to set a flag to include
-                        // todo: the crate version as well.
-                        HeaderValue::from_static("ordinaryd"),
+                        HeaderValue::from_static(SERVER),
                     )),
             );
 
@@ -1514,10 +1848,229 @@ impl OrdinaryAppServer {
                 state,
                 limits,
                 service,
+                proxies: Arc::new(proxy_services),
                 log_ips,
                 log_headers,
             })
         }.instrument(app_span).await
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        clippy::similar_names,
+        clippy::too_many_arguments
+    )]
+    async fn send_proxy_req(
+        state: &Arc<OrdinaryAppServerState>,
+        req: axum::extract::Request,
+        uri: &str,
+        forwarded_by: &str,
+        forwarded_proto: &str,
+        log_headers: bool,
+        redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
+        proxy_domain: &str,
+    ) -> impl IntoResponse {
+        let mut headers = req.headers().clone();
+
+        let req_version = match req.version() {
+            Version::HTTP_09 => "0.9",
+            Version::HTTP_10 => "1.0",
+            Version::HTTP_11 => "1.1",
+            Version::HTTP_2 => "2.0",
+            Version::HTTP_3 => "3.0",
+            _ => unreachable!(),
+        };
+
+        let via = if let Some(src_via) = headers.get(header::VIA)
+            && let Ok(src_via) = src_via.to_str()
+        {
+            format!("{src_via}, {req_version} {proxy_domain} (ordinaryd)")
+        } else {
+            format!("{req_version} {proxy_domain} (ordinaryd)")
+        };
+
+        if let Ok(via) = HeaderValue::from_str(&via) {
+            headers.insert(header::VIA, via);
+        }
+
+        let connect_info = req.extensions().get::<ConnectInfo<SocketAddr>>();
+
+        let mut forwarded = if let Some(src_forwarded) = headers.get(header::FORWARDED)
+            && let Ok(src_forwarded) = src_forwarded.to_str()
+        {
+            format!("{src_forwarded}, by={forwarded_by}")
+        } else {
+            format!("by={forwarded_by}")
+        };
+
+        if let Some(addr) = connect_info {
+            let ip = get_mapped_ip_for_addr(&addr.0);
+            let ip_str = ip.to_string();
+
+            if ip.is_ipv6() {
+                forwarded = format!("{forwarded};for=\"[{ip_str}]\"");
+            } else {
+                forwarded = format!("{forwarded};for={ip_str}");
+            }
+
+            let forwarded_for = if let Some(src_forwarded_for) = headers.get("x-forwarded-for")
+                && let Ok(src_forwarded_for) = src_forwarded_for.to_str()
+            {
+                format!("{src_forwarded_for}, {ip_str}")
+            } else {
+                ip_str
+            };
+
+            if let Ok(forwarded_for) = HeaderValue::from_str(&forwarded_for) {
+                headers.insert(HeaderName::from_static("x-forwarded-for"), forwarded_for);
+            }
+        }
+
+        if let Some(host) = get_host(req.headers(), req.uri()) {
+            forwarded = format!("{forwarded};host={host}");
+
+            if let Ok(forwarded_host) = HeaderValue::from_str(host.as_str()) {
+                headers.insert(HeaderName::from_static("x-forwarded-host"), forwarded_host);
+            }
+        }
+
+        forwarded = format!("{forwarded};proto={forwarded_proto}");
+
+        if let Ok(forwarded_proto) = HeaderValue::from_str(forwarded_proto) {
+            headers.insert(
+                HeaderName::from_static("x-forwarded-proto"),
+                forwarded_proto,
+            );
+        }
+
+        if let Ok(forwarded) = HeaderValue::from_str(&forwarded) {
+            headers.insert(header::FORWARDED, forwarded);
+        }
+
+        let method = req.method().clone();
+
+        let req = if matches!(method, Method::POST | Method::PUT | Method::PATCH) {
+            let mut req = req.map(|body| reqwest::Body::wrap_stream(body.into_data_stream()));
+            match uri.parse::<Uri>() {
+                Ok(uri) => {
+                    *req.uri_mut() = uri;
+                }
+                Err(err) => {
+                    tracing::error!(%err);
+                    return StatusCode::BAD_REQUEST.into_response();
+                }
+            }
+
+            *req.method_mut() = method;
+            *req.headers_mut() = headers;
+
+            reqwest::Request::try_from(req)
+        } else {
+            match uri.parse() {
+                Ok(uri) => {
+                    let mut req = reqwest::Request::new(method, uri);
+                    *req.headers_mut() = headers;
+
+                    Ok(req)
+                }
+                Err(err) => {
+                    tracing::error!(%err);
+                    return StatusCode::BAD_REQUEST.into_response();
+                }
+            }
+        };
+
+        let start = Instant::now();
+
+        let res = match req {
+            Ok(req) => {
+                {
+                    let hd =
+                        log_headers.then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
+
+                    #[cfg(tracing_unstable)]
+                    let headers = log_headers.then_some(tracing::field::valuable(&hd));
+                    #[cfg(not(tracing_unstable))]
+                    let headers = log_headers.then_some(tracing::field::debug(&hd));
+
+                    tracing::info!(
+                        version = ?req.version(),
+                        method = %req.method(),
+                        headers,
+                        "fwd:req"
+                    );
+                }
+
+                state.reqwest_client.execute(req).await
+            }
+            Err(err) => {
+                tracing::error!(%err);
+                return StatusCode::BAD_REQUEST.into_response();
+            }
+        };
+
+        match res {
+            Ok(res) => {
+                {
+                    let hd = log_headers.then_some(HeadersDebug(res.headers(), redacted_hash));
+
+                    #[cfg(tracing_unstable)]
+                    let headers = log_headers.then_some(tracing::field::valuable(&hd));
+                    #[cfg(not(tracing_unstable))]
+                    let headers = log_headers.then_some(tracing::field::debug(&hd));
+
+                    let status = res.status().as_u16();
+                    let latency = LatencyDisplay(start.elapsed().as_nanos() as f64);
+
+                    if status >= 500 {
+                        tracing::error!(status, headers, %latency, "fwd:res");
+                    } else if status >= 400 {
+                        tracing::warn!(status, headers, %latency, "fwd:res");
+                    } else {
+                        tracing::info!(status, headers, %latency, "fwd:res");
+                    }
+                }
+
+                let mut response_builder = Response::builder().status(res.status());
+
+                if let Some(headers) = response_builder.headers_mut() {
+                    *headers = res.headers().clone();
+
+                    let res_version = match res.version() {
+                        Version::HTTP_09 => "0.9",
+                        Version::HTTP_10 => "1.0",
+                        Version::HTTP_11 => "1.1",
+                        Version::HTTP_2 => "2.0",
+                        Version::HTTP_3 => "3.0",
+                        _ => unreachable!(),
+                    };
+
+                    let via = if let Some(src_via) = headers.get(header::VIA)
+                        && let Ok(src_via) = src_via.to_str()
+                    {
+                        format!("{src_via}, {res_version} {proxy_domain} (ordinaryd)")
+                    } else {
+                        format!("{res_version} {proxy_domain} (ordinaryd)")
+                    };
+
+                    if let Ok(via) = HeaderValue::from_str(&via) {
+                        headers.insert(header::VIA, via);
+                    }
+                }
+
+                match response_builder.body(Body::from_stream(res.bytes_stream())) {
+                    Ok(res) => res.into_response(),
+                    Err(err) => {
+                        tracing::error!(%err);
+                        StatusCode::BAD_REQUEST.into_response()
+                    }
+                }
+            }
+            Err(err) => {
+                tracing::error!(%err);
+                StatusCode::BAD_REQUEST.into_response()
+            }
+        }
     }
 
     #[allow(clippy::ref_option)]
@@ -2023,10 +2576,16 @@ impl OrdinaryAppServer {
         terminate_rx: Option<&mut Receiver<bool>>,
     ) -> anyhow::Result<()> {
         if is_tls_alpn_challenge(&start_handshake.client_hello()) {
-            acme_span.in_scope(|| tracing::info!(evt = %"validation", "TLS-ALPN-01"));
-            let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
+            async {
+                tracing::info!(evt = %"validation", "TLS-ALPN-01");
 
-            tls.shutdown().await?;
+                let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
+                tls.shutdown().await?;
+
+                anyhow::Ok(())
+            }
+            .instrument(acme_span.clone())
+            .await?;
         } else {
             tls_span.in_scope(|| tracing::info!("connecting"));
             let as_stream = start_handshake.into_stream(default_rustls_config).await?;
@@ -2053,6 +2612,7 @@ impl OrdinaryAppServer {
         &self,
         listener: TcpListener,
         redirect_listener: Option<TcpListener>,
+        proxy_listeners: Option<HashMap<String, TcpListener>>,
         mode: SecurityMode<P>,
         configs: Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
         signal: fn() -> F,
@@ -2122,6 +2682,7 @@ impl OrdinaryAppServer {
                     request_id_header,
                     handler,
                     (),
+                    None,
                 );
 
                 if let Err(err) = axum::serve(
@@ -2141,6 +2702,32 @@ impl OrdinaryAppServer {
 
         match mode {
             SecurityMode::Insecure => {
+                if let Some(proxy_listeners) = proxy_listeners {
+                    for (domain, listener) in proxy_listeners {
+                        let local_addr = listener.local_addr()?;
+
+                        if let Some((router, _)) = self.proxies.get(&domain) {
+                            span.in_scope(|| {
+                                tracing::info!(server = %"proxy", addr = %local_addr, provision = %"none", "listening");
+                            });
+
+                            let service = router.clone();
+
+                            tokio::spawn(async move {
+                                if let Err(err) = axum::serve(
+                                    listener,
+                                    service.into_make_service_with_connect_info::<SocketAddr>(),
+                                )
+                                .with_graceful_shutdown(signal())
+                                .await
+                                {
+                                    tracing::error!(%err, "server closed");
+                                }
+                            });
+                        }
+                    }
+                }
+
                 span.in_scope(|| {
                     tracing::info!(server = %"primary", addr = %local_addr, provision = %"none", "listening");
                 });
@@ -2183,6 +2770,107 @@ impl OrdinaryAppServer {
                             cert_dir_path.join("crt.pem"),
                         )?;
 
+                        if let Some(proxy_listeners) = proxy_listeners {
+                            let rustls_config = rustls_config.clone();
+
+                            let signal_tx = signal_tx.clone();
+                            let close_rx = close_rx.clone();
+                            let span_clone = span.clone();
+
+                            for (domain, listener) in proxy_listeners {
+                                let local_addr = listener.local_addr()?;
+                                let span_clone = span_clone.clone();
+
+                                if let Some((router, _)) = self.proxies.get(&domain) {
+                                    let tls_acceptor = TlsAcceptor::from(rustls_config.clone());
+                                    span_clone.in_scope(|| {
+                                        tracing::info!(server = %"proxy", addr = %local_addr, provision = %"localhost", "listening");
+                                    });
+
+                                    let service = router.clone();
+
+                                    let signal_tx = signal_tx.clone();
+                                    let close_rx = close_rx.clone();
+
+                                    tokio::spawn(async move {
+                                        loop {
+                                            let span = span_clone.clone();
+                                            if let Ok((cnx, addr)) = tokio::select! {
+                                                conn = listener.accept() => conn,
+                                                () = signal_tx.closed() => {
+                                                    span.in_scope(|| {
+                                                        tracing::warn!("not accepting new connections");
+                                                    });
+                                                    break;
+                                                }
+                                            } {
+                                                let tower_service = service.clone();
+                                                let tls_acceptor = tls_acceptor.clone();
+
+                                                let signal_tx = signal_tx.clone();
+                                                let close_rx = close_rx.clone();
+
+                                                tokio::spawn(async move {
+                                                    // todo: determine a better timeout
+                                                    match timeout(
+                                                        Duration::from_secs(3),
+                                                        tls_acceptor.accept(cnx),
+                                                    )
+                                                    .await
+                                                    {
+                                                        Ok(stream) => {
+                                                            let stream = match stream {
+                                                                Ok(stream) => TokioIo::new(stream),
+                                                                Err(err) => {
+                                                                    span.in_scope(|| {
+                                                                        if log_ips {
+                                                                            let ip = get_mapped_ip_for_addr(
+                                                                                &addr
+                                                                            );
+
+                                                                            tracing::warn!(%ip, port = addr.port(), %err, "accept");
+                                                                        } else {
+                                                                            tracing::warn!(%err, "accept");
+                                                                        }
+                                                                    });
+
+                                                                    return;
+                                                                }
+                                                            };
+
+                                                            Self::handle_stream(
+                                                                &span,
+                                                                tower_service,
+                                                                addr,
+                                                                stream,
+                                                                &signal_tx,
+                                                                &close_rx,
+                                                                None,
+                                                            )
+                                                            .await;
+                                                        }
+                                                        Err(_) => {
+                                                            span.in_scope(|| {
+                                                                if log_ips {
+                                                                    let ip = get_mapped_ip_for_addr(
+                                                                        &addr
+                                                                    );
+
+                                                                    tracing::warn!(%ip, port = addr.port(), "timeout");
+                                                                } else {
+                                                                    tracing::warn!("timeout");
+                                                                }
+                                                            });
+                                                        }
+                                                    }
+                                                });
+                                            }
+                                        }
+                                    });
+                                }
+                            }
+                        }
+
                         let tls_acceptor = TlsAcceptor::from(rustls_config);
                         span.in_scope(|| {
                             tracing::info!(server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
@@ -2217,7 +2905,11 @@ impl OrdinaryAppServer {
                                             Err(err) => {
                                                 span.in_scope(|| {
                                                     if log_ips {
-                                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "accept");
+                                                        let ip = get_mapped_ip_for_addr(
+                                                            &addr
+                                                        );
+
+                                                        tracing::warn!(%ip, port = addr.port(), %err, "accept");
                                                     } else {
                                                         tracing::warn!(%err, "accept");
                                                     }
@@ -2241,7 +2933,9 @@ impl OrdinaryAppServer {
                                     Err(_) => {
                                         span.in_scope(|| {
                                             if log_ips {
-                                                tracing::warn!(ip = %addr.ip(), port = addr.port(), "timeout");
+                                                let ip = get_mapped_ip_for_addr(&addr);
+
+                                                tracing::warn!(%ip, port = addr.port(), "timeout");
                                             } else {
                                                 tracing::warn!("timeout");
                                             }
@@ -2267,7 +2961,23 @@ impl OrdinaryAppServer {
 
                                 let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
 
-                                let state = AcmeConfig::new([&self.config.domain])
+                                let mut domains = vec![&self.config.domain];
+
+                                if let Some(cnames) = &self.config.cnames {
+                                    for cname in cnames {
+                                        domains.push(cname);
+                                    }
+
+                                    if let Some(proxies) = &self.config.proxies {
+                                        for proxy in proxies {
+                                            if let Some(custom_domain) = &proxy.domain {
+                                                domains.push(custom_domain);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                let state = AcmeConfig::new(domains)
                                     .contact(contacts)
                                     .cache_option(Some(DirCache::new(cache_path)))
                                     .directory_lets_encrypt(provision == ProvisionMode::Production)
@@ -2309,7 +3019,12 @@ impl OrdinaryAppServer {
                         });
 
                         if let Some(state) = state {
-                            ordinary_utils::acme_task(acme_span.clone(), state, signal_tx.clone());
+                            ordinary_utils::acme_task(
+                                acme_span.clone(),
+                                state,
+                                signal_tx.clone(),
+                                None,
+                            );
                         }
 
                         span.in_scope(|| {
@@ -2336,6 +3051,7 @@ impl OrdinaryAppServer {
                             };
 
                             let tower_service = self.service.clone();
+                            let proxies = self.proxies.clone();
 
                             let challenge_rustls_config = challenge_rustls_config.clone();
                             let default_rustls_config = default_rustls_config.clone();
@@ -2358,7 +3074,15 @@ impl OrdinaryAppServer {
                                             Ok(start_handshake) => start_handshake,
                                             Err(err) => {
                                                 if log_ips {
-                                                    let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
+                                                    let ip = get_mapped_ip_for_addr(&addr);
+
+                                                    let tls_span = span.in_scope(|| {
+                                                        tracing::error_span!(
+                                                            "tls",
+                                                            %ip,
+                                                            port = addr.port()
+                                                        )
+                                                    });
 
                                                     tls_span.in_scope(
                                                         || tracing::error!(%err, "accept"),
@@ -2381,7 +3105,11 @@ impl OrdinaryAppServer {
                                         {
                                             let tls_span = span.in_scope(|| {
                                                 if log_ips {
-                                                    tracing::info_span!("tls", %sni, ip = %addr.ip(), port = addr.port())
+                                                    let ip = get_mapped_ip_for_addr(
+                                                        &addr
+                                                    );
+
+                                                    tracing::info_span!("tls", %sni, %ip, port = addr.port())
                                                 } else {
                                                     tracing::info_span!("tls", %sni)
                                                 }
@@ -2406,13 +3134,40 @@ impl OrdinaryAppServer {
                                                         tracing::error!(%err, "handshake");
                                                     });
                                                 }
+                                            } else if let Some(proxy_service) = proxies.get(sni) {
+                                                let proxy_service = proxy_service.0.clone();
+
+                                                if let Err(err) = Self::handle_handshake(
+                                                    &tls_span,
+                                                    &acme_span,
+                                                    start_handshake,
+                                                    proxy_service,
+                                                    addr,
+                                                    challenge_rustls_config,
+                                                    default_rustls_config,
+                                                    &signal_tx,
+                                                    &close_rx,
+                                                    None,
+                                                )
+                                                .await
+                                                {
+                                                    tls_span.in_scope(|| {
+                                                        tracing::error!(%err, "handshake");
+                                                    });
+                                                }
                                             } else {
                                                 tls_span.in_scope(|| tracing::warn!("no match"));
                                             }
                                         } else {
                                             let tls_span = span.in_scope(|| {
                                                 if log_ips {
-                                                    tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
+                                                    let ip = get_mapped_ip_for_addr(&addr);
+
+                                                    tracing::info_span!(
+                                                        "tls",
+                                                        %ip,
+                                                        port = addr.port()
+                                                    )
                                                 } else {
                                                     tracing::info_span!("tls")
                                                 }
@@ -2423,7 +3178,11 @@ impl OrdinaryAppServer {
                                     }
                                     Err(_) => {
                                         if log_ips {
-                                            let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
+                                            let ip = get_mapped_ip_for_addr(&addr);
+
+                                            let tls_span = span.in_scope(|| {
+                                                tracing::error_span!("tls", %ip, port = addr.port())
+                                            });
 
                                             tls_span.in_scope(|| tracing::error!("timeout"));
                                         } else {

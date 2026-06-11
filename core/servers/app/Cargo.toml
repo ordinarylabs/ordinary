@@ -80,6 +80,8 @@ rustls-acme.workspace = true
 
 simd-json.workspace = true
 
+reqwest.workspace = true
+
 [dev-dependencies]
 reqwest = { workspace = true }
 

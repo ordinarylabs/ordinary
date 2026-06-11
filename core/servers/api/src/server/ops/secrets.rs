@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::server::APPLICATION;
+use crate::server::{APPLICATION, Server};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -88,9 +88,11 @@ pub async fn store(
 
         tracing::info!(account, "storing");
 
-        let apps = state.apps.read().await;
+        let servers = state.servers.read().await;
 
-        if let Some(wrapped_app) = apps.get(&domain) {
+        if let Some(server) = servers.get(&domain)
+            && let Server::App(wrapped_app) = server
+        {
             if wrapped_app.app.config.secrets.is_none() {
                 tracing::error!("no secrets configured for app");
                 return StatusCode::NOT_FOUND.into_response();

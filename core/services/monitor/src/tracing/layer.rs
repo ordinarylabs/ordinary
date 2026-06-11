@@ -63,7 +63,7 @@ impl OrdinaryLayer {
 
     fn insert_route(span_name: &str, attrs: &Attributes<'_>, ext: &mut ExtensionsMut) {
         match span_name {
-            "app" | "acme" => {
+            "app" | "acme" | "proxy" => {
                 let mut visitor = DomainVisitor(None);
                 attrs.record(&mut visitor);
 

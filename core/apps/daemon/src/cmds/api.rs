@@ -29,6 +29,7 @@ pub async fn run(
     redacted_header_hash: &str,
     dedicated_ports: bool,
     swagger: bool,
+    danger_dns_no_verify: bool,
 ) -> anyhow::Result<()> {
     tracing::debug!("starting multi-domain...");
 
@@ -97,6 +98,7 @@ pub async fn run(
             redacted_hash,
             swagger,
             shutdown_signal,
+            danger_dns_no_verify,
         )
         .await
 }

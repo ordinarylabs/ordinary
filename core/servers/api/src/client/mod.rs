@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 use tracing::instrument;
 
-use crate::ApiInfo;
+use crate::{ApiInfo, PortsResponse};
 use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
 use ordinary_monitor::LogFileMetadata;
 use reqwest::Client;
@@ -297,8 +297,12 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// deploy app to a API server
     #[instrument(skip(self), err)]
-    pub async fn deploy(&self, proj_path: &str) -> anyhow::Result<u16> {
-        ops::app::deploy(self, proj_path).await
+    pub async fn deploy(
+        &self,
+        proj_path: &str,
+        tls_staging: bool,
+    ) -> anyhow::Result<PortsResponse> {
+        ops::app::deploy(self, proj_path, tls_staging).await
     }
 
     /// kill app on API server
@@ -309,8 +313,12 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// restart app on API server
     #[instrument(skip(self), err)]
-    pub async fn restart(&self, proj_path: &str) -> anyhow::Result<u16> {
-        ops::app::restart(self, proj_path).await
+    pub async fn restart(
+        &self,
+        proj_path: &str,
+        tls_staging: bool,
+    ) -> anyhow::Result<PortsResponse> {
+        ops::app::restart(self, proj_path, tls_staging).await
     }
 
     /// erase app on API server

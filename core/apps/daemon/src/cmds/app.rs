@@ -6,6 +6,7 @@ use crate::{ProvisionMode, traverse};
 use anyhow::bail;
 use getrandom::SysRng;
 use getrandom::rand_core::Rng;
+use hashbrown::HashMap;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::Auth;
 use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
@@ -38,6 +39,7 @@ pub async fn run(
     port: Option<u16>,
     redirect_port: Option<u16>,
     provision: &ProvisionMode,
+    danger_dns_no_verify: bool,
 ) -> anyhow::Result<()> {
     tracing::debug!("installing standalone project...");
 
@@ -47,7 +49,9 @@ pub async fn run(
     let mut config = OrdinaryConfig::get(project_dir)?;
     config.validate()?;
 
-    OrdinaryAppServer::validate_cnames(&config).await?;
+    if !danger_dns_no_verify {
+        OrdinaryAppServer::verify_custom_domains(&config).await?;
+    }
 
     if let Some(domain_override) = &domain_override {
         config.domain = domain_override.clone();
@@ -176,6 +180,7 @@ pub async fn run(
             !insecure_cookies,
             log_headers,
             log_ips,
+            None,
             None,
             None,
             None,
@@ -359,6 +364,18 @@ pub async fn run(
         port.unwrap_or(config.port.unwrap_or(443))
     };
 
+    let mut proxy_listeners = HashMap::new();
+
+    for (domain, (_, proxy_port)) in &*app.proxies {
+        if let Some(proxy_port) = proxy_port {
+            let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, *proxy_port)).await?;
+            proxy_listeners.insert(domain.clone(), listener);
+        } else {
+            let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await?;
+            proxy_listeners.insert(domain.clone(), listener);
+        }
+    }
+
     let redirect_listener = if insecure {
         None
     } else {
@@ -372,6 +389,7 @@ pub async fn run(
     app.start(
         listener,
         redirect_listener,
+        Some(proxy_listeners),
         if insecure {
             ordinary_app::server::SecurityMode::Insecure
         } else {

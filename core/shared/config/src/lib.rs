@@ -1,5 +1,6 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![doc = include_str!("../README.md")]
+#![doc = include_str!("../docs/config-reference.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
@@ -9,12 +10,14 @@
 
 mod validate;
 
+pub use crate::validate::DOMAIN_REGEX;
 use crate::validate::validate;
 
 use anyhow::bail;
 use arrayvec::ArrayVec;
 use hashbrown::HashSet;
 use ordinary_types::{Field, Kind};
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::fmt::{Display, Formatter, Write};
@@ -40,6 +43,7 @@ pub struct OrdinaryApiConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct AssetsLimits {
     /// Allowed extensions corresponding to
@@ -120,6 +124,7 @@ impl Default for AssetsLimits {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ArtifactLimits {
     pub max_store_size: u64,
@@ -136,6 +141,7 @@ impl Default for ArtifactLimits {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct CacheLimits {
     pub max_size_range: (u64, u64),
@@ -156,6 +162,7 @@ impl Default for CacheLimits {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentLimits {
     pub search_enabled: bool,
@@ -184,6 +191,7 @@ impl Default for ContentLimits {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ModelLimits {
     pub search_enabled: bool,
@@ -210,6 +218,7 @@ impl Default for ModelLimits {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct SecretsLimits {
     pub max_count: u8,
@@ -226,6 +235,7 @@ impl Default for SecretsLimits {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct StorageLimits {
     /// Maximum total storage for all apps and api.
@@ -266,10 +276,12 @@ impl Default for StorageLimits {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct MonitorLimits {}
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct IntegrationLimits {
     /// Max number of integrations per app.
@@ -291,6 +303,7 @@ impl Default for IntegrationLimits {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ActionLimits {
     /// Max number of actions per app.
@@ -312,10 +325,32 @@ impl Default for ActionLimits {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct AuthLimits {}
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct ProxyLimits {
+    /// max number of proxies per application.
+    pub count: u8,
+    /// a list of any internal or external target
+    /// regexes that should be disallowed.
+    pub disallowed_targets: Vec<String>,
+}
+
+impl Default for ProxyLimits {
+    fn default() -> Self {
+        Self {
+            count: 255,
+            disallowed_targets: vec![],
+        }
+    }
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateLimits {
     /// Max number of templates per app.
@@ -337,6 +372,7 @@ impl Default for TemplateLimits {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct OrdinaryApiLimits {
     pub app_domains: Vec<String>,
@@ -346,6 +382,8 @@ pub struct OrdinaryApiLimits {
     ///
     /// Default: 10
     pub max_default_timeout: u16,
+
+    pub proxy: ProxyLimits,
 
     pub action: ActionLimits,
     pub auth: AuthLimits,
@@ -363,6 +401,8 @@ impl Default for OrdinaryApiLimits {
 
             max_default_timeout: 10,
 
+            proxy: ProxyLimits::default(),
+
             action: ActionLimits::default(),
             auth: AuthLimits::default(),
             integration: IntegrationLimits::default(),
@@ -374,6 +414,7 @@ impl Default for OrdinaryApiLimits {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ClientLoggingConfig {
     /// bottom end of the delayed delivery range (seconds)
@@ -396,6 +437,7 @@ pub struct ClientLoggingConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum RedactedHashAlg {
     Blake2,
@@ -403,6 +445,7 @@ pub enum RedactedHashAlg {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ServerLoggingConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -423,6 +466,7 @@ pub struct ServerLoggingConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct LoggingConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -434,6 +478,7 @@ pub struct LoggingConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Check {
     // todo: what to validate the token against
@@ -441,6 +486,7 @@ pub struct Check {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TokenAlgorithm {
     HmacBlake2b256,
@@ -448,6 +494,7 @@ pub enum TokenAlgorithm {
 
 /// Configuration for refresh tokens.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct RefreshTokenConfig {
     /// Algorithm used for verifying the token.
@@ -470,6 +517,7 @@ impl Default for RefreshTokenConfig {
 
 /// Configuration for access tokens.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct AccessTokenConfig {
     /// Algorithm used for verifying the token.
@@ -502,6 +550,7 @@ impl Default for AccessTokenConfig {
 /// (or in the case of WASM prior to the Opaque client operations
 /// if Opaque is selected for the `PasswordProtocol`).
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum ClientPasswordHash {
     /// Limited by what browsers can support, SHA-256 is
@@ -513,6 +562,7 @@ pub enum ClientPasswordHash {
 
 /// Configuration for password protocol.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum PasswordProtocol {
     /// When WASM is enabled, this will run the client portions
@@ -530,6 +580,7 @@ pub enum PasswordProtocol {
 
 /// Configuration for passwords.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct PasswordConfig {
     pub protocol: PasswordProtocol,
@@ -544,6 +595,7 @@ impl Default for PasswordConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TotpAlgorithm {
     /// only allowing SHA1 for now
@@ -553,6 +605,7 @@ pub enum TotpAlgorithm {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TotpConfig {
     /// Used for response after registration form is submitted.
@@ -573,12 +626,14 @@ impl Default for TotpConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct MfaConfig {
     pub totp: TotpConfig,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum InviteMode {
     /// only the root user can invite
@@ -595,6 +650,7 @@ pub enum InviteMode {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct InviteConfig {
     pub mode: InviteMode,
@@ -636,6 +692,7 @@ impl Default for InviteConfig {
 
 /// Auth configuration.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct AuthConfig {
     /// Configuration for passwords.
@@ -682,6 +739,7 @@ impl Default for AuthConfig {
 
 /// Compression algorithms
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 pub enum CompressionAlgorithm {
     All,
@@ -727,6 +785,7 @@ impl CompressionAlgorithm {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum StoredCachePolicy {
     /// No eviction on clean or write. Constrained only by overall storage limit or `max_size`
@@ -744,6 +803,7 @@ pub enum StoredCachePolicy {
 /// IMPORTANT: Very experimental, may not work as described. `policy: Permanent` is currently
 /// the most likely to behave correctly.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct StoredCache {
     pub policy: StoredCachePolicy,
@@ -807,6 +867,7 @@ pub struct StoredCache {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum XXH3Variation {
     Bit64,
@@ -817,6 +878,7 @@ pub enum XXH3Variation {
 ///
 /// `AHash` is the default if none is selected.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum HttpEtagAlgorithm {
     AHash,
@@ -828,6 +890,7 @@ pub enum HttpEtagAlgorithm {
 /// HTTP Cache-Control.
 /// See: <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control>
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct HttpEtag {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -838,6 +901,7 @@ pub struct HttpEtag {
 /// HTTP Cache-Control.
 /// See: <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control>
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct HttpCacheControl {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -949,6 +1013,7 @@ impl HttpCacheControl {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct HttpCache {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -970,6 +1035,7 @@ pub struct HttpCache {
 
 /// Field used within the scope of a single template.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateField {
     /// Field name
@@ -982,6 +1048,7 @@ pub struct TemplateField {
 
 /// Query expression to be used in template bindings.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum QueryExpression {
     Gte,
@@ -994,6 +1061,7 @@ pub enum QueryExpression {
 
 /// Binding options for template field refs.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateRefFieldBind {
     /// Bind this property to a token field.
@@ -1022,6 +1090,7 @@ pub enum TemplateRefFieldBind {
 /// Declaration for which fields from a content definition
 /// or data model to include.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct TemplateRefField {
     /// Specifies index for reference field. Index
@@ -1045,6 +1114,7 @@ pub struct TemplateRefField {
 /// and Data Models, and the specific fields it
 /// wants to include.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateRef {
     /// Specifies the index position for the referenced
@@ -1066,6 +1136,7 @@ pub struct TemplateRef {
 /// Server flags can only be used in templates whose cache is
 /// set to "Never".
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateFlagRef {
     /// Specifies the index position for the referenced
@@ -1077,6 +1148,7 @@ pub struct TemplateFlagRef {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateParamRef {
     /// Specifies the index position for the referenced
@@ -1088,6 +1160,7 @@ pub struct TemplateParamRef {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateCache {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1103,6 +1176,7 @@ pub struct TemplateCache {
 ///
 /// Certain levels may not work with `wasmtime`/`cranelift`.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum WasmOpt {
     Size,
@@ -1137,6 +1211,7 @@ impl Default for TemplateFfiVersion {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateFfiVersion {
     V1,
@@ -1151,12 +1226,14 @@ impl Default for TemplateFfiSerialization {
 
 /// Input serialization format. Output is always an array of bytes.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateFfiSerialization {
     FlexBufferVector,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct TemplateFfi {
     pub version: TemplateFfiVersion,
@@ -1165,6 +1242,7 @@ pub struct TemplateFfi {
 
 /// Template configuration for Ordinary Applications.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct TemplateConfig {
     /// Foreign function interface config
@@ -1189,23 +1267,6 @@ pub struct TemplateConfig {
     pub path: Option<String>,
     /// The route used in the HTTP server to serve this template.
     /// Can use segments to bind to properties on models or content
-    /// definitions:
-    ///
-    /// ```json
-    /// {
-    ///     ...
-    ///     "route": "/posts/{slug}",
-    ///     ...
-    ///     "models": [
-    ///         {
-    ///             "name": "post",
-    ///             "fields": [
-    ///                 { "name": "slug", "bind": { "Segment": { "name": "slug" } } },
-    ///             ]
-    ///         }
-    ///     ]
-    /// }
-    /// ```
     pub route: String,
     /// What to check the token fields against. If left blank, route is considered public.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1291,6 +1352,7 @@ pub struct TemplateConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct CompressionAlgorithms(pub Vec<CompressionAlgorithm>);
 
@@ -1326,6 +1388,7 @@ impl CompressionAlgorithms {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct AssetsConfig {
     /// Relative path to assets directory.
@@ -1453,6 +1516,7 @@ impl AssetsConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct FragmentsConfig {
     /// Relative path to fragments directory.
@@ -1461,6 +1525,7 @@ pub struct FragmentsConfig {
 
 /// Global constant definitions, for use in [`ordinary_template::Template`]s.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Global {
     /// Name of the global constant.
@@ -1473,6 +1538,7 @@ pub struct Global {
 
 /// Where Ordinary will look for the secret.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum SecretSource {
     /// Name of the host provided environment variable/secret.
@@ -1504,6 +1570,7 @@ pub enum SecretSource {
 
 /// Where the secret is accessible from.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum SecretVisibility {
     // `Actions` visibility level should only be set in cases
@@ -1522,6 +1589,7 @@ pub enum SecretVisibility {
 
 /// Mechanism for exposing secrets to `Integration`s.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Secret {
     /// Name of the secret.
@@ -1534,6 +1602,7 @@ pub struct Secret {
 
 /// Option for the feature flag.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct FlagOption {
     /// Unique index for this flag option.
@@ -1552,6 +1621,7 @@ pub struct FlagOption {
 /// so that users have the ability to configure their preference
 /// if they have one.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Flag {
     /// Unique index for the feature flag.
@@ -1564,6 +1634,7 @@ pub struct Flag {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentDefinition {
     /// Unique index for the content definition.
@@ -1585,6 +1656,7 @@ pub struct ContentDefinition {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentObjectLifecycle {
     /// run script before all commands in the set
@@ -1623,6 +1695,7 @@ pub struct ContentObjectLifecycle {
 /// Content is stored in a denormalized format for indexed fields
 /// to optimize for maximum read efficiency.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct Content {
     /// Specifies the path to the JSON file which contains
@@ -1638,6 +1711,7 @@ pub struct Content {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentUpdateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1646,6 +1720,7 @@ pub struct ContentUpdateConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum UuidVersion {
     V4,
@@ -1654,6 +1729,7 @@ pub enum UuidVersion {
 
 /// Defines a model in the Ordinary Database.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ModelConfig {
     /// Index of the model. Used for its kind
@@ -1676,6 +1752,7 @@ pub struct ModelConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum IntegrationProtocolHttpEncoding {
     Json,
@@ -1685,6 +1762,7 @@ pub enum IntegrationProtocolHttpEncoding {
 
 /// The protocol for the integration.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum IntegrationProtocol {
     /// For integrating an external HTTP API.
@@ -1715,6 +1793,7 @@ pub enum IntegrationProtocol {
 /// The mechanism for reverse proxying and calling
 /// out to external APIs.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct IntegrationConfig {
     /// Unique index for integration
@@ -1750,6 +1829,7 @@ pub struct IntegrationConfig {
 ///
 /// Many more languages will be supported in the future.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum ActionLang {
     /// Action is written in the Rust programming language.
@@ -1769,6 +1849,7 @@ pub enum ActionLang {
 
 /// Model operations that an action is allowed to make.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum ActionAccessModelOps {
     /// Can create an item for this model.
@@ -1787,6 +1868,7 @@ pub enum ActionAccessModelOps {
 
 /// Auth operations that an action can make.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum ActionAccessAuthOps {
     /// Allows the action the ability to set
@@ -1797,6 +1879,7 @@ pub enum ActionAccessAuthOps {
 /// Defines access permissions that an Ordinary
 /// Action can configure.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum ActionAccessPermission {
     /// Provides the action access to a given model.
@@ -1830,6 +1913,7 @@ pub enum ActionAccessPermission {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum HttpMethod {
     PUT,
@@ -1839,6 +1923,7 @@ pub enum HttpMethod {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum ActionTriggerModelOps {
     Insert,
@@ -1848,6 +1933,7 @@ pub enum ActionTriggerModelOps {
 
 /// Action trigger options.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum ActionTrigger {
     /// HTTP request with the Ordinary data format
@@ -1892,6 +1978,7 @@ pub enum ActionTrigger {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum ActionFfiVersion {
     V1,
@@ -1899,12 +1986,14 @@ pub enum ActionFfiVersion {
 
 /// Input/output serialization for module and host functions.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum ActionFfiSerialization {
     FlexBufferVector,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ActionFfi {
     pub version: ActionFfiVersion,
@@ -1913,6 +2002,7 @@ pub struct ActionFfi {
 
 /// Configuration parameters for Ordinary Actions.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ActionConfig {
     /// Foreign function interface config
@@ -1979,6 +2069,7 @@ pub struct ActionConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct ErrorConfig {
     /// Refers to the error template by name.
@@ -1997,6 +2088,7 @@ pub struct ErrorConfig {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum RuntimeMode {
     /// Application will run on the shared multithreaded
@@ -2011,6 +2103,7 @@ pub enum RuntimeMode {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum HttpCorsAllowHeaders {
     Any,
@@ -2019,6 +2112,7 @@ pub enum HttpCorsAllowHeaders {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum HttpCorsExposeHeaders {
     Any,
@@ -2027,6 +2121,7 @@ pub enum HttpCorsExposeHeaders {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum HttpCorsAllowMethods {
     Any,
@@ -2035,6 +2130,7 @@ pub enum HttpCorsAllowMethods {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum HttpCorsAllowOrigin {
     Any,
@@ -2043,6 +2139,7 @@ pub enum HttpCorsAllowOrigin {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct HttpCors {
     pub allow_credentials: Option<bool>,
@@ -2105,6 +2202,7 @@ impl HttpCors {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct HttpCsp {
     /// defaults to `'self'` (`default-src ` does not need to be included)
@@ -2288,6 +2386,7 @@ impl HttpCsp {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct LifecycleBeforeAfterScripts {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2299,6 +2398,7 @@ pub struct LifecycleBeforeAfterScripts {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TopLevelLifecycle {
     /// run before every lifecycle operation
@@ -2311,6 +2411,7 @@ pub struct TopLevelLifecycle {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum RedirectMethod {
     /// 307 <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/307>
@@ -2329,6 +2430,7 @@ impl Display for RedirectMethod {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct HostRedirect {
     /// from host name
@@ -2340,6 +2442,7 @@ pub struct HostRedirect {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct RouteRedirect {
     /// [axum route](https://docs.rs/axum/latest/axum/struct.Router.html#method.route) pattern
@@ -2352,6 +2455,7 @@ pub struct RouteRedirect {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Redirects {
     /// host redirects
@@ -2364,8 +2468,55 @@ pub struct Redirects {
     pub route: Option<Vec<RouteRedirect>>,
 }
 
+/// proxy configuration.
+///
+/// **Note:** `path` should not be set at the same time as either `domain`
+/// or `port`. `path` takes precedence and the other sources will be ignored.
+///
+/// if the `path`, `domain` and `port` are all unset, validation will fail.
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct ProxyConfig {
+    /// an `axum` [route](https://docs.rs/axum/latest/axum/routing/struct.Router.html#method.route)
+    /// with a `*path` wildcard that will be appended to the target.
+    ///
+    /// i.e. `"/some/path/{*path}"`
+    ///
+    /// **Note:** MUST end in a trailing `/{*path}`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub path: Option<String>,
+    /// custom domain with an ALIAS/CNAME pointing at the primary `OrdinaryConfig::domain`
+    /// and a TXT record indicating ownership (i.e. `ordinary-proxy=your.config.domain`).
+    ///
+    /// i.e `example.com`
+    ///
+    /// **Note:** if a `path` is specified, the `domain` will be ignored
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub domain: Option<String>,
+
+    /// preferred port that the proxy will listen on in a `--dedicated-ports`
+    /// configured multi-tenant server OR a standalone app instance.
+    ///
+    /// i.e `8081`
+    ///
+    /// **Note:** if a `path` is specified, the `port` will be ignored,
+    /// and `port` will not be tried without `domain` being present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub port: Option<u16>,
+
+    /// url for resource to proxy.
+    ///
+    /// i.e. `https://example.com`
+    pub target: String,
+}
+
 /// Config definition for an Ordinary Application
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct OrdinaryConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2398,9 +2549,15 @@ pub struct OrdinaryConfig {
     #[serde(default)]
     pub canonical: Option<String>,
 
+    /// configuration of internal redirects
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub redirects: Option<Redirects>,
+
+    /// configuration of proxied services
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub proxies: Option<Vec<ProxyConfig>>,
 
     /// list of email addresses that can be used to contact
     /// the application owner or administrators.
@@ -2711,6 +2868,35 @@ impl OrdinaryConfig {
                 default_timeout,
                 limits.max_default_timeout
             );
+        }
+
+        if let Some(proxies) = &self.proxies {
+            if proxies.len() > limits.proxy.count as usize {
+                bail!(
+                    "proxy count {} greater than limit {}",
+                    proxies.len(),
+                    limits.proxy.count
+                );
+            }
+
+            let mut disallowed_target_regexes =
+                Vec::with_capacity(limits.proxy.disallowed_targets.len());
+
+            for disallowed in &limits.proxy.disallowed_targets {
+                disallowed_target_regexes.push(Regex::new(disallowed)?);
+            }
+
+            for proxy in proxies {
+                for re in &disallowed_target_regexes {
+                    if re.is_match(&proxy.target) {
+                        bail!(
+                            "proxy target {} is disallowed by rule {}",
+                            proxy.target,
+                            re.as_str()
+                        )
+                    }
+                }
+            }
         }
 
         if let Some(templates) = &self.templates {

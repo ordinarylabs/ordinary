@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::server::APPLICATION;
+use crate::server::{APPLICATION, Server};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -50,9 +50,11 @@ pub async fn dh_public_key(
 
         tracing::info!(account, "getting");
 
-        let apps = state.apps.read().await;
+        let servers = state.servers.read().await;
 
-        if let Some(wrapped_app) = apps.get(&domain) {
+        if let Some(server) = servers.get(&domain)
+            && let Server::App(wrapped_app) = server
+        {
             return (StatusCode::OK, wrapped_app.dh_keypair.1.to_bytes()).into_response();
         }
 

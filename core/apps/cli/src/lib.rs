@@ -1,3 +1,4 @@
+#![doc = include_str!("../README.md")]
 #![doc = include_str!("../docs/cli-reference.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
@@ -119,7 +120,14 @@ pub enum Commands {
     },
     /// combines `build`, `content update`, `assets write`,
     /// `templates upload`, `actions install`
-    Publish,
+    Publish {
+        /// overrides if mode=production. does nothing if mode is localhost or staging
+        ///
+        /// useful for when you're validating that your DNS is configured properly, and you
+        /// want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
+        #[arg(short, long, default_value_t = false)]
+        tls_staging: bool,
+    },
 
     /// manage templates in your Ordinary project
     Templates {
@@ -285,7 +293,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
 
             ordinary_build::build(project, *ignore_cache, "ordinary")?;
         }
-        Commands::Publish => {
+        Commands::Publish { tls_staging } => {
             let env_file = Path::new(project).join(".env");
             if env_file.exists() {
                 dotenv::from_path(env_file)?;
@@ -305,7 +313,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
 
             let config = OrdinaryConfig::get(project)?;
 
-            client.deploy(project).await?;
+            client.deploy(project, *tls_staging).await?;
 
             if config.content.is_some() {
                 client.update(project).await?;

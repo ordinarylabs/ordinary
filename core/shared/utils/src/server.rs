@@ -3,22 +3,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use axum::extract::ConnectInfo;
-use axum::http::{HeaderName, HeaderValue, Request};
+use axum::http::{HeaderName, HeaderValue, Request, Version};
 use axum::routing::get;
 use futures_util::stream::StreamExt;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 use tower::ServiceBuilder;
 use tower_http::classify::ServerErrorsFailureClass;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
-use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::set_header::{SetRequestHeaderLayer, SetResponseHeaderLayer};
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
-use tracing::Span;
+use tracing::{Instrument, Span};
 use uuid::Uuid;
 
+use crate::SERVER;
 use anyhow::anyhow;
 use axum::Router;
+use axum::body::Body;
 use axum::handler::Handler;
 use axum::response::Response;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
@@ -40,7 +42,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
-use tokio::sync::watch::Sender;
+use tokio::sync::watch::{Receiver, Sender};
 use tokio_rustls::{
     rustls::ServerConfig,
     rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
@@ -48,6 +50,8 @@ use tokio_rustls::{
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
+use tower_http::propagate_header::PropagateHeaderLayer;
+use tracing::field::DisplayValue;
 use valuable::{Mappable, Valuable, Value, Visit};
 
 pub const REQUEST_ID_HEADER: &str = "x-request-id";
@@ -153,6 +157,30 @@ impl Debug for HeadersDebug<'_> {
         }
 
         f.write_char('}')
+    }
+}
+
+#[must_use]
+pub fn get_display_ip(log_ips: bool, req: &Request<Body>) -> Option<DisplayValue<IpAddr>> {
+    log_ips
+        .then(|| {
+            req.extensions()
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|addr| tracing::field::display(get_mapped_ip_for_addr(&addr.0)))
+        })
+        .flatten()
+}
+
+#[must_use]
+pub fn get_mapped_ip_for_addr(addr: &SocketAddr) -> IpAddr {
+    let ip = addr.ip();
+
+    if let IpAddr::V6(ipv6) = &ip
+        && let Some(ipv4) = ipv6.to_ipv4_mapped()
+    {
+        IpAddr::V4(ipv4)
+    } else {
+        ip
     }
 }
 
@@ -294,23 +322,38 @@ pub fn acme_task(
     acme_span_clone: Span,
     mut state: AcmeState<std::io::Error>,
     signal_tx: Sender<()>,
+    mut terminate_rx: Option<Receiver<bool>>,
 ) {
     tokio::spawn(async move {
-        loop {
-            let event = tokio::select! {
-                state = state.next() => state,
-                () = signal_tx.closed() => {
-                    acme_span_clone.in_scope(|| {
-                       tracing::warn!("not accepting new connections");
-                    });
-                    break;
-                }
-            };
+        async {
+            tracing::info!("ready");
 
-            if let Some(event) = event {
-                match event {
-                    Ok(evt) => {
-                        acme_span_clone.in_scope(|| match evt {
+            loop {
+                let event = if let Some(terminate_rx) = terminate_rx.as_mut() {
+                    tokio::select! {
+                        state = state.next() => state,
+                        () = signal_tx.closed() => {
+                            tracing::warn!("not accepting new connections");
+                            break;
+                        },
+                        _ = terminate_rx.changed() => {
+                            tracing::warn!("not accepting new connections");
+                            break;
+                        }
+                    }
+                } else {
+                    tokio::select! {
+                        state = state.next() => state,
+                        () = signal_tx.closed() => {
+                            tracing::warn!("not accepting new connections");
+                            break;
+                        }
+                    }
+                };
+
+                if let Some(event) = event {
+                    match event {
+                        Ok(evt) => match evt {
                             EventOk::DeployedNewCert => {
                                 tracing::info!(evt.deploy = %"new", "cert");
                             }
@@ -323,40 +366,42 @@ pub fn acme_task(
                             EventOk::DeployedCachedCert => {
                                 tracing::info!(evt.deploy = %"cached", "cert");
                             }
-                        });
+                        },
+                        Err(err) => match err {
+                            EventError::AccountCacheStore(err) => {
+                                tracing::error!(%err, evt.cache = %"store", "account");
+                            }
+                            EventError::CertCacheStore(err) => {
+                                tracing::error!(%err, evt.cache = %"store", "cert");
+                            }
+                            EventError::AccountCacheLoad(err) => {
+                                tracing::error!(%err, evt.cache = %"load", "account");
+                            }
+                            EventError::CachedCertParse(err) => {
+                                tracing::error!(%err, evt.parse = %"cache", "cert");
+                            }
+                            EventError::NewCertParse(err) => {
+                                tracing::error!(%err, evt.parse = %"new", "cert");
+                            }
+                            EventError::CertCacheLoad(err) => {
+                                tracing::error!(%err, evt.cache = %"load", "cert");
+                            }
+                            EventError::Order(err) => {
+                                tracing::error!(%err, "order");
+                            }
+                        },
                     }
-                    Err(err) => match err {
-                        EventError::AccountCacheStore(err) => {
-                            tracing::error!(%err, evt.cache = %"store", "account");
-                        }
-                        EventError::CertCacheStore(err) => {
-                            tracing::error!(%err, evt.cache = %"store", "cert");
-                        }
-                        EventError::AccountCacheLoad(err) => {
-                            tracing::error!(%err, evt.cache = %"load", "account");
-                        }
-                        EventError::CachedCertParse(err) => {
-                            tracing::error!(%err, evt.parse = %"cache", "cert");
-                        }
-                        EventError::NewCertParse(err) => {
-                            tracing::error!(%err, evt.parse = %"new", "cert");
-                        }
-                        EventError::CertCacheLoad(err) => {
-                            tracing::error!(%err, evt.cache = %"load", "cert");
-                        }
-                        EventError::Order(err) => {
-                            tracing::error!(%err, "order");
-                        }
-                    },
+                } else {
+                    break;
                 }
-            } else {
-                break;
             }
         }
+        .instrument(acme_span_clone)
+        .await;
     });
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 pub fn redirect_service<H, T, S>(
     span_clone: Span,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
@@ -365,6 +410,7 @@ pub fn redirect_service<H, T, S>(
     request_id_header: HeaderName,
     handler: H,
     state: S,
+    api_domain: Option<String>,
 ) -> Router
 where
     H: Handler<T, S>,
@@ -397,12 +443,7 @@ where
                             let host =
                                 get_host(req.headers(), req.uri()).map(tracing::field::display);
 
-                            let ip = log_ips.then(|| {
-                                req.extensions()
-                                    .get::<ConnectInfo<SocketAddr>>()
-                                    .map(|addr| tracing::field::display(addr.ip()))
-                            });
-
+                            let ip = get_display_ip(log_ips, req);
                             let query = req.uri().query().map(tracing::field::display);
 
                             span_clone.in_scope(|| match request_id {
@@ -481,10 +522,34 @@ where
                     StatusCode::REQUEST_TIMEOUT,
                     Duration::from_secs(5),
                 ))
+                .layer(SetRequestHeaderLayer::overriding(
+                    header::VIA,
+                    move |req: &Request<_>| {
+                        let req_version = match req.version() {
+                            Version::HTTP_09 => "0.9",
+                            Version::HTTP_10 => "1.0",
+                            Version::HTTP_11 => "1.1",
+                            Version::HTTP_2 => "2.0",
+                            Version::HTTP_3 => "3.0",
+                            _ => unreachable!(),
+                        };
+
+                        if let Some(api_domain) = &api_domain {
+                            HeaderValue::from_str(&format!(
+                                "{req_version} {api_domain} (ordinaryd)"
+                            ))
+                            .ok()
+                        } else {
+                            HeaderValue::from_str(&format!("{req_version} redirect (ordinaryd)"))
+                                .ok()
+                        }
+                    },
+                ))
+                .layer(PropagateHeaderLayer::new(header::VIA))
                 .layer(PropagateRequestIdLayer::new(request_id_header))
                 .layer(SetResponseHeaderLayer::if_not_present(
                     header::SERVER,
-                    HeaderValue::from_static("ordinaryd"),
+                    HeaderValue::from_static(SERVER),
                 )),
         )
 }

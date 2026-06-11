@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::server::APPLICATION;
+use crate::server::{APPLICATION, Server};
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -53,9 +53,11 @@ pub async fn update(
 
         tracing::info!(account, "updating");
 
-        let apps = state.apps.read().await;
+        let servers = state.servers.read().await;
 
-        if let Some(wrapped_app) = apps.get(&domain) {
+        if let Some(server) = servers.get(&domain)
+            && let Server::App(wrapped_app) = server
+        {
             if let Err(err) = wrapped_app.app.update_content(&objects).await {
                 tracing::error!(%err, "failed to update content");
             } else {

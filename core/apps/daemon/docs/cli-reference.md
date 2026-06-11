@@ -129,6 +129,11 @@ start the Ordinary API server
 * `--redacted-header-hash <REDACTED_HEADER_HASH>` — "none" | "blake2" | "blake3"
 
   Default value: `none`
+* `--danger-dns-no-verify` — set to `true` to bypass verification of proxy domain and CNAME DNS TXT records.
+
+   **IMPORTANT**: should ONLY be used for local development and testing.
+
+  Default value: `false`
 * `--dedicated-ports` — give each app its own port
 
   Default value: `false`
@@ -178,6 +183,11 @@ start an Ordinary Application server
 * `--redacted-header-hash <REDACTED_HEADER_HASH>` — "none" | "blake2" | "blake3"
 
   Default value: `none`
+* `--danger-dns-no-verify` — set to `true` to bypass verification of proxy domain and CNAME DNS TXT records.
+
+   **IMPORTANT**: should ONLY be used for local development and testing.
+
+  Default value: `false`
 * `-p`, `--project <PROJECT>` — for running a standalone project. (project must already be built)
 
   Default value: `.`

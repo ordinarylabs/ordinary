@@ -4,6 +4,7 @@ use hashbrown::{HashMap, HashSet};
 use ordinary_types::{Field, Kind, json_to_flexbuffer_vec};
 use regex::Regex;
 use tracing::Span;
+use url::Url;
 
 struct NestedFields(HashMap<String, Option<NestedFields>>);
 
@@ -14,11 +15,22 @@ pub static DOMAIN_REGEX: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|
 
 #[allow(clippy::too_many_lines)]
 pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
+    let port = config.port.unwrap_or(433);
+    let redirect_port = config.redirect_port.unwrap_or(80);
+
+    if port == redirect_port {
+        bail!("port and redirect_port cannot be same value {port}");
+    }
+
     if !DOMAIN_REGEX.is_match(&config.domain) {
         bail!("'domain' field is not a valid domain name");
     }
 
     if let Some(cnames) = &config.cnames {
+        if cnames.contains(&config.domain) {
+            bail!("CNAMEs cannot include the primary domain");
+        }
+
         for cname in cnames {
             if !DOMAIN_REGEX.is_match(cname) {
                 bail!("cname '{cname}' is not valid domain name");
@@ -104,6 +116,88 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                     );
                 }
             }
+        }
+    }
+
+    if let Some(proxies) = &config.proxies {
+        for proxy in proxies {
+            if proxy.path.is_none() && proxy.domain.is_none() && proxy.port.is_none() {
+                bail!(
+                    "neither the proxy `path` nor the proxy `domain` nor the proxy `port` is set for target '{}'",
+                    proxy.target
+                );
+            }
+
+            if let Some(proxy_port) = &proxy.port {
+                if proxy_port == &port {
+                    bail!(
+                        "proxy port {proxy_port} for target {} cannot be the same as primary port",
+                        proxy.target
+                    )
+                }
+
+                if proxy_port == &redirect_port {
+                    bail!(
+                        "proxy port {proxy_port} for target {} cannot be the same as redirect_port",
+                        proxy.target
+                    )
+                }
+            }
+
+            if proxy.path.is_some() && proxy.domain.is_some() {
+                tracing::warn!(
+                    "`path` {} and `domain` {} should not be set at the same time, only one or the other should be picked; if both are set, only the `path` will be evaluated",
+                    proxy.path.as_ref().unwrap_or(&String::new()),
+                    proxy.domain.as_ref().unwrap_or(&String::new()),
+                );
+            }
+
+            if let Some(custom_domain) = &proxy.domain {
+                if !DOMAIN_REGEX.is_match(custom_domain) {
+                    bail!("proxy domain '{custom_domain}' is not valid domain name");
+                }
+
+                if custom_domain == &config.domain {
+                    bail!(
+                        "proxy domain {custom_domain} for target {} is the same as the primary app domain.",
+                        proxy.target
+                    );
+                }
+
+                if let Some(cnames) = &config.cnames
+                    && cnames.contains(custom_domain)
+                {
+                    bail!(
+                        "proxy domain {custom_domain} for target {} contained in CNAMEs {cnames:?}",
+                        proxy.target
+                    );
+                }
+
+                let port_str = format!(":{port}");
+                let redirect_port_str = format!(":{redirect_port}");
+
+                if (custom_domain.starts_with("localhost")
+                    || custom_domain.starts_with("127.0.0.1"))
+                    && (custom_domain.contains(&port_str)
+                        || custom_domain.contains(&redirect_port_str))
+                {
+                    bail!(
+                        "loopback domain {custom_domain} port for target {} collide with primary {port_str} or redirect {redirect_port_str} ports",
+                        proxy.target
+                    );
+                }
+            }
+
+            if let Some(path) = &proxy.path
+                && !path.ends_with("/{*path}")
+            {
+                bail!(
+                    "path for target '{}' must end in `/{{*path}}`",
+                    proxy.target
+                );
+            }
+
+            Url::parse(&proxy.target)?;
         }
     }
 

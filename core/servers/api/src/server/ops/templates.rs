@@ -8,7 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum_extra::extract::Query;
 
-use crate::server::APPLICATION;
+use crate::server::{APPLICATION, Server};
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing::Instrument;
@@ -68,9 +68,11 @@ pub async fn upload(
 
         tracing::info!("uploading");
 
-        let apps = state.apps.read().await;
+        let servers = state.servers.read().await;
 
-        if let Some(wrapped_app) = apps.get(&domain) {
+        if let Some(server) = servers.get(&domain)
+            && let Server::App(wrapped_app) = server
+        {
             match wrapped_app
                 .app
                 .set_template(

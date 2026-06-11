@@ -12,7 +12,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-include = ["/generated", "/src", "LICENSE", "README.md", "/docs", "build.rs"]
+include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/docs", "build.rs"]
 description = "Ordinary Server"
 license = "AGPL-3.0-only"
 readme = "README.md"
@@ -55,6 +55,7 @@ rand_chacha.workspace = true
 getrandom.workspace = true
 page_size.workspace = true
 fs-err = { workspace = true }
+hashbrown.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

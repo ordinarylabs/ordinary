@@ -19,6 +19,16 @@ use time::format_description::BorrowedFormatItem;
 use time::macros::format_description;
 use tokio::signal;
 
+#[cfg(target_os = "linux")]
+pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (Linux)");
+#[cfg(target_os = "macos")]
+pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (macOS)");
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "linux")))]
+pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (Unix)");
+
+#[cfg(all(not(unix), not(target_os = "macos"), not(target_os = "linux")))]
+pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"));
+
 pub static GMT_FORMAT: &[BorrowedFormatItem<'static>] = format_description!(
     "[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT"
 );

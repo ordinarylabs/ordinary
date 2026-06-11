@@ -15,12 +15,12 @@ use time::format_description::BorrowedFormatItem;
 
 #[derive(Debug)]
 pub enum Msg {
-    /// (domain, payload)
+    /// `(domain, payload)`
     Line(Option<String>, Bytes),
     Shutdown,
-    /// (domain, cnames)
+    /// `(primary_domain, additional_domains)`
     AddRoute(String, Vec<String>),
-    /// (domain, cnames)
+    /// `(primary_domain, additional_domains)`
     RemoveRoute(String, Vec<String>),
 }
 
@@ -68,13 +68,23 @@ impl OrdinaryWorkerGuard {
         }
     }
 
-    pub fn add_route(&self, domain: String, cnames: Vec<String>) -> anyhow::Result<()> {
-        self.sender.send(Msg::AddRoute(domain, cnames))?;
+    pub fn add_route(
+        &self,
+        primary_domain: String,
+        additional_domains: Vec<String>,
+    ) -> anyhow::Result<()> {
+        self.sender
+            .send(Msg::AddRoute(primary_domain, additional_domains))?;
         Ok(())
     }
 
-    pub fn remove_route(&self, domain: String, cnames: Vec<String>) -> anyhow::Result<()> {
-        self.sender.send(Msg::RemoveRoute(domain, cnames))?;
+    pub fn remove_route(
+        &self,
+        primary_domain: String,
+        additional_domains: Vec<String>,
+    ) -> anyhow::Result<()> {
+        self.sender
+            .send(Msg::RemoveRoute(primary_domain, additional_domains))?;
         Ok(())
     }
 }
@@ -167,10 +177,10 @@ impl OrdinaryWorker {
         Ok(())
     }
 
-    fn add_route(&mut self, domain: &String, cnames: &Vec<String>) {
+    fn add_route(&mut self, primary_domain: &String, additional_domains: &Vec<String>) {
         match OrdinaryWriter::new(
             &self.logs_dir,
-            domain,
+            primary_domain,
             self.ttl_hours,
             self.rotation_mins,
             self.rotation_file_size,
@@ -180,9 +190,9 @@ impl OrdinaryWorker {
                 self.writers.push(Some(writer));
                 let idx = self.writers.len() - 1;
 
-                self.router.insert(domain.to_owned(), idx);
+                self.router.insert(primary_domain.to_owned(), idx);
 
-                for cname in cnames {
+                for cname in additional_domains {
                     self.router.insert(cname.to_owned(), idx);
                 }
             }
@@ -192,14 +202,14 @@ impl OrdinaryWorker {
         }
     }
 
-    fn remove_route(&mut self, domain: &String, cnames: &Vec<String>) {
-        self.router.remove(domain);
+    fn remove_route(&mut self, primary_domain: &String, additional_domains: &Vec<String>) {
+        self.router.remove(primary_domain);
 
-        for cname in cnames {
+        for cname in additional_domains {
             self.router.remove(cname);
         }
 
-        if let Some(idx) = self.router.get(domain) {
+        if let Some(idx) = self.router.get(primary_domain) {
             if let Some(writer) = self.writers.get_mut(*idx)
                 && let Some(writer) = writer
                 && let Err(err) = writer.erase()

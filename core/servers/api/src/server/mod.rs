@@ -4,8 +4,7 @@
 
 mod ops;
 
-use axum::extract::ConnectInfo;
-use axum::http::{HeaderValue, Uri};
+use axum::http::{HeaderValue, Uri, Version};
 use axum::http::{Request, header};
 use axum::response::Redirect;
 use hashbrown::{HashMap, HashSet};
@@ -70,7 +69,7 @@ use ordinary_config::{
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_utils::middleware::modify_etag_for_encoding;
 use ordinary_utils::{
-    GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, WrappedRedactedHashingAlg,
+    GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, SERVER, WrappedRedactedHashingAlg,
     get_bearer_token_as_bytes, get_host, redirect_service, response_for_panic,
     rustls_server_config, shutdown_signal,
 };
@@ -82,7 +81,8 @@ use tokio::time::timeout;
 use tokio_rustls::rustls::crypto::ring;
 use tokio_rustls::rustls::server::Acceptor;
 use tower_http::catch_panic::CatchPanicLayer;
-use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::propagate_header::PropagateHeaderLayer;
+use tower_http::set_header::{SetRequestHeaderLayer, SetResponseHeaderLayer};
 use tower_http::timeout::TimeoutLayer;
 use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
@@ -101,8 +101,8 @@ pub const AUTHENTICATION: &str = "authentication";
         description = "
 ## ordinary-api
 
-[![docs.rs](https://img.shields.io/docsrs/ordinary-api/0.6.0)](https://docs.rs/ordinary-api/0.6.0)
-[![dependency status](https://img.shields.io/deps-rs/ordinary-api/0.6.0)](https://deps.rs/crate/ordinary-api/0.6.0)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-api/0.7.0)](https://docs.rs/ordinary-api/0.7.0)
+[![dependency status](https://img.shields.io/deps-rs/ordinary-api/0.7.0)](https://deps.rs/crate/ordinary-api/0.7.0)
 
 ### Access Token
 
@@ -365,8 +365,21 @@ pub struct WrappedOrdinaryAppServer {
     dh_keypair: (StaticSecret, PublicKey),
 }
 
+pub struct WrappedOrdinaryProxyServer {
+    service: Router,
+    terminate_rx: Receiver<bool>,
+    /// (challenge, default)
+    configs: Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
+}
+
 type Dbs = Arc<tokio::sync::Mutex<HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>;
-type AppServers = Arc<tokio::sync::RwLock<HashMap<String, Arc<WrappedOrdinaryAppServer>>>>;
+
+pub enum Server {
+    App(Arc<WrappedOrdinaryAppServer>),
+    Proxy(Arc<WrappedOrdinaryProxyServer>),
+}
+
+type AppServers = Arc<tokio::sync::RwLock<HashMap<String, Server>>>;
 
 #[allow(clippy::struct_excessive_bools)]
 pub struct OrdinaryApiServerState {
@@ -378,7 +391,7 @@ pub struct OrdinaryApiServerState {
     pub log_ips: bool,
     pub log_size: bool,
     pub auth: Arc<Auth>,
-    pub apps: AppServers,
+    pub servers: AppServers,
     pub apps_dir: PathBuf,
     pub dbs: Dbs,
     pub env_name: String,
@@ -399,6 +412,8 @@ pub struct OrdinaryApiServerState {
     pub system: Arc<Mutex<System>>,
 
     pub account_lock_manager: Arc<AccountLockManager>,
+
+    pub danger_dns_no_verify: bool,
 }
 
 #[derive(PartialEq, Clone)]
@@ -417,7 +432,7 @@ pub struct OrdinaryApiServer {
     auth: Arc<Auth>,
     env: Arc<Environment>,
     config: OrdinaryApiConfig,
-    apps: AppServers,
+    servers: AppServers,
     apps_dir: PathBuf,
     monitor: Arc<Option<OrdinaryMonitorService>>,
 }
@@ -610,7 +625,7 @@ impl OrdinaryApiServer {
                 config,
                 auth,
                 env,
-                apps: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
+                servers: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
                 apps_dir,
                 monitor,
             })
@@ -639,6 +654,7 @@ impl OrdinaryApiServer {
         redacted_hash: Option<RedactedHashAlg>,
         swagger: bool,
         signal: fn() -> F,
+        danger_dns_no_verify: bool,
     ) -> anyhow::Result<()>
     where
         P: AsRef<Path>,
@@ -660,6 +676,7 @@ impl OrdinaryApiServer {
         let server_span_clone3 = server_span.clone();
 
         let api_domain_clone = self.config.domain.clone();
+        let api_domain_clone2 = self.config.domain.clone();
 
         let limits = serde_json::to_string(&self.config.limits)?;
 
@@ -677,7 +694,7 @@ impl OrdinaryApiServer {
                 log_ips,
                 log_size,
                 auth: self.auth.clone(),
-                apps: self.apps.clone(),
+                servers: self.servers.clone(),
                 apps_dir: self.apps_dir.clone(),
                 dbs: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
                 env_name: self.config.env_name.clone(),
@@ -706,6 +723,8 @@ impl OrdinaryApiServer {
                 pid: Pid::from(pid as usize),
                 system: Arc::new(Mutex::new(system)),
                 account_lock_manager,
+
+                danger_dns_no_verify,
             })
         });
 
@@ -944,13 +963,7 @@ impl OrdinaryApiServer {
                         TraceLayer::new_for_http()
                             .make_span_with(move |req: &Request<_>| {
                                 let request_id = req.headers().get(REQUEST_ID_HEADER);
-
-                                let ip = log_ips.then(|| {
-                                    req.extensions()
-                                        .get::<ConnectInfo<SocketAddr>>()
-                                        .map(|addr| tracing::field::display(addr.ip()))
-                                });
-
+                                let ip = ordinary_utils::get_display_ip(log_ips, req);
                                 let query = req.uri().query().map(tracing::field::display);
 
                                 server_span_clone.in_scope(|| match request_id {
@@ -1031,10 +1044,29 @@ impl OrdinaryApiServer {
                         StatusCode::REQUEST_TIMEOUT,
                         Duration::from_secs(10),
                     ))
+                    .layer(SetRequestHeaderLayer::overriding(
+                        header::VIA,
+                        move |req: &Request<_>| {
+                            let req_version = match req.version() {
+                                Version::HTTP_09 => "0.9",
+                                Version::HTTP_10 => "1.0",
+                                Version::HTTP_11 => "1.1",
+                                Version::HTTP_2 => "2.0",
+                                Version::HTTP_3 => "3.0",
+                                _ => unreachable!(),
+                            };
+
+                            HeaderValue::from_str(&format!(
+                                "{req_version} {api_domain_clone2} (ordinaryd)"
+                            ))
+                            .ok()
+                        },
+                    ))
+                    .layer(PropagateHeaderLayer::new(header::VIA))
                     .layer(PropagateRequestIdLayer::new(request_id))
                     .layer(SetResponseHeaderLayer::if_not_present(
                         header::SERVER,
-                        HeaderValue::from_static("ordinaryd"),
+                        HeaderValue::from_static(SERVER),
                     ))
                     .layer(SetResponseHeaderLayer::overriding(
                         header::ETAG,
@@ -1051,6 +1083,7 @@ impl OrdinaryApiServer {
 
         if let Some(listener) = redirect_listener {
             let api_domain = self.config.domain.clone();
+            let api_domain_clone = api_domain.clone();
 
             let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
 
@@ -1082,7 +1115,7 @@ impl OrdinaryApiServer {
                             )));
                         }
 
-                        let apps = state.apps.read().await;
+                        let apps = state.servers.read().await;
 
                         if apps.contains_key(&host)
                             && let Some(path_and_query) = uri.path_and_query()
@@ -1105,6 +1138,7 @@ impl OrdinaryApiServer {
                     request_id_header,
                     handler,
                     state_clone,
+                    Some(api_domain_clone),
                 );
 
                 if let Err(err) = axum::serve(
@@ -1226,7 +1260,11 @@ impl OrdinaryApiServer {
                                             Err(err) => {
                                                 span.in_scope(|| {
                                                     if log_ips {
-                                                        tracing::warn!(ip = %addr.ip(), port = addr.port(), %err, "accept");
+                                                        let ip = ordinary_utils::get_mapped_ip_for_addr(
+                                                            &addr
+                                                        );
+
+                                                        tracing::warn!(%ip, port = addr.port(), %err, "accept");
                                                     } else {
                                                         tracing::warn!(%err, "accept");
                                                     }
@@ -1250,7 +1288,10 @@ impl OrdinaryApiServer {
                                     Err(_) => {
                                         span.in_scope(|| {
                                             if log_ips {
-                                                tracing::warn!(ip = %addr.ip(), port = addr.port(), "timeout");
+                                                let ip =
+                                                    ordinary_utils::get_mapped_ip_for_addr(&addr);
+
+                                                tracing::warn!(%ip, port = addr.port(), "timeout");
                                             } else {
                                                 tracing::warn!("timeout");
                                             }
@@ -1306,7 +1347,12 @@ impl OrdinaryApiServer {
                         });
 
                         self.start_apps(&span, &state).await?;
-                        ordinary_utils::acme_task(acme_span.clone(), acme_state, signal_tx.clone());
+                        ordinary_utils::acme_task(
+                            acme_span.clone(),
+                            acme_state,
+                            signal_tx.clone(),
+                            None,
+                        );
 
                         span.in_scope(|| {
                             tracing::info!(
@@ -1338,7 +1384,7 @@ impl OrdinaryApiServer {
                             let default_rustls_config = default_rustls_config.clone();
 
                             let api_domain = api_domain.clone();
-                            let apps = self.apps.clone();
+                            let servers = self.servers.clone();
 
                             let signal_tx = signal_tx.clone();
                             let close_rx = close_rx.clone();
@@ -1356,7 +1402,17 @@ impl OrdinaryApiServer {
                                             Ok(start_handshake) => start_handshake,
                                             Err(err) => {
                                                 if log_ips {
-                                                    let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
+                                                    let ip = ordinary_utils::get_mapped_ip_for_addr(
+                                                        &addr,
+                                                    );
+
+                                                    let tls_span = span.in_scope(|| {
+                                                        tracing::error_span!(
+                                                            "tls",
+                                                            %ip,
+                                                            port = addr.port()
+                                                        )
+                                                    });
 
                                                     tls_span.in_scope(
                                                         || tracing::error!(%err, "accept"),
@@ -1379,7 +1435,11 @@ impl OrdinaryApiServer {
                                         {
                                             let tls_span = span.in_scope(|| {
                                                 if log_ips {
-                                                    tracing::info_span!("tls", %sni, ip = %addr.ip(), port = addr.port())
+                                                    let ip = ordinary_utils::get_mapped_ip_for_addr(
+                                                        &addr
+                                                    );
+
+                                                    tracing::info_span!("tls", %sni, %ip, port = addr.port())
                                                 } else {
                                                     tracing::info_span!("tls", %sni)
                                                 }
@@ -1406,19 +1466,64 @@ impl OrdinaryApiServer {
                                                     });
                                                 }
                                             } else {
-                                                let apps = apps.read().await;
+                                                let servers = servers.read().await;
 
-                                                if let Some(app) = apps.get(sni) {
-                                                    // todo: WrappedApp.live: Arc<RwLock<bool>>
-                                                    // todo: just handle the stream here
-                                                    if let Err(err) = app.stream_tx.send((
-                                                        start_handshake,
-                                                        addr,
-                                                        tls_span.clone(),
-                                                    )) {
-                                                        tls_span.in_scope(
-                                                            || tracing::error!(%err, "handoff"),
-                                                        );
+                                                if let Some(server) = servers.get(sni) {
+                                                    match server {
+                                                        Server::App(app) => {
+                                                            if let Err(err) = app.stream_tx.send((
+                                                                start_handshake,
+                                                                addr,
+                                                                tls_span.clone(),
+                                                            )) {
+                                                                tls_span.in_scope(
+                                                                    || tracing::error!(%err, "handoff"),
+                                                                );
+                                                            }
+                                                        }
+                                                        Server::Proxy(proxy) => {
+                                                            let mut terminate_rx_clone =
+                                                                proxy.terminate_rx.clone();
+
+                                                            let (
+                                                                challenge_rustls_config,
+                                                                default_rustls_config,
+                                                            ) = if let Some((
+                                                                challenge_rustls_config,
+                                                                default_rustls_config,
+                                                            )) = &proxy.configs
+                                                            {
+                                                                (
+                                                                    challenge_rustls_config.clone(),
+                                                                    default_rustls_config.clone(),
+                                                                )
+                                                            } else {
+                                                                (
+                                                                    challenge_rustls_config,
+                                                                    default_rustls_config,
+                                                                )
+                                                            };
+
+                                                            if let Err(err) =
+                                                                OrdinaryAppServer::handle_handshake(
+                                                                    &tls_span,
+                                                                    &acme_span,
+                                                                    start_handshake,
+                                                                    proxy.service.clone(),
+                                                                    addr,
+                                                                    challenge_rustls_config,
+                                                                    default_rustls_config,
+                                                                    &signal_tx,
+                                                                    &close_rx,
+                                                                    Some(&mut terminate_rx_clone),
+                                                                )
+                                                                .await
+                                                            {
+                                                                tls_span.in_scope(|| {
+                                                                    tracing::error!(%err, "handshake");
+                                                                });
+                                                            }
+                                                        }
                                                     }
                                                 } else {
                                                     tls_span
@@ -1428,7 +1533,15 @@ impl OrdinaryApiServer {
                                         } else {
                                             let tls_span = span.in_scope(|| {
                                                 if log_ips {
-                                                    tracing::info_span!("tls", ip = %addr.ip(), port = addr.port())
+                                                    let ip = ordinary_utils::get_mapped_ip_for_addr(
+                                                        &addr,
+                                                    );
+
+                                                    tracing::info_span!(
+                                                        "tls",
+                                                        %ip,
+                                                        port = addr.port()
+                                                    )
                                                 } else {
                                                     tracing::info_span!("tls")
                                                 }
@@ -1439,7 +1552,11 @@ impl OrdinaryApiServer {
                                     }
                                     Err(_) => {
                                         if log_ips {
-                                            let tls_span = span.in_scope(|| { tracing::error_span!("tls", ip = %addr.ip(), port = addr.port()) });
+                                            let ip = ordinary_utils::get_mapped_ip_for_addr(&addr);
+
+                                            let tls_span = span.in_scope(|| {
+                                                tracing::error_span!("tls", %ip, port = addr.port())
+                                            });
 
                                             tls_span.in_scope(|| tracing::error!("timeout"));
                                         } else {
@@ -1491,7 +1608,7 @@ impl OrdinaryApiServer {
         Box::pin(async {
             // todo: sleep this for 2 seconds or something to wait for the server to get started up
 
-            let mut apps = state_clone.apps.write().await;
+            let mut servers = state_clone.servers.write().await;
 
             for entry in fs::read_dir(&self.apps_dir)?.flatten() {
                 let config_path = entry.path().join("ordinary.json");
@@ -1543,14 +1660,25 @@ impl OrdinaryApiServer {
                                         shared_rt.clone(),
                                         app_span.clone(),
                                     ).await {
-                                        Ok((port, app, terminate_tx, stream_tx)) => {
+                                        Ok((ports_res, app, terminate_tx, terminate_rx, stream_tx, configs)) => {
+                                            for (domain, router) in &*app.proxies {
+                                                servers.insert(
+                                                    domain.clone(),
+                                                    Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
+                                                        service: router.0.clone(),
+                                                        terminate_rx: terminate_rx.clone(),
+                                                        configs: configs.clone(),
+                                                    })),
+                                                );
+                                            }
+
                                             let cnames = app.config.cnames.clone();
 
                                             let static_secret = StaticSecret::random_from_rng(OsRng);
                                             let public_key = PublicKey::from(&static_secret);
 
                                             let app = Arc::new(WrappedOrdinaryAppServer {
-                                                port,
+                                                port: ports_res.app.unwrap_or_default(),
                                                 app,
                                                 terminate_tx: terminate_tx.clone(),
                                                 stream_tx,
@@ -1559,13 +1687,13 @@ impl OrdinaryApiServer {
 
                                             if let Some(cnames) = cnames {
                                                 for cname in cnames {
-                                                    apps.insert(cname, app.clone());
+                                                    servers.insert(cname, Server::App(app.clone()));
                                                 }
                                             }
 
-                                            apps.insert(
+                                            servers.insert(
                                                 domain,
-                                                app,
+                                                Server::App(app),
                                             );
 
                                             if killed_path.exists() && let Some(app_span) = app_span {
@@ -1614,8 +1742,7 @@ impl OrdinaryApiServer {
                 }
             }
 
-            drop(apps);
-
+            drop(servers);
             anyhow::Ok(())
 
         }.instrument(server_span.clone())).await

@@ -304,8 +304,9 @@ async fn get_deployed(proj_path: &str) -> Result<u16, ()> {
 
     load_env(proj_path);
 
-    match client.deploy(proj_path).await {
-        Ok(port) => {
+    match client.deploy(proj_path, false).await {
+        Ok(ports_res) => {
+            let port = ports_res.app.unwrap_or_default();
             tracing::info!("deployed and running on port {}", port);
             Ok(port)
         }
@@ -631,7 +632,7 @@ async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
         }
     };
 
-    if let Err(err) = client.deploy(proj_path).await {
+    if let Err(err) = client.deploy(proj_path, false).await {
         tracing::error!(%err);
     }
 
@@ -921,6 +922,7 @@ pub fn run() {
                 log_ttl_hours: 72,
                 log_rotation_file_size: 10_000_000,
                 log_rotation_mins: 60,
+                danger_dns_no_verify: true,
             },
             dedicated_ports: true,
             swagger: true,

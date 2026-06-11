@@ -15,7 +15,19 @@ use std::path::Path;
 #[derive(Subcommand, Debug)]
 pub enum App {
     /// deploy a changes to ordinary.json
-    Deploy,
+    Deploy {
+        /// whether the result of the operation should be
+        /// printed to stdout formatted as JSON
+        #[arg(short, long, default_value_t = false)]
+        json_to_stdout: bool,
+
+        /// overrides if mode=production. does nothing if mode is localhost or staging
+        ///
+        /// useful for when you're validating that your DNS is configured properly, and you
+        /// want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
+        #[arg(short, long, default_value_t = false)]
+        tls_staging: bool,
+    },
     /// push a configuration change which will
     /// modify the shape of your data stores
     ///
@@ -31,7 +43,19 @@ pub enum App {
     /// kill a running instance of the application
     Kill,
     /// restart a running instance of the application
-    Restart,
+    Restart {
+        /// whether the result of the operation should be
+        /// printed to stdout formatted as JSON
+        #[arg(short, long, default_value_t = false)]
+        json_to_stdout: bool,
+
+        /// overrides if mode=production. does nothing if mode is localhost or staging
+        ///
+        /// useful for when you're validating that your DNS is configured properly, and you
+        /// want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
+        #[arg(short, long, default_value_t = false)]
+        tls_staging: bool,
+    },
     /// fully erase all content of the application from the host
     Erase,
     /// download an application as static files
@@ -83,9 +107,16 @@ impl App {
         )?;
 
         match self {
-            Self::Deploy => {
-                let port = client.deploy(project).await?;
-                tracing::info!("running on port: {port}");
+            Self::Deploy {
+                json_to_stdout,
+                tls_staging,
+            } => {
+                let ports_res = client.deploy(project, *tls_staging).await?;
+                tracing::info!("app deployed");
+
+                if *json_to_stdout {
+                    println!("{}", serde_json::to_string(&ports_res)?);
+                }
             }
             Self::Migrate => {
                 println!("todo: migrate");
@@ -96,9 +127,16 @@ impl App {
             Self::Kill => {
                 client.kill(project).await?;
             }
-            Self::Restart => {
-                let port = client.restart(project).await?;
-                tracing::info!("running on port: {port}");
+            Self::Restart {
+                json_to_stdout,
+                tls_staging,
+            } => {
+                let ports_res = client.restart(project, *tls_staging).await?;
+                tracing::info!("app restarted");
+
+                if *json_to_stdout {
+                    println!("{}", serde_json::to_string(&ports_res)?);
+                }
             }
             Self::Erase => {
                 client.erase(project).await?;
@@ -205,6 +243,20 @@ impl App {
                             "- {} {} [ {} -> {} ]",
                             redirect.method, redirect.condition, redirect.rule.0, redirect.rule.1
                         );
+                    }
+
+                    println!();
+                }
+
+                if let Some(proxies) = config.proxies {
+                    println!("proxies:");
+
+                    for proxy in proxies {
+                        if let Some(path) = proxy.path {
+                            println!("- ANY {path} -> {}", proxy.target);
+                        } else if let Some(domain) = proxy.domain {
+                            println!("- ANY http(s)://{domain}/{{*path}} -> {}", proxy.target);
+                        }
                     }
 
                     println!();

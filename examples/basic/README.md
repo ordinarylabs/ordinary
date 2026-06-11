@@ -4,7 +4,7 @@ Copyright (C) 2026 Ordinary Labs, LLC.
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-# Static Site Example
+# Basic Example
 
 Includes:
 
@@ -12,28 +12,19 @@ Includes:
 - Styles
 - Templates
 
-## Install
-
-```sh
-cargo install ordinary@0.6.0
-cargo install ordinaryd@0.6.0
-
-oridnary doctor --fix wasm,wasm-opt
-```
-
 ## Build
 
 ```sh
-ordinary build -p ./examples/static -vv
+ordinary build -p examples/basic -v
 ```
 
 ## Start
 
 ```sh
-ordinaryd app -p ./examples/static --port 8080 --insecure
+ordinary start -p examples/basic
 ```
 
-View at <http://localhost:8080>.
+View at <http://localhost:4433>.
 
 ## License
 

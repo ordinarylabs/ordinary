@@ -67,6 +67,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
                 None,
                 false,
                 shutdown_signal,
+                true,
             )
             .await
             .expect("server crashed");
@@ -165,11 +166,11 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // !! deploy
 
-    api_client.deploy(project).await?;
+    api_client.deploy(project, false).await?;
 
     // !! deploy x2
 
-    api_client.deploy(project).await?;
+    api_client.deploy(project, false).await?;
 
     // !! kill
 
@@ -177,7 +178,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // !! restart
 
-    api_client.restart(project).await?;
+    api_client.restart(project, false).await?;
 
     // !! reset password
 
@@ -269,7 +270,11 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // !! restart
 
-    let app_port = api_client.restart(project).await?;
+    let app_port = api_client
+        .restart(project, false)
+        .await?
+        .app
+        .unwrap_or_default();
 
     // !! 503 for undeployed template
 

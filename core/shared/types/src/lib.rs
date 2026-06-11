@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 /// Struct representation of a field in the `content.json`
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentField {
     /// field name
@@ -39,6 +40,7 @@ fn default_uuid() -> String {
 
 /// Struct representation of an object in the `content.json`
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ContentObject {
     /// used for differentiating between similar content
@@ -57,6 +59,7 @@ pub struct ContentObject {
 /// Fields are used to describe properties on a model,
 /// IO for actions/integrations and content definitions.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Field {
     /// The index used for compact, vector based serialization.
@@ -67,38 +70,6 @@ pub struct Field {
     pub idx: u8,
     /// this is the name that is used when accessing a property in a template
     /// and will be the name that is used in the JSON serialized format.
-    ///
-    /// ## Definition
-    ///
-    /// ```json
-    /// {
-    ///     "models": [
-    ///         {
-    ///             "name": "post",
-    ///             "fields": [
-    ///                 { "idx": 0, "name": "title", kind: "String" }
-    ///             ]
-    ///         }
-    ///     ]
-    /// }
-    /// ```
-    ///
-    /// ## Template
-    ///
-    /// ```html
-    /// <h1>{{ post.title }}</h1>
-    /// ```
-    ///
-    /// ## JSON serialized results
-    ///
-    /// ```json
-    /// {
-    ///     "posts": [
-    ///         { "title": "some title 1" },
-    ///         { "title": "some title 2" },
-    ///     ]
-    /// }
-    /// ```
     pub name: String,
     /// the "kind" represents the type of the value that will
     /// be stored or sent.
@@ -182,12 +153,14 @@ impl Default for Field {
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum TimeUnit {
     Seconds,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct EnumOpt {
     pub idx: u8,
@@ -196,6 +169,7 @@ pub struct EnumOpt {
 
 /// Defines the types recognized by this framework.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum Kind {
     /// In the case of one-to-many the deletion of the

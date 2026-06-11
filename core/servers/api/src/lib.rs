@@ -14,6 +14,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use utoipa::ToSchema;
 
 /// Client components for facilitating interaction with [`OrdinaryApiServer`]
@@ -133,4 +134,14 @@ pub struct ApiInfo {
 
     pub process_disk_read: String,
     pub process_disk_write: String,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct PortsResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub app: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub proxies: Option<BTreeMap<String, u16>>,
 }

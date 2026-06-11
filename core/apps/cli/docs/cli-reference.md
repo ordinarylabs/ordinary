@@ -258,6 +258,11 @@ start the app, locally
 * `--redacted-header-hash <REDACTED_HEADER_HASH>` — "none" | "blake2" | "blake3"
 
   Default value: `none`
+* `--danger-dns-no-verify` — set to `true` to bypass verification of proxy domain and CNAME DNS TXT records.
+
+   **IMPORTANT**: should ONLY be used for local development and testing.
+
+  Default value: `false`
 * `--data-dir <DATA_DIR>` — specify the data directory
 
   Default value: `~/.ordinary`
@@ -298,7 +303,15 @@ start the app, locally
 
 combines `build`, `content update`, `assets write`, `templates upload`, `actions install`
 
-**Usage:** `ordinary publish`
+**Usage:** `ordinary publish [OPTIONS]`
+
+###### **Options:**
+
+* `-t`, `--tls-staging` — overrides if mode=production. does nothing if mode is localhost or staging
+
+   useful for when you're validating that your DNS is configured properly, and you want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
+
+  Default value: `false`
 
 
 
@@ -904,7 +917,18 @@ manage applications running on `ordinaryd`
 
 deploy a changes to ordinary.json
 
-**Usage:** `ordinary app deploy`
+**Usage:** `ordinary app deploy [OPTIONS]`
+
+###### **Options:**
+
+* `-j`, `--json-to-stdout` — whether the result of the operation should be printed to stdout formatted as JSON
+
+  Default value: `false`
+* `-t`, `--tls-staging` — overrides if mode=production. does nothing if mode is localhost or staging
+
+   useful for when you're validating that your DNS is configured properly, and you want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
+
+  Default value: `false`
 
 
 
@@ -930,7 +954,18 @@ kill a running instance of the application
 
 restart a running instance of the application
 
-**Usage:** `ordinary app restart`
+**Usage:** `ordinary app restart [OPTIONS]`
+
+###### **Options:**
+
+* `-j`, `--json-to-stdout` — whether the result of the operation should be printed to stdout formatted as JSON
+
+  Default value: `false`
+* `-t`, `--tls-staging` — overrides if mode=production. does nothing if mode is localhost or staging
+
+   useful for when you're validating that your DNS is configured properly, and you want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
+
+  Default value: `false`
 
 
 

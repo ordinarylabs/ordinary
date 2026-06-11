@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::PortsResponse;
 use crate::client::{OrdinaryApiClient, compress_zstd};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
@@ -57,40 +58,44 @@ async fn check_limits(
     Ok(())
 }
 
-async fn check_port(res: Response) -> anyhow::Result<u16> {
+async fn check_ports(res: Response) -> anyhow::Result<PortsResponse> {
     let status = res.status();
-    let res = res.bytes().await?;
 
-    if res.len() == 2 {
-        let port = u16::from_be_bytes([res[0], res[1]]);
+    if status == StatusCode::OK {
+        let ports_res: PortsResponse = res.json().await?;
 
-        match status {
-            StatusCode::OK => {
-                if port > 0 {
-                    tracing::info!("success. running on port: {port}");
-                } else {
-                    tracing::info!("success");
-                }
-            }
-            _ => {
-                if port > 0 {
-                    tracing::warn!("operation invalid. status: {status}, running on port: {port}");
-                } else {
-                    tracing::warn!("operation invalid. status: {status}");
-                }
-            }
+        if let Some(app_port) = &ports_res.app {
+            #[cfg(tracing_unstable)]
+            let proxy_ports = ports_res
+                .proxies
+                .as_ref()
+                .map(|p| tracing::field::valuable(p));
+            #[cfg(not(tracing_unstable))]
+            let proxy_ports = ports_res.proxies.as_ref().map(|p| tracing::field::debug(p));
+
+            tracing::info!(app.port = app_port, proxy.ports = proxy_ports, "success");
+        } else {
+            tracing::info!("success");
         }
 
-        Ok(port)
-    } else if !res.is_empty() {
-        let message = std::str::from_utf8(&res)?;
-        bail!("operation failed. status: {status}, message: {message}")
+        Ok(ports_res)
     } else {
+        let res = res.bytes().await?;
+
+        if !res.is_empty() {
+            let message = std::str::from_utf8(&res)?;
+            bail!("operation failed. status: {status}, message: {message}")
+        }
+
         bail!("operation failed. status: {status}")
     }
 }
 
-pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
+pub async fn deploy(
+    api_client: &OrdinaryApiClient<'_>,
+    proj_path: &str,
+    tls_staging: bool,
+) -> anyhow::Result<PortsResponse> {
     let correlation_id = api_client
         .correlation_id
         .unwrap_or(Uuid::new_v4())
@@ -105,6 +110,12 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
     let access_token = api_client
         .get_access(None, Some(correlation_id.clone()))
         .await?;
+
+    let mut query = vec![];
+
+    if tls_staging {
+        query.push(("tls_staging", true));
+    }
 
     tracing::info!("deploying app...");
 
@@ -121,10 +132,11 @@ pub async fn deploy(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
             format!("Bearer {}", b64.encode(access_token)),
         )
         .header("Content-Type", "application/json")
+        .query(&query)
         .send()
         .await?;
 
-    check_port(res).await
+    check_ports(res).await
 }
 
 pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
@@ -159,18 +171,28 @@ pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow
     }
 }
 
-pub async fn restart(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<u16> {
+pub async fn restart(
+    api_client: &OrdinaryApiClient<'_>,
+    proj_path: &str,
+    tls_staging: bool,
+) -> anyhow::Result<PortsResponse> {
     let correlation_id = api_client.correlation_id.map(|id| id.to_string());
 
     let config = OrdinaryConfig::get(proj_path)?;
 
     let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
+    let mut query = vec![("d", config.domain)];
+
+    if tls_staging {
+        query.push(("tls_staging", true.to_string()));
+    }
+
     tracing::info!("restarting app...");
     let mut req = api_client
         .client
         .post(format!("{}/v1/app/restart", api_client.addr))
-        .query(&[("d", config.domain)])
+        .query(&query)
         .header("Content-Encoding", "zstd")
         .header(
             "Authorization",
@@ -183,7 +205,7 @@ pub async fn restart(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> any
 
     let res = req.send().await?;
 
-    check_port(res).await
+    check_ports(res).await
 }
 
 pub async fn erase(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {

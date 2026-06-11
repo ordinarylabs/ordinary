@@ -1,3 +1,4 @@
+#![doc = include_str!("../README.md")]
 #![doc = include_str!("../docs/cli-reference.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
@@ -310,6 +311,14 @@ pub struct AppApi {
     /// "none" | "blake2" | "blake3"
     #[arg(long, default_value_t = String::from("none"))]
     pub redacted_header_hash: String,
+
+    /// set to `true` to bypass verification of proxy domain and CNAME
+    /// DNS TXT records.
+    ///
+    /// **IMPORTANT**: should ONLY be used for local development
+    /// and testing.
+    #[arg(long, default_value_t = false)]
+    pub danger_dns_no_verify: bool,
 }
 
 #[derive(Debug, Args)]
@@ -463,6 +472,7 @@ pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()
                 app_api.port,
                 app_api.redirect_port,
                 &app_api.provision,
+                app_api.danger_dns_no_verify,
             )
             .await?;
         }
@@ -513,6 +523,7 @@ pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()
                 &app_api.redacted_header_hash,
                 *dedicated_ports,
                 *swagger,
+                app_api.danger_dns_no_verify,
             )
             .await?;
         }
