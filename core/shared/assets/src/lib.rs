@@ -15,8 +15,10 @@ pub const APP_V1_JS_PX: &str = "import { px } from '/.ordinary/v1/js'; px();";
 
 // generated with https://singlecolorimage.com where generated results are
 // licenced under https://creativecommons.org/publicdomain/zero/1.0/
-pub const APP_V1_IMG_PX: &[u8] =
-    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/v1/img/px.png"));
+pub const APP_V1_IMG_PX: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/v1/img/px.png"
+));
 
 pub const APP_V1_WASM: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),

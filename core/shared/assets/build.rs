@@ -105,6 +105,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .join("wasm")
             .join("client_bg.wasm");
         fs::copy(source_wasm_path, generated_wasm_dir.join("client.wasm"))?;
+
+        let v1_img_dir = Path::new("generated").join("v1").join("img");
+        fs::create_dir_all(&v1_img_dir)?;
+
+        fs::copy(
+            Path::new("static").join("v1").join("img").join("px.png"),
+            v1_img_dir.join("px.png"),
+        )?;
     }
 
     Ok(())

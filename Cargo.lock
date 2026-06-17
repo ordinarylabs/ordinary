@@ -5336,7 +5336,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5371,7 +5371,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-action"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5395,7 +5395,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-api"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -5451,7 +5451,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-app"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -5502,14 +5502,14 @@ dependencies = [
 
 [[package]]
 name = "ordinary-assets"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "wasm-bindgen-cli",
 ]
 
 [[package]]
 name = "ordinary-auth"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "argon2",
@@ -5533,7 +5533,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-build"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5559,7 +5559,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-config"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -5578,7 +5578,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-doctor"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -5587,7 +5587,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-download"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "fs-err",
@@ -5600,7 +5600,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-integration"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5617,7 +5617,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-modify"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "fs-err",
@@ -5631,7 +5631,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-monitor"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "async-compression",
@@ -5659,7 +5659,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-obfuscation"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "rgp",
  "wasm-bindgen",
@@ -5667,7 +5667,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-storage"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -5692,7 +5692,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-studio"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "base64 0.22.1",
  "dotenv",
@@ -5719,7 +5719,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-template"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5742,7 +5742,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-types"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5758,7 +5758,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-utils"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "ahash 0.8.12",
  "anyhow",
@@ -5796,7 +5796,7 @@ dependencies = [
 
 [[package]]
 name = "ordinaryd"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "bytesize",

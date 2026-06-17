@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-auth"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
     "anyhow",
     "argon2",
@@ -840,7 +840,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-config"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
     "anyhow",
     "arrayvec",
@@ -857,7 +857,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-types"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
     "anyhow",
     "bytes",
@@ -904,7 +904,7 @@ dependencies = [
 
 [[package]]
 name = "poly1305"
-version = "0.8.0"
+version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8159bd90725d2df49889a078b54f4f79e87f1f8a8444194cdca81d38f5393abf"
 dependencies = [

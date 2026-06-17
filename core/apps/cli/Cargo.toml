@@ -37,7 +37,7 @@ ordinary-monitor.workspace = true
 ordinary-build.workspace = true
 ordinary-api = { path = "../../servers/api", default-features = false, features = [
     "client",
-], version = "0.8.0" }
+], version = "0.8.2" }
 ordinary-config.workspace = true
 
 clio.workspace = true
