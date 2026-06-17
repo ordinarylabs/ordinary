@@ -87,7 +87,7 @@ your own API server by installing and running [`ordinaryd`](../core/apps/daemon/
 the [`examples/`](../examples) directory.
 
 ```sh
-ordinary accounts register api.ordinary.host you --password 'secure.password' --invite 'B64_ENCODED_TOKEN' -v
+ordinary accounts register https://api.ordinary.host you --password 'secure.password' --invite 'B64_ENCODED_TOKEN' -v
 ```
 
 Use the QR code to store the TOTP MFA code. Store the recovery codes in a password manager.
@@ -95,7 +95,7 @@ Use the QR code to store the TOTP MFA code. Store the recovery codes in a passwo
 ## Login to the API Server
 
 ```sh
-ordinary accounts login api.ordinary.host you --password 'secure.password' --mfa 123456 -v
+ordinary accounts login https://api.ordinary.host you --password 'secure.password' --mfa 123456 -v
 ```
 
 ## Publish App
