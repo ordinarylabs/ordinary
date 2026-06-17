@@ -1,4 +1,8 @@
-use crate::{OrdinaryConfig, TemplateConfig, TemplateRef, TemplateRefField};
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use crate::{MiddlewareMechanism, OrdinaryConfig, TemplateConfig, TemplateRef, TemplateRefField};
 use anyhow::bail;
 use hashbrown::{HashMap, HashSet};
 use ordinary_types::{Field, Kind, json_to_flexbuffer_vec};
@@ -119,6 +123,20 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
         }
     }
 
+    let mut middlewares_set = HashSet::new();
+
+    if let Some(middlewares) = &config.middlewares {
+        for middleware in middlewares {
+            middlewares_set.insert(middleware.name.clone());
+
+            match &middleware.mechanism {
+                MiddlewareMechanism::Request { endpoint } => {
+                    Url::parse(endpoint)?;
+                }
+            }
+        }
+    }
+
     if let Some(proxies) = &config.proxies {
         for proxy in proxies {
             if proxy.path.is_none() && proxy.domain.is_none() && proxy.port.is_none() {
@@ -198,6 +216,17 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
             }
 
             Url::parse(&proxy.target)?;
+
+            if let Some(middlewares) = &proxy.middlewares {
+                for middleware in middlewares {
+                    if !middlewares_set.contains(middleware) {
+                        bail!(
+                            "middleware '{middleware}' does not exist (for proxy {})",
+                            proxy.target
+                        );
+                    }
+                }
+            }
         }
     }
 
@@ -210,6 +239,14 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
             tracing::warn!(
                 "'assets.append_index_html' and 'assets.append_index_ext' will conflict at runtime with 'assets.append_index_html' taking precedence. only one or the other should be selected."
             );
+        }
+
+        if let Some(middlewares) = &assets.middlewares {
+            for middleware in middlewares {
+                if !middlewares_set.contains(middleware) {
+                    bail!("middleware '{middleware}' does not exist (for assets)");
+                }
+            }
         }
     }
 
@@ -381,6 +418,14 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                     } else {
                         tracing::error!("no content defined in the ordinary.json");
                         bail!("template: {} ({}) -- no content defined in the ordinary.json", template.name, template.idx);
+                    }
+                }
+
+                if let Some(middlewares) = &template.middlewares {
+                    for middleware in middlewares {
+                        if !middlewares_set.contains(middleware) {
+                            bail!("middleware '{middleware}' does not exist (for template {}, {})", template.name, template.idx);
+                        }
                     }
                 }
 

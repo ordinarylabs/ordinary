@@ -34,7 +34,7 @@ function getTimezone() {
 type Level = 'TRACE' | 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
 
 export const events: {
-    [key: string]: (msg: string, fields: any) => Promise<void>
+    [key: string]: (msg: string, fields?: any) => Promise<void>
 } = {
     trace: (msg, fields) => recordEvent('TRACE', msg, fields),
     debug: (msg, fields) => recordEvent('DEBUG', msg, fields),
@@ -42,6 +42,14 @@ export const events: {
     warn: (msg, fields) => recordEvent('WARN', msg, fields),
     error: (msg, fields) => recordEvent('ERROR', msg, fields),
 };
+
+// allows app owner to check if requests are being loaded by a browser
+export async function px() {
+    await events.info("px", {
+        ua: navigator.userAgent,
+        ref: document.referrer,
+    });
+}
 
 interface ClientEvent {
     ts: string,

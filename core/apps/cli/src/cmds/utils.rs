@@ -143,7 +143,7 @@ impl Utils {
                 };
 
                 if let Some(fmt) = fmt {
-                    let format_desc = time::format_description::parse(fmt)?;
+                    let format_desc = time::format_description::parse_borrowed::<1>(fmt.as_str())?;
                     let formatted = timestamp.format(&format_desc)?;
                     println!("{formatted}");
                 } else {

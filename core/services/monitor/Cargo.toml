@@ -38,7 +38,7 @@ bytesize.workspace = true
 utoipa.workspace = true
 fs-err.workspace = true
 bytes.workspace = true
-async-compression = { workspace = true, features = ["zstd", "tokio"] }
+async-compression.workspace = true
 
 tracing-core.workspace = true
 tracing-serde.workspace = true

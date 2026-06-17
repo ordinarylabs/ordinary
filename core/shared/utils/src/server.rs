@@ -9,15 +9,10 @@ use futures_util::stream::StreamExt;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 use tower::ServiceBuilder;
-use tower_http::classify::ServerErrorsFailureClass;
-use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
-use tower_http::set_header::{SetRequestHeaderLayer, SetResponseHeaderLayer};
 use tower_http::timeout::TimeoutLayer;
-use tower_http::trace::TraceLayer;
 use tracing::{Instrument, Span};
-use uuid::Uuid;
 
-use crate::SERVER;
+use crate::middleware::{ServiceKind, apply_common_middleware, x_via};
 use anyhow::anyhow;
 use axum::Router;
 use axum::body::Body;
@@ -47,15 +42,28 @@ use tokio_rustls::{
     rustls::ServerConfig,
     rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
-use tower_http::catch_panic::CatchPanicLayer;
-use tower_http::compression::CompressionLayer;
-use tower_http::decompression::RequestDecompressionLayer;
-use tower_http::propagate_header::PropagateHeaderLayer;
 use tracing::field::DisplayValue;
 use valuable::{Mappable, Valuable, Value, Visit};
 
-pub const REQUEST_ID_HEADER: &str = "x-request-id";
-const X_FORWARDED_HOST_HEADER_KEY: &str = "X-Forwarded-Host";
+pub const X_VIA: HeaderName = HeaderName::from_static("x-via");
+pub const X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
+pub const REPORTING_ENDPOINTS: HeaderName = HeaderName::from_static("reporting-endpoints");
+pub const X_FORWARDED_FOR: HeaderName = HeaderName::from_static("x-forwarded-for");
+pub const X_FORWARDED_HOST: HeaderName = HeaderName::from_static("x-forwarded-host");
+pub const X_FORWARDED_PROTO: HeaderName = HeaderName::from_static("x-forwarded-host");
+
+#[derive(PartialEq, Clone)]
+pub enum ProvisionMode {
+    Localhost,
+    Staging,
+    Production,
+}
+
+#[derive(Clone)]
+pub enum SecurityMode<T: AsRef<Path>> {
+    Insecure,
+    Secure(T, ProvisionMode),
+}
 
 pub struct WrappedRedactedHashingAlg(pub RedactedHashAlg);
 
@@ -161,6 +169,18 @@ impl Debug for HeadersDebug<'_> {
 }
 
 #[must_use]
+pub fn get_http_version_str(v: Version) -> &'static str {
+    match v {
+        Version::HTTP_09 => "0.9",
+        Version::HTTP_10 => "1.0",
+        Version::HTTP_11 => "1.1",
+        Version::HTTP_2 => "2.0",
+        Version::HTTP_3 => "3.0",
+        _ => unreachable!(),
+    }
+}
+
+#[must_use]
 pub fn get_display_ip(log_ips: bool, req: &Request<Body>) -> Option<DisplayValue<IpAddr>> {
     log_ips
         .then(|| {
@@ -211,7 +231,7 @@ pub fn get_host(headers: &HeaderMap, uri: &Uri) -> Option<String> {
     }
 
     if let Some(host) = headers
-        .get(X_FORWARDED_HOST_HEADER_KEY)
+        .get(X_FORWARDED_HOST)
         .and_then(|host| host.to_str().ok())
     {
         return Some(host.to_owned());
@@ -407,7 +427,6 @@ pub fn redirect_service<H, T, S>(
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     log_ips: bool,
     log_headers: bool,
-    request_id_header: HeaderName,
     handler: H,
     state: S,
     api_domain: Option<String>,
@@ -417,139 +436,27 @@ where
     T: 'static,
     S: Clone + Send + Sync + 'static,
 {
-    let redacted_hash_clone = redacted_hash.clone();
-
-    Router::new()
+    let router = Router::new()
         .route("/healthz", get(|| async { StatusCode::OK }))
-        .fallback(handler)
-        .with_state(state)
-        .layer(
-            ServiceBuilder::new()
-                .layer(CatchPanicLayer::custom(response_for_panic))
-                .layer(RequestDecompressionLayer::new())
-                .layer(CompressionLayer::new()),
-        )
-        .layer(
-            ServiceBuilder::new()
-                .layer(SetRequestIdLayer::new(
-                    request_id_header.clone(),
-                    MakeRequestUuid,
-                ))
-                .layer(
-                    TraceLayer::new_for_http()
-                        .make_span_with(move |req: &Request<_>| {
-                            let request_id = req.headers().get(REQUEST_ID_HEADER);
+        .fallback(handler);
 
-                            let host =
-                                get_host(req.headers(), req.uri()).map(tracing::field::display);
-
-                            let ip = get_display_ip(log_ips, req);
-                            let query = req.uri().query().map(tracing::field::display);
-
-                            span_clone.in_scope(|| match request_id {
-                                Some(rid) => {
-                                    tracing::warn_span!(
-                                        "redirect",
-                                        host,
-                                        rid = %rid
-                                            .to_str()
-                                            .unwrap_or(Uuid::new_v4().to_string().as_str()),
-                                        ip,
-                                        path = %req.uri().path(),
-                                        query,
-                                    )
-                                }
-                                None => {
-                                    tracing::warn_span!(
-                                        "redirect",
-                                        host,
-                                        rid = %Uuid::new_v4(),
-                                        ip,
-                                        path = %req.uri().path(),
-                                        query,
-                                    )
-                                }
-                            })
-                        })
-                        .on_request(move |req: &Request<_>, _: &Span| {
-                            let hd = log_headers
-                                .then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
-
-                            #[cfg(tracing_unstable)]
-                            let headers = log_headers.then_some(tracing::field::valuable(&hd));
-
-                            #[cfg(not(tracing_unstable))]
-                            let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                            tracing::warn!(
-                                version = ?req.version(),
-                                method = %req.method(),
-                                headers,
-                                "req"
-                            );
-                        })
-                        .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
-                            let hd = log_headers.then_some(HeadersDebug(
-                                res.headers(),
-                                redacted_hash_clone.clone(),
-                            ));
-
-                            #[cfg(tracing_unstable)]
-                            let headers = log_headers.then_some(tracing::field::valuable(&hd));
-
-                            #[cfg(not(tracing_unstable))]
-                            let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                            let status = res.status().as_u16();
-                            let latency = LatencyDisplay(latency.as_nanos() as f64);
-
-                            if status >= 500 {
-                                tracing::error!(status, headers, %latency, "res");
-                            } else if status >= 400 {
-                                tracing::warn!(status, headers, %latency, "res");
-                            } else {
-                                tracing::info!(status, headers, %latency, "res");
-                            }
-                        })
-                        .on_failure(|error: ServerErrorsFailureClass, _: Duration, _: &Span| {
-                            tracing::error!(
-                                err = %error,
-                                "fail"
-                            );
-                        }),
-                )
-                .layer(TimeoutLayer::with_status_code(
-                    StatusCode::REQUEST_TIMEOUT,
-                    Duration::from_secs(5),
-                ))
-                .layer(SetRequestHeaderLayer::overriding(
-                    header::VIA,
-                    move |req: &Request<_>| {
-                        let req_version = match req.version() {
-                            Version::HTTP_09 => "0.9",
-                            Version::HTTP_10 => "1.0",
-                            Version::HTTP_11 => "1.1",
-                            Version::HTTP_2 => "2.0",
-                            Version::HTTP_3 => "3.0",
-                            _ => unreachable!(),
-                        };
-
-                        if let Some(api_domain) = &api_domain {
-                            HeaderValue::from_str(&format!(
-                                "{req_version} {api_domain} (ordinaryd)"
-                            ))
-                            .ok()
-                        } else {
-                            HeaderValue::from_str(&format!("{req_version} redirect (ordinaryd)"))
-                                .ok()
-                        }
-                    },
-                ))
-                .layer(PropagateHeaderLayer::new(header::VIA))
-                .layer(PropagateRequestIdLayer::new(request_id_header))
-                .layer(SetResponseHeaderLayer::if_not_present(
-                    header::SERVER,
-                    HeaderValue::from_static(SERVER),
-                )),
-        )
+    apply_common_middleware(
+        router,
+        &state,
+        Some(span_clone),
+        String::new(),
+        log_headers,
+        log_ips,
+        redacted_hash,
+        ServiceKind::Redirect,
+        Some(api_domain.unwrap_or("redirect".to_owned())),
+    )
+    .layer(
+        ServiceBuilder::new()
+            .layer(TimeoutLayer::with_status_code(
+                StatusCode::REQUEST_TIMEOUT,
+                Duration::from_secs(5),
+            ))
+            .layer(axum::middleware::from_fn(x_via)),
+    )
 }

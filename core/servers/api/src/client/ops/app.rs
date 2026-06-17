@@ -42,7 +42,7 @@ async fn check_limits(
 ) -> anyhow::Result<()> {
     let api_limits: OrdinaryApiLimits = api_client
         .client
-        .get(format!("{}/.ordinary/limits", api_client.addr))
+        .get(format!("{}/v1/limits", api_client.addr))
         .header("x-correlation-id", correlation_id)
         .send()
         .await?

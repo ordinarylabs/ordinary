@@ -28,7 +28,6 @@ server = [
     "dep:tokio-util",
     "dep:tokio-rustls",
     "dep:rustls-acme",
-    "dep:tokio-stream",
     "dep:rand_chacha",
     "dep:utoipa",
     "dep:utoipa-swagger-ui",
@@ -54,7 +53,6 @@ saferlmdb = { workspace = true, optional = true }
 
 tokio-rustls = { workspace = true, optional = true }
 rustls-acme = { workspace = true, optional = true }
-tokio-stream = { workspace = true, optional = true }
 rand_chacha = { workspace = true, optional = true }
 utoipa = { workspace = true, features = ["axum_extras"], optional = true }
 utoipa-swagger-ui = { workspace = true, features = ["axum", "vendored"], optional = true }

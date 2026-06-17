@@ -96,6 +96,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         wasm_opt: None,
         privileged: None,
         variables: None,
+        middlewares: None,
     };
 
     let action = Action::new(

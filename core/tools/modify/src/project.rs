@@ -156,7 +156,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
         error: None,
         assets: Some(AssetsConfig {
             dir_path: Some("assets".to_string()),
-            base_route: "assets".to_string(),
+            base_route: "/assets".to_string(),
             ..Default::default()
         }),
 

@@ -157,6 +157,7 @@ node_modules";
             cors: None,
             privileged: None,
             variables: None,
+            middlewares: None,
         });
 
         app_config.actions = Some(actions);

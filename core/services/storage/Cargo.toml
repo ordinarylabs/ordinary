@@ -22,7 +22,7 @@ ordinary-types.workspace = true
 ordinary-config.workspace = true
 
 tokio.workspace = true
-async-compression = { workspace = true, features = ["tokio", "zstd"] }
+async-compression.workspace = true
 anyhow.workspace = true
 bytes.workspace = true
 flexbuffers.workspace = true

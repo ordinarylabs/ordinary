@@ -2,163 +2,85 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+pub mod actions;
+pub mod assets;
+pub mod cors;
+mod events;
+pub mod middleware;
 mod ops;
+mod proxy;
+mod redirects;
+pub mod start;
+pub mod templates;
 
-use futures_util::future::FutureExt;
-use hashbrown::{HashMap, HashSet};
+use hashbrown::HashMap;
 use ordinary_config::{
-    CompressionAlgorithm, HttpCache, HttpCors, HttpCorsAllowHeaders, HttpCorsAllowMethods,
-    HttpCorsAllowOrigin, HttpCorsExposeHeaders, HttpEtag, HttpEtagAlgorithm, OrdinaryApiLimits,
-    RedirectMethod,
+    CompressionAlgorithm, HttpCache, HttpEtag, HttpEtagAlgorithm, OrdinaryApiLimits, RedirectMethod,
 };
 
-use async_compression::tokio::write::{
-    BrotliEncoder, GzipEncoder, ZlibDecoder, ZlibEncoder, ZstdEncoder,
-};
-use tokio::io::AsyncWriteExt;
-
-use axum::Extension;
 use axum::Router;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::State;
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
+use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::response::{IntoResponse, Redirect};
-use axum::routing::{MethodRouter, any, delete, get, post, put};
+use axum::routing::{get, post};
 use std::collections::BTreeMap;
-use std::net::SocketAddr;
 use std::path::Path;
-use std::process;
 use std::str::FromStr;
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
-use tokio::net::TcpStream;
-use tokio_rustls::LazyConfigAcceptor;
-use tokio_rustls::StartHandshake;
-use tokio_rustls::server::TlsStream;
-use tower::Layer;
 
 use bytes::{Bytes, BytesMut};
-use hyper::body::Incoming;
-use hyper_util::rt::{TokioExecutor, TokioIo};
 use ordinary_auth::Auth;
 use ordinary_integration::Integration;
 
 use axum::http::header::{CONTENT_TYPE, ETAG, EXPIRES, VARY};
-use ordinary_storage::{ArtifactKind, CacheDependency, Storage};
+use ordinary_storage::{CacheDependency, Storage};
 use tokio::net::TcpListener;
 
 use ordinary_action::{Action, Engine, PrivilegedComponents};
-use ordinary_config::{ActionTrigger, HttpMethod, OrdinaryConfig};
+use ordinary_config::OrdinaryConfig;
 use ordinary_template::{Template, TemplateResult};
-use ordinary_types::{ContentObject, json_to_flexbuffer_vec};
-use serde::{Deserialize, Serialize};
+use ordinary_types::ContentObject;
 
 use tower::ServiceBuilder;
-use tower_http::classify::ServerErrorsFailureClass;
-use tower_http::compression::CompressionLayer;
-use tower_http::decompression::RequestDecompressionLayer;
-use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
-use tower_http::trace::TraceLayer;
-use tower_service::Service;
 use tracing::{Instrument, Span};
-use uuid::Uuid;
-
-use rustls_acme::caches::DirCache;
-use rustls_acme::{AcmeConfig, is_tls_alpn_challenge};
-use tokio_rustls::rustls::crypto::ring;
 
 use crate::server::ops::assets::get_asset_to_res;
-use anyhow::{Error, bail};
+use anyhow::bail;
 use async_compression::Level;
-use axum::body::Body;
+
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use blake2::digest::{FixedOutput, Mac};
 use getrandom::SysRng;
-use hickory_resolver::TokioResolver;
 use hyper::header::{CONTENT_ENCODING, LAST_MODIFIED};
-use hyper::{HeaderMap, Method, Version, header};
+use hyper::{HeaderMap, header};
 use mime::Mime;
-use ordinary_assets::{APP_V1_JS, APP_V1_WASM};
-use ordinary_utils::compression::get_compressed;
+use ordinary_assets::{APP_V1_IMG_PX, APP_V1_JS, APP_V1_JS_PX, APP_V1_WASM};
+use ordinary_utils::compression::{get_compressed, get_compressed_all};
 use ordinary_utils::json::JsonValuable;
-use ordinary_utils::middleware::{check_if_none_match, get_etag_hash, modify_etag_for_encoding};
-use ordinary_utils::{
-    GMT_FORMAT, HeadersDebug, LatencyDisplay, REQUEST_ID_HEADER, SERVER, WrappedRedactedHashingAlg,
-    get_host, get_mapped_ip_for_addr, redirect_service, response_for_panic, rustls_server_config,
+use ordinary_utils::middleware::{
+    ServiceKind, apply_common_middleware, check_if_none_match, get_etag_hash,
+    modify_etag_for_encoding, x_via,
 };
+use ordinary_utils::{
+    GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, get_host,
+};
+use ordinary_utils::{SERVER, dns};
 use parking_lot::RwLock;
 use rand_chacha::rand_core::{Rng, SeedableRng};
-use regex::Regex;
 use reqwest::redirect::Policy;
-use std::fmt::Debug;
-use std::pin::pin;
 use time::UtcDateTime;
-use tokio::sync::watch;
-use tokio::sync::watch::{Receiver, Sender};
-use tokio::time::timeout;
-use tokio_rustls::rustls::server::Acceptor;
-use tokio_rustls::{TlsAcceptor, rustls::ServerConfig};
-use tower_http::catch_panic::CatchPanicLayer;
-use tower_http::cors::{Any, CorsLayer};
-use tower_http::propagate_header::PropagateHeaderLayer;
-use tower_http::set_header::{SetRequestHeaderLayer, SetResponseHeaderLayer};
-use tower_http::timeout::TimeoutLayer;
+use tokio_rustls::rustls::ServerConfig;
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
-use url::Url;
+use uuid::Uuid;
+
+pub(crate) type OrdinaryAppRouter = Router<Arc<OrdinaryAppServerState>>;
 
 static V1_JS_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
+static V1_JS_PX_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 static V1_WASM_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
-
-#[derive(Serialize, Deserialize, Debug)]
-struct ClientEvent {
-    /// timestamp
-    ts: String,
-    /// timezone
-    tz: String,
-    /// log level
-    #[serde(skip_serializing)]
-    lvl: String,
-    /// version
-    v: String,
-    /// correlation id
-    cid: String,
-    /// memory id
-    mid: String,
-    /// path
-    p: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    /// query
-    q: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    /// fragment
-    f: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    /// flags
-    flg: Option<BTreeMap<String, String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    /// fields
-    fld: Option<BTreeMap<String, String>>,
-    #[serde(skip_serializing)]
-    /// message
-    msg: String,
-}
-
-#[derive(PartialEq)]
-pub enum ProvisionMode {
-    Localhost,
-    Staging,
-    Production,
-}
-
-pub enum SecurityMode<T: AsRef<Path>> {
-    Insecure,
-    Secure(T, ProvisionMode),
-}
 
 pub struct OrdinaryAppServer {
     pub config: Arc<OrdinaryConfig>,
@@ -171,7 +93,7 @@ pub struct OrdinaryAppServer {
 }
 
 #[derive(Clone)]
-struct OrdinaryAppServerState {
+pub(crate) struct OrdinaryAppServerState {
     schema: Option<String>,
     config: Arc<OrdinaryConfig>,
 
@@ -199,6 +121,89 @@ struct OrdinaryAppServerState {
     log_headers: bool,
 }
 
+fn get_precompressed_router(
+    body: Bytes,
+    path: &str,
+    shared_last_modified: &HeaderValue,
+    shared_last_modified_ts: i64,
+    prebuilt_http_cache: &Arc<HttpCache>,
+    content_type: HeaderValue,
+    compression_map: &OnceLock<HashMap<String, Bytes>>,
+) -> anyhow::Result<OrdinaryAppRouter> {
+    let shared_last_modified_clone = shared_last_modified.clone();
+    let prebuilt_http_cache_clone = prebuilt_http_cache.clone();
+    let compression_map = compression_map.clone();
+
+    let schema_etag_str = get_etag_hash(body.as_ref(), Some(prebuilt_http_cache));
+    let schema_etag = HeaderValue::from_str(schema_etag_str.as_str())?;
+
+    Ok(Router::new().route(
+        path,
+        get(move |headers: HeaderMap| async move {
+            let mut header_map = HeaderMap::with_capacity(5);
+
+            if let Some(expires_s) = prebuilt_http_cache_clone.expires {
+                let future = UtcDateTime::now() + time::Duration::seconds(expires_s.cast_signed());
+
+                if let Ok(formatted) = future.format(&GMT_FORMAT)
+                    && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
+                {
+                    header_map.insert(EXPIRES, expires);
+                }
+            }
+
+            header_map.insert(
+                VARY,
+                HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
+            );
+            header_map.insert(LAST_MODIFIED, shared_last_modified_clone);
+
+            if let Some(etag) = check_if_none_match(&headers, &schema_etag_str)
+                && let Ok(etag_header) = HeaderValue::from_str(etag)
+            {
+                header_map.insert(ETAG, etag_header);
+
+                return (StatusCode::NOT_MODIFIED, header_map).into_response();
+            }
+
+            header_map.insert(ETAG, schema_etag);
+
+            if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
+                && let Ok(if_modified_since_str) = if_modified_since.to_str()
+                && let Ok(if_modified_since) =
+                    UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
+                && if_modified_since.unix_timestamp() >= shared_last_modified_ts
+            {
+                return (StatusCode::NOT_MODIFIED, header_map).into_response();
+            }
+
+            header_map.insert(CONTENT_TYPE, content_type.clone());
+
+            if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
+                && let Ok(compressions_str) = compressions.to_str()
+                && let Some(compression_str) =
+                    compressions_str.split(',').collect::<Vec<_>>().first()
+                && let Some(compression_map) = compression_map.get()
+                && let Some(compressed) = compression_map.get(&compression_str.to_string())
+                && let Ok(compression_header) = HeaderValue::from_str(compression_str)
+            {
+                header_map.insert(CONTENT_ENCODING, compression_header);
+                return (StatusCode::OK, header_map, compressed.clone()).into_response();
+            }
+
+            (StatusCode::OK, header_map, body).into_response()
+        })
+        .route_layer(
+            ServiceBuilder::new()
+                .layer(SetResponseHeaderLayer::overriding(
+                    ETAG,
+                    modify_etag_for_encoding,
+                ))
+                .layer(axum::middleware::from_fn(x_via)),
+        ),
+    ))
+}
+
 impl OrdinaryAppServer {
     #[must_use]
     pub fn get_is_killed(&self) -> bool {
@@ -218,11 +223,9 @@ impl OrdinaryAppServer {
                 if let Some(proxy_domain) = &proxy.domain {
                     let span = tracing::info_span!("lookup", proxy.domain = %proxy_domain);
 
-                    async {
-                        Self::custom_domain_dns_lookup(config, domain, proxy_domain, true).await?
-                    }
-                    .instrument(span)
-                    .await?;
+                    async { dns::custom_domain_lookup(config, domain, proxy_domain, true).await? }
+                        .instrument(span)
+                        .await?;
                 }
             }
         }
@@ -231,59 +234,13 @@ impl OrdinaryAppServer {
             for cname in cnames {
                 let span = tracing::info_span!("lookup", %cname);
 
-                async { Self::custom_domain_dns_lookup(config, domain, cname, false).await? }
+                async { dns::custom_domain_lookup(config, domain, cname, false).await? }
                     .instrument(span)
                     .await?;
             }
         }
 
         Ok(())
-    }
-
-    async fn custom_domain_dns_lookup(
-        config: &OrdinaryConfig,
-        domain: &str,
-        custom: &str,
-        is_proxy: bool,
-    ) -> Result<Result<(), Error>, Error> {
-        let mut is_valid = false;
-
-        let resolver = TokioResolver::builder_tokio()?.build()?;
-
-        match resolver.txt_lookup(format!("{custom}.")).await {
-            Ok(txt_records) => {
-                'outer: for record in txt_records.answers() {
-                    if let Some(txt_domain) = record.data.to_string().strip_prefix(if is_proxy {
-                        "ordinary-proxy="
-                    } else {
-                        "ordinary="
-                    }) {
-                        for txt_domain in txt_domain.split(',') {
-                            if txt_domain == domain {
-                                is_valid = true;
-                                break 'outer;
-                            }
-                        }
-                    }
-                }
-            }
-            Err(err) => {
-                tracing::error!(%err, "no TXT");
-                bail!(err);
-            }
-        }
-
-        Ok(if is_valid {
-            tracing::info!("valid");
-            Ok(())
-        } else {
-            tracing::error!("invalid");
-            bail!(
-                "could not find DNS TXT record ordinary{}={} on {custom}. you may need to wait a bit or double check that it was configured properly.",
-                if is_proxy { "-proxy" } else { "" },
-                &config.domain
-            );
-        })
     }
 
     #[allow(
@@ -320,8 +277,6 @@ impl OrdinaryAppServer {
                 // todo: pass in default assets cache control from Ordinary API
                 assets.init("max-age=600")?;
             }
-
-            let mut registration_actions = vec![];
 
             let schema = if config.hide_schema == Some(true) {
                 None
@@ -391,21 +346,6 @@ impl OrdinaryAppServer {
 
             let engine = Engine::default();
 
-            let action_ct = match &config.actions {
-                Some(i) => i.len(),
-                None => 0,
-            };
-            let template_ct = match &config.templates {
-                Some(i) => i.len(),
-                None => 0,
-            };
-
-            let mut actions = Vec::with_capacity(action_ct);
-            let mut action_route_map = HashMap::with_capacity(action_ct);
-
-            let mut templates = Vec::with_capacity(template_ct);
-            let mut template_route_map = HashMap::with_capacity(template_ct);
-
             let model_ct = match &config.models {
                 Some(i) => i.len(),
                 None => 0,
@@ -430,194 +370,27 @@ impl OrdinaryAppServer {
                 }
             }
 
-            if let Some(mut action_configs) = config.actions.clone() {
-                action_configs.sort_by_key(|a| a.idx);
+            let (actions, action_route_map, registration_actions) = actions::setup(
+                &mut config,
+                &auth,
+                &storage,
+                &privileged_components,
+                &integrations,
+                &engine,
+                &mut model_map,
+                &mut content_map,
+            );
 
-                actions = action_configs
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, action_config)| {
-                        if i != action_config.idx as usize {
-                            tracing::error!("gap in or duplicate action indexes");
-                        }
-
-                        let artifact_span = tracing::info_span!("artifact");
-
-                        let src = artifact_span.in_scope(|| {
-                            match storage
-                                .artifact
-                                .get(action_config.idx, ArtifactKind::Action)
-                            {
-                                Ok(val) => Some(val),
-                                Err(err) => {
-                                    tracing::warn!(
-                                        "action '{}' not stored - {err}",
-                                        action_config.name
-                                    );
-                                    None
-                                }
-                            }
-                        });
-
-                        Action::new(
-                            src,
-                            engine.clone(),
-                            action_config.clone(),
-                            auth.clone(),
-                            storage.clone(),
-                            integrations.clone(),
-                            &model_map,
-                            &content_map,
-                            &config.actions,
-                            privileged_components.clone(),
-                        )
-                            .ok()
-                    })
-                    .collect::<Vec<Action>>();
-
-                for action in &actions {
-                    for trigger in &action.config.triggered_by {
-                        match trigger {
-                            ActionTrigger::Registration => {
-                                registration_actions.push(action.idx);
-                            }
-                            ActionTrigger::Json { route, method: _ }
-                            | ActionTrigger::Form {
-                                route,
-                                method: _,
-                                redirect: _,
-                            } => {
-                                action_route_map.insert(route.clone(), action.idx as usize);
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-
-            registration_actions.shrink_to_fit();
-
-            let mut error_template_idx = None;
-            let mut mfa_totp_template_idx = None;
-
-            let mut globals_map = HashMap::new();
-
-            if let Some(globals) = &config.globals {
-                for global in globals {
-                    globals_map.insert(global.name.clone(), global.clone());
-                }
-            }
-
-            if let Some(mut template_configs) = config.templates.clone() {
-                template_configs.sort_by_key(|a| a.idx);
-
-                templates = template_configs
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, template_config)| {
-                        if i != template_config.idx as usize {
-                            tracing::error!("gap in or duplicate template indexes");
-                        }
-
-                        let artifact_span = tracing::info_span!("artifact");
-
-                        let src = artifact_span.in_scope(|| {
-                            match storage
-                                .artifact
-                                .get(template_config.idx, ArtifactKind::Template)
-                            {
-                                Ok(val) => Some(val),
-                                Err(err) => {
-                                    tracing::warn!(
-                                        name = template_config.name,
-                                        %err,
-                                        "template not stored",
-                                    );
-                                    None
-                                }
-                            }
-                        });
-
-                        let mut globals =
-                            flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-                        let mut globals_vec = globals.start_vector();
-
-                        if let Some(template_globals) = &template_config.globals {
-                            for template_global in template_globals {
-                                if let Some(global) = globals_map.get(template_global)
-                                    && let Err(err) = json_to_flexbuffer_vec(
-                                    &global.kind,
-                                    &global.value,
-                                    &mut globals_vec,
-                                )
-                                {
-                                    tracing::error!(%err);
-                                }
-                            }
-                        }
-
-                        globals_vec.end_vector();
-                        let template_globals = Bytes::copy_from_slice(globals.view());
-
-                        let mut fields =
-                            flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-                        let mut fields_vec = fields.start_vector();
-
-                        if let Some(template_fields) = &template_config.fields {
-                            for field in template_fields {
-                                if let Err(err) = json_to_flexbuffer_vec(
-                                    &field.kind,
-                                    &field.value,
-                                    &mut fields_vec,
-                                ) {
-                                    tracing::error!(%err);
-                                }
-                            }
-                        }
-
-                        fields_vec.end_vector();
-                        let template_fields = Bytes::copy_from_slice(fields.view());
-
-                        Template::new(
-                            &config.domain,
-                            secure,
-                            src,
-                            template_config.clone(),
-                            auth.clone(),
-                            &model_map,
-                            &content_map,
-                            template_config
-                                .globals
-                                .is_some()
-                                .then_some(template_globals),
-                            template_config.fields.is_some().then_some(template_fields),
-                            engine.clone(),
-                            storage.clone(),
-                        )
-                            .ok()
-                    })
-                    .collect::<Vec<Template>>();
-
-                for template in &templates {
-                    if let Some(auth) = &config.auth
-                        && let Some(totp_template) = &auth.mfa.totp.template
-                        && &template.config.name == totp_template
-                    {
-                        mfa_totp_template_idx = Some(template.idx);
-                    }
-
-                    if let Some(error) = &config.error
-                        && let Some(template_name) = &error.template
-                        && &template.config.name == template_name
-                    {
-                        error_template_idx = Some(template.idx);
-                    }
-
-                    template_route_map.insert(template.config.route.clone(), template.idx as usize);
-
-                    template.start_tasks();
-                }
-            }
+            let (templates, template_route_map, error_template_idx, mfa_totp_template_idx) =
+                templates::setup(
+                    &mut config,
+                    &auth,
+                    &storage,
+                    secure,
+                    &engine,
+                    &mut model_map,
+                    &mut content_map,
+                );
 
             let redacted_hash = if let Some(logging) = &config.logging
                 && let Some(server) = &logging.server
@@ -627,8 +400,6 @@ impl OrdinaryAppServer {
             } else {
                 Arc::new(None)
             };
-
-            let redacted_hash_clone = redacted_hash.clone();
 
             let html_asset_csp =
                 config
@@ -669,7 +440,7 @@ impl OrdinaryAppServer {
                 secure_cookies,
                 html_asset_csp: HeaderValue::from_str(html_asset_csp.as_str())?,
                 html_asset_reporting_endpoints: (
-                    HeaderName::from_static("reporting-endpoints"),
+                    REPORTING_ENDPOINTS,
                     HeaderValue::from_str(reporting_endpoints.as_str())?,
                 ),
                 is_killed: is_killed.clone(),
@@ -680,98 +451,27 @@ impl OrdinaryAppServer {
                     .no_gzip()
                     .no_zstd()
                     .redirect(Policy::none())
+                    .user_agent(SERVER)
                     .build()?,
                 redacted_hash: redacted_hash.clone(),
                 log_headers,
             });
 
-            let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
-
             let mut router = Router::new();
 
-            if config.client_events == Some(true) {
-                router = router.route(
-                    "/.ordinary/v1/events",
-                    post(|body: Bytes| async move {
-                        let mut decoder = ZlibDecoder::new(Vec::new());
-                        if let Err(err) = decoder.write_all(body.as_ref()).await {
-                            tracing::error!(%err);
-                            return StatusCode::INTERNAL_SERVER_ERROR;
-                        }
-                        if let Err(err) = decoder.shutdown().await {
-                            tracing::error!(%err);
-                            return StatusCode::INTERNAL_SERVER_ERROR;
-                        }
-
-                        let mut events_slice = decoder.into_inner();
-
-                        let events: Vec<ClientEvent> =
-                            match simd_json::from_slice(&mut events_slice) {
-                                Ok(parsed) => parsed,
-                                Err(err) => {
-                                    tracing::error!(%err);
-                                    return StatusCode::INTERNAL_SERVER_ERROR;
-                                }
-                            };
-
-                        let client_span = tracing::info_span!("client");
-
-                        client_span.in_scope(|| {
-                            for event in events {
-                                #[cfg(tracing_unstable)]
-                                {
-                                    let level = event.lvl.as_str();
-                                    let message = event.msg.as_str();
-
-                                    if let Ok(value) = serde_json::to_value(&event) {
-                                        let event = JsonValuable(value);
-
-                                        match level {
-                                            "TRACE" => tracing::trace!(
-                                                evt = tracing::field::valuable(&event),
-                                                "{message}"
-                                            ),
-                                            "DEBUG" => tracing::debug!(
-                                                evt = tracing::field::valuable(&event),
-                                                "{message}"
-                                            ),
-                                            "INFO" => {
-                                                tracing::info!(
-                                                    evt = tracing::field::valuable(&event),
-                                                    "{message}"
-                                                );
-                                            }
-                                            "WARN" => {
-                                                tracing::warn!(
-                                                    evt = tracing::field::valuable(&event),
-                                                    "{message}"
-                                                );
-                                            }
-                                            _ => tracing::error!(
-                                                evt = tracing::field::valuable(&event),
-                                                "{message}"
-                                            ),
-                                        }
-                                    }
-                                }
-
-                                #[cfg(not(tracing_unstable))]
-                                {
-                                    match event.lvl.as_ref() {
-                                        "TRACE" => tracing::trace!(evt = debug(&event)),
-                                        "DEBUG" => tracing::debug!(evt = debug(&event)),
-                                        "INFO" => tracing::info!(evt = debug(&event)),
-                                        "WARN" => tracing::warn!(evt = debug(&event)),
-                                        _ => tracing::error!(evt = debug(&event)),
-                                    }
-                                }
-                            }
-                        });
-
-                        StatusCode::OK
-                    }),
-                );
-            }
+            router = router.route(
+                "/.ordinary/version",
+                get(
+                    |State(state): State<Arc<OrdinaryAppServerState>>| async move {
+                        (
+                            StatusCode::OK,
+                            [("content-type", "text/plain")],
+                            state.config.version.clone(),
+                        )
+                            .into_response()
+                    },
+                ),
+            );
 
             router = router.route(
                 "/.ordinary/reports/csp",
@@ -797,19 +497,9 @@ impl OrdinaryAppServer {
                 }),
             );
 
-            router = router.route(
-                "/.ordinary/version",
-                get(
-                    |State(state): State<Arc<OrdinaryAppServerState>>| async move {
-                        (
-                            StatusCode::OK,
-                            [("content-type", "text/plain")],
-                            state.config.version.clone(),
-                        )
-                            .into_response()
-                    }
-                ),
-            );
+            if let Some(events_router) = events::setup_routes(&config) {
+                router = router.merge(events_router);
+            }
 
             let prebuilt_http_cache = Arc::new(HttpCache {
                 cache_control: None,
@@ -830,237 +520,87 @@ impl OrdinaryAppServer {
                 bail!("failed to get header value for last_modified");
             };
 
-            if state.config.hide_schema != Some(true) && let Some(schema) = &state.schema {
-                let schema = schema.to_owned();
+            if state.config.hide_schema != Some(true)
+                && let Some(schema) = &state.schema
+            {
+                let compression_map = get_compressed_all(schema.as_bytes()).await;
 
-                let shared_last_modified_clone = shared_last_modified.clone();
-                let prebuilt_http_cache_clone = prebuilt_http_cache.clone();
-
-                let schema_etag_str = get_etag_hash(schema.as_bytes(), Some(&prebuilt_http_cache));
-                let schema_etag = HeaderValue::from_str(schema_etag_str.as_str())?;
-
-                let mut compression_map = HashMap::with_capacity(4);
-
-                for compression in ["gzip", "zstd", "br", "deflate"] {
-                    compression_map.insert(compression.to_owned(), get_compressed(schema.as_bytes(), compression).await);
-                }
-
-                router = router.route(
+                let schema_router = get_precompressed_router(
+                    Bytes::copy_from_slice(schema.as_bytes()),
                     "/.ordinary/schema",
-                    get(
-                        move |headers: HeaderMap| async move {
-                            let mut header_map = HeaderMap::with_capacity(5);
+                    &shared_last_modified,
+                    shared_last_modified_ts,
+                    &prebuilt_http_cache,
+                    HeaderValue::from_static("application/json"),
+                    &OnceLock::from(compression_map),
+                )?;
 
-                            if let Some(expires_s) = prebuilt_http_cache_clone.expires {
-                                let future =
-                                    UtcDateTime::now() + time::Duration::seconds(expires_s.cast_signed());
-
-                                if let Ok(formatted) = future.format(&GMT_FORMAT)
-                                    && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
-                                {
-                                    header_map.insert(EXPIRES, expires);
-                                }
-                            }
-
-                            header_map.insert(
-                                VARY,
-                                HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
-                            );
-                            header_map.insert(LAST_MODIFIED, shared_last_modified_clone);
-
-                            if let Some(etag) = check_if_none_match(&headers, &schema_etag_str)
-                                && let Ok(etag_header) = HeaderValue::from_str(etag)
-                            {
-                                header_map.insert(ETAG, etag_header);
-
-                                return (StatusCode::NOT_MODIFIED, header_map).into_response();
-                            }
-
-                            header_map.insert(ETAG, schema_etag);
-
-                            if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
-                                && let Ok(if_modified_since_str) = if_modified_since.to_str()
-                                && let Ok(if_modified_since) = UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
-                                && if_modified_since.unix_timestamp() >= shared_last_modified_ts {
-                                return (StatusCode::NOT_MODIFIED, header_map).into_response();
-                            }
-
-                            header_map.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-
-                            if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
-                                && let Ok(compressions_str) = compressions.to_str()
-                                && let Some(compression_str) = compressions_str.split(',').collect::<Vec<_>>().first()
-                                && let Some(compressed) = compression_map.get(&compression_str.to_string())
-                                && let Ok(compression_header) = HeaderValue::from_str(compression_str) {
-                                header_map.insert(CONTENT_ENCODING, compression_header);
-                                return (StatusCode::OK, header_map, compressed.clone()).into_response();
-                            }
-
-                            (StatusCode::OK, header_map, schema).into_response()
-                        },
-                    ).route_layer(SetResponseHeaderLayer::overriding(
-                        ETAG,
-                        modify_etag_for_encoding,
-                    )).route_layer(
-                        PropagateHeaderLayer::new(header::VIA)
-                    ),
-                );
+                router = router.merge(schema_router);
             }
 
-            let shared_last_modified_clone = shared_last_modified.clone();
-            let prebuilt_http_cache_clone = prebuilt_http_cache.clone();
-
-            let v1_js_etag_str = get_etag_hash(APP_V1_JS.as_bytes(), Some(&prebuilt_http_cache));
-            let v1_js_etag = HeaderValue::from_str(v1_js_etag_str.as_str())?;
-
             if V1_JS_COMPRESSION.get().is_none() {
-                let mut compression_map = HashMap::with_capacity(4);
-
-                for compression in ["gzip", "zstd", "br", "deflate"] {
-                    compression_map.insert(compression.to_owned(), get_compressed(APP_V1_JS.as_bytes(), compression).await);
-                }
-
+                let compression_map = get_compressed_all(APP_V1_JS.as_bytes()).await;
                 let _ = V1_JS_COMPRESSION.set(compression_map);
             }
 
-            router = router.route(
+            let v1_js_router = get_precompressed_router(
+                Bytes::copy_from_slice(APP_V1_JS.as_bytes()),
                 "/.ordinary/v1/js",
-                get(move |headers: HeaderMap| async move {
-                    let mut header_map = HeaderMap::with_capacity(5);
+                &shared_last_modified,
+                shared_last_modified_ts,
+                &prebuilt_http_cache,
+                HeaderValue::from_static("text/javascript"),
+                &V1_JS_COMPRESSION,
+            )?;
 
-                    if let Some(expires_s) = prebuilt_http_cache_clone.expires {
-                        let future =
-                            UtcDateTime::now() + time::Duration::seconds(expires_s.cast_signed());
+            if V1_JS_PX_COMPRESSION.get().is_none() {
+                let compression_map = get_compressed_all(APP_V1_JS_PX.as_bytes()).await;
+                let _ = V1_JS_PX_COMPRESSION.set(compression_map);
+            }
 
-                        if let Ok(formatted) = future.format(&GMT_FORMAT)
-                            && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
-                        {
-                            header_map.insert(EXPIRES, expires);
-                        }
-                    }
+            let v1_js_px_router = get_precompressed_router(
+                Bytes::copy_from_slice(APP_V1_JS_PX.as_bytes()),
+                "/.ordinary/v1/js/px",
+                &shared_last_modified,
+                shared_last_modified_ts,
+                &prebuilt_http_cache,
+                HeaderValue::from_static("text/javascript"),
+                &V1_JS_PX_COMPRESSION,
+            )?;
 
-                    header_map.insert(
-                        VARY,
-                        HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
-                    );
-                    header_map.insert(LAST_MODIFIED, shared_last_modified_clone);
-
-                    if let Some(etag) = check_if_none_match(&headers, &v1_js_etag_str)
-                        && let Ok(etag_header) = HeaderValue::from_str(etag)
-                    {
-                        header_map.insert(ETAG, etag_header);
-
-                        return (StatusCode::NOT_MODIFIED, header_map).into_response();
-                    }
-
-                    header_map.insert(ETAG, v1_js_etag);
-
-                    if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
-                        && let Ok(if_modified_since_str) = if_modified_since.to_str()
-                        && let Ok(if_modified_since) = UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
-                        && if_modified_since.unix_timestamp() >= shared_last_modified_ts {
-                        return (StatusCode::NOT_MODIFIED, header_map).into_response();
-                    }
-
-                    header_map.insert(CONTENT_TYPE, HeaderValue::from_static("text/javascript"));
-
-                    if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
-                        && let Ok(compressions_str) = compressions.to_str()
-                        && let Some(compression_str) = compressions_str.split(',').collect::<Vec<_>>().first()
-                        && let Some(compression_map) = V1_JS_COMPRESSION.get()
-                        && let Some(compressed) = compression_map.get(&compression_str.to_string())
-                        && let Ok(compression_header) = HeaderValue::from_str(compression_str) {
-                        header_map.insert(CONTENT_ENCODING, compression_header);
-                        return (StatusCode::OK, header_map, compressed.clone()).into_response();
-                    }
-
-                    (StatusCode::OK, header_map, APP_V1_JS).into_response()
-                }).route_layer(SetResponseHeaderLayer::overriding(
-                    ETAG,
-                    modify_etag_for_encoding,
-                )).route_layer(
-                    PropagateHeaderLayer::new(header::VIA)
-                ),
+            router = router.merge(v1_js_router).merge(v1_js_px_router).route(
+                "/.ordinary/v1/img/px",
+                get(|| async {
+                    (
+                        StatusCode::OK,
+                        [(CONTENT_TYPE, HeaderValue::from_static("img/png"))],
+                        APP_V1_IMG_PX,
+                    )
+                }),
             );
 
-
             if state.config.auth.is_some() || state.config.has_ordinary_actions() {
-                let v1_wasm_etag_str = get_etag_hash(APP_V1_WASM, Some(&prebuilt_http_cache));
-                let v1_wasm_etag = HeaderValue::from_str(v1_wasm_etag_str.as_str())?;
-
                 if V1_WASM_COMPRESSION.get().is_none() {
-                    let mut compression_map = HashMap::with_capacity(4);
-
-                    for compression in ["gzip", "zstd", "br", "deflate"] {
-                        compression_map.insert(compression.to_owned(), get_compressed(APP_V1_WASM, compression).await);
-                    }
-
+                    let compression_map = get_compressed_all(APP_V1_WASM).await;
                     let _ = V1_WASM_COMPRESSION.set(compression_map);
                 }
 
-                router = router.route(
+                let v1_wasm_router = get_precompressed_router(
+                    Bytes::copy_from_slice(APP_V1_WASM),
                     "/.ordinary/v1/wasm",
-                    get(move |headers: HeaderMap| async move {
-                        let mut header_map = HeaderMap::with_capacity(6);
+                    &shared_last_modified,
+                    shared_last_modified_ts,
+                    &prebuilt_http_cache,
+                    HeaderValue::from_static("application/wasm"),
+                    &V1_WASM_COMPRESSION,
+                )?;
 
-                        if let Some(expires_s) = prebuilt_http_cache.expires {
-                            let future =
-                                UtcDateTime::now() + time::Duration::seconds(expires_s.cast_signed());
-
-                            if let Ok(formatted) = future.format(&GMT_FORMAT)
-                                && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
-                            {
-                                header_map.insert(EXPIRES, expires);
-                            }
-                        }
-
-                        header_map.insert(
-                            VARY,
-                            HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
-                        );
-                        header_map.insert(LAST_MODIFIED, shared_last_modified);
-
-                        if let Some(etag) = check_if_none_match(&headers, &v1_wasm_etag_str)
-                            && let Ok(etag_header) = HeaderValue::from_str(etag)
-                        {
-                            header_map.insert(ETAG, etag_header);
-
-                            return (StatusCode::NOT_MODIFIED, header_map).into_response();
-                        }
-
-                        header_map.insert(ETAG, v1_wasm_etag);
-
-                        if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
-                            && let Ok(if_modified_since_str) = if_modified_since.to_str()
-                            && let Ok(if_modified_since) = UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
-                            && if_modified_since.unix_timestamp() >= shared_last_modified_ts {
-                            return (StatusCode::NOT_MODIFIED, header_map).into_response();
-                        }
-
-                        header_map.insert(CONTENT_TYPE, HeaderValue::from_static("application/wasm"));
-
-                        if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
-                            && let Ok(compressions_str) = compressions.to_str()
-                            && let Some(compression_str) = compressions_str.split(',').collect::<Vec<_>>().first()
-                            && let Some(compression_map) = V1_WASM_COMPRESSION.get()
-                            && let Some(compressed) = compression_map.get(&compression_str.to_string())
-                            && let Ok(compression_header) = HeaderValue::from_str(compression_str) {
-                            header_map.insert(CONTENT_ENCODING, compression_header);
-                            return (StatusCode::OK, header_map, compressed.clone()).into_response();
-                        }
-
-                        (StatusCode::OK, header_map, APP_V1_WASM).into_response()
-                    }).route_layer(SetResponseHeaderLayer::overriding(
-                        ETAG,
-                        modify_etag_for_encoding,
-                    )).route_layer(
-                        PropagateHeaderLayer::new(header::VIA)
-                    ),
-                );
+                router = router.merge(v1_wasm_router);
             }
 
             if state.config.auth.is_some() {
-                router = router // token
+                router = router
+                    // token
                     .route("/.ordinary/v1/accounts/access", get(ops::token::access))
                     // auth
                     .route(
@@ -1071,14 +611,23 @@ impl OrdinaryAppServer {
                         "/.ordinary/v1/accounts/registration/finish",
                         post(ops::registration::finish),
                     )
-                    .route("/.ordinary/v1/accounts/login/start", post(ops::login::start))
-                    .route("/.ordinary/v1/accounts/login/finish", post(ops::login::finish))
+                    .route(
+                        "/.ordinary/v1/accounts/login/start",
+                        post(ops::login::start),
+                    )
+                    .route(
+                        "/.ordinary/v1/accounts/login/finish",
+                        post(ops::login::finish),
+                    )
                     // for javascript-only
                     .route(
                         "/.ordinary/v1/accounts/registration/js",
                         post(ops::registration::hash_only),
                     )
-                    .route("/.ordinary/v1/accounts/login/js", post(ops::login::hash_only))
+                    .route(
+                        "/.ordinary/v1/accounts/login/js",
+                        post(ops::login::hash_only),
+                    )
                     // reset password
                     .route(
                         "/.ordinary/v1/accounts/password/reset/login/start",
@@ -1124,8 +673,14 @@ impl OrdinaryAppServer {
                         post(ops::mfa::lost_totp_finish),
                     )
                     // delete account
-                    .route("/.ordinary/v1/accounts/delete/start", post(ops::account::delete_start))
-                    .route("/.ordinary/v1/accounts/delete/finish", post(ops::account::delete_finish))
+                    .route(
+                        "/.ordinary/v1/accounts/delete/start",
+                        post(ops::account::delete_start),
+                    )
+                    .route(
+                        "/.ordinary/v1/accounts/delete/finish",
+                        post(ops::account::delete_finish),
+                    )
                     // reset recovery codes
                     .route(
                         "/.ordinary/v1/accounts/recovery-codes/reset/start",
@@ -1138,409 +693,69 @@ impl OrdinaryAppServer {
 
                 if state.auth.config.cookies_enabled {
                     router = router
-                        .route("/.ordinary/v1/accounts/registration/form", post(ops::registration::form))
+                        .route(
+                            "/.ordinary/v1/accounts/registration/form",
+                            post(ops::registration::form),
+                        )
                         .route("/.ordinary/v1/accounts/login/form", post(ops::login::form))
                         .route(
                             "/.ordinary/v1/accounts/access/redirect",
                             get(ops::token::access_redirect),
                         )
-                        .route("/.ordinary/v1/accounts/access/cookies", get(ops::token::access_cookies));
-                }
-            }
-
-            if let Some(redirects) = &config.redirects
-                && let Some(route_redirects) = &redirects.route
-            {
-                for route_redirect in route_redirects {
-                    let re_rule = route_redirect.rule.0.clone();
-                    let replace_all_rule = route_redirect.rule.1.clone();
-
-                    let method = route_redirect.method.clone();
-
-                    match Regex::new(re_rule.as_str()) {
-                        Ok(re) => {
-                            router = router.route(
-                                &route_redirect.condition,
-                                get(async move |req: axum::extract::Request| {
-                                    let path = req.uri().path();
-                                    let redirect_path =
-                                        re.replace_all(path, replace_all_rule.as_str());
-
-                                    match method {
-                                        RedirectMethod::Permanent => {
-                                            Redirect::permanent(&redirect_path)
-                                        }
-                                        RedirectMethod::Temporary => {
-                                            Redirect::temporary(&redirect_path)
-                                        }
-                                    }
-                                }),
-                            );
-                        }
-                        Err(err) => {
-                            tracing::error!(%err);
-                        }
-                    }
-                }
-            }
-
-            let mut proxy_services = HashMap::with_capacity(config.proxies.as_ref().map(Vec::len).unwrap_or_default());
-
-            if let Some(proxies) = &config.proxies {
-                for proxy in proxies {
-                    let forwarded_by = format!("_{}", Uuid::now_v7());
-                    let forwarded_proto = format!("http{}", if secure {
-                        "s"
-                    } else {
-                        ""
-                    });
-
-                    let parsed_target = Url::parse(&proxy.target)?;
-                    let target_base_has_no_path = parsed_target.path() == "/";
-
-                    let target_base = proxy.target.clone();
-
-                    let target_base_without_trailing_slash = match proxy.target.strip_suffix("/") {
-                        Some(t) => t.to_string(),
-                        None => proxy.target.clone(),
-                    };
-
-                    let target_base_without_trailing_slash_clone = target_base_without_trailing_slash.clone();
-
-                    if let Some(route) = &proxy.path {
-                        let proxy_domain = config.domain.clone();
-                        let proxy_domain_clone = proxy_domain.clone();
-                        let forwarded_by_clone = forwarded_by.clone();
-                        let forwarded_proto_clone = forwarded_proto.clone();
-
-
-                        router = router.route(route, any(async move |State(state): State<Arc<OrdinaryAppServerState>>, axum::extract::Path(path): axum::extract::Path<String>, req: axum::extract::Request| {
-                            let uri = req.uri();
-
-                            let query = uri.query();
-
-                            let uri = match query {
-                                Some(q) => format!("{target_base_without_trailing_slash}/{path}{q}"),
-                                None => format!("{target_base_without_trailing_slash}/{path}"),
-                            };
-
-                            Self::send_proxy_req(&state, req, &uri, &forwarded_by_clone, &forwarded_proto_clone, state.log_headers, state.redacted_hash.clone(), &proxy_domain).await.into_response()
-                        }));
-
-                        if let Some(route) = route.clone().strip_suffix("{*path}") {
-                            router = router.route(route, any(async move |State(state): State<Arc<OrdinaryAppServerState>>, req: axum::extract::Request| {
-                                let uri = req.uri();
-
-                                let query = uri.query();
-
-                                let uri = match query {
-                                    Some(q) => if target_base_has_no_path {
-                                        format!("{target_base_without_trailing_slash_clone}/{q}")
-                                    } else {
-                                        format!("{target_base}{q}")
-                                    },
-                                    None => target_base,
-                                };
-
-                                Self::send_proxy_req(&state, req, &uri, &forwarded_by, &forwarded_proto, state.log_headers, state.redacted_hash.clone(), &proxy_domain_clone).await.into_response()
-                            }));
-                        }
-                    } else if let Some(domain) = &proxy.domain {
-                        let domain = domain.clone();
-                        let domain_clone = domain.clone();
-                        let proxy_domain = domain.clone();
-
-                        let server_span = server_span.clone();
-                        let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
-
-                        let redacted_hash = redacted_hash.clone();
-                        let redacted_hash_clone = redacted_hash.clone();
-
-                        let proxy_service = Router::new().fallback(async move |State(state): State<Arc<OrdinaryAppServerState>>, req: axum::extract::Request| {
-                            if *state.is_killed.read() {
-                                return (
-                                    StatusCode::SERVICE_UNAVAILABLE,
-                                    [
-                                        (CONTENT_TYPE, "text/html")
-                                    ],
-                                    "<h1>503 Service Unavailable</h1>"
-                                ).into_response();
-                            }
-
-
-                            let src_uri = req.uri();
-
-                            let path_and_query = src_uri.path_and_query().map_or(src_uri.path(), |pq| pq.as_str());
-
-                            let target_uri = format!("{target_base_without_trailing_slash}{path_and_query}");
-
-                            Self::send_proxy_req(&state, req, &target_uri, &forwarded_by, &forwarded_proto, state.log_headers, state.redacted_hash.clone(), &proxy_domain).await.into_response()
-                        }).with_state(state.clone()).layer(
-                            ServiceBuilder::new()
-                                .layer(CatchPanicLayer::custom(response_for_panic))
-                                .layer(RequestDecompressionLayer::new())
-                                .layer(CompressionLayer::new()),
-                        ).layer(
-                            ServiceBuilder::new()
-                                .layer(SetRequestIdLayer::new(
-                                    request_id_header.clone(),
-                                    MakeRequestUuid,
-                                ))
-                                .layer(
-                                    TraceLayer::new_for_http()
-                                        .make_span_with(move |req: &Request<_>| {
-                                            let request_id = req.headers().get(REQUEST_ID_HEADER);
-                                            let host =
-                                                get_host(req.headers(), req.uri()).map(tracing::field::display);
-
-                                            let ip = ordinary_utils::get_display_ip(
-                                                log_ips,
-                                                req,
-                                            );
-
-                                            let query = req.uri().query().map(tracing::field::display);
-
-                                            if let Some(server_span) = &server_span {
-                                                server_span.in_scope(|| match request_id {
-                                                    Some(rid) => {
-                                                        tracing::info_span!(
-                                                            "proxy",
-                                                            %domain,
-                                                            host,
-                                                            rid = %rid.to_str().unwrap_or(
-                                                                Uuid::new_v4().to_string().as_str()
-                                                            ),
-                                                            ip,
-                                                            path = %req.uri().path(),
-                                                            query,
-                                                        )
-                                                    }
-                                                    None => {
-                                                        tracing::info_span!(
-                                                            "proxy",
-                                                            %domain,
-                                                            host,
-                                                            rid = %Uuid::new_v4(),
-                                                            ip,
-                                                            path = %req.uri().path(),
-                                                            query,
-                                                        )
-                                                    }
-                                                })
-                                            } else {
-                                                match request_id {
-                                                    Some(rid) => {
-                                                        tracing::info_span!(
-                                                            "proxy",
-                                                            %domain,
-                                                            host,
-                                                            rid = %rid.to_str().unwrap_or(
-                                                                Uuid::new_v4().to_string().as_str()
-                                                            ),
-                                                            ip,
-                                                            path = req.uri().path(),
-                                                            query,
-                                                        )
-                                                    }
-                                                    None => {
-                                                        tracing::info_span!(
-                                                            "proxy",
-                                                            %domain,
-                                                            host,
-                                                            rid = %Uuid::new_v4(),
-                                                            ip,
-                                                            path = %req.uri().path(),
-                                                            query,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        })
-                                        .on_request(move |req: &Request<_>, _: &Span| {
-                                            let hd = log_headers
-                                                .then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
-
-                                            #[cfg(tracing_unstable)]
-                                            let headers = log_headers.then_some(tracing::field::valuable(&hd));
-                                            #[cfg(not(tracing_unstable))]
-                                            let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                                            tracing::info!(
-                                                version = ?req.version(),
-                                                method = %req.method(),
-                                                headers,
-                                                "req"
-                                            );
-                                        })
-                                        .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
-                                            let hd = log_headers.then_some(HeadersDebug(
-                                                res.headers(),
-                                                redacted_hash_clone.clone(),
-                                            ));
-
-                                            #[cfg(tracing_unstable)]
-                                            let headers = log_headers.then_some(tracing::field::valuable(&hd));
-
-                                            #[cfg(not(tracing_unstable))]
-                                            let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                                            let status = res.status().as_u16();
-                                            let latency = LatencyDisplay(latency.as_nanos() as f64);
-
-                                            if status >= 500 {
-                                                tracing::error!(status, headers, %latency, "res");
-                                            } else if status >= 400 {
-                                                tracing::warn!(status, headers, %latency, "res");
-                                            } else {
-                                                tracing::info!(status, headers, %latency, "res");
-                                            }
-                                        })
-                                        .on_failure(
-                                            |error: ServerErrorsFailureClass, _: Duration, _: &Span| {
-                                                tracing::error!(
-                                                    err = %error,
-                                                    "fail"
-                                                );
-                                            },
-                                        ),
-                                )
-                                .layer(PropagateRequestIdLayer::new(request_id_header))
-                                .layer(SetResponseHeaderLayer::if_not_present(
-                                    header::SERVER,
-                                    HeaderValue::from_static(SERVER),
-                                ))
-                            ,
-                        );
-
-                        proxy_services.insert(domain_clone, (proxy_service, proxy.port));
-                    }
-                }
-            }
-
-            if let Some(action_configs) = &state.config.actions {
-                if !action_configs.is_empty() {
-                    // todo: handle timeouts
-                    router = router.route("/.ordinary/v1/actions/invoke/{idx}", post(ops::actions::invoke));
-                }
-
-                for config in action_configs {
-                    // todo: default for default should come from Ordinary API
-                    let timeout_s = u64::from(
-                        config
-                            .timeout
-                            .unwrap_or(state.config.default_timeout.unwrap_or(10)),
-                    );
-                    let timeout_layer = TimeoutLayer::with_status_code(
-                        StatusCode::REQUEST_TIMEOUT,
-                        Duration::from_secs(timeout_s),
-                    );
-
-                    for trigger in &config.triggered_by {
-                        let (route, mut mr) = match trigger {
-                            ActionTrigger::Form {
-                                route,
-                                method,
-                                redirect: _,
-                            } => match method {
-                                HttpMethod::GET => (route, get(ops::actions::form)),
-                                HttpMethod::PUT => (route, put(ops::actions::form)),
-                                HttpMethod::POST => (route, post(ops::actions::form)),
-                                HttpMethod::DELETE => (route, delete(ops::actions::form)),
-                            },
-                            ActionTrigger::Json { route, method } => match method {
-                                HttpMethod::GET => (route, get(ops::actions::json)),
-                                HttpMethod::PUT => (route, put(ops::actions::json)),
-                                HttpMethod::POST => (route, post(ops::actions::json)),
-                                HttpMethod::DELETE => (route, delete(ops::actions::json)),
-                            },
-                            _ => {
-                                continue;
-                            }
-                        };
-
-                        mr = mr.route_layer(timeout_layer).route_layer(
-                            PropagateHeaderLayer::new(header::VIA)
-                        );
-                        mr = Self::apply_cors_to_route(&state.config.cors, &config.cors, mr);
-
-                        router = router.route(route, mr);
-                    }
-                }
-            }
-
-            if let Some(template_configs) = &state.config.templates {
-                if !template_configs.is_empty() {
-                    // todo: handle timeouts
-                    router =
-                        router.route("/.ordinary/v1/templates/query/{idx}/{*path}", get(ops::templates::query).route_layer(SetResponseHeaderLayer::overriding(
-                            ETAG,
-                            modify_etag_for_encoding,
-                        ))).route_layer(
-                            PropagateHeaderLayer::new(header::VIA)
+                        .route(
+                            "/.ordinary/v1/accounts/access/cookies",
+                            get(ops::token::access_cookies),
                         );
                 }
-
-                for config in template_configs {
-                    // todo: default for default should come from Ordinary API
-                    let timeout_s = u64::from(
-                        config
-                            .timeout
-                            .unwrap_or(state.config.default_timeout.unwrap_or(10)),
-                    );
-
-                    let mut route =
-                        get(ops::templates::get).route_layer(ServiceBuilder::new().layer(TimeoutLayer::with_status_code(
-                            StatusCode::REQUEST_TIMEOUT,
-                            Duration::from_secs(timeout_s),
-                        )).layer(SetResponseHeaderLayer::overriding(
-                            ETAG,
-                            modify_etag_for_encoding,
-                        )).layer(
-                            PropagateHeaderLayer::new(header::VIA)
-                        ));
-
-                    route = Self::apply_cors_to_route(&state.config.cors, &config.cors, route);
-                    router = router.route(&config.route, route);
-                }
             }
 
-            if let Some(assets) = &config.assets {
-                // todo: handle timeouts
+            if let Some(redirect_router) = redirects::setup_routes(&config) {
+                router = router.merge(redirect_router);
+            }
 
-                let base_route = if assets.base_route == "/" {
-                    ""
-                } else {
-                    assets.base_route.as_str()
-                };
+            let (proxy_services, proxy_router) = proxy::setup_services(
+                secure,
+                log_headers,
+                log_ips,
+                &server_span,
+                &redacted_hash,
+                &config,
+                &state,
+                &api_domain,
+            )?;
+            router = router.merge(proxy_router);
 
-                router = router.route(&format!("{base_route}/{{*path}}"), get(ops::assets::get).route_layer(SetResponseHeaderLayer::overriding(
-                    ETAG,
-                    modify_etag_for_encoding,
-                )).route_layer(
-                    PropagateHeaderLayer::new(header::VIA)
-                ));
+            let forwarded_by = format!("_{}", Uuid::now_v7());
+            let forwarded_proto = format!("http{}", if secure { "s" } else { "" });
 
-                if assets.append_index_html == Some(true)
-                    && assets.skip_base_route_index_html != Some(true)
-                {
-                    if base_route.is_empty() {
-                        router = router.route("/", get(ops::assets::get).route_layer(SetResponseHeaderLayer::overriding(
-                            ETAG,
-                            modify_etag_for_encoding,
-                        )).route_layer(
-                            PropagateHeaderLayer::new(header::VIA)
-                        ));
-                    } else {
-                        router = router
-                            .route(base_route, get(ops::assets::get))
-                            .route(&format!("{base_route}/"), get(ops::assets::get).route_layer(SetResponseHeaderLayer::overriding(
-                                ETAG,
-                                modify_etag_for_encoding,
-                            )).route_layer(
-                                PropagateHeaderLayer::new(header::VIA)
-                            ));
-                    }
-                }
+            if let Some(actions_router) = actions::setup_router(
+                &config,
+                &state,
+                &api_domain,
+                &forwarded_by,
+                &forwarded_proto,
+            ) {
+                router = router.merge(actions_router);
+            }
+
+            if let Some(templates_router) = templates::setup_router(
+                &config,
+                &state,
+                &api_domain,
+                &forwarded_by,
+                &forwarded_proto,
+            ) {
+                router = router.merge(templates_router);
+            }
+
+            if let Some(assets_router) = assets::setup_router(
+                &config,
+                &state,
+                &api_domain,
+                &forwarded_by,
+                &forwarded_proto,
+            ) {
+                router = router.merge(assets_router);
             }
 
             router =
@@ -1588,21 +803,25 @@ impl OrdinaryAppServer {
                                 headers,
                                 true,
                             )
-                                .into_response();
+                            .into_response();
                         }
 
                         StatusCode::NOT_FOUND.into_response()
                     },
                 );
 
-            let domain = Arc::new(config.domain.clone());
             let domain_clone = config.domain.clone();
 
-            let mut service = router.with_state(state.clone()).layer(
-                ServiceBuilder::new()
-                    .layer(CatchPanicLayer::custom(response_for_panic))
-                    .layer(RequestDecompressionLayer::new())
-                    .layer(CompressionLayer::new()),
+            let mut service = apply_common_middleware(
+                router,
+                &state,
+                server_span,
+                domain_clone.clone(),
+                log_headers,
+                log_ips,
+                redacted_hash,
+                ServiceKind::App,
+                Some(api_domain.unwrap_or(domain_clone)),
             );
 
             if let Some(redirects) = &config.redirects
@@ -1665,176 +884,23 @@ impl OrdinaryAppServer {
             let is_killed_clone = is_killed.clone();
 
             service = service.layer(ServiceBuilder::new().layer(
-                ValidateRequestHeaderLayer::custom(move |_: &mut Request<_>| -> Result<(), Response<_>> {
-                    let lock = is_killed_clone.read();
+                ValidateRequestHeaderLayer::custom(
+                    move |_: &mut Request<_>| -> Result<(), Response<_>> {
+                        let lock = is_killed_clone.read();
 
-                    if *lock {
-                        Err((
-                            StatusCode::SERVICE_UNAVAILABLE,
-                            [
-                                (CONTENT_TYPE, "text/html")
-                            ],
-                            "<h1>503 Service Unavailable</h1>"
-                        ).into_response())
-                    } else {
-                        Ok(())
-                    }
-                })
+                        if *lock {
+                            Err((
+                                StatusCode::SERVICE_UNAVAILABLE,
+                                [(CONTENT_TYPE, "text/html")],
+                                "<h1>503 Service Unavailable</h1>",
+                            )
+                                .into_response())
+                        } else {
+                            Ok(())
+                        }
+                    },
+                ),
             ));
-
-
-            service = service.layer(
-                ServiceBuilder::new()
-                    .layer(SetRequestIdLayer::new(
-                        request_id_header.clone(),
-                        MakeRequestUuid,
-                    ))
-                    .layer(
-                        TraceLayer::new_for_http()
-                            .make_span_with(move |req: &Request<_>| {
-                                let request_id = req.headers().get(REQUEST_ID_HEADER);
-                                let host =
-                                    get_host(req.headers(), req.uri()).map(tracing::field::display);
-
-                                let ip = ordinary_utils::get_display_ip(
-                                    log_ips,
-                                    req,
-                                );
-
-                                let query = req.uri().query().map(tracing::field::display);
-
-                                if let Some(server_span) = &server_span {
-                                    server_span.in_scope(|| match request_id {
-                                        Some(rid) => {
-                                            tracing::info_span!(
-                                                "app",
-                                                %domain,
-                                                host,
-                                                rid = %rid.to_str().unwrap_or(
-                                                    Uuid::new_v4().to_string().as_str()
-                                                ),
-                                                ip,
-                                                path = %req.uri().path(),
-                                                query,
-                                            )
-                                        }
-                                        None => {
-                                            tracing::info_span!(
-                                                "app",
-                                                %domain,
-                                                host,
-                                                rid = %Uuid::new_v4(),
-                                                ip,
-                                                path = %req.uri().path(),
-                                                query,
-                                            )
-                                        }
-                                    })
-                                } else {
-                                    match request_id {
-                                        Some(rid) => {
-                                            tracing::info_span!(
-                                                "app",
-                                                %domain,
-                                                host,
-                                                rid = %rid.to_str().unwrap_or(
-                                                    Uuid::new_v4().to_string().as_str()
-                                                ),
-                                                ip,
-                                                path = req.uri().path(),
-                                                query,
-                                            )
-                                        }
-                                        None => {
-                                            tracing::info_span!(
-                                                "app",
-                                                %domain,
-                                                host,
-                                                rid = %Uuid::new_v4(),
-                                                ip,
-                                                path = %req.uri().path(),
-                                                query,
-                                            )
-                                        }
-                                    }
-                                }
-                            })
-                            .on_request(move |req: &Request<_>, _: &Span| {
-                                let hd = log_headers
-                                    .then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
-
-                                #[cfg(tracing_unstable)]
-                                let headers = log_headers.then_some(tracing::field::valuable(&hd));
-
-                                #[cfg(not(tracing_unstable))]
-                                let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                                tracing::info!(
-                                    version = ?req.version(),
-                                    method = %req.method(),
-                                    headers,
-                                    "req"
-                                );
-                            })
-                            .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
-                                let hd = log_headers.then_some(HeadersDebug(
-                                    res.headers(),
-                                    redacted_hash_clone.clone(),
-                                ));
-
-                                #[cfg(tracing_unstable)]
-                                let headers = log_headers.then_some(tracing::field::valuable(&hd));
-
-                                #[cfg(not(tracing_unstable))]
-                                let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                                let status = res.status().as_u16();
-                                let latency = LatencyDisplay(latency.as_nanos() as f64);
-
-                                if status >= 500 {
-                                    tracing::error!(status, headers, %latency, "res");
-                                } else if status >= 400 {
-                                    tracing::warn!(status, headers, %latency, "res");
-                                } else {
-                                    tracing::info!(status, headers, %latency, "res");
-                                }
-                            })
-                            .on_failure(
-                                |error: ServerErrorsFailureClass, _: Duration, _: &Span| {
-                                    tracing::error!(
-                                        err = %error,
-                                        "fail"
-                                    );
-                                },
-                            ),
-                    )
-                    .layer(SetRequestHeaderLayer::overriding(
-                        header::VIA,
-                        move |req: &Request<_>| {
-                            let req_version = match req.version() {
-                                Version::HTTP_09 => "0.9",
-                                Version::HTTP_10 => "1.0",
-                                Version::HTTP_11 => "1.1",
-                                Version::HTTP_2 => "2.0",
-                                Version::HTTP_3 => "3.0",
-                                _ => unreachable!(),
-                            };
-
-                            if let Some(api_domain) = &api_domain {
-                                HeaderValue::from_str(&format!("{req_version} {api_domain} (ordinaryd)"))
-                                    .ok()
-                            } else {
-                                HeaderValue::from_str(&format!("{req_version} {domain_clone} (ordinaryd)"))
-                                    .ok()
-                            }
-                        },
-                    ))
-                    .layer(PropagateRequestIdLayer::new(request_id_header))
-                    .layer(SetResponseHeaderLayer::if_not_present(
-                        header::SERVER,
-                        HeaderValue::from_static(SERVER),
-                    )),
-            );
 
             if secure {
                 service = service.layer(SetResponseHeaderLayer::if_not_present(
@@ -1852,322 +918,9 @@ impl OrdinaryAppServer {
                 log_ips,
                 log_headers,
             })
-        }.instrument(app_span).await
-    }
-
-    #[allow(
-        clippy::too_many_lines,
-        clippy::similar_names,
-        clippy::too_many_arguments
-    )]
-    async fn send_proxy_req(
-        state: &Arc<OrdinaryAppServerState>,
-        req: axum::extract::Request,
-        uri: &str,
-        forwarded_by: &str,
-        forwarded_proto: &str,
-        log_headers: bool,
-        redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
-        proxy_domain: &str,
-    ) -> impl IntoResponse {
-        let mut headers = req.headers().clone();
-
-        let req_version = match req.version() {
-            Version::HTTP_09 => "0.9",
-            Version::HTTP_10 => "1.0",
-            Version::HTTP_11 => "1.1",
-            Version::HTTP_2 => "2.0",
-            Version::HTTP_3 => "3.0",
-            _ => unreachable!(),
-        };
-
-        let via = if let Some(src_via) = headers.get(header::VIA)
-            && let Ok(src_via) = src_via.to_str()
-        {
-            format!("{src_via}, {req_version} {proxy_domain} (ordinaryd)")
-        } else {
-            format!("{req_version} {proxy_domain} (ordinaryd)")
-        };
-
-        if let Ok(via) = HeaderValue::from_str(&via) {
-            headers.insert(header::VIA, via);
         }
-
-        let connect_info = req.extensions().get::<ConnectInfo<SocketAddr>>();
-
-        let mut forwarded = if let Some(src_forwarded) = headers.get(header::FORWARDED)
-            && let Ok(src_forwarded) = src_forwarded.to_str()
-        {
-            format!("{src_forwarded}, by={forwarded_by}")
-        } else {
-            format!("by={forwarded_by}")
-        };
-
-        if let Some(addr) = connect_info {
-            let ip = get_mapped_ip_for_addr(&addr.0);
-            let ip_str = ip.to_string();
-
-            if ip.is_ipv6() {
-                forwarded = format!("{forwarded};for=\"[{ip_str}]\"");
-            } else {
-                forwarded = format!("{forwarded};for={ip_str}");
-            }
-
-            let forwarded_for = if let Some(src_forwarded_for) = headers.get("x-forwarded-for")
-                && let Ok(src_forwarded_for) = src_forwarded_for.to_str()
-            {
-                format!("{src_forwarded_for}, {ip_str}")
-            } else {
-                ip_str
-            };
-
-            if let Ok(forwarded_for) = HeaderValue::from_str(&forwarded_for) {
-                headers.insert(HeaderName::from_static("x-forwarded-for"), forwarded_for);
-            }
-        }
-
-        if let Some(host) = get_host(req.headers(), req.uri()) {
-            forwarded = format!("{forwarded};host={host}");
-
-            if let Ok(forwarded_host) = HeaderValue::from_str(host.as_str()) {
-                headers.insert(HeaderName::from_static("x-forwarded-host"), forwarded_host);
-            }
-        }
-
-        forwarded = format!("{forwarded};proto={forwarded_proto}");
-
-        if let Ok(forwarded_proto) = HeaderValue::from_str(forwarded_proto) {
-            headers.insert(
-                HeaderName::from_static("x-forwarded-proto"),
-                forwarded_proto,
-            );
-        }
-
-        if let Ok(forwarded) = HeaderValue::from_str(&forwarded) {
-            headers.insert(header::FORWARDED, forwarded);
-        }
-
-        let method = req.method().clone();
-
-        let req = if matches!(method, Method::POST | Method::PUT | Method::PATCH) {
-            let mut req = req.map(|body| reqwest::Body::wrap_stream(body.into_data_stream()));
-            match uri.parse::<Uri>() {
-                Ok(uri) => {
-                    *req.uri_mut() = uri;
-                }
-                Err(err) => {
-                    tracing::error!(%err);
-                    return StatusCode::BAD_REQUEST.into_response();
-                }
-            }
-
-            *req.method_mut() = method;
-            *req.headers_mut() = headers;
-
-            reqwest::Request::try_from(req)
-        } else {
-            match uri.parse() {
-                Ok(uri) => {
-                    let mut req = reqwest::Request::new(method, uri);
-                    *req.headers_mut() = headers;
-
-                    Ok(req)
-                }
-                Err(err) => {
-                    tracing::error!(%err);
-                    return StatusCode::BAD_REQUEST.into_response();
-                }
-            }
-        };
-
-        let start = Instant::now();
-
-        let res = match req {
-            Ok(req) => {
-                {
-                    let hd =
-                        log_headers.then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
-
-                    #[cfg(tracing_unstable)]
-                    let headers = log_headers.then_some(tracing::field::valuable(&hd));
-                    #[cfg(not(tracing_unstable))]
-                    let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                    tracing::info!(
-                        version = ?req.version(),
-                        method = %req.method(),
-                        headers,
-                        "fwd:req"
-                    );
-                }
-
-                state.reqwest_client.execute(req).await
-            }
-            Err(err) => {
-                tracing::error!(%err);
-                return StatusCode::BAD_REQUEST.into_response();
-            }
-        };
-
-        match res {
-            Ok(res) => {
-                {
-                    let hd = log_headers.then_some(HeadersDebug(res.headers(), redacted_hash));
-
-                    #[cfg(tracing_unstable)]
-                    let headers = log_headers.then_some(tracing::field::valuable(&hd));
-                    #[cfg(not(tracing_unstable))]
-                    let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                    let status = res.status().as_u16();
-                    let latency = LatencyDisplay(start.elapsed().as_nanos() as f64);
-
-                    if status >= 500 {
-                        tracing::error!(status, headers, %latency, "fwd:res");
-                    } else if status >= 400 {
-                        tracing::warn!(status, headers, %latency, "fwd:res");
-                    } else {
-                        tracing::info!(status, headers, %latency, "fwd:res");
-                    }
-                }
-
-                let mut response_builder = Response::builder().status(res.status());
-
-                if let Some(headers) = response_builder.headers_mut() {
-                    *headers = res.headers().clone();
-
-                    let res_version = match res.version() {
-                        Version::HTTP_09 => "0.9",
-                        Version::HTTP_10 => "1.0",
-                        Version::HTTP_11 => "1.1",
-                        Version::HTTP_2 => "2.0",
-                        Version::HTTP_3 => "3.0",
-                        _ => unreachable!(),
-                    };
-
-                    let via = if let Some(src_via) = headers.get(header::VIA)
-                        && let Ok(src_via) = src_via.to_str()
-                    {
-                        format!("{src_via}, {res_version} {proxy_domain} (ordinaryd)")
-                    } else {
-                        format!("{res_version} {proxy_domain} (ordinaryd)")
-                    };
-
-                    if let Ok(via) = HeaderValue::from_str(&via) {
-                        headers.insert(header::VIA, via);
-                    }
-                }
-
-                match response_builder.body(Body::from_stream(res.bytes_stream())) {
-                    Ok(res) => res.into_response(),
-                    Err(err) => {
-                        tracing::error!(%err);
-                        StatusCode::BAD_REQUEST.into_response()
-                    }
-                }
-            }
-            Err(err) => {
-                tracing::error!(%err);
-                StatusCode::BAD_REQUEST.into_response()
-            }
-        }
-    }
-
-    #[allow(clippy::ref_option)]
-    fn apply_cors_to_route(
-        base_cors: &Option<HttpCors>,
-        route_cors: &Option<HttpCors>,
-        route: MethodRouter<Arc<OrdinaryAppServerState>>,
-    ) -> MethodRouter<Arc<OrdinaryAppServerState>> {
-        if let Some(cors_config) = &route_cors {
-            let cors_config = if let Some(base_cors) = &base_cors {
-                cors_config.overwrite(base_cors)
-            } else {
-                cors_config.clone()
-            };
-
-            let mut cors_layer = CorsLayer::new();
-
-            if let Some(allow_credentials) = cors_config.allow_credentials {
-                cors_layer = cors_layer.allow_credentials(allow_credentials);
-            }
-
-            if let Some(allow_headers) = cors_config.allow_headers {
-                match allow_headers {
-                    HttpCorsAllowHeaders::Any => {
-                        cors_layer = cors_layer.allow_headers(Any);
-                    }
-                    HttpCorsAllowHeaders::Headers(headers) => {
-                        cors_layer = cors_layer.allow_headers(
-                            headers
-                                .iter()
-                                .filter_map(|v| HeaderName::from_str(v.as_str()).ok())
-                                .collect::<Vec<_>>(),
-                        );
-                    }
-                }
-            }
-
-            if let Some(max_age) = cors_config.max_age {
-                cors_layer = cors_layer.max_age(Duration::from_secs(u64::from(max_age)));
-            }
-
-            if let Some(allow_methods) = cors_config.allow_methods {
-                match allow_methods {
-                    HttpCorsAllowMethods::Any => {
-                        cors_layer = cors_layer.allow_methods(Any);
-                    }
-                    HttpCorsAllowMethods::Methods(methods) => {
-                        cors_layer = cors_layer.allow_methods(
-                            methods
-                                .iter()
-                                .filter_map(|v| Method::from_str(v.as_str()).ok())
-                                .collect::<Vec<_>>(),
-                        );
-                    }
-                }
-            }
-
-            if let Some(allow_origin) = cors_config.allow_origin {
-                match allow_origin {
-                    HttpCorsAllowOrigin::Any => {
-                        cors_layer = cors_layer.allow_origin(Any);
-                    }
-                    HttpCorsAllowOrigin::Origins(origins) => {
-                        cors_layer = cors_layer.allow_origin(
-                            origins
-                                .iter()
-                                .filter_map(|v| HeaderValue::from_str(v.as_str()).ok())
-                                .collect::<Vec<_>>(),
-                        );
-                    }
-                }
-            }
-
-            if let Some(expose_headers) = cors_config.expose_headers {
-                match expose_headers {
-                    HttpCorsExposeHeaders::Any => {
-                        cors_layer = cors_layer.expose_headers(Any);
-                    }
-                    HttpCorsExposeHeaders::Headers(headers) => {
-                        cors_layer = cors_layer.expose_headers(
-                            headers
-                                .iter()
-                                .filter_map(|v| HeaderName::from_str(v.as_str()).ok())
-                                .collect::<Vec<_>>(),
-                        );
-                    }
-                }
-            }
-
-            if let Some(allow_private_network) = cors_config.allow_private_network {
-                cors_layer = cors_layer.allow_private_network(allow_private_network);
-            }
-
-            return route.route_layer(cors_layer);
-        }
-
-        route
+        .instrument(app_span)
+        .await
     }
 
     pub fn get_invite(
@@ -2390,36 +1143,28 @@ impl OrdinaryAppServer {
         let pre_compression_size = content.len();
 
         if let Some(compression) = compression {
+            if let CompressionAlgorithm::All = compression {
+                tracing::error!("should not be able to hit 'CompressionAlgorithm::All'");
+            }
+
             etag.push(compression.as_char());
 
             match compression {
-                CompressionAlgorithm::Gzip => {
-                    let mut encoder = GzipEncoder::new(Vec::new());
-                    encoder.write_all(content).await?;
-                    encoder.shutdown().await?;
-                    asset_builder_vec.push(flexbuffers::Blob(encoder.into_inner().as_slice()));
+                CompressionAlgorithm::All => {
+                    bail!("should not be able to hit 'CompressionAlgorithm::All'");
                 }
                 CompressionAlgorithm::Zstd { level } => {
-                    let mut encoder =
-                        ZstdEncoder::with_quality(Vec::new(), Level::Precise(i32::from(*level)));
-                    encoder.write_all(content).await?;
-                    encoder.shutdown().await?;
-                    asset_builder_vec.push(flexbuffers::Blob(encoder.into_inner().as_slice()));
+                    let result = get_compressed(
+                        content,
+                        compression.as_str(),
+                        Some(Level::Precise(i32::from(*level))),
+                    )
+                    .await;
+                    asset_builder_vec.push(flexbuffers::Blob(result.as_ref()));
                 }
-                CompressionAlgorithm::Brotli => {
-                    let mut encoder = BrotliEncoder::new(Vec::new());
-                    encoder.write_all(content).await?;
-                    encoder.shutdown().await?;
-                    asset_builder_vec.push(flexbuffers::Blob(encoder.into_inner().as_slice()));
-                }
-                CompressionAlgorithm::Deflate => {
-                    let mut encoder = ZlibEncoder::new(Vec::new());
-                    encoder.write_all(content).await?;
-                    encoder.shutdown().await?;
-                    asset_builder_vec.push(flexbuffers::Blob(encoder.into_inner().as_slice()));
-                }
-                CompressionAlgorithm::All => {
-                    tracing::error!("should not be able to hit 'CompressionAlgorithm::All'");
+                _ => {
+                    let result = get_compressed(content, compression.as_str(), None).await;
+                    asset_builder_vec.push(flexbuffers::Blob(result.as_ref()));
                 }
             }
         } else {
@@ -2496,118 +1241,6 @@ impl OrdinaryAppServer {
         }
     }
 
-    pub async fn handle_stream(
-        span: &Span,
-        tower_service: Router,
-        addr: SocketAddr,
-        stream: TokioIo<TlsStream<TcpStream>>,
-        signal_tx: &Sender<()>,
-        close_rx: &Receiver<()>,
-        terminate_rx: Option<&mut Receiver<bool>>,
-    ) {
-        let hyper_service = hyper::service::service_fn(move |request: Request<Incoming>| {
-            let mut tower_service = Extension(ConnectInfo(addr)).layer(tower_service.clone());
-            tower_service.call(request)
-        });
-
-        let mut builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
-        builder.http2().enable_connect_protocol();
-
-        let signal_tx = signal_tx.clone();
-        let close_rx = close_rx.clone();
-        let span = span.clone();
-
-        let mut conn = pin!(builder.serve_connection_with_upgrades(stream, hyper_service));
-        let mut signal_closed = pin!(signal_tx.closed().fuse());
-
-        if let Some(terminate_rx) = terminate_rx {
-            loop {
-                tokio::select! {
-                    result = conn.as_mut() => {
-                        match result {
-                            Ok(()) => span.in_scope(|| tracing::info!("closed")),
-                            Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
-                        }
-
-                        break;
-                    }
-                    () = &mut signal_closed => {
-                        span.in_scope(|| tracing::warn!("shutdown"));
-                        conn.as_mut().graceful_shutdown();
-                    }
-                    _ = terminate_rx.changed() => {
-                        span.in_scope(|| tracing::warn!("shutdown"));
-                        conn.as_mut().graceful_shutdown();
-                    }
-                }
-            }
-        } else {
-            loop {
-                tokio::select! {
-                    result = conn.as_mut() => {
-                        match result {
-                            Ok(()) => span.in_scope(|| tracing::info!("closed")),
-                            Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
-                        }
-
-                        break;
-                    }
-                    () = &mut signal_closed => {
-                        span.in_scope(|| tracing::warn!("shutdown"));
-                        conn.as_mut().graceful_shutdown();
-                    }
-                }
-            }
-        }
-        drop(close_rx);
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub async fn handle_handshake(
-        tls_span: &Span,
-        acme_span: &Span,
-        start_handshake: StartHandshake<TcpStream>,
-        tower_service: Router,
-        addr: SocketAddr,
-        challenge_rustls_config: Arc<ServerConfig>,
-        default_rustls_config: Arc<ServerConfig>,
-        signal_tx: &Sender<()>,
-        close_rx: &Receiver<()>,
-        terminate_rx: Option<&mut Receiver<bool>>,
-    ) -> anyhow::Result<()> {
-        if is_tls_alpn_challenge(&start_handshake.client_hello()) {
-            async {
-                tracing::info!(evt = %"validation", "TLS-ALPN-01");
-
-                let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
-                tls.shutdown().await?;
-
-                anyhow::Ok(())
-            }
-            .instrument(acme_span.clone())
-            .await?;
-        } else {
-            tls_span.in_scope(|| tracing::info!("connecting"));
-            let as_stream = start_handshake.into_stream(default_rustls_config).await?;
-
-            let stream = TokioIo::new(as_stream);
-
-            Self::handle_stream(
-                tls_span,
-                tower_service,
-                addr,
-                stream,
-                signal_tx,
-                close_rx,
-                terminate_rx,
-            )
-            .await;
-        }
-
-        Ok(())
-    }
-
-    #[allow(clippy::too_many_lines)]
     pub async fn start<P, F>(
         &self,
         listener: TcpListener,
@@ -2621,596 +1254,15 @@ impl OrdinaryAppServer {
         P: AsRef<Path>,
         F: Future<Output = ()> + Send + 'static,
     {
-        let span = tracing::info_span!("server", pid = process::id(), domain = &self.config.domain);
-        let span_clone = span.clone();
-
-        let redacted_hash = if let Some(logging) = &self.config.logging
-            && let Some(server) = &logging.server
-            && let Some(credentials) = &server.credentials
-        {
-            Arc::new(Some(WrappedRedactedHashingAlg(credentials.clone())))
-        } else {
-            Arc::new(None)
-        };
-
-        let mut cnames = HashSet::new();
-
-        if let Some(c) = &self.config.cnames {
-            for cname in c {
-                cnames.insert(cname.clone());
-            }
-        }
-
-        let cnames = Arc::new(cnames);
-        let cnames_clone = cnames.clone();
-
-        if let Some(listener) = redirect_listener {
-            let domain = self.config.domain.clone();
-
-            let log_ips = self.log_ips;
-            let log_headers = self.log_headers;
-
-            let request_id_header = HeaderName::from_static(REQUEST_ID_HEADER);
-
-            let local_addr = listener.local_addr()?;
-
-            tokio::spawn(async move {
-                span_clone.in_scope(|| tracing::info!("listening on {}", local_addr));
-
-                let handler = async move |uri: Uri,
-                                          headers: HeaderMap|
-                            -> anyhow::Result<Redirect, StatusCode> {
-                    // todo: handle localhost redirecting
-                    if let Some(host) = get_host(&headers, &uri)
-                        && (host == domain || cnames_clone.contains(&host))
-                        && let Some(path_and_query) = uri.path_and_query()
-                    {
-                        return Ok(Redirect::permanent(&format!(
-                            "https://{host}{}",
-                            path_and_query.as_str()
-                        )));
-                    }
-
-                    Err(StatusCode::NOT_FOUND)
-                };
-
-                let service = redirect_service(
-                    span_clone,
-                    redacted_hash,
-                    log_ips,
-                    log_headers,
-                    request_id_header,
-                    handler,
-                    (),
-                    None,
-                );
-
-                if let Err(err) = axum::serve(
-                    listener,
-                    service.into_make_service_with_connect_info::<SocketAddr>(),
-                )
-                .with_graceful_shutdown(signal())
-                .await
-                {
-                    tracing::error!(%err, "server closed");
-                }
-            });
-        }
-
-        let local_addr = listener.local_addr()?;
-        let log_ips = self.log_ips;
-
-        match mode {
-            SecurityMode::Insecure => {
-                if let Some(proxy_listeners) = proxy_listeners {
-                    for (domain, listener) in proxy_listeners {
-                        let local_addr = listener.local_addr()?;
-
-                        if let Some((router, _)) = self.proxies.get(&domain) {
-                            span.in_scope(|| {
-                                tracing::info!(server = %"proxy", addr = %local_addr, provision = %"none", "listening");
-                            });
-
-                            let service = router.clone();
-
-                            tokio::spawn(async move {
-                                if let Err(err) = axum::serve(
-                                    listener,
-                                    service.into_make_service_with_connect_info::<SocketAddr>(),
-                                )
-                                .with_graceful_shutdown(signal())
-                                .await
-                                {
-                                    tracing::error!(%err, "server closed");
-                                }
-                            });
-                        }
-                    }
-                }
-
-                span.in_scope(|| {
-                    tracing::info!(server = %"primary", addr = %local_addr, provision = %"none", "listening");
-                });
-
-                let service = self.service.clone();
-
-                axum::serve(
-                    listener,
-                    service.into_make_service_with_connect_info::<SocketAddr>(),
-                )
-                .with_graceful_shutdown(signal())
-                .await?;
-
-                Ok(())
-            }
-            SecurityMode::Secure(cert_dir_path, provision) => {
-                let span_clone = span.clone();
-
-                let (signal_tx, signal_rx) = watch::channel(());
-                let (close_tx, close_rx) = watch::channel(());
-
-                tokio::spawn(async move {
-                    signal().await;
-
-                    span_clone.in_scope(|| {
-                        tracing::warn!("graceful shutdown");
-                    });
-
-                    drop(signal_rx);
-                });
-
-                match provision {
-                    ProvisionMode::Localhost => {
-                        let cert_dir_path = cert_dir_path.as_ref();
-
-                        ordinary_utils::generate_self_signed_localhost_certs(cert_dir_path)?;
-
-                        let rustls_config = rustls_server_config(
-                            cert_dir_path.join("key.pem"),
-                            cert_dir_path.join("crt.pem"),
-                        )?;
-
-                        if let Some(proxy_listeners) = proxy_listeners {
-                            let rustls_config = rustls_config.clone();
-
-                            let signal_tx = signal_tx.clone();
-                            let close_rx = close_rx.clone();
-                            let span_clone = span.clone();
-
-                            for (domain, listener) in proxy_listeners {
-                                let local_addr = listener.local_addr()?;
-                                let span_clone = span_clone.clone();
-
-                                if let Some((router, _)) = self.proxies.get(&domain) {
-                                    let tls_acceptor = TlsAcceptor::from(rustls_config.clone());
-                                    span_clone.in_scope(|| {
-                                        tracing::info!(server = %"proxy", addr = %local_addr, provision = %"localhost", "listening");
-                                    });
-
-                                    let service = router.clone();
-
-                                    let signal_tx = signal_tx.clone();
-                                    let close_rx = close_rx.clone();
-
-                                    tokio::spawn(async move {
-                                        loop {
-                                            let span = span_clone.clone();
-                                            if let Ok((cnx, addr)) = tokio::select! {
-                                                conn = listener.accept() => conn,
-                                                () = signal_tx.closed() => {
-                                                    span.in_scope(|| {
-                                                        tracing::warn!("not accepting new connections");
-                                                    });
-                                                    break;
-                                                }
-                                            } {
-                                                let tower_service = service.clone();
-                                                let tls_acceptor = tls_acceptor.clone();
-
-                                                let signal_tx = signal_tx.clone();
-                                                let close_rx = close_rx.clone();
-
-                                                tokio::spawn(async move {
-                                                    // todo: determine a better timeout
-                                                    match timeout(
-                                                        Duration::from_secs(3),
-                                                        tls_acceptor.accept(cnx),
-                                                    )
-                                                    .await
-                                                    {
-                                                        Ok(stream) => {
-                                                            let stream = match stream {
-                                                                Ok(stream) => TokioIo::new(stream),
-                                                                Err(err) => {
-                                                                    span.in_scope(|| {
-                                                                        if log_ips {
-                                                                            let ip = get_mapped_ip_for_addr(
-                                                                                &addr
-                                                                            );
-
-                                                                            tracing::warn!(%ip, port = addr.port(), %err, "accept");
-                                                                        } else {
-                                                                            tracing::warn!(%err, "accept");
-                                                                        }
-                                                                    });
-
-                                                                    return;
-                                                                }
-                                                            };
-
-                                                            Self::handle_stream(
-                                                                &span,
-                                                                tower_service,
-                                                                addr,
-                                                                stream,
-                                                                &signal_tx,
-                                                                &close_rx,
-                                                                None,
-                                                            )
-                                                            .await;
-                                                        }
-                                                        Err(_) => {
-                                                            span.in_scope(|| {
-                                                                if log_ips {
-                                                                    let ip = get_mapped_ip_for_addr(
-                                                                        &addr
-                                                                    );
-
-                                                                    tracing::warn!(%ip, port = addr.port(), "timeout");
-                                                                } else {
-                                                                    tracing::warn!("timeout");
-                                                                }
-                                                            });
-                                                        }
-                                                    }
-                                                });
-                                            }
-                                        }
-                                    });
-                                }
-                            }
-                        }
-
-                        let tls_acceptor = TlsAcceptor::from(rustls_config);
-                        span.in_scope(|| {
-                            tracing::info!(server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
-                        });
-
-                        loop {
-                            let span = span.clone();
-                            let (cnx, addr) = tokio::select! {
-                                conn = listener.accept() => conn?,
-                                () = signal_tx.closed() => {
-                                    span.in_scope(|| {
-                                       tracing::warn!("not accepting new connections");
-                                    });
-                                    break;
-                                }
-                            };
-
-                            let tower_service = self.service.clone();
-                            let tls_acceptor = tls_acceptor.clone();
-
-                            let signal_tx = signal_tx.clone();
-                            let close_rx = close_rx.clone();
-
-                            tokio::spawn(async move {
-                                // todo: determine a better timeout
-                                match timeout(Duration::from_secs(3), tls_acceptor.accept(cnx))
-                                    .await
-                                {
-                                    Ok(stream) => {
-                                        let stream = match stream {
-                                            Ok(stream) => TokioIo::new(stream),
-                                            Err(err) => {
-                                                span.in_scope(|| {
-                                                    if log_ips {
-                                                        let ip = get_mapped_ip_for_addr(
-                                                            &addr
-                                                        );
-
-                                                        tracing::warn!(%ip, port = addr.port(), %err, "accept");
-                                                    } else {
-                                                        tracing::warn!(%err, "accept");
-                                                    }
-                                                });
-
-                                                return;
-                                            }
-                                        };
-
-                                        Self::handle_stream(
-                                            &span,
-                                            tower_service,
-                                            addr,
-                                            stream,
-                                            &signal_tx,
-                                            &close_rx,
-                                            None,
-                                        )
-                                        .await;
-                                    }
-                                    Err(_) => {
-                                        span.in_scope(|| {
-                                            if log_ips {
-                                                let ip = get_mapped_ip_for_addr(&addr);
-
-                                                tracing::warn!(%ip, port = addr.port(), "timeout");
-                                            } else {
-                                                tracing::warn!("timeout");
-                                            }
-                                        });
-                                    }
-                                }
-                            });
-                        }
-                    }
-                    ProvisionMode::Staging | ProvisionMode::Production => {
-                        let (state, (challenge_rustls_config, default_rustls_config)) =
-                            if let Some(configs) = configs {
-                                (None, configs)
-                            } else {
-                                let contacts = self
-                                    .config
-                                    .contacts
-                                    .as_ref()
-                                    .unwrap_or(&vec![])
-                                    .iter()
-                                    .map(|c| format!("mailto:{c}"))
-                                    .collect::<Vec<String>>();
-
-                                let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
-
-                                let mut domains = vec![&self.config.domain];
-
-                                if let Some(cnames) = &self.config.cnames {
-                                    for cname in cnames {
-                                        domains.push(cname);
-                                    }
-
-                                    if let Some(proxies) = &self.config.proxies {
-                                        for proxy in proxies {
-                                            if let Some(custom_domain) = &proxy.domain {
-                                                domains.push(custom_domain);
-                                            }
-                                        }
-                                    }
-                                }
-
-                                let state = AcmeConfig::new(domains)
-                                    .contact(contacts)
-                                    .cache_option(Some(DirCache::new(cache_path)))
-                                    .directory_lets_encrypt(provision == ProvisionMode::Production)
-                                    .state();
-
-                                let challenge_rustls_config = state.challenge_rustls_config();
-                                let mut default_rustls_config =
-                                    ServerConfig::builder_with_provider(Arc::new(
-                                        ring::default_provider(),
-                                    ))
-                                    .with_safe_default_protocol_versions()?
-                                    .with_no_client_auth()
-                                    .with_cert_resolver(state.resolver());
-
-                                default_rustls_config.alpn_protocols =
-                                    vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-
-                                let default_rustls_config = Arc::new(default_rustls_config);
-
-                                (
-                                    Some(state),
-                                    (challenge_rustls_config, default_rustls_config),
-                                )
-                            };
-
-                        let provision_str = match provision {
-                            ProvisionMode::Production => "production",
-                            ProvisionMode::Staging => "staging",
-                            _ => unreachable!(),
-                        };
-
-                        let acme_span = span.in_scope(|| {
-                            tracing::info_span!(
-                                "acme",
-                                domain = %self.config.domain,
-                                cnames = ?self.config.cnames.clone().unwrap_or_default(),
-                                provision = %provision_str
-                            )
-                        });
-
-                        if let Some(state) = state {
-                            ordinary_utils::acme_task(
-                                acme_span.clone(),
-                                state,
-                                signal_tx.clone(),
-                                None,
-                            );
-                        }
-
-                        span.in_scope(|| {
-                            tracing::info!(
-                                provision = %provision_str,
-                                "listening on {}",
-                                local_addr
-                            );
-                        });
-
-                        let domain = Arc::new(self.config.domain.clone());
-
-                        loop {
-                            let span = span.clone();
-
-                            let (cnx, addr) = tokio::select! {
-                                conn = listener.accept() => conn?,
-                                () = signal_tx.closed() => {
-                                    span.in_scope(|| {
-                                       tracing::warn!("not accepting new connections");
-                                    });
-                                    break;
-                                }
-                            };
-
-                            let tower_service = self.service.clone();
-                            let proxies = self.proxies.clone();
-
-                            let challenge_rustls_config = challenge_rustls_config.clone();
-                            let default_rustls_config = default_rustls_config.clone();
-                            let acme_span = acme_span.clone();
-                            let cnames = cnames.clone();
-                            let signal_tx = signal_tx.clone();
-                            let close_rx = close_rx.clone();
-                            let domain = domain.clone();
-
-                            tokio::spawn(async move {
-                                // todo: determine a better timeout
-                                match timeout(
-                                    Duration::from_secs(3),
-                                    LazyConfigAcceptor::new(Acceptor::default(), cnx),
-                                )
-                                .await
-                                {
-                                    Ok(start_handshake) => {
-                                        let start_handshake = match start_handshake {
-                                            Ok(start_handshake) => start_handshake,
-                                            Err(err) => {
-                                                if log_ips {
-                                                    let ip = get_mapped_ip_for_addr(&addr);
-
-                                                    let tls_span = span.in_scope(|| {
-                                                        tracing::error_span!(
-                                                            "tls",
-                                                            %ip,
-                                                            port = addr.port()
-                                                        )
-                                                    });
-
-                                                    tls_span.in_scope(
-                                                        || tracing::error!(%err, "accept"),
-                                                    );
-                                                } else {
-                                                    let tls_span = span
-                                                        .in_scope(|| tracing::error_span!("tls"));
-
-                                                    tls_span.in_scope(
-                                                        || tracing::error!(%err, "accept"),
-                                                    );
-                                                }
-
-                                                return;
-                                            }
-                                        };
-
-                                        if let Some(sni) =
-                                            start_handshake.client_hello().server_name()
-                                        {
-                                            let tls_span = span.in_scope(|| {
-                                                if log_ips {
-                                                    let ip = get_mapped_ip_for_addr(
-                                                        &addr
-                                                    );
-
-                                                    tracing::info_span!("tls", %sni, %ip, port = addr.port())
-                                                } else {
-                                                    tracing::info_span!("tls", %sni)
-                                                }
-                                            });
-
-                                            if sni == *domain || cnames.contains(sni) {
-                                                if let Err(err) = Self::handle_handshake(
-                                                    &tls_span,
-                                                    &acme_span,
-                                                    start_handshake,
-                                                    tower_service,
-                                                    addr,
-                                                    challenge_rustls_config,
-                                                    default_rustls_config,
-                                                    &signal_tx,
-                                                    &close_rx,
-                                                    None,
-                                                )
-                                                .await
-                                                {
-                                                    tls_span.in_scope(|| {
-                                                        tracing::error!(%err, "handshake");
-                                                    });
-                                                }
-                                            } else if let Some(proxy_service) = proxies.get(sni) {
-                                                let proxy_service = proxy_service.0.clone();
-
-                                                if let Err(err) = Self::handle_handshake(
-                                                    &tls_span,
-                                                    &acme_span,
-                                                    start_handshake,
-                                                    proxy_service,
-                                                    addr,
-                                                    challenge_rustls_config,
-                                                    default_rustls_config,
-                                                    &signal_tx,
-                                                    &close_rx,
-                                                    None,
-                                                )
-                                                .await
-                                                {
-                                                    tls_span.in_scope(|| {
-                                                        tracing::error!(%err, "handshake");
-                                                    });
-                                                }
-                                            } else {
-                                                tls_span.in_scope(|| tracing::warn!("no match"));
-                                            }
-                                        } else {
-                                            let tls_span = span.in_scope(|| {
-                                                if log_ips {
-                                                    let ip = get_mapped_ip_for_addr(&addr);
-
-                                                    tracing::info_span!(
-                                                        "tls",
-                                                        %ip,
-                                                        port = addr.port()
-                                                    )
-                                                } else {
-                                                    tracing::info_span!("tls")
-                                                }
-                                            });
-
-                                            tls_span.in_scope(|| tracing::warn!("no sni"));
-                                        }
-                                    }
-                                    Err(_) => {
-                                        if log_ips {
-                                            let ip = get_mapped_ip_for_addr(&addr);
-
-                                            let tls_span = span.in_scope(|| {
-                                                tracing::error_span!("tls", %ip, port = addr.port())
-                                            });
-
-                                            tls_span.in_scope(|| tracing::error!("timeout"));
-                                        } else {
-                                            let tls_span =
-                                                span.in_scope(|| tracing::error_span!("tls"));
-
-                                            tls_span.in_scope(|| tracing::error!("timeout"));
-                                        }
-                                    }
-                                }
-                            });
-                        }
-                    }
-                }
-
-                drop(close_rx);
-                drop(listener);
-
-                span.in_scope(|| {
-                    tracing::warn!(
-                        "waiting for {} task(s) to finish",
-                        close_tx.receiver_count()
-                    );
-                });
-                close_tx.closed().await;
-
-                Ok(())
-            }
-        }
+        start::start(
+            self,
+            listener,
+            redirect_listener,
+            proxy_listeners,
+            mode,
+            configs,
+            signal,
+        )
+        .await
     }
 }

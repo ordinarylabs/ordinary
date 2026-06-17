@@ -7,7 +7,8 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use crate::server::{APPLICATION, Server};
+use crate::server::Server;
+use crate::server::openapi::APPLICATION;
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing::Instrument;
@@ -49,7 +50,7 @@ pub async fn install(
     let span = span.in_scope(|| tracing::info_span!("install"));
 
     async {
-        match crate::server::check_ordinary_auth(&state, &headers, 5, &domain) {
+        match crate::server::auth::check(&state, &headers, 5, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };

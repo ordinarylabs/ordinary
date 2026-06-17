@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::ApiInfo;
+use crate::server::OrdinaryApiServerState;
+use crate::server::openapi::ROOT;
 use crate::server::ops::{
     LogFilesParams, LogMetadataParams, log_files_helper, log_files_metadata_helper,
 };
-use crate::server::{OrdinaryApiServerState, ROOT};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -41,7 +42,7 @@ pub async fn log_files_metadata(
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     async {
-        match crate::server::check_ordinary_auth(&state, &headers, 1, "root") {
+        match crate::server::auth::check(&state, &headers, 1, "root") {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -77,7 +78,7 @@ pub async fn log_files(
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     async move {
-        match crate::server::check_ordinary_auth(&state, &headers, 1, "root") {
+        match crate::server::auth::check(&state, &headers, 1, "root") {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -127,7 +128,7 @@ pub async fn info(
     let span = span.in_scope(|| tracing::info_span!("info"));
 
     span.in_scope(|| {
-        match crate::server::check_ordinary_auth(&state, &headers, 1, "root") {
+        match crate::server::auth::check(&state, &headers, 1, "root") {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -227,7 +228,7 @@ pub async fn lock(
     let span = span.in_scope(|| tracing::info_span!("lock"));
 
     span.in_scope(|| {
-        match crate::server::check_ordinary_auth(&state, &headers, 1, "root") {
+        match crate::server::auth::check(&state, &headers, 1, "root") {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -264,7 +265,7 @@ pub async fn unlock(
     let span = span.in_scope(|| tracing::info_span!("lock"));
 
     span.in_scope(|| {
-        match crate::server::check_ordinary_auth(&state, &headers, 1, "root") {
+        match crate::server::auth::check(&state, &headers, 1, "root") {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };

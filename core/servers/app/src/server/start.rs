@@ -1,0 +1,629 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use crate::server::OrdinaryAppServer;
+use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::response::Redirect;
+use hashbrown::{HashMap, HashSet};
+use hyper_util::rt::TokioIo;
+use ordinary_utils::tcp::{handle_handshake, handle_stream};
+use ordinary_utils::{
+    ProvisionMode, SecurityMode, WrappedRedactedHashingAlg, get_host, get_mapped_ip_for_addr,
+    redirect_service, rustls_server_config,
+};
+use rustls_acme::AcmeConfig;
+use rustls_acme::caches::DirCache;
+use rustls_acme::rustls::ServerConfig;
+use rustls_acme::rustls::crypto::ring;
+use rustls_acme::rustls::server::Acceptor;
+use std::net::SocketAddr;
+use std::path::Path;
+use std::process;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::net::TcpListener;
+use tokio::sync::watch;
+use tokio::time::timeout;
+use tokio_rustls::{LazyConfigAcceptor, TlsAcceptor};
+
+#[allow(clippy::too_many_lines)]
+pub async fn start<P, F>(
+    server: &OrdinaryAppServer,
+    listener: TcpListener,
+    redirect_listener: Option<TcpListener>,
+    proxy_listeners: Option<HashMap<String, TcpListener>>,
+    mode: SecurityMode<P>,
+    configs: Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
+    signal: fn() -> F,
+) -> anyhow::Result<()>
+where
+    P: AsRef<Path>,
+    F: Future<Output = ()> + Send + 'static,
+{
+    let span = tracing::info_span!(
+        "server",
+        pid = process::id(),
+        domain = &server.config.domain
+    );
+    let span_clone = span.clone();
+
+    let redacted_hash = if let Some(logging) = &server.config.logging
+        && let Some(server) = &logging.server
+        && let Some(credentials) = &server.credentials
+    {
+        Arc::new(Some(WrappedRedactedHashingAlg(credentials.clone())))
+    } else {
+        Arc::new(None)
+    };
+
+    let mut cnames = HashSet::new();
+
+    if let Some(c) = &server.config.cnames {
+        for cname in c {
+            cnames.insert(cname.clone());
+        }
+    }
+
+    let cnames = Arc::new(cnames);
+    let cnames_clone = cnames.clone();
+
+    if let Some(listener) = redirect_listener {
+        let domain = server.config.domain.clone();
+
+        let log_ips = server.log_ips;
+        let log_headers = server.log_headers;
+
+        let local_addr = listener.local_addr()?;
+
+        tokio::spawn(async move {
+            span_clone.in_scope(|| tracing::info!("listening on {}", local_addr));
+
+            let handler =
+                async move |uri: Uri, headers: HeaderMap| -> anyhow::Result<Redirect, StatusCode> {
+                    // todo: handle localhost redirecting
+                    if let Some(host) = get_host(&headers, &uri)
+                        && (host == domain || cnames_clone.contains(&host))
+                        && let Some(path_and_query) = uri.path_and_query()
+                    {
+                        return Ok(Redirect::permanent(&format!(
+                            "https://{host}{}",
+                            path_and_query.as_str()
+                        )));
+                    }
+
+                    Err(StatusCode::NOT_FOUND)
+                };
+
+            let service = redirect_service(
+                span_clone,
+                redacted_hash,
+                log_ips,
+                log_headers,
+                handler,
+                (),
+                None,
+            );
+
+            if let Err(err) = axum::serve(
+                listener,
+                service.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(signal())
+            .await
+            {
+                tracing::error!(%err, "server closed");
+            }
+        });
+    }
+
+    let local_addr = listener.local_addr()?;
+    let log_ips = server.log_ips;
+
+    match mode {
+        SecurityMode::Insecure => {
+            if let Some(proxy_listeners) = proxy_listeners {
+                for (domain, listener) in proxy_listeners {
+                    let local_addr = listener.local_addr()?;
+
+                    if let Some((router, _)) = server.proxies.get(&domain) {
+                        span.in_scope(|| {
+                            tracing::info!(server = %"proxy", addr = %local_addr, provision = %"none", "listening");
+                        });
+
+                        let service = router.clone();
+
+                        tokio::spawn(async move {
+                            if let Err(err) = axum::serve(
+                                listener,
+                                service.into_make_service_with_connect_info::<SocketAddr>(),
+                            )
+                            .with_graceful_shutdown(signal())
+                            .await
+                            {
+                                tracing::error!(%err, "server closed");
+                            }
+                        });
+                    }
+                }
+            }
+
+            span.in_scope(|| {
+                tracing::info!(server = %"primary", addr = %local_addr, provision = %"none", "listening");
+            });
+
+            let service = server.service.clone();
+
+            axum::serve(
+                listener,
+                service.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(signal())
+            .await?;
+
+            Ok(())
+        }
+        SecurityMode::Secure(cert_dir_path, provision) => {
+            let span_clone = span.clone();
+
+            let (signal_tx, signal_rx) = watch::channel(());
+            let (close_tx, close_rx) = watch::channel(());
+
+            tokio::spawn(async move {
+                signal().await;
+
+                span_clone.in_scope(|| {
+                    tracing::warn!("graceful shutdown");
+                });
+
+                drop(signal_rx);
+            });
+
+            match provision {
+                ProvisionMode::Localhost => {
+                    let cert_dir_path = cert_dir_path.as_ref();
+
+                    ordinary_utils::generate_self_signed_localhost_certs(cert_dir_path)?;
+
+                    let rustls_config = rustls_server_config(
+                        cert_dir_path.join("key.pem"),
+                        cert_dir_path.join("crt.pem"),
+                    )?;
+
+                    if let Some(proxy_listeners) = proxy_listeners {
+                        let rustls_config = rustls_config.clone();
+
+                        let signal_tx = signal_tx.clone();
+                        let close_rx = close_rx.clone();
+                        let span_clone = span.clone();
+
+                        for (domain, listener) in proxy_listeners {
+                            let local_addr = listener.local_addr()?;
+                            let span_clone = span_clone.clone();
+
+                            if let Some((router, _)) = server.proxies.get(&domain) {
+                                let tls_acceptor = TlsAcceptor::from(rustls_config.clone());
+                                span_clone.in_scope(|| {
+                                    tracing::info!(server = %"proxy", addr = %local_addr, provision = %"localhost", "listening");
+                                });
+
+                                let service = router.clone();
+
+                                let signal_tx = signal_tx.clone();
+                                let close_rx = close_rx.clone();
+
+                                tokio::spawn(async move {
+                                    loop {
+                                        let span = span_clone.clone();
+                                        if let Ok((cnx, addr)) = tokio::select! {
+                                            conn = listener.accept() => conn,
+                                            () = signal_tx.closed() => {
+                                                span.in_scope(|| {
+                                                    tracing::warn!("not accepting new connections");
+                                                });
+                                                break;
+                                            }
+                                        } {
+                                            let tower_service = service.clone();
+                                            let tls_acceptor = tls_acceptor.clone();
+
+                                            let signal_tx = signal_tx.clone();
+                                            let close_rx = close_rx.clone();
+
+                                            tokio::spawn(async move {
+                                                // todo: determine a better timeout
+                                                match timeout(
+                                                    Duration::from_secs(3),
+                                                    tls_acceptor.accept(cnx),
+                                                )
+                                                .await
+                                                {
+                                                    Ok(stream) => {
+                                                        let stream = match stream {
+                                                            Ok(stream) => TokioIo::new(stream),
+                                                            Err(err) => {
+                                                                span.in_scope(|| {
+                                                                    if log_ips {
+                                                                        let ip = get_mapped_ip_for_addr(
+                                                                            &addr
+                                                                        );
+
+                                                                        tracing::warn!(%ip, port = addr.port(), %err, "accept");
+                                                                    } else {
+                                                                        tracing::warn!(%err, "accept");
+                                                                    }
+                                                                });
+
+                                                                return;
+                                                            }
+                                                        };
+
+                                                        handle_stream(
+                                                            &span,
+                                                            tower_service,
+                                                            addr,
+                                                            stream,
+                                                            &signal_tx,
+                                                            &close_rx,
+                                                            None,
+                                                        )
+                                                        .await;
+                                                    }
+                                                    Err(_) => {
+                                                        span.in_scope(|| {
+                                                            if log_ips {
+                                                                let ip = get_mapped_ip_for_addr(
+                                                                    &addr
+                                                                );
+
+                                                                tracing::warn!(%ip, port = addr.port(), "timeout");
+                                                            } else {
+                                                                tracing::warn!("timeout");
+                                                            }
+                                                        });
+                                                    }
+                                                }
+                                            });
+                                        }
+                                    }
+                                });
+                            }
+                        }
+                    }
+
+                    let tls_acceptor = TlsAcceptor::from(rustls_config);
+                    span.in_scope(|| {
+                        tracing::info!(server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
+                    });
+
+                    loop {
+                        let span = span.clone();
+                        let (cnx, addr) = tokio::select! {
+                            conn = listener.accept() => conn?,
+                            () = signal_tx.closed() => {
+                                span.in_scope(|| {
+                                   tracing::warn!("not accepting new connections");
+                                });
+                                break;
+                            }
+                        };
+
+                        let tower_service = server.service.clone();
+                        let tls_acceptor = tls_acceptor.clone();
+
+                        let signal_tx = signal_tx.clone();
+                        let close_rx = close_rx.clone();
+
+                        tokio::spawn(async move {
+                            // todo: determine a better timeout
+                            match timeout(Duration::from_secs(3), tls_acceptor.accept(cnx)).await {
+                                Ok(stream) => {
+                                    let stream = match stream {
+                                        Ok(stream) => TokioIo::new(stream),
+                                        Err(err) => {
+                                            span.in_scope(|| {
+                                                if log_ips {
+                                                    let ip = get_mapped_ip_for_addr(
+                                                        &addr
+                                                    );
+
+                                                    tracing::warn!(%ip, port = addr.port(), %err, "accept");
+                                                } else {
+                                                    tracing::warn!(%err, "accept");
+                                                }
+                                            });
+
+                                            return;
+                                        }
+                                    };
+
+                                    handle_stream(
+                                        &span,
+                                        tower_service,
+                                        addr,
+                                        stream,
+                                        &signal_tx,
+                                        &close_rx,
+                                        None,
+                                    )
+                                    .await;
+                                }
+                                Err(_) => {
+                                    span.in_scope(|| {
+                                        if log_ips {
+                                            let ip = get_mapped_ip_for_addr(&addr);
+
+                                            tracing::warn!(%ip, port = addr.port(), "timeout");
+                                        } else {
+                                            tracing::warn!("timeout");
+                                        }
+                                    });
+                                }
+                            }
+                        });
+                    }
+                }
+                ProvisionMode::Staging | ProvisionMode::Production => {
+                    let (state, (challenge_rustls_config, default_rustls_config)) =
+                        if let Some(configs) = configs {
+                            (None, configs)
+                        } else {
+                            let contacts = server
+                                .config
+                                .contacts
+                                .as_ref()
+                                .unwrap_or(&vec![])
+                                .iter()
+                                .map(|c| format!("mailto:{c}"))
+                                .collect::<Vec<String>>();
+
+                            let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
+
+                            let mut domains = vec![&server.config.domain];
+
+                            if let Some(cnames) = &server.config.cnames {
+                                for cname in cnames {
+                                    domains.push(cname);
+                                }
+
+                                if let Some(proxies) = &server.config.proxies {
+                                    for proxy in proxies {
+                                        if let Some(custom_domain) = &proxy.domain {
+                                            domains.push(custom_domain);
+                                        }
+                                    }
+                                }
+                            }
+
+                            let state = AcmeConfig::new(domains)
+                                .contact(contacts)
+                                .cache_option(Some(DirCache::new(cache_path)))
+                                .directory_lets_encrypt(provision == ProvisionMode::Production)
+                                .state();
+
+                            let challenge_rustls_config = state.challenge_rustls_config();
+                            let mut default_rustls_config = ServerConfig::builder_with_provider(
+                                Arc::new(ring::default_provider()),
+                            )
+                            .with_safe_default_protocol_versions()?
+                            .with_no_client_auth()
+                            .with_cert_resolver(state.resolver());
+
+                            default_rustls_config.alpn_protocols =
+                                vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+
+                            let default_rustls_config = Arc::new(default_rustls_config);
+
+                            (
+                                Some(state),
+                                (challenge_rustls_config, default_rustls_config),
+                            )
+                        };
+
+                    let provision_str = match provision {
+                        ProvisionMode::Production => "production",
+                        ProvisionMode::Staging => "staging",
+                        _ => unreachable!(),
+                    };
+
+                    let acme_span = span.in_scope(|| {
+                        tracing::info_span!(
+                            "acme",
+                            domain = %server.config.domain,
+                            cnames = ?server.config.cnames.clone().unwrap_or_default(),
+                            provision = %provision_str
+                        )
+                    });
+
+                    if let Some(state) = state {
+                        ordinary_utils::acme_task(
+                            acme_span.clone(),
+                            state,
+                            signal_tx.clone(),
+                            None,
+                        );
+                    }
+
+                    span.in_scope(|| {
+                        tracing::info!(
+                            provision = %provision_str,
+                            "listening on {}",
+                            local_addr
+                        );
+                    });
+
+                    let domain = Arc::new(server.config.domain.clone());
+
+                    loop {
+                        let span = span.clone();
+
+                        let (cnx, addr) = tokio::select! {
+                            conn = listener.accept() => conn?,
+                            () = signal_tx.closed() => {
+                                span.in_scope(|| {
+                                   tracing::warn!("not accepting new connections");
+                                });
+                                break;
+                            }
+                        };
+
+                        let tower_service = server.service.clone();
+                        let proxies = server.proxies.clone();
+
+                        let challenge_rustls_config = challenge_rustls_config.clone();
+                        let default_rustls_config = default_rustls_config.clone();
+                        let acme_span = acme_span.clone();
+                        let cnames = cnames.clone();
+                        let signal_tx = signal_tx.clone();
+                        let close_rx = close_rx.clone();
+                        let domain = domain.clone();
+
+                        tokio::spawn(async move {
+                            // todo: determine a better timeout
+                            match timeout(
+                                Duration::from_secs(3),
+                                LazyConfigAcceptor::new(Acceptor::default(), cnx),
+                            )
+                            .await
+                            {
+                                Ok(start_handshake) => {
+                                    let start_handshake = match start_handshake {
+                                        Ok(start_handshake) => start_handshake,
+                                        Err(err) => {
+                                            if log_ips {
+                                                let ip = get_mapped_ip_for_addr(&addr);
+
+                                                let tls_span = span.in_scope(|| {
+                                                    tracing::error_span!(
+                                                        "tls",
+                                                        %ip,
+                                                        port = addr.port()
+                                                    )
+                                                });
+
+                                                tls_span
+                                                    .in_scope(|| tracing::error!(%err, "accept"));
+                                            } else {
+                                                let tls_span =
+                                                    span.in_scope(|| tracing::error_span!("tls"));
+
+                                                tls_span
+                                                    .in_scope(|| tracing::error!(%err, "accept"));
+                                            }
+
+                                            return;
+                                        }
+                                    };
+
+                                    if let Some(sni) = start_handshake.client_hello().server_name()
+                                    {
+                                        let tls_span = span.in_scope(|| {
+                                            if log_ips {
+                                                let ip = get_mapped_ip_for_addr(
+                                                    &addr
+                                                );
+
+                                                tracing::info_span!("tls", %sni, %ip, port = addr.port())
+                                            } else {
+                                                tracing::info_span!("tls", %sni)
+                                            }
+                                        });
+
+                                        if sni == *domain || cnames.contains(sni) {
+                                            if let Err(err) = handle_handshake(
+                                                &tls_span,
+                                                &acme_span,
+                                                start_handshake,
+                                                tower_service,
+                                                addr,
+                                                challenge_rustls_config,
+                                                default_rustls_config,
+                                                &signal_tx,
+                                                &close_rx,
+                                                None,
+                                            )
+                                            .await
+                                            {
+                                                tls_span.in_scope(|| {
+                                                    tracing::error!(%err, "handshake");
+                                                });
+                                            }
+                                        } else if let Some(proxy_service) = proxies.get(sni) {
+                                            let proxy_service = proxy_service.0.clone();
+
+                                            if let Err(err) = handle_handshake(
+                                                &tls_span,
+                                                &acme_span,
+                                                start_handshake,
+                                                proxy_service,
+                                                addr,
+                                                challenge_rustls_config,
+                                                default_rustls_config,
+                                                &signal_tx,
+                                                &close_rx,
+                                                None,
+                                            )
+                                            .await
+                                            {
+                                                tls_span.in_scope(|| {
+                                                    tracing::error!(%err, "handshake");
+                                                });
+                                            }
+                                        } else {
+                                            tls_span.in_scope(|| tracing::warn!("no match"));
+                                        }
+                                    } else {
+                                        let tls_span = span.in_scope(|| {
+                                            if log_ips {
+                                                let ip = get_mapped_ip_for_addr(&addr);
+
+                                                tracing::info_span!(
+                                                    "tls",
+                                                    %ip,
+                                                    port = addr.port()
+                                                )
+                                            } else {
+                                                tracing::info_span!("tls")
+                                            }
+                                        });
+
+                                        tls_span.in_scope(|| tracing::warn!("no sni"));
+                                    }
+                                }
+                                Err(_) => {
+                                    if log_ips {
+                                        let ip = get_mapped_ip_for_addr(&addr);
+
+                                        let tls_span = span.in_scope(
+                                            || tracing::error_span!("tls", %ip, port = addr.port()),
+                                        );
+
+                                        tls_span.in_scope(|| tracing::error!("timeout"));
+                                    } else {
+                                        let tls_span =
+                                            span.in_scope(|| tracing::error_span!("tls"));
+
+                                        tls_span.in_scope(|| tracing::error!("timeout"));
+                                    }
+                                }
+                            }
+                        });
+                    }
+                }
+            }
+
+            drop(close_rx);
+            drop(listener);
+
+            span.in_scope(|| {
+                tracing::warn!(
+                    "waiting for {} task(s) to finish",
+                    close_tx.receiver_count()
+                );
+            });
+            close_tx.closed().await;
+
+            Ok(())
+        }
+    }
+}

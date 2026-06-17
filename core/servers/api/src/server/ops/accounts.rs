@@ -10,9 +10,10 @@ use axum_extra::extract::Query;
 use hyper::HeaderMap;
 use std::fs::create_dir_all;
 
-use crate::server::{ADMIN, AUTHENTICATION, OrdinaryApiServerState, ROOT};
+use crate::server::OrdinaryApiServerState;
 use ordinary_auth::{validate_account, validate_domain};
 
+use crate::server::openapi::{ADMIN, AUTHENTICATION, ROOT};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use flexbuffers::VectorReader;
 use ordinary_utils::get_bearer_token_as_bytes;
@@ -76,11 +77,11 @@ pub async fn invite(
 
         let invited_domain = d;
 
-        let inviter_account =
-            match crate::server::check_ordinary_auth(&state, &headers, 0, &invited_domain) {
-                Ok(account) => account,
-                Err(code) => return code.into_response(),
-            };
+        let inviter_account = match crate::server::auth::check(&state, &headers, 0, &invited_domain)
+        {
+            Ok(account) => account,
+            Err(code) => return code.into_response(),
+        };
 
         let domain_exists = state.apps_dir.join(&invited_domain).exists();
         if domain_exists {
@@ -958,7 +959,7 @@ pub async fn list(
     span.in_scope(|| {
         tracing::info!("listing");
 
-        let _account = match crate::server::check_ordinary_auth(&state, &headers, 1, &domain) {
+        let _account = match crate::server::auth::check(&state, &headers, 1, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -998,7 +999,7 @@ pub async fn delete(
     span.in_scope(|| {
         tracing::info!("deleting");
 
-        let _account = match crate::server::check_ordinary_auth(&state, &headers, 0, &domain) {
+        let _account = match crate::server::auth::check(&state, &headers, 0, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };

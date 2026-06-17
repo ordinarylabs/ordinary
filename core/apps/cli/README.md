@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 # Ordinary CLI
 
-[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.7.0)
-[![docs.rs](https://img.shields.io/docsrs/ordinary/0.7.0)](https://docs.rs/ordinary/0.7.0)
-[![dependency status](https://deps.rs/crate/ordinary/0.7.0/status.svg)](https://deps.rs/crate/ordinary/0.7.0)
+[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.8.0)
+[![docs.rs](https://img.shields.io/docsrs/ordinary/0.8.0)](https://docs.rs/ordinary/0.8.0)
+[![dependency status](https://deps.rs/crate/ordinary/0.8.0/status.svg)](https://deps.rs/crate/ordinary/0.8.0)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Command line interface for Ordinary.
@@ -40,17 +40,20 @@ cargo install --path Ordinary/core/apps/cli/ --debug
 
 ```sh
 ## ordinary CLI
-cargo install ordinary@0.7.0
+cargo install ordinary@0.8.0
 
 ## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
-cargo binstall ordinary@0.7.0
+cargo binstall ordinary@0.8.0
 ```
 
 ### Homebrew
 
 ```sh
-## add the Ordinary Labs tap
+## add the ordinarylabs tap
 brew tap ordinarylabs/tap --custom-remote https://codeberg.org/ordinarylabs/homebrew-tap
+
+## trust the ordinarylabs tap
+brew trust ordinarylabs/tap
 
 ## supported for `aarch64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`
 brew install ordinary

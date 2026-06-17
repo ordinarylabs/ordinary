@@ -6,7 +6,7 @@ use crate::ProvisionMode;
 use ordinary_api::server::OrdinaryApiServer;
 use ordinary_config::RedactedHashAlg;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
-use ordinary_utils::shutdown_signal;
+use ordinary_utils::{SecurityMode, shutdown_signal};
 use std::net::Ipv6Addr;
 use std::path::Path;
 use tokio::net::TcpListener;
@@ -28,6 +28,7 @@ pub async fn run(
     logger: Option<OrdinaryLogger>,
     redacted_header_hash: &str,
     dedicated_ports: bool,
+    openapi: bool,
     swagger: bool,
     danger_dns_no_verify: bool,
 ) -> anyhow::Result<()> {
@@ -74,16 +75,14 @@ pub async fn run(
         .start(
             server_span,
             if insecure {
-                ordinary_api::server::SecurityMode::Insecure
+                SecurityMode::Insecure
             } else {
-                ordinary_api::server::SecurityMode::Secure(
+                SecurityMode::Secure(
                     cert_dir_path,
                     match provision {
-                        ProvisionMode::Localhost => ordinary_api::server::ProvisionMode::Localhost,
-                        ProvisionMode::Staging => ordinary_api::server::ProvisionMode::Staging,
-                        ProvisionMode::Production => {
-                            ordinary_api::server::ProvisionMode::Production
-                        }
+                        ProvisionMode::Localhost => ordinary_utils::ProvisionMode::Localhost,
+                        ProvisionMode::Staging => ordinary_utils::ProvisionMode::Staging,
+                        ProvisionMode::Production => ordinary_utils::ProvisionMode::Production,
                     },
                 )
             },
@@ -96,6 +95,7 @@ pub async fn run(
             dedicated_ports,
             stored_logs,
             redacted_hash,
+            openapi,
             swagger,
             shutdown_signal,
             danger_dns_no_verify,

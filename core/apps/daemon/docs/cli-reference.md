@@ -137,7 +137,12 @@ start the Ordinary API server
 * `--dedicated-ports` — give each app its own port
 
   Default value: `false`
-* `--swagger` — Storage size in bytes (rounded up to nearest OS page size)
+* `--openapi` — whether to expose the [OpenAPI](https://swagger.io/specification/) JSON at `/openapi`
+
+   Note: this will automatically be turned on when `--swagger` is passed.
+
+  Default value: `false`
+* `--swagger` — whether to expose the [Swagger](https://swagger.io) docs at `/swagger`
 
   Default value: `false`
 

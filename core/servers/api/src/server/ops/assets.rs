@@ -2,12 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::server::Server;
+use crate::server::openapi::APPLICATION;
 use axum::body::Bytes;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
-
-use crate::server::{APPLICATION, Server};
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing::Instrument;
@@ -49,7 +49,7 @@ pub async fn write(
     let span = span.in_scope(|| tracing::info_span!("write"));
 
     async {
-        match crate::server::check_ordinary_auth(&state, &headers, 2, &domain) {
+        match crate::server::auth::check(&state, &headers, 2, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };

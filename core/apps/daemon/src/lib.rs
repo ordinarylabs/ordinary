@@ -243,7 +243,13 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         dedicated_ports: bool,
 
-        /// Storage size in bytes (rounded up to nearest OS page size).
+        /// whether to expose the [OpenAPI](https://swagger.io/specification/) JSON at `/openapi`
+        ///
+        /// Note: this will automatically be turned on when `--swagger` is passed.
+        #[arg(long, default_value_t = false)]
+        openapi: bool,
+
+        /// whether to expose the [Swagger](https://swagger.io) docs at `/swagger`
         #[arg(long, default_value_t = false)]
         swagger: bool,
     },
@@ -503,6 +509,7 @@ pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()
             api_init,
             app_api,
             dedicated_ports,
+            openapi,
             swagger,
             ..
         } => {
@@ -522,6 +529,7 @@ pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()
                 logger,
                 &app_api.redacted_header_hash,
                 *dedicated_ports,
+                *openapi,
                 *swagger,
                 app_api.danger_dns_no_verify,
             )

@@ -31,17 +31,20 @@ cargo install --path Ordinary/core/apps/cli/ --debug
 
 ```sh
 ## ordinary CLI
-cargo install ordinary@0.7.0
+cargo install ordinary@0.8.0
 
 ## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
-cargo binstall ordinary@0.7.0
+cargo binstall ordinary@0.8.0
 ```
 
 ### Homebrew
 
 ```sh
-## add the Ordinary Labs tap
+## add the ordinarylabs tap
 brew tap ordinarylabs/tap --custom-remote https://codeberg.org/ordinarylabs/homebrew-tap
+
+## trust the ordinarylabs tap
+brew trust ordinarylabs/tap
 
 ## supported for `aarch64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`
 brew install ordinary

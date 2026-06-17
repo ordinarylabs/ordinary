@@ -12,7 +12,7 @@ use ordinary_auth::Auth;
 use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
 use ordinary_storage::saferlmdb::EnvBuilder;
 use ordinary_storage::{Storage, saferlmdb};
-use ordinary_utils::shutdown_signal;
+use ordinary_utils::{SecurityMode, shutdown_signal};
 use rand_chacha::rand_core::SeedableRng;
 use std::fs::File;
 use std::io::Write;
@@ -391,14 +391,14 @@ pub async fn run(
         redirect_listener,
         Some(proxy_listeners),
         if insecure {
-            ordinary_app::server::SecurityMode::Insecure
+            SecurityMode::Insecure
         } else {
-            ordinary_app::server::SecurityMode::Secure(
+            SecurityMode::Secure(
                 Path::new(&data_dir).join(&config.domain).join("certs"),
                 match provision {
-                    ProvisionMode::Localhost => ordinary_app::server::ProvisionMode::Localhost,
-                    ProvisionMode::Staging => ordinary_app::server::ProvisionMode::Staging,
-                    ProvisionMode::Production => ordinary_app::server::ProvisionMode::Production,
+                    ProvisionMode::Localhost => ordinary_utils::ProvisionMode::Localhost,
+                    ProvisionMode::Staging => ordinary_utils::ProvisionMode::Staging,
+                    ProvisionMode::Production => ordinary_utils::ProvisionMode::Production,
                 },
             )
         },

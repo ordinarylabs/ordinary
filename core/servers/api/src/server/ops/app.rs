@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use axum::Json;
-use ordinary_app::server::{OrdinaryAppServer, SecurityMode};
+use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::{Auth, OsRng};
 use ordinary_config::{OrdinaryConfig, RuntimeMode};
 use ordinary_storage::Storage;
@@ -28,19 +28,20 @@ use tokio_rustls::rustls::crypto::ring;
 use tracing::{Instrument, Span};
 
 use crate::PortsResponse;
+use crate::server::OrdinaryApiServerState;
+use crate::server::openapi::{ADMIN, APPLICATION, ROOT};
 use crate::server::ops::{
     LogFilesParams, LogMetadataParams, log_files_helper, log_files_metadata_helper,
 };
-use crate::server::{
-    ADMIN, APPLICATION, ROOT, Server, WrappedOrdinaryAppServer, WrappedOrdinaryProxyServer,
-};
-use crate::server::{OrdinaryApiServerState, ProvisionMode};
+use crate::server::{Server, WrappedOrdinaryAppServer, WrappedOrdinaryProxyServer};
 use anyhow::{anyhow, bail};
 use getrandom::SysRng;
 use hashbrown::HashMap;
 use ordinary_action::PrivilegedComponents;
 use ordinary_monitor::{LOG_FILE_FORMAT, LogFileMetadata, LogLine};
 use ordinary_utils::shutdown_signal;
+use ordinary_utils::tcp::handle_handshake;
+use ordinary_utils::{ProvisionMode, SecurityMode};
 use std::fs;
 use std::fs::File;
 use std::io::Write;
@@ -73,7 +74,7 @@ pub async fn log_files_metadata(
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     async {
-        match crate::server::check_ordinary_auth(&state, &headers, 1, query.d.as_str()) {
+        match crate::server::auth::check(&state, &headers, 1, query.d.as_str()) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -109,7 +110,7 @@ pub async fn log_files(
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     async move {
-        match crate::server::check_ordinary_auth(&state, &headers, 1, query.d.as_str()) {
+        match crate::server::auth::check(&state, &headers, 1, query.d.as_str()) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -160,7 +161,7 @@ pub async fn deploy(
     };
 
     async {
-        match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
+        match crate::server::auth::check(&state, &headers, 6, &domain) {
             Ok(a) => a,
             Err(err) => return err.into_response(),
         };
@@ -184,7 +185,7 @@ pub async fn deploy(
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
-        config.load_internal_compression();
+        config.load_internal();
         let app_path = state.apps_dir.join(&config.domain);
 
         let mut servers = state.servers.write().await;
@@ -256,13 +257,13 @@ pub async fn deploy(
                 .as_ref()
                 .unwrap_or(&ProvisionMode::Localhost)
             {
-                ProvisionMode::Localhost => ordinary_app::server::ProvisionMode::Localhost,
-                ProvisionMode::Staging => ordinary_app::server::ProvisionMode::Staging,
+                ProvisionMode::Localhost => ProvisionMode::Localhost,
+                ProvisionMode::Staging => ProvisionMode::Staging,
                 ProvisionMode::Production => {
                     if tls_staging.unwrap_or(false) {
-                        ordinary_app::server::ProvisionMode::Staging
+                        ProvisionMode::Staging
                     } else {
-                        ordinary_app::server::ProvisionMode::Production
+                        ProvisionMode::Production
                     }
                 }
             },
@@ -403,12 +404,12 @@ pub async fn migrate(
 
         let domain = config.domain.clone();
 
-        match crate::server::check_ordinary_auth(&state, &headers, 6, &domain) {
+        match crate::server::auth::check(&state, &headers, 6, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
 
-        config.load_internal_compression();
+        config.load_internal();
 
         let servers = state.servers.read().await;
 
@@ -434,7 +435,7 @@ pub async fn list(
     let span = span.in_scope(|| tracing::info_span!("list"));
 
     span.in_scope(|| {
-        let _domain = match crate::server::check_ordinary_auth(&state, &headers, 1, "root") {
+        let _domain = match crate::server::auth::check(&state, &headers, 1, "root") {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
@@ -456,7 +457,7 @@ pub async fn bridge(
     let span = span.in_scope(|| tracing::info_span!("bridge"));
 
     span.in_scope(|| {
-        let _domain = match crate::server::check_ordinary_auth(&state, &headers, 7, &domain) {
+        let _domain = match crate::server::auth::check(&state, &headers, 7, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
@@ -498,7 +499,7 @@ pub async fn kill(
     let span = span.in_scope(|| tracing::info_span!("kill"));
 
     async {
-        match crate::server::check_ordinary_auth(&state, &headers, 8, &domain) {
+        match crate::server::auth::check(&state, &headers, 8, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -589,7 +590,7 @@ pub async fn restart(
     };
 
     async {
-        match crate::server::check_ordinary_auth(&state, &headers, 8, &domain) {
+        match crate::server::auth::check(&state, &headers, 8, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -623,13 +624,13 @@ pub async fn restart(
                     .as_ref()
                     .unwrap_or(&ProvisionMode::Localhost)
                 {
-                    ProvisionMode::Localhost => ordinary_app::server::ProvisionMode::Localhost,
-                    ProvisionMode::Staging => ordinary_app::server::ProvisionMode::Staging,
+                    ProvisionMode::Localhost => ProvisionMode::Localhost,
+                    ProvisionMode::Staging => ProvisionMode::Staging,
                     ProvisionMode::Production => {
                         if tls_staging.unwrap_or(false) {
-                            ordinary_app::server::ProvisionMode::Staging
+                            ProvisionMode::Staging
                         } else {
-                            ordinary_app::server::ProvisionMode::Production
+                            ProvisionMode::Production
                         }
                     }
                 },
@@ -743,7 +744,7 @@ pub async fn erase(
     let span = span.in_scope(|| tracing::info_span!("erase"));
 
     async {
-        match crate::server::check_ordinary_auth(&state, &headers, 9, &domain) {
+        match crate::server::auth::check(&state, &headers, 9, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -842,7 +843,7 @@ pub async fn accounts_list(
     let span = span.in_scope(|| tracing::info_span!("list"));
 
     async {
-        match crate::server::check_ordinary_auth(&state, &headers, 1, &domain) {
+        match crate::server::auth::check(&state, &headers, 1, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };
@@ -877,7 +878,7 @@ pub async fn invite(
     let span = span.in_scope(|| tracing::info_span!("invite"));
 
     async {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 0, &domain) {
+        let account = match crate::server::auth::check(&state, &headers, 0, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -1040,7 +1041,7 @@ pub async fn start(
     config: &OrdinaryConfig,
     auth: Arc<Auth>,
     storage: Arc<Storage>,
-    provision: ordinary_app::server::ProvisionMode,
+    provision: ProvisionMode,
     cert_dir_path: PathBuf,
     shared_rt: tokio::runtime::Handle,
     app_span: Option<Span>,
@@ -1056,9 +1057,8 @@ pub async fn start(
     &'static str,
 > {
     let (acme_state, configs) = match provision {
-        ordinary_app::server::ProvisionMode::Localhost => (None, None),
-        ordinary_app::server::ProvisionMode::Staging
-        | ordinary_app::server::ProvisionMode::Production => {
+        ProvisionMode::Localhost => (None, None),
+        ProvisionMode::Staging | ProvisionMode::Production => {
             let Some(contacts) = &config.contacts else {
                 return Err("contacts cannot be unset");
             };
@@ -1089,9 +1089,7 @@ pub async fn start(
             let state = AcmeConfig::new(domains)
                 .contact(contacts)
                 .cache_option(Some(DirCache::new(cache_path)))
-                .directory_lets_encrypt(
-                    provision == ordinary_app::server::ProvisionMode::Production,
-                )
+                .directory_lets_encrypt(provision == ProvisionMode::Production)
                 .state();
 
             let challenge_rustls_config = state.challenge_rustls_config();
@@ -1175,13 +1173,12 @@ pub async fn start(
             let domain_clone = domain.clone();
 
             let provision_str = match provision {
-                ordinary_app::server::ProvisionMode::Production => "production",
-                ordinary_app::server::ProvisionMode::Staging => "staging",
-                ordinary_app::server::ProvisionMode::Localhost => "localhost",
+                ProvisionMode::Production => "production",
+                ProvisionMode::Staging => "staging",
+                ProvisionMode::Localhost => "localhost",
             };
 
-            let dedicated_port = provision == ordinary_app::server::ProvisionMode::Localhost
-                || state.dedicated_ports;
+            let dedicated_port = provision == ProvisionMode::Localhost || state.dedicated_ports;
 
             let mode = if state.secure {
                 SecurityMode::Secure(cert_dir_path, provision)
@@ -1279,7 +1276,7 @@ pub async fn start(
                             let mut terminate_rx_clone = terminate_rx_clone2.clone();
 
                             tokio::spawn(async move {
-                                if let Err(err) = OrdinaryAppServer::handle_handshake(
+                                if let Err(err) = handle_handshake(
                                     &tls_span,
                                     &acme_span,
                                     start_handshake,

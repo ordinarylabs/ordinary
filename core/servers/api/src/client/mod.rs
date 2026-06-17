@@ -78,8 +78,10 @@ impl<'a> OrdinaryApiClient<'a> {
     ) -> anyhow::Result<OrdinaryApiClient<'a>> {
         tracing::debug!("initializing Ordinary API client");
 
-        let mut client_builder = Client::builder().use_rustls_tls().zstd(true);
-        client_builder = client_builder.user_agent(user_agent);
+        let mut client_builder = Client::builder()
+            .use_rustls_tls()
+            .zstd(true)
+            .user_agent(user_agent);
 
         if danger_accept_invalid_certs {
             client_builder = client_builder.danger_accept_invalid_certs(true);

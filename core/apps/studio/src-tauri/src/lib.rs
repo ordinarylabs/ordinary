@@ -926,6 +926,7 @@ pub fn run() {
             },
             dedicated_ports: true,
             swagger: true,
+            openapi: true,
         },
         global_args,
     };

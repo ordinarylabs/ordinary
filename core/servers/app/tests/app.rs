@@ -97,7 +97,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
             listener,
             None,
             None,
-            ordinary_app::server::SecurityMode::Insecure,
+            ordinary_utils::SecurityMode::Insecure,
             None,
             shutdown_signal,
         )

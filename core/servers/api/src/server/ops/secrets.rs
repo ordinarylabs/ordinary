@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::server::{APPLICATION, Server};
+use crate::server::Server;
+use crate::server::openapi::APPLICATION;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -69,7 +70,7 @@ pub async fn store(
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         }
 
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 0, &domain) {
+        let account = match crate::server::auth::check(&state, &headers, 0, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };

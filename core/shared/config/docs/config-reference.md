@@ -65,6 +65,15 @@ configuration of internal redirects
 
 configuration of proxied services
 
+### `middlewares`
+
+
+
+> array<[MiddlewareConfig](#middlewareconfig)> | null
+
+list of middleware configurations that can be applied
+to templates, assets, actions and proxies
+
 ### `contacts`
 
 
@@ -466,6 +475,154 @@ and `port` will not be tried without `domain` being present.
 url for resource to proxy.
 
 i.e. `https://example.com`
+
+### `middlewares`
+
+
+
+> array<string> | null
+
+list of names of middleware to include for this proxy
+
+## `MiddlewareConfig`
+
+configuration structure for HTTP middleware
+
+### `name`
+
+
+
+> string
+
+name by which this middleware will be referenced
+on other resources
+
+### `operation`
+
+
+
+the operation the middleware will perform
+
+### `mechanism`
+
+
+
+how the middleware operation will be performed
+
+## `MiddlewareOperation`
+
+> (one of)
+
+> object
+
+### `Validate`
+
+
+
+> object
+
+### `rule`
+
+
+
+### `components`
+
+
+
+> array<[MiddlewareValidationComponent](#middlewarevalidationcomponent)>
+
+
+
+
+
+## `MiddlewareValidationRule`
+
+> (one of)
+
+> object
+
+if any of the rules included pass it is valid.
+
+### `Any`
+
+
+
+> array<[MiddlewareValidationRule](#middlewarevalidationrule)>
+
+
+
+> object
+
+only if all the rules pass is it valid.
+
+### `All`
+
+
+
+> array<[MiddlewareValidationRule](#middlewarevalidationrule)>
+
+
+
+> object
+
+if the rule is not true then it is valid.
+
+### `Not`
+
+
+
+
+
+> object
+
+status code that will allow the
+request to proceed.
+
+### `StatusCode`
+
+
+
+> integer
+
+
+
+## `MiddlewareValidationComponent`
+
+> (one of)
+
+pass headers through to the validator
+
+> Headers (string)
+
+append the path to the endpoint's path
+
+> Path (string)
+
+append query string params from the request
+
+> Query (string)
+
+## `MiddlewareMechanism`
+
+> (one of)
+
+> object
+
+### `Request`
+
+
+
+> object
+
+### `endpoint`
+
+
+
+> string
+
+
+
+
 
 ## `HttpCsp`
 
@@ -1938,6 +2095,14 @@ List of build time environment variables.
 
 format in template: `{{ YOUR_VAR }}`
 
+### `middlewares`
+
+
+
+> array<string> | null
+
+list of names of middleware to include for this action
+
 ## `ActionFfi`
 
 ### `version`
@@ -2378,12 +2543,6 @@ Which encodings to use when precompressing assets.
 
 Serving priority is dictated by specified order.
 
-### `internal_precompression`
-
-
-
-> array<[CompressionAlgorithm](#compressionalgorithm)> | null
-
 ### `minify_css`
 
 
@@ -2411,11 +2570,13 @@ prior to write.
 Determines whether HTML files should be minified,
 prior to write.
 
-### `internal_cache_control_header_value`
+### `middlewares`
 
 
 
-> string | null
+> array<string> | null
+
+list of names of middleware to include for the assets
 
 ## `HttpCache`
 
@@ -2769,6 +2930,14 @@ List of build time environment variables.
 
 format in template: `{{ YOUR_VAR }}`
 
+### `middlewares`
+
+
+
+> array<string> | null
+
+list of names of middleware to include for this template
+
 ## `TemplateFfi`
 
 ### `version`
@@ -2819,12 +2988,6 @@ the most likely to behave correctly.
 > (any of) [CompressionAlgorithms](#compressionalgorithms) | null
 
 Which compression formats should be stored
-
-### `internal_compression`
-
-
-
-> array<[CompressionAlgorithm](#compressionalgorithm)> | null
 
 ### `max_ttl`
 

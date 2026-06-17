@@ -17,6 +17,7 @@ pub mod accounts;
 pub mod actions;
 pub mod app;
 pub mod assets;
+pub mod builtins;
 pub mod content;
 pub mod keys;
 pub mod models;

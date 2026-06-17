@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use ordinary_api::{client::OrdinaryApiClient, server::OrdinaryApiServer};
-use ordinary_utils::shutdown_signal;
+use ordinary_utils::{SecurityMode, shutdown_signal};
 use reqwest::StatusCode;
 use std::{error::Error, net::SocketAddr, path::Path};
 use tokio::net::TcpListener;
@@ -55,7 +55,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
         api_server
             .start::<&str, _>(
                 server_span,
-                ordinary_api::server::SecurityMode::Insecure,
+                SecurityMode::Insecure,
                 listener,
                 false,
                 false,
@@ -65,6 +65,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
                 true,
                 false,
                 None,
+                false,
                 false,
                 shutdown_signal,
                 true,

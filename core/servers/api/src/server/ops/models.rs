@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::server::{APPLICATION, OrdinaryApiServerState, Server};
+use crate::server::openapi::APPLICATION;
+use crate::server::{OrdinaryApiServerState, Server};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -46,7 +47,7 @@ pub async fn items_list(
     let span = span.in_scope(|| tracing::info_span!("list"));
 
     async {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 1, &domain) {
+        let account = match crate::server::auth::check(&state, &headers, 1, &domain) {
             Ok(account) => account,
             Err(code) => return (code, Bytes::new()),
         };

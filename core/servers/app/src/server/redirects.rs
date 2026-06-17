@@ -1,0 +1,50 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use crate::server::OrdinaryAppRouter;
+use axum::Router;
+use axum::response::Redirect;
+use axum::routing::get;
+use ordinary_config::{OrdinaryConfig, RedirectMethod};
+use regex::Regex;
+use std::sync::Arc;
+
+pub fn setup_routes(config: &Arc<OrdinaryConfig>) -> Option<OrdinaryAppRouter> {
+    if let Some(redirects) = &config.redirects
+        && let Some(route_redirects) = &redirects.route
+    {
+        let mut redirect_router = Router::new();
+
+        for route_redirect in route_redirects {
+            let re_rule = route_redirect.rule.0.clone();
+            let replace_all_rule = route_redirect.rule.1.clone();
+
+            let method = route_redirect.method.clone();
+
+            match Regex::new(re_rule.as_str()) {
+                Ok(re) => {
+                    redirect_router = redirect_router.route(
+                        &route_redirect.condition,
+                        get(async move |req: axum::extract::Request| {
+                            let path = req.uri().path();
+                            let redirect_path = re.replace_all(path, replace_all_rule.as_str());
+
+                            match method {
+                                RedirectMethod::Permanent => Redirect::permanent(&redirect_path),
+                                RedirectMethod::Temporary => Redirect::temporary(&redirect_path),
+                            }
+                        }),
+                    );
+                }
+                Err(err) => {
+                    tracing::error!(%err);
+                }
+            }
+        }
+
+        return Some(redirect_router);
+    }
+
+    None
+}

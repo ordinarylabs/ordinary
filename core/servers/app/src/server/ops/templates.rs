@@ -5,7 +5,6 @@
 use crate::server::ops::assets::get_asset_to_res;
 use arrayvec::ArrayVec;
 use async_compression::Level;
-use async_compression::tokio::write::{BrotliEncoder, GzipEncoder, ZlibEncoder, ZstdEncoder};
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Path, Request, State};
 use axum::http::header::CONTENT_TYPE;
@@ -17,11 +16,11 @@ use hyper::HeaderMap;
 use ordinary_config::{CompressionAlgorithm, StoredCache};
 use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
 use ordinary_template::{Template, TemplateResult};
+use ordinary_utils::compression::get_compressed;
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash};
 use ordinary_utils::{GMT_FORMAT, get_host};
 use std::sync::Arc;
 use time::{Duration, UtcDateTime};
-use tokio::io::AsyncWriteExt;
 use tracing::{Instrument, Span};
 
 fn insert_headers(
@@ -323,47 +322,15 @@ pub async fn get(
 
 async fn get_compressed_res(res: &Bytes, compression: &CacheCompression) -> Bytes {
     match compression {
-        CacheCompression::Gzip => {
-            let mut encoder = GzipEncoder::new(Vec::new());
-            if let Err(err) = encoder.write_all(res.as_ref()).await {
-                tracing::error!(%err);
-            }
-            if let Err(err) = encoder.shutdown().await {
-                tracing::error!(%err);
-            }
-            Bytes::copy_from_slice(encoder.into_inner().as_slice())
-        }
         CacheCompression::Zstd { level } => {
-            let mut encoder =
-                ZstdEncoder::with_quality(Vec::new(), Level::Precise(i32::from(*level)));
-            if let Err(err) = encoder.write_all(res.as_ref()).await {
-                tracing::error!(%err);
-            }
-            if let Err(err) = encoder.shutdown().await {
-                tracing::error!(%err);
-            }
-            Bytes::copy_from_slice(encoder.into_inner().as_slice())
+            get_compressed(
+                res.as_ref(),
+                compression.as_str(),
+                Some(Level::Precise(i32::from(*level))),
+            )
+            .await
         }
-        CacheCompression::Brotli => {
-            let mut encoder = BrotliEncoder::new(Vec::new());
-            if let Err(err) = encoder.write_all(res.as_ref()).await {
-                tracing::error!(%err);
-            }
-            if let Err(err) = encoder.shutdown().await {
-                tracing::error!(%err);
-            }
-            Bytes::copy_from_slice(encoder.into_inner().as_slice())
-        }
-        CacheCompression::Deflate => {
-            let mut encoder = ZlibEncoder::new(Vec::new());
-            if let Err(err) = encoder.write_all(res.as_ref()).await {
-                tracing::error!(%err);
-            }
-            if let Err(err) = encoder.shutdown().await {
-                tracing::error!(%err);
-            }
-            Bytes::copy_from_slice(encoder.into_inner().as_slice())
-        }
+        _ => get_compressed(res.as_ref(), compression.as_str(), None).await,
     }
 }
 

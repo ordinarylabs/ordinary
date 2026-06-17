@@ -8,7 +8,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum_extra::extract::Query;
 
-use crate::server::{APPLICATION, Server};
+use crate::server::Server;
+use crate::server::openapi::APPLICATION;
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing::Instrument;
@@ -61,7 +62,7 @@ pub async fn upload(
     let span = span.in_scope(|| tracing::info_span!("upload"));
 
     async {
-        match crate::server::check_ordinary_auth(&state, &headers, 4, &domain) {
+        match crate::server::auth::check(&state, &headers, 4, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };

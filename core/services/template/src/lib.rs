@@ -30,6 +30,7 @@ use ordinary_types::{Field, Kind};
 
 use wasmtime::Module;
 
+use ordinary_utils::REPORTING_ENDPOINTS;
 pub use wasmtime::Engine;
 
 #[cfg(feature = "studio")]
@@ -573,7 +574,7 @@ impl Template {
             idx: config.idx,
             mime: HeaderValue::from_str(config.mime.as_str())?,
             reporting_endpoints: (
-                HeaderName::from_static("reporting-endpoints"),
+                REPORTING_ENDPOINTS,
                 HeaderValue::from_str(reporting_endpoints.as_str())?,
             ),
 

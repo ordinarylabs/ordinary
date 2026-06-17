@@ -8,16 +8,18 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+mod limits;
 mod validate;
 
 pub use crate::validate::DOMAIN_REGEX;
 use crate::validate::validate;
+use std::collections::BTreeSet;
 
+use crate::limits::check_config_against_limits;
 use anyhow::bail;
 use arrayvec::ArrayVec;
-use hashbrown::HashSet;
+use hashbrown::{HashMap, HashSet};
 use ordinary_types::{Field, Kind};
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::fmt::{Display, Formatter, Write};
@@ -352,6 +354,26 @@ impl Default for ProxyLimits {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct MiddlewareLimits {
+    /// max number of proxies per application.
+    pub count: u16,
+    /// a list of any internal or external target
+    /// regexes that should be disallowed.
+    pub disallowed_endpoints: Vec<String>,
+}
+
+impl Default for MiddlewareLimits {
+    fn default() -> Self {
+        Self {
+            count: u16::MAX,
+            disallowed_endpoints: vec![],
+        }
+    }
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateLimits {
     /// Max number of templates per app.
     pub count: u8,
@@ -384,6 +406,7 @@ pub struct OrdinaryApiLimits {
     pub max_default_timeout: u16,
 
     pub proxy: ProxyLimits,
+    pub middleware: MiddlewareLimits,
 
     pub action: ActionLimits,
     pub auth: AuthLimits,
@@ -402,6 +425,7 @@ impl Default for OrdinaryApiLimits {
             max_default_timeout: 10,
 
             proxy: ProxyLimits::default(),
+            middleware: MiddlewareLimits::default(),
 
             action: ActionLimits::default(),
             auth: AuthLimits::default(),
@@ -813,7 +837,7 @@ pub struct StoredCache {
     #[serde(default)]
     pub compression: Option<CompressionAlgorithms>,
 
-    #[serde(skip_serializing)]
+    #[serde(skip)]
     #[serde(default)]
     pub internal_compression: Option<ArrayVec<CompressionAlgorithm, 4>>,
 
@@ -1349,6 +1373,11 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub variables: Option<Vec<String>>,
+
+    /// list of names of middleware to include for this template
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub middlewares: Option<Vec<String>>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -1467,7 +1496,7 @@ pub struct AssetsConfig {
     #[serde(default)]
     pub precompression: Option<CompressionAlgorithms>,
 
-    #[serde(skip_serializing)]
+    #[serde(skip)]
     #[serde(default)]
     pub internal_precompression: Option<ArrayVec<CompressionAlgorithm, 4>>,
 
@@ -1489,9 +1518,14 @@ pub struct AssetsConfig {
     #[serde(default)]
     pub minify_html: Option<bool>,
 
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip)]
     #[serde(default)]
     pub internal_cache_control_header_value: Option<String>,
+
+    /// list of names of middleware to include for the assets
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub middlewares: Option<Vec<String>>,
 }
 
 impl AssetsConfig {
@@ -2066,6 +2100,11 @@ pub struct ActionConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub variables: Option<Vec<String>>,
+
+    /// list of names of middleware to include for this action
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub middlewares: Option<Vec<String>>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -2512,6 +2551,72 @@ pub struct ProxyConfig {
     ///
     /// i.e. `https://example.com`
     pub target: String,
+
+    /// list of names of middleware to include for this proxy
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub middlewares: Option<Vec<String>>,
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum MiddlewareMechanism {
+    Request { endpoint: String },
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum MiddlewareValidationRule {
+    /// if any of the rules included pass it is valid.
+    Any(Vec<Box<MiddlewareValidationRule>>),
+    /// only if all the rules pass is it valid.
+    All(Vec<Box<MiddlewareValidationRule>>),
+    /// if the rule is not true then it is valid.
+    Not(Box<MiddlewareValidationRule>),
+
+    /// status code that will allow the
+    /// request to proceed.
+    StatusCode(u16),
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialOrd, PartialEq, Ord, Eq)]
+pub enum MiddlewareValidationComponent {
+    /// pass headers through to the validator
+    Headers,
+    /// append the path to the endpoint's path
+    Path,
+    /// append query string params from the request
+    Query,
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub enum MiddlewareOperation {
+    Validate {
+        rule: MiddlewareValidationRule,
+        components: BTreeSet<MiddlewareValidationComponent>,
+    },
+}
+
+/// configuration structure for HTTP middleware
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct MiddlewareConfig {
+    /// name by which this middleware will be referenced
+    /// on other resources
+    pub name: String,
+
+    /// the operation the middleware will perform
+    pub operation: MiddlewareOperation,
+
+    /// how the middleware operation will be performed
+    pub mechanism: MiddlewareMechanism,
 }
 
 /// Config definition for an Ordinary Application
@@ -2558,6 +2663,16 @@ pub struct OrdinaryConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub proxies: Option<Vec<ProxyConfig>>,
+
+    /// list of middleware configurations that can be applied
+    /// to templates, assets, actions and proxies
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub middlewares: Option<Vec<MiddlewareConfig>>,
+
+    #[serde(skip)]
+    #[serde(default)]
+    pub internal_middlewares: Option<HashMap<String, MiddlewareConfig>>,
 
     /// list of email addresses that can be used to contact
     /// the application owner or administrators.
@@ -2729,12 +2844,29 @@ impl OrdinaryConfig {
             Err(err) => bail!("{}: {err}", path.display()),
         };
 
-        config.load_internal_compression();
+        config.load_internal();
 
         Ok(config)
     }
 
-    pub fn load_internal_compression(&mut self) {
+    pub fn load_internal(&mut self) {
+        self.load_internal_middlewares();
+        self.load_internal_compression();
+    }
+
+    fn load_internal_middlewares(&mut self) {
+        if let Some(middlewares) = &self.middlewares {
+            let mut map = HashMap::new();
+
+            for middleware in middlewares {
+                map.insert(middleware.name.clone(), middleware.clone());
+            }
+
+            self.internal_middlewares = Some(map);
+        }
+    }
+
+    fn load_internal_compression(&mut self) {
         if let Some(assets) = self.assets.as_mut()
             && let Some(precompression) = &assets.precompression
         {
@@ -2751,6 +2883,25 @@ impl OrdinaryConfig {
                 }
             }
         }
+    }
+
+    #[must_use]
+    pub fn get_middlewares(&self, middleware_names: &Vec<String>) -> Option<Vec<MiddlewareConfig>> {
+        let mut middleware_configs = vec![];
+
+        if let Some(middleware_map) = &self.internal_middlewares {
+            for middleware in middleware_names {
+                if let Some(middleware_config) = middleware_map.get(middleware) {
+                    middleware_configs.push(middleware_config.clone());
+                }
+            }
+        }
+
+        if !middleware_configs.is_empty() {
+            return Some(middleware_configs);
+        }
+
+        None
     }
 
     /// gets ordinary.json from project path, deserializes to struct and
@@ -2835,280 +2986,7 @@ impl OrdinaryConfig {
         limits: &OrdinaryApiLimits,
         privileged_domains: &HashSet<String>,
     ) -> anyhow::Result<()> {
-        if privileged_domains.contains(&self.domain) {
-            return Ok(());
-        }
-
-        if let Some(canonical) = &self.canonical {
-            let mut is_valid = false;
-
-            if canonical == &self.domain {
-                is_valid = true;
-            }
-
-            if let Some(cnames) = &self.cnames {
-                for cname in cnames {
-                    if cname == canonical {
-                        is_valid = true;
-                        break;
-                    }
-                }
-            }
-
-            if !is_valid {
-                bail!("canonical: {canonical}, is not in 'domain' or 'cnames'");
-            }
-        }
-
-        if let Some(default_timeout) = self.default_timeout
-            && default_timeout > limits.max_default_timeout
-        {
-            bail!(
-                "default timeout {} greater than limit {}",
-                default_timeout,
-                limits.max_default_timeout
-            );
-        }
-
-        if let Some(proxies) = &self.proxies {
-            if proxies.len() > limits.proxy.count as usize {
-                bail!(
-                    "proxy count {} greater than limit {}",
-                    proxies.len(),
-                    limits.proxy.count
-                );
-            }
-
-            let mut disallowed_target_regexes =
-                Vec::with_capacity(limits.proxy.disallowed_targets.len());
-
-            for disallowed in &limits.proxy.disallowed_targets {
-                disallowed_target_regexes.push(Regex::new(disallowed)?);
-            }
-
-            for proxy in proxies {
-                for re in &disallowed_target_regexes {
-                    if re.is_match(&proxy.target) {
-                        bail!(
-                            "proxy target {} is disallowed by rule {}",
-                            proxy.target,
-                            re.as_str()
-                        )
-                    }
-                }
-            }
-        }
-
-        if let Some(templates) = &self.templates {
-            if templates.len() > limits.template.count as usize {
-                bail!(
-                    "template count {} greater than limit {}",
-                    templates.len(),
-                    limits.template.count
-                );
-            }
-
-            for template in templates {
-                if let Some(timeout) = template.timeout
-                    && timeout > limits.template.max_timeout
-                {
-                    bail!(
-                        "template timeout {} greater than limit {} for {}",
-                        timeout,
-                        limits.template.max_timeout,
-                        template.name
-                    );
-                }
-
-                if let Some(cache) = &template.cache
-                    && let Some(stored_cache) = &cache.stored
-                {
-                    if let Some(max_size) = stored_cache.max_size
-                        && (max_size < limits.storage.cache.max_size_range.0
-                            || max_size > limits.storage.cache.max_size_range.1)
-                    {
-                        bail!(
-                            "template cache max_size {} is not within range [{}, {}] for {}",
-                            max_size,
-                            limits.storage.cache.max_size_range.0,
-                            limits.storage.cache.max_size_range.1,
-                            template.name
-                        );
-                    }
-
-                    if let Some(max_count) = stored_cache.max_count
-                        && (max_count < limits.storage.cache.max_count_range.0
-                            || max_count > limits.storage.cache.max_count_range.1)
-                    {
-                        bail!(
-                            "template cache max_count {} is not within range [{}, {}] for {}",
-                            max_count,
-                            limits.storage.cache.max_count_range.0,
-                            limits.storage.cache.max_count_range.1,
-                            template.name
-                        );
-                    }
-
-                    if let Some((clean_interval_min, clean_interval_max)) =
-                        stored_cache.clean_interval
-                    {
-                        if clean_interval_min < limits.storage.cache.clean_interval_ranges.0.0
-                            || clean_interval_min > limits.storage.cache.clean_interval_ranges.0.1
-                        {
-                            bail!(
-                                "template cache clean_interval min {} is not within range [{}, {}] for {}",
-                                clean_interval_min,
-                                limits.storage.cache.clean_interval_ranges.0.0,
-                                limits.storage.cache.clean_interval_ranges.0.1,
-                                template.name
-                            );
-                        }
-
-                        if clean_interval_max < limits.storage.cache.clean_interval_ranges.1.0
-                            || clean_interval_max > limits.storage.cache.clean_interval_ranges.1.1
-                        {
-                            bail!(
-                                "template cache clean_interval min {} is not within range [{}, {}] for {}",
-                                clean_interval_max,
-                                limits.storage.cache.clean_interval_ranges.1.0,
-                                limits.storage.cache.clean_interval_ranges.1.1,
-                                template.name
-                            );
-                        }
-                    }
-                }
-            }
-        }
-
-        if let Some(integrations) = &self.integrations {
-            if integrations.len() > limits.integration.count as usize {
-                bail!(
-                    "integration count {} greater than limit {}",
-                    integrations.len(),
-                    limits.integration.count
-                );
-            }
-
-            for integration in integrations {
-                if let Some(timeout) = integration.timeout
-                    && timeout > limits.integration.max_timeout
-                {
-                    bail!(
-                        "integration timeout {} greater than limit {} for {}",
-                        timeout,
-                        limits.integration.max_timeout,
-                        integration.name,
-                    );
-                }
-            }
-        }
-
-        if let Some(actions) = &self.actions {
-            if actions.len() > limits.action.count as usize {
-                bail!(
-                    "action count {} greater than limit {}",
-                    actions.len(),
-                    limits.action.count
-                );
-            }
-
-            for action in actions {
-                if action.privileged == Some(true) {
-                    bail!("action {} is not under a privileged domain", action.name);
-                }
-
-                if let Some(timeout) = action.timeout
-                    && timeout > limits.action.max_timeout
-                {
-                    bail!(
-                        "action timeout {} greater than limit {} for {}",
-                        timeout,
-                        limits.action.max_timeout,
-                        action.name
-                    );
-                }
-            }
-        }
-
-        if let Some(storage_size) = self.storage_size
-            && storage_size > limits.storage.max_app_storage
-        {
-            bail!("storage size is greater than limit");
-        }
-
-        if let Some(content) = &self.content {
-            if content.definitions.len() > limits.storage.content.max_content_definitions as usize {
-                bail!(
-                    "content definition count {} greater than limit {}",
-                    content.definitions.len(),
-                    limits.storage.content.max_content_definitions
-                );
-            }
-
-            for content_def in &content.definitions {
-                if content_def.fields.len() > limits.storage.content.max_content_fields as usize {
-                    bail!(
-                        "content field count {} greater than limit {} for {}",
-                        content_def.fields.len(),
-                        limits.storage.content.max_content_fields,
-                        content_def.name,
-                    );
-                }
-
-                for field in &content_def.fields {
-                    if field.searchable == Some(true) && !limits.storage.content.search_enabled {
-                        bail!(
-                            "content field cannot be 'searchable' for field {} on definition {}",
-                            field.name,
-                            content_def.name,
-                        );
-                    }
-                }
-            }
-        }
-
-        if let Some(models) = &self.models {
-            if models.len() > limits.storage.model.max_model_definitions as usize {
-                bail!(
-                    "model definition count {} greater than limit {}",
-                    models.len(),
-                    limits.storage.model.max_model_definitions
-                );
-            }
-
-            for model in models {
-                if model.fields.len() > limits.storage.model.max_model_fields as usize {
-                    bail!(
-                        "model field count {} greater than limit {} for {}",
-                        model.fields.len(),
-                        limits.storage.content.max_content_fields,
-                        model.name,
-                    );
-                }
-
-                for field in &model.fields {
-                    if field.searchable == Some(true) && !limits.storage.content.search_enabled {
-                        bail!(
-                            "content field cannot be 'searchable' for field {} on definition {}",
-                            field.name,
-                            model.name,
-                        );
-                    }
-                }
-            }
-        }
-
-        if let Some(secrets) = &self.secrets
-            && secrets.len() > limits.storage.secrets.max_count as usize
-        {
-            bail!(
-                "secrets len {} exceeds max count limit {}",
-                secrets.len(),
-                limits.storage.secrets.max_count
-            );
-        }
-
-        Ok(())
+        check_config_against_limits(self, limits, privileged_domains)
     }
 
     pub fn exec_lifecycle_script(

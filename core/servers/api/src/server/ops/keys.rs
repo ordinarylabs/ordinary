@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::server::{APPLICATION, Server};
+use crate::server::Server;
+use crate::server::openapi::APPLICATION;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -43,7 +44,7 @@ pub async fn dh_public_key(
     let span = span.in_scope(|| tracing::info_span!("public"));
 
     async {
-        let account = match crate::server::check_ordinary_auth(&state, &headers, 0, &domain) {
+        let account = match crate::server::auth::check(&state, &headers, 0, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
