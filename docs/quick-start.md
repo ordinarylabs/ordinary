@@ -52,8 +52,8 @@ brew install ordinary
 
 ## Install Components
 
-If you do not already have Rust installed, you will need to run `ordinary doctor --fix rust` or install
-it [here](https://rust-lang.org/tools/install/);
+**IMPORTANT:** If you do not already have Rust installed, you will need to run `ordinary doctor --fix rust` or install
+it [here](https://rust-lang.org/tools/install/); you will also need to install the WebAssembly tooling in order to build your templates and actions:
 
 ```sh
 ordinary doctor --fix wasm,wasm-opt,exiftool -v
