@@ -203,6 +203,7 @@ async fn run_custom(
                                             &redacted_hash,
                                             start,
                                             res.headers(),
+                                            res.version(),
                                         );
                                     });
 

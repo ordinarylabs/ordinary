@@ -8,6 +8,7 @@ use crate::{
 };
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{HeaderMap, HeaderValue, header};
+use hyper::Version;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Instant;
@@ -18,6 +19,7 @@ pub fn log_response(
     redacted_hash: &Arc<Option<WrappedRedactedHashingAlg>>,
     start: Instant,
     headers: &HeaderMap,
+    version: Version,
 ) {
     let hd = log_headers.then_some(HeadersDebug(headers, redacted_hash.clone()));
 
@@ -29,11 +31,11 @@ pub fn log_response(
     let latency = LatencyDisplay(start.elapsed().as_nanos() as f64);
 
     if status >= 500 {
-        tracing::error!(status, headers, %latency, "res");
+        tracing::error!(version = ?version, status, headers, %latency, "res");
     } else if status >= 400 {
-        tracing::warn!(status, headers, %latency, "res");
+        tracing::warn!(version = ?version, status, headers, %latency, "res");
     } else {
-        tracing::info!(status, headers, %latency, "res");
+        tracing::info!(version = ?version, status, headers, %latency, "res");
     }
 }
 

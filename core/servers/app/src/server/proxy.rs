@@ -235,7 +235,7 @@ pub fn setup_services(
                     proxy_service,
                     state,
                     server_span,
-                    domain,
+                    config.domain.clone(),
                     log_headers,
                     log_ips,
                     redacted_hash,
@@ -317,7 +317,6 @@ async fn send_proxy_req(
         let headers = log_headers.then_some(tracing::field::debug(&hd));
 
         tracing::info!(
-            version = ?req.version(),
             method = %req.method(),
             headers,
             "req"
@@ -327,7 +326,14 @@ async fn send_proxy_req(
     match state.reqwest_client.execute(req).await {
         Ok(res) => {
             let status = res.status().as_u16();
-            log_response(status, log_headers, &redacted_hash, start, res.headers());
+            log_response(
+                status,
+                log_headers,
+                &redacted_hash,
+                start,
+                res.headers(),
+                res.version(),
+            );
 
             get_response_for_forwarded(via_domain, res).into_response()
         }

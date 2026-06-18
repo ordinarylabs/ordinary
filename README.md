@@ -143,7 +143,7 @@ real, human, people.
 
 ## Social
 
-- Mastodon: <a rel="me" href="https://mastodon.world/@ordinary">@ordinary</a>
+- Mastodon: <a rel="me" href="https://ordinary.so/@ordinary">@ordinary</a>
 
 ## License
 
