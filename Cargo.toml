@@ -15,7 +15,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.8.2"
+version = "0.8.4"
 license = "AGPL-3.0-only"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -26,33 +26,33 @@ rust-version = "1.96.0"
 
 [workspace.dependencies]
 # internal
-ordinary-types = { path = "core/shared/types", version = "0.8.2" }
-ordinary-config = { path = "core/shared/config", version = "0.8.2" }
+ordinary-types = { path = "core/shared/types", version = "0.8.4" }
+ordinary-config = { path = "core/shared/config", version = "0.8.4" }
 
-ordinary-app = { path = "core/servers/app", version = "0.8.2" }
-ordinary-api = { path = "core/servers/api", version = "0.8.2", default-features = false }
+ordinary-app = { path = "core/servers/app", version = "0.8.4" }
+ordinary-api = { path = "core/servers/api", version = "0.8.4", default-features = false }
 
-ordinary-auth = { path = "core/services/auth", version = "0.8.2", default-features = false }
-ordinary-storage = { path = "core/services/storage", version = "0.8.2" }
-ordinary-action = { path = "core/services/action", version = "0.8.2" }
-ordinary-template = { path = "core/services/template", version = "0.8.2" }
-ordinary-integration = { path = "core/services/integration", version = "0.8.2" }
-ordinary-monitor = { path = "core/services/monitor", version = "0.8.2", default-features = false }
+ordinary-auth = { path = "core/services/auth", version = "0.8.4", default-features = false }
+ordinary-storage = { path = "core/services/storage", version = "0.8.4" }
+ordinary-action = { path = "core/services/action", version = "0.8.4" }
+ordinary-template = { path = "core/services/template", version = "0.8.4" }
+ordinary-integration = { path = "core/services/integration", version = "0.8.4" }
+ordinary-monitor = { path = "core/services/monitor", version = "0.8.4", default-features = false }
 
-ordinary-build = { path = "core/tools/build", version = "0.8.2" }
-ordinary-doctor = { path = "core/tools/doctor", version = "0.8.2" }
-ordinary-download = { path = "core/tools/download", version = "0.8.2" }
-ordinary-modify = { path = "core/tools/modify", version = "0.8.2" }
+ordinary-build = { path = "core/tools/build", version = "0.8.4" }
+ordinary-doctor = { path = "core/tools/doctor", version = "0.8.4" }
+ordinary-download = { path = "core/tools/download", version = "0.8.4" }
+ordinary-modify = { path = "core/tools/modify", version = "0.8.4" }
 
-ordinary-utils = { path = "core/shared/utils", version = "0.8.2" }
-ordinary-assets = { path = "core/shared/assets", version = "0.8.2" }
+ordinary-utils = { path = "core/shared/utils", version = "0.8.4" }
+ordinary-assets = { path = "core/shared/assets", version = "0.8.4" }
 
-ordinaryd = { path = "core/apps/daemon", version = "0.8.2" }
+ordinaryd = { path = "core/apps/daemon", version = "0.8.4" }
 
 # external
 base64 = "0.22.1"
 blake2 = "0.10.6"
-bytes = { version = "1.11.1", features = ["serde"] }
+bytes = { version = "1.12.0", features = ["serde"] }
 bytesize = "2.4.0"
 chacha20poly1305 = "0.10.1"
 saferlmdb = "0.9.35"
@@ -129,19 +129,19 @@ rand = "0.10.1"
 page_size = "0.6.0"
 http = "1.4.2"
 valuable = "0.1.1"
-criterion = "0.8.2"
+criterion = "0.8.4"
 utoipa = "5.5.0"
-getrandom = { version = "0.4.2", features = ["sys_rng"] }
+getrandom = { version = "0.4.3", features = ["sys_rng"] }
 hickory-resolver = "0.26.1"
 totp-rs = "5.7.1"
 wasm-bindgen = "0.2.125"
 wasm-bindgen-cli = "0.2.125"
-swc_html_minifier = "55.0.0"
+swc_html_minifier = "56.0.0"
 swc_html_parser = "23.0.0"
-swc_common = "23.0.1"
+swc_common = "23.0.2"
 swc_html_codegen = "24.0.0"
-swc_ecma_minifier = "55.0.2"
-swc = "66.1.0"
+swc_ecma_minifier = "56.0.0"
+swc = "68.0.0"
 swc_html_ast = "23.0.0"
 lightningcss = "1.0.0-alpha.71"
 anyhow = "1.0.102"

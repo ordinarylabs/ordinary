@@ -23,29 +23,32 @@ pub(crate) async fn start(
         bail!("failed to get shared runtime");
     };
 
-    Box::pin(async {
-        // todo: sleep this for 2 seconds or something to wait for the server to get started up
+    Box::pin(
+        async {
+            // todo: sleep this for 2 seconds or something to wait for the server to get started up
 
-        let mut servers = state_clone.servers.write().await;
+            let mut servers = state_clone.servers.write().await;
 
-        for entry in fs::read_dir(apps_dir)?.flatten() {
-            if let Ok(mut dir) = entry.path().read_dir() && dir.next().is_none() {
-                tracing::warn!(domain = %entry.file_name().display(), "not setup");
-                continue;
-            }
+            for entry in fs::read_dir(apps_dir)?.flatten() {
+                let path = entry.path();
 
-            let config_path = entry.path().join("ordinary.json");
-            let killed_path = entry.path().join("killed");
+                if let Ok(mut dir) = path.read_dir()
+                    && dir.next().is_none()
+                {
+                    tracing::warn!(domain = %entry.file_name().display(), "not setup");
+                    continue;
+                }
 
-            match fs::read(&config_path) {
-                Ok(mut config_bytes) => match simd_json::from_slice::<OrdinaryConfig>(&mut config_bytes[..]) {
+                let config_path = path.join("ordinary.json");
+                let killed_path = path.join("killed");
+
+                match OrdinaryConfig::get(path) {
                     Ok(config) => {
                         let domain = config.domain.clone();
 
                         if state.stored_logs
                             && let Some(monitor) = &*state.monitor
-                            && let Err(err) = monitor
-                            .add(
+                            && let Err(err) = monitor.add(
                                 config.domain.as_str(),
                                 &config.cnames.clone().unwrap_or_default(),
                             )
@@ -53,11 +56,16 @@ pub(crate) async fn start(
                             tracing::error!(%err, "failed to add domain to log manager");
                         }
 
-                        let app_span = Some(state.server_span.clone().in_scope(|| {
-                            tracing::info_span!("app", domain = %domain)
-                        }));
+                        let app_span = Some(
+                            state
+                                .server_span
+                                .clone()
+                                .in_scope(|| tracing::info_span!("app", domain = %domain)),
+                        );
 
-                        match ops::app::dbs(&state_clone, &config, &entry.path(), app_span.clone()).await {
+                        match ops::app::dbs(&state_clone, &config, &entry.path(), app_span.clone())
+                            .await
+                        {
                             Ok((auth, storage)) => {
                                 match ops::app::start(
                                     &state_clone,
@@ -67,20 +75,32 @@ pub(crate) async fn start(
                                     state_clone
                                         .provision_mode
                                         .as_ref()
-                                        .unwrap_or(&ProvisionMode::Localhost).clone(),
+                                        .unwrap_or(&ProvisionMode::Localhost)
+                                        .clone(),
                                     entry.path().join("certs"),
                                     shared_rt.clone(),
                                     app_span.clone(),
-                                ).await {
-                                    Ok((ports_res, app, terminate_tx, terminate_rx, stream_tx, configs)) => {
+                                )
+                                .await
+                                {
+                                    Ok((
+                                        ports_res,
+                                        app,
+                                        terminate_tx,
+                                        terminate_rx,
+                                        stream_tx,
+                                        configs,
+                                    )) => {
                                         for (domain, router) in &*app.proxies {
                                             servers.insert(
                                                 domain.clone(),
-                                                Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
-                                                    service: router.0.clone(),
-                                                    terminate_rx: terminate_rx.clone(),
-                                                    configs: configs.clone(),
-                                                })),
+                                                Server::Proxy(Arc::new(
+                                                    WrappedOrdinaryProxyServer {
+                                                        service: router.0.clone(),
+                                                        terminate_rx: terminate_rx.clone(),
+                                                        configs: configs.clone(),
+                                                    },
+                                                )),
                                             );
                                         }
 
@@ -103,17 +123,20 @@ pub(crate) async fn start(
                                             }
                                         }
 
-                                        servers.insert(
-                                            domain,
-                                            Server::App(app),
-                                        );
+                                        servers.insert(domain, Server::App(app));
 
-                                        if killed_path.exists() && let Some(app_span) = app_span {
+                                        if killed_path.exists()
+                                            && let Some(app_span) = app_span
+                                        {
                                             async {
-                                                if let Ok(since) = tokio::fs::read_to_string(killed_path).await {
+                                                if let Ok(since) =
+                                                    tokio::fs::read_to_string(killed_path).await
+                                                {
                                                     tracing::info!(%since, "killed");
                                                 }
-                                            }.instrument(app_span).await;
+                                            }
+                                            .instrument(app_span)
+                                            .await;
                                         }
                                     }
                                     Err(err) => {
@@ -135,27 +158,21 @@ pub(crate) async fn start(
                         }
                     }
                     Err(err) => {
-                        if let Some(path_str) = config_path.to_str() {
-                            tracing::error!(%err, path = path_str, "failed to parse config file");
-                        } else {
-                            tracing::error!(%err, "failed to parse config file");
-                        }
-                    }
-                },
-                Err(err) => {
-                    if !entry.path().join("erased").exists() {
-                        if let Some(path_str) = config_path.to_str() {
-                            tracing::warn!(%err, path = path_str, "failed to read config file");
-                        } else {
-                            tracing::warn!(%err, "failed to read config file");
+                        if !entry.path().join("erased").exists() {
+                            if let Some(path_str) = config_path.to_str() {
+                                tracing::warn!(%err, path = path_str, "failed to read config file");
+                            } else {
+                                tracing::warn!(%err, "failed to read config file");
+                            }
                         }
                     }
                 }
             }
+
+            drop(servers);
+            anyhow::Ok(())
         }
-
-        drop(servers);
-        anyhow::Ok(())
-
-    }.instrument(server_span.clone())).await
+        .instrument(server_span.clone()),
+    )
+    .await
 }

@@ -38,6 +38,7 @@ tracing.workspace = true
 regex.workspace = true
 flexbuffers.workspace = true
 url.workspace = true
+simd-json.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

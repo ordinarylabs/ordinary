@@ -743,7 +743,7 @@ checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
 
 [[package]]
 name = "litemap"
-version = "0.8.2"
+version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92daf443525c4cce67b150400bc2316076100ce0b3686209eb8cf3c31612e6f0"
 
@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-auth"
-version = "0.8.2"
+version = "0.8.4"
 dependencies = [
     "anyhow",
     "argon2",
@@ -840,7 +840,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-config"
-version = "0.8.2"
+version = "0.8.4"
 dependencies = [
     "anyhow",
     "arrayvec",
@@ -857,7 +857,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-types"
-version = "0.8.2"
+version = "0.8.4"
 dependencies = [
     "anyhow",
     "bytes",
@@ -904,7 +904,7 @@ dependencies = [
 
 [[package]]
 name = "poly1305"
-version = "0.8.2"
+version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8159bd90725d2df49889a078b54f4f79e87f1f8a8444194cdca81d38f5393abf"
 dependencies = [
@@ -1208,7 +1208,7 @@ dependencies = [
 
 [[package]]
 name = "tinystr"
-version = "0.8.3"
+version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c8323304221c2a851516f22236c5722a72eaa19749016521d6dff0824447d96d"
 dependencies = [
@@ -1613,7 +1613,7 @@ dependencies = [
 
 [[package]]
 name = "yoke"
-version = "0.8.2"
+version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "abe8c5fda708d9ca3df187cae8bfb9ceda00dd96231bed36e445a1a48e66f9ca"
 dependencies = [
@@ -1624,7 +1624,7 @@ dependencies = [
 
 [[package]]
 name = "yoke-derive"
-version = "0.8.2"
+version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "de844c262c8848816172cef550288e7dc6c7b7814b4ee56b3e1553f275f1858e"
 dependencies = [

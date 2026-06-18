@@ -2838,11 +2838,12 @@ pub struct OrdinaryConfig {
 
 impl OrdinaryConfig {
     /// gets ordinary.json from project path and deserializes to struct.
-    pub fn get(proj_path: &str) -> anyhow::Result<OrdinaryConfig> {
-        let path = Path::new(proj_path).join("ordinary.json");
-        let config_json = fs_err::read_to_string(&path)?;
+    pub fn get(proj_path: impl AsRef<Path>) -> anyhow::Result<OrdinaryConfig> {
+        let path = proj_path.as_ref().join("ordinary.json");
+        // todo: switch to async
+        let mut config_json = std::fs::read(&path)?;
 
-        let mut config = match serde_json::from_str::<OrdinaryConfig>(config_json.as_str()) {
+        let mut config = match simd_json::from_slice::<OrdinaryConfig>(&mut config_json) {
             Ok(config) => config,
             Err(err) => bail!("{}: {err}", path.display()),
         };
