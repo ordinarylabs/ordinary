@@ -71,6 +71,8 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 
 - CLI: [`ordinary`](core/apps/cli/docs/cli-reference.md)
 - API & Application Servers: [`ordinaryd`](core/apps/daemon/docs/cli-reference.md)
+- Configuration: [`ordinary.json`](core/shared/config/docs/config-reference.md)
+- Quick Start: [`quick-start.md`](docs/quick-start.md)
 
 ## Getting Started
 
