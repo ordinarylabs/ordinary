@@ -29,6 +29,11 @@ pub(crate) async fn start(
         let mut servers = state_clone.servers.write().await;
 
         for entry in fs::read_dir(apps_dir)?.flatten() {
+            if let Ok(mut dir) = entry.path().read_dir() && dir.next().is_none() {
+                tracing::warn!(domain = %entry.file_name().display(), "not setup");
+                continue;
+            }
+
             let config_path = entry.path().join("ordinary.json");
             let killed_path = entry.path().join("killed");
 

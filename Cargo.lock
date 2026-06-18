@@ -5488,6 +5488,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.0",
  "simd-json",
+ "sync_wrapper",
  "time",
  "tokio",
  "tokio-rustls",

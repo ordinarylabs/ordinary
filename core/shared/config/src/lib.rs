@@ -2570,10 +2570,13 @@ pub enum MiddlewareMechanism {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum MiddlewareValidationRule {
     /// if any of the rules included pass it is valid.
+    #[cfg_attr(feature = "utoipa", schema(no_recursion))]
     Any(Vec<Box<MiddlewareValidationRule>>),
     /// only if all the rules pass is it valid.
+    #[cfg_attr(feature = "utoipa", schema(no_recursion))]
     All(Vec<Box<MiddlewareValidationRule>>),
     /// if the rule is not true then it is valid.
+    #[cfg_attr(feature = "utoipa", schema(no_recursion))]
     Not(Box<MiddlewareValidationRule>),
 
     /// status code that will allow the

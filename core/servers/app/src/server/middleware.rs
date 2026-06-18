@@ -206,7 +206,7 @@ async fn run_custom(
                                         );
                                     });
 
-                                    if !check_valid(middleware, &span, rule, status, false) {
+                                    if !check_valid(&span, rule, status, false) {
                                         return get_response_for_forwarded(
                                             via_domain.as_str(),
                                             res,
@@ -233,18 +233,12 @@ async fn run_custom(
     next.run(req).await
 }
 
-fn check_valid(
-    middleware: &MiddlewareConfig,
-    span: &Span,
-    rule: &MiddlewareValidationRule,
-    status: u16,
-    is_not: bool,
-) -> bool {
+fn check_valid(span: &Span, rule: &MiddlewareValidationRule, status: u16, is_not: bool) -> bool {
     match rule {
         // combinators
         MiddlewareValidationRule::Any(rules) => {
             for rule in rules {
-                if check_valid(middleware, span, rule, status, is_not) {
+                if check_valid(span, rule, status, is_not) {
                     return true;
                 }
             }
@@ -253,7 +247,7 @@ fn check_valid(
             let mut is_valid = true;
 
             for rule in rules {
-                if !check_valid(middleware, span, rule, status, is_not) {
+                if !check_valid(span, rule, status, is_not) {
                     is_valid = false;
                 }
             }
@@ -261,7 +255,7 @@ fn check_valid(
             return is_valid;
         }
         MiddlewareValidationRule::Not(rule) => {
-            if !check_valid(middleware, span, rule, status, true) {
+            if !check_valid(span, rule, status, true) {
                 return false;
             }
         }
@@ -276,21 +270,11 @@ fn check_valid(
 
             if is_valid {
                 span.in_scope(|| {
-                    tracing::info!(
-                        mdw.name = %middleware.name,
-                        res.status = status,
-                        rule.status = code,
-                        "valid"
-                    );
+                    tracing::info!(res.status = status, rule.status = code, "valid");
                 });
             } else {
                 span.in_scope(|| {
-                    tracing::warn!(
-                        mdw.name = %middleware.name,
-                        res.status = status,
-                        rule.status = code,
-                        "invalid"
-                    );
+                    tracing::warn!(res.status = status, rule.status = code, "invalid");
                 });
 
                 return false;

@@ -6,7 +6,7 @@ use crate::server::{OrdinaryAppRouter, OrdinaryAppServerState};
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{Method, StatusCode, Uri};
+use axum::http::{Method, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::any;
 use hashbrown::HashMap;
@@ -274,34 +274,27 @@ async fn send_proxy_req(
     let start = Instant::now();
 
     let via_domain = api_domain.unwrap_or(proxy_domain);
-
+    let method = req.method().clone();
     let headers = get_request_headers_for_forward(&req, forwarded_by, forwarded_proto, via_domain);
 
-    let method = req.method().clone();
-
-    let req = if matches!(method, Method::POST | Method::PUT | Method::PATCH) {
-        let mut req = req.map(|body| reqwest::Body::wrap_stream(body.into_data_stream()));
-        match uri.parse::<Uri>() {
-            Ok(uri) => {
-                *req.uri_mut() = uri;
-            }
-            Err(err) => {
-                tracing::error!(%err);
-                return StatusCode::BAD_REQUEST.into_response();
-            }
-        }
-
-        *req.method_mut() = method;
-        *req.headers_mut() = headers;
-
-        reqwest::Request::try_from(req)
-    } else {
+    let req = {
         match uri.parse::<Url>() {
             Ok(uri) => {
-                let mut req = reqwest::Request::new(method, uri);
-                *req.headers_mut() = headers;
+                if matches!(method, Method::POST | Method::PUT | Method::PATCH) {
+                    let mut out_req = reqwest::Request::new(method, uri);
 
-                Ok(req)
+                    *out_req.body_mut() = Some(reqwest::Body::wrap_stream(
+                        sync_wrapper::SyncStream::new(req.into_body().into_data_stream()),
+                    ));
+                    *out_req.headers_mut() = headers;
+
+                    out_req
+                } else {
+                    let mut out_req = reqwest::Request::new(method, uri);
+                    *out_req.headers_mut() = headers;
+
+                    out_req
+                }
             }
             Err(err) => {
                 tracing::error!(%err);
@@ -310,38 +303,28 @@ async fn send_proxy_req(
         }
     };
 
-    let res = match req {
-        Ok(req) => {
-            Span::current().record("host", req.url().host().map(tracing::field::display));
-            Span::current().record("port", req.url().port().map(tracing::field::display));
-            Span::current().record("path", tracing::field::display(req.url().path()));
-            Span::current().record("query", req.url().query().map(tracing::field::display));
+    Span::current().record("host", req.url().host().map(tracing::field::display));
+    Span::current().record("port", req.url().port().map(tracing::field::display));
+    Span::current().record("path", tracing::field::display(req.url().path()));
+    Span::current().record("query", req.url().query().map(tracing::field::display));
 
-            {
-                let hd = log_headers.then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
+    {
+        let hd = log_headers.then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
 
-                #[cfg(tracing_unstable)]
-                let headers = log_headers.then_some(tracing::field::valuable(&hd));
-                #[cfg(not(tracing_unstable))]
-                let headers = log_headers.then_some(tracing::field::debug(&hd));
+        #[cfg(tracing_unstable)]
+        let headers = log_headers.then_some(tracing::field::valuable(&hd));
+        #[cfg(not(tracing_unstable))]
+        let headers = log_headers.then_some(tracing::field::debug(&hd));
 
-                tracing::info!(
-                    version = ?req.version(),
-                    method = %req.method(),
-                    headers,
-                    "req"
-                );
-            }
+        tracing::info!(
+            version = ?req.version(),
+            method = %req.method(),
+            headers,
+            "req"
+        );
+    }
 
-            state.reqwest_client.execute(req).await
-        }
-        Err(err) => {
-            tracing::error!(%err);
-            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-        }
-    };
-
-    match res {
+    match state.reqwest_client.execute(req).await {
         Ok(res) => {
             let status = res.status().as_u16();
             log_response(status, log_headers, &redacted_hash, start, res.headers());

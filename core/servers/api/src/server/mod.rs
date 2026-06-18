@@ -342,6 +342,8 @@ impl OrdinaryApiServer {
         P: AsRef<Path> + std::clone::Clone,
         F: Future<Output = ()> + Send + 'static,
     {
+        tracing::debug!("start API server");
+
         start(
             self,
             server_span,

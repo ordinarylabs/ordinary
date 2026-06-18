@@ -96,6 +96,7 @@ where
     let mode_clone = mode.clone();
 
     let state = start_span.in_scope(|| {
+        tracing::debug!("initializing API server state");
         Arc::new(OrdinaryApiServerState {
             domain: server.config.domain.clone(),
             app_domains: Arc::new(server.config.limits.app_domains.clone()),
@@ -139,6 +140,7 @@ where
         })
     });
 
+    tracing::debug!("initializing shared cache header values");
     let redacted_hash = if let Some(redacted_hash) = redacted_hash {
         Arc::new(Some(WrappedRedactedHashingAlg(redacted_hash)))
     } else {
@@ -152,6 +154,7 @@ where
     let last_modified_string = last_modified.format(&GMT_FORMAT)?;
     let last_modified_header = HeaderValue::from_str(last_modified_string.as_str())?;
 
+    tracing::debug!("building shared cache layers");
     let ordinaryd_resource_layers = ServiceBuilder::new()
         .layer(axum::middleware::from_fn(
             move |req_headers: HeaderMap, request: axum::extract::Request, next: Next| {
@@ -189,6 +192,8 @@ where
     let mut service = Router::new();
 
     if swagger {
+        tracing::debug!("initializing Swagger docs");
+
         // todo: rapidoc
         // todo: scalar
         // todo: redoc
@@ -211,6 +216,8 @@ where
     }
 
     if swagger || openapi {
+        tracing::debug!("initializing OpenAPI docs");
+
         let api = ApiDoc::openapi().to_json()?;
 
         service = service.route(
@@ -226,6 +233,7 @@ where
         );
     }
 
+    tracing::debug!("setting up base service");
     let service = service
         // healthcheck
         .route("/healthz", get(ops::builtins::health))
@@ -350,6 +358,7 @@ where
         .route("/v1/models/items", get(ops::models::items_list))
         .fallback(|| async { StatusCode::NOT_FOUND });
 
+    tracing::debug!("applying common middleware");
     let mut service = apply_common_middleware(
         service,
         &state,
@@ -388,6 +397,7 @@ where
         let local_addr = listener.local_addr()?;
         let state_clone = state.clone();
 
+        tracing::debug!("spawning redirect server");
         tokio::spawn(async move {
             use axum::extract::State;
 
@@ -463,6 +473,7 @@ where
                 );
             });
 
+            tracing::debug!("starting apps");
             crate::server::apps::start(&server.apps_dir, &span, &state).await?;
 
             axum::serve(
@@ -524,6 +535,7 @@ where
                         );
                     });
 
+                    tracing::debug!("starting apps");
                     crate::server::apps::start(&server.apps_dir, &span, &state).await?;
 
                     loop {
@@ -638,6 +650,7 @@ where
                         )
                     });
 
+                    tracing::debug!("starting apps");
                     crate::server::apps::start(&server.apps_dir, &span, &state).await?;
                     ordinary_utils::acme_task(
                         acme_span.clone(),
