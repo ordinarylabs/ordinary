@@ -185,7 +185,6 @@ async fn run_custom(
                                 let headers = log_headers.then_some(tracing::field::debug(&hd));
 
                                 tracing::info!(
-                                    version = ?out_req.version(),
                                     method = %out_req.method(),
                                     headers,
                                     "req"
