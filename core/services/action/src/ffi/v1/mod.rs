@@ -1320,7 +1320,7 @@ pub fn call(
                                     item.end_vector();
 
                                     return integration_span.in_scope(|| {
-                                        match integration.invoke(builder.view()) {
+                                        match integration.invoke_blocking(builder.view()) {
                                             Ok(val) => {
                                                 let val = match action.config.ffi.serialization {
                                                     ActionFfiSerialization::FlexBufferVector => val,

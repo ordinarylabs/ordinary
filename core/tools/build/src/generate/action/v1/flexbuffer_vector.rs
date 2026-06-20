@@ -24,7 +24,6 @@ use bytes::Bytes;
 use std::error::Error;
 use serde::{Serialize, Deserialize};
 
-#[link(wasm_import_module = "env")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn alloc(len: usize) -> *mut u8 {
     let mut buf: Vec<u8> = Vec::with_capacity(len);
@@ -812,6 +811,8 @@ unsafe extern "C" {
                 (struct_name, fill)
             } else if let Some(accessor) = action_config.accepts.to_flexbuffer_accessor() {
                 (accepts_type_name, format!("args{accessor}.into()"))
+            } else if let Kind::Void = action_config.accepts {
+                (accepts_type_name, "()".into())
             } else {
                 (accepts_type_name, "INVALID_ACCESSOR".into())
             };

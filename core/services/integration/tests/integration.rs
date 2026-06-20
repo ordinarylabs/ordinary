@@ -78,7 +78,7 @@ async fn integration() -> Result<(), Box<dyn std::error::Error>> {
 
     send_builder_vec.end_vector();
 
-    integration.invoke(send_builder.view())?;
+    integration.invoke(send_builder.view()).await?;
 
     Ok(())
 }

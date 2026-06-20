@@ -6,7 +6,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use anyhow::anyhow;
+use anyhow::bail;
 use bytes::Bytes;
 use ordinary_config::{IntegrationConfig, IntegrationProtocol, Secret};
 use ordinary_storage::Storage;
@@ -14,13 +14,19 @@ use ordinary_types::{
     Kind, flexbuffer_reader_to_json, flexbuffer_reader_to_path_component,
     flexbuffer_reader_to_string, json_to_flexbuffer_vec,
 };
+use ordinary_utils::SERVER;
+use reqwest::redirect::Policy;
 use std::{collections::BTreeMap, sync::Arc};
+use tokio::runtime::Handle;
 use tracing::instrument;
-use ureq::Body;
+
 // for gRPC: https://docs.rs/protobuf/latest/protobuf/reflect/
 
 #[derive(Clone)]
 pub struct Integration {
+    client: reqwest::Client,
+    sender: crossbeam_channel::Sender<(Bytes, oneshot::Sender<Bytes>)>,
+
     pub config: IntegrationConfig,
 }
 
@@ -61,13 +67,64 @@ impl Integration {
             }
         }
 
-        Ok(Integration {
+        let rt = Handle::try_current()?;
+
+        let client = reqwest::Client::builder()
+            .use_rustls_tls()
+            .brotli(true)
+            .zstd(true)
+            .deflate(true)
+            .gzip(true)
+            .redirect(Policy::none())
+            .user_agent(SERVER)
+            .build()?;
+
+        let (sender, receiver) = crossbeam_channel::bounded(128_000);
+
+        let integration = Integration {
+            client,
+            sender,
+
             config: usable_config,
-        })
+        };
+
+        let integration_clone = Arc::new(integration.clone());
+
+        std::thread::spawn(move || {
+            while let Ok((payload, tx)) = receiver.recv() {
+                {
+                    let integration = integration_clone.clone();
+
+                    rt.spawn(async move {
+                        match integration.invoke(payload.as_ref()).await {
+                            Ok(res) => {
+                                if let Err(err) = tx.send(res) {
+                                    tracing::error!(%err);
+                                }
+                            }
+                            Err(err) => {
+                                tracing::error!(%err);
+                            }
+                        }
+                    });
+                }
+            }
+        });
+
+        Ok(integration)
+    }
+
+    pub fn invoke_blocking(&self, payload: &[u8]) -> anyhow::Result<Bytes> {
+        let (tx, rx) = oneshot::channel();
+
+        self.sender.send((Bytes::copy_from_slice(payload), tx))?;
+
+        let res = rx.recv()?;
+        Ok(res)
     }
 
     #[instrument(skip_all, fields(i, nm), err)]
-    pub fn invoke(&self, payload: &[u8]) -> anyhow::Result<Bytes> {
+    pub async fn invoke(&self, payload: &[u8]) -> anyhow::Result<Bytes> {
         tracing::Span::current().record("i", self.config.idx);
         tracing::Span::current().record("nm", tracing::field::display(&self.config.name));
 
@@ -130,7 +187,7 @@ impl Integration {
                     }
                 }
 
-                let mut res = Self::http(&endpoint, method, headers, body)?;
+                let res = self.http(&endpoint, method, headers, body).await?;
 
                 let mut builder =
                     flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
@@ -138,17 +195,17 @@ impl Integration {
 
                 match recv_encoding {
                     ordinary_config::IntegrationProtocolHttpEncoding::None => {
-                        builder_vec.push(flexbuffers::Blob(res.body_mut().read_to_vec()?.as_ref()));
+                        builder_vec.push(flexbuffers::Blob(res.bytes().await?.as_ref()));
                     }
                     ordinary_config::IntegrationProtocolHttpEncoding::Json => {
                         json_to_flexbuffer_vec(
                             &self.config.recv,
-                            &res.body_mut().read_json::<serde_json::Value>()?,
+                            &res.json().await?,
                             &mut builder_vec,
                         )?;
                     }
                     ordinary_config::IntegrationProtocolHttpEncoding::Text => {
-                        builder_vec.push(res.body_mut().read_to_string()?.as_str());
+                        builder_vec.push(res.text().await?.as_str());
                     }
                 }
 
@@ -164,72 +221,38 @@ impl Integration {
         }
     }
 
-    #[instrument(skip(body, headers), err)]
-    fn http(
+    #[instrument(skip(self, body, headers), err)]
+    async fn http(
+        &self,
         endpoint: &String,
         method: &String,
         headers: &Vec<(String, String)>,
         body: Bytes,
-    ) -> anyhow::Result<http::Response<Body>> {
-        // todo: switch back to reqwest when actions are async
-
-        match method.as_str() {
-            "GET" => {
-                let mut req = ureq::get(endpoint);
-
-                for (key, val) in headers {
-                    req = req.header(key, val);
-                }
-
-                let res = req.call()?;
-
-                Ok(res)
-            }
+    ) -> anyhow::Result<reqwest::Response> {
+        let mut req = match method.as_str() {
+            "GET" => self.client.get(endpoint),
             "POST" => {
-                let mut req = ureq::post(endpoint);
-
-                for (key, val) in headers {
-                    req = req.header(key, val);
-                }
-
-                let res = req.send(body.as_ref())?;
-
-                Ok(res)
+                let req = self.client.post(endpoint);
+                req.body(body)
             }
             "PUT" => {
-                let mut req = ureq::put(endpoint);
-
-                for (key, val) in headers {
-                    req = req.header(key, val);
-                }
-
-                let res = req.send(body.as_ref())?;
-
-                Ok(res)
+                let req = self.client.put(endpoint);
+                req.body(body)
             }
             "PATCH" => {
-                let mut req = ureq::patch(endpoint);
-
-                for (key, val) in headers {
-                    req = req.header(key, val);
-                }
-
-                let res = req.send(body.as_ref())?;
-
-                Ok(res)
+                let req = self.client.patch(endpoint);
+                req.body(body)
             }
-            "DELETE" => {
-                let mut req = ureq::delete(endpoint);
+            "DELETE" => self.client.delete(endpoint),
+            _ => bail!("invalid method"),
+        };
 
-                for (key, val) in headers {
-                    req = req.header(key, val);
-                }
-
-                let res = req.call()?;
-
-                Ok(res)
-            }
-            _ => Err(anyhow!("invalid method")),
+        for (key, val) in headers {
+            req = req.header(key.clone(), val);
         }
+
+        let res = req.send().await?;
+
+        Ok(res)
     }
 }

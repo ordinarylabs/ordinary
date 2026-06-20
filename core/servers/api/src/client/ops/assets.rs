@@ -252,7 +252,7 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
             .to_string();
 
         let access_token = api_client
-            .get_access(None, Some(correlation_id.clone()))
+            .get_access(Some(30), Some(correlation_id.clone()))
             .await?;
 
         let paths = Arc::clone(&paths);

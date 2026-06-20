@@ -284,7 +284,7 @@ pub async fn json(
     State(state): State<Arc<OrdinaryAppServerState>>,
     path: MatchedPath,
     headers: HeaderMap,
-    Json(json_body): Json<serde_json::Value>,
+    json_body: Option<Json<serde_json::Value>>,
 ) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
@@ -304,10 +304,22 @@ pub async fn json(
                 let mut builder = flexbuffers::Builder::new(&BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
 
-                if let Err(err) =
-                    json_to_flexbuffer_vec(&action.config.accepts, &json_body, &mut payload_vec)
-                {
-                    tracing::error!(%err);
+                if let Some(json_body) = json_body {
+                    if let Err(err) = json_to_flexbuffer_vec(
+                        &action.config.accepts,
+                        &json_body.0,
+                        &mut payload_vec,
+                    ) {
+                        tracing::error!(%err);
+                        return StatusCode::BAD_REQUEST.into_response();
+                    }
+                } else if let Kind::Void = action.config.accepts {
+                    payload_vec.push(());
+                } else {
+                    tracing::error!(
+                        "no body provided for accept kind {:?}",
+                        action.config.accepts
+                    );
                     return StatusCode::BAD_REQUEST.into_response();
                 }
 
