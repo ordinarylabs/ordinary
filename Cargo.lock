@@ -7715,9 +7715,9 @@ checksum = "171758edb47aa306a78dfa4ab9aeb5167405bd4e3dc2b64e88f6a84bbe98bd63"
 
 [[package]]
 name = "swc"
-version = "68.0.0"
+version = "69.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22bdef005a97567589aa12fce4aad16b88bc6c50568ec2d7254dc7b7d042173c"
+checksum = "efbfae6dd9aa885d4cccbab4a3c19d5a56319b36a666d09c2b78e60e137ef21f"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -8262,9 +8262,9 @@ dependencies = [
 
 [[package]]
 name = "swc_ecma_minifier"
-version = "56.0.0"
+version = "56.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fe9cf400126c4ab2f4d89260ed5e37531bc9fc9d51b630d63fb9c9111146efb"
+checksum = "474167531068dd939b72682fe63a255f39b47fa816c2b186afb51e81ea5ebe2a"
 dependencies = [
  "arrayvec",
  "bitflags 2.13.0",
@@ -8463,9 +8463,9 @@ dependencies = [
 
 [[package]]
 name = "swc_ecma_transforms_compat"
-version = "52.0.0"
+version = "52.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91cda1ebd53efb2e9ca8ab9ed4c7a606ab9d65d7f23fe44d72f50d4546ce4032"
+checksum = "d1c07c375ff397953a706aa33d96a0ac2de8089900d9fc745b92863d52dccf20"
 dependencies = [
  "indexmap 2.14.0",
  "par-core",
