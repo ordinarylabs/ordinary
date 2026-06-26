@@ -25,7 +25,7 @@ pub fn log_request(
         #[cfg(tracing_unstable)]
         let headers = log_headers.then_some(tracing::field::valuable(&hd));
         #[cfg(not(tracing_unstable))]
-        let headers = self.log_headers.then_some(tracing::field::debug(&hd));
+        let headers = log_headers.then_some(tracing::field::debug(&hd));
 
         tracing::info!(
             %method,

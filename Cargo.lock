@@ -5233,7 +5233,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5268,7 +5268,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-action"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5292,7 +5292,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-api"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "askama",
@@ -5350,7 +5350,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-app"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -5402,7 +5402,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-assets"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "askama",
  "ordinary-build",
@@ -5411,7 +5411,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-auth"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -5435,7 +5435,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-build"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5461,7 +5461,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-config"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -5481,7 +5481,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-doctor"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -5490,7 +5490,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-download"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "fs-err",
@@ -5503,7 +5503,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-integration"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5522,7 +5522,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-modify"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "fs-err",
@@ -5536,7 +5536,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-monitor"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "async-compression",
@@ -5564,7 +5564,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-obfuscation"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "rgp",
  "wasm-bindgen",
@@ -5572,7 +5572,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-storage"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -5597,7 +5597,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-studio"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "dotenv",
@@ -5624,7 +5624,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-template"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5647,7 +5647,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-types"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5663,7 +5663,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-utils"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "ahash 0.8.12",
  "anyhow",
@@ -5703,7 +5703,7 @@ dependencies = [
 
 [[package]]
 name = "ordinaryd"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "bytesize",
@@ -8656,9 +8656,9 @@ dependencies = [
 
 [[package]]
 name = "swc_ecma_transforms_optimization"
-version = "47.0.1"
+version = "47.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c21af428058d532ee9e0e7a3929a3abb82507f2b75258f652678be6ce436792"
+checksum = "47fd5093f01d7fa35dc2a84e2e2ec3d6cc04f886d2dcdbdb94cfce22c62d3d5b"
 dependencies = [
  "bytes-str",
  "dashmap 6.2.1",

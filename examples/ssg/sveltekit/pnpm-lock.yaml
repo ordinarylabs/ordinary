@@ -214,7 +214,7 @@ packages:
   '@tybys/wasm-util@0.10.2':
     resolution: {integrity: sha512-RoBvJ2X0wuKlWFIjrwffGw1IqZHKQqzIchKaadZZfnNpsAYp2mM0h36JtPCjNDAHGgYez/15uMBpfGwchhiMgg==}
 
-  '@types/cookie@0.9.0':
+  '@types/cookie@0.9.1':
     resolution: {integrity: sha512-4Kh9a6B2bQciAhf7FSuMRRkUWecJgJu9nPnx3yzpsfXX/c50REIqpHY4C82bXP90qrLtXtkDxTZosYO3UpOwlA==}
 
   '@types/estree@1.0.9':
@@ -240,7 +240,7 @@ packages:
     resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
     engines: {node: '>=6'}
 
-  cookie@0.9.0:
+  cookie@0.9.1:
     resolution: {integrity: sha512-U71cyTamuh1CRNCfpGY6to28lxvNwPG4Guz/EVjgf3Jmzv0vlDp1atT9eS5dDjMYHucpHbWns6Lwf3BKz6svdw==}
     engines: {node: '>= 0.6'}
 
@@ -277,7 +277,7 @@ packages:
 
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
-    engines: {node: ^8.16.0 || ^10.9.0 || >=11.0.0}
+    engines: {node: ^8.16.0 || ^10.9.1 || >=11.0.0}
     os: [darwin]
 
   is-reference@3.0.3:
@@ -595,9 +595,9 @@ snapshots:
       '@standard-schema/spec': 1.1.0
       '@sveltejs/acorn-typescript': 1.0.9(acorn@8.16.0)
       '@sveltejs/vite-plugin-svelte': 7.1.2(svelte@5.55.8)(vite@8.0.13)
-      '@types/cookie': 0.9.0
+      '@types/cookie': 0.9.1
       acorn: 8.16.0
-      cookie: 0.9.0
+      cookie: 0.9.1
       devalue: 5.8.1
       esm-env: 1.2.2
       kleur: 4.1.5
@@ -622,7 +622,7 @@ snapshots:
       tslib: 2.8.1
     optional: true
 
-  '@types/cookie@0.9.0': {}
+  '@types/cookie@0.9.1': {}
 
   '@types/estree@1.0.9': {}
 
@@ -636,7 +636,7 @@ snapshots:
 
   clsx@2.1.1: {}
 
-  cookie@0.9.0: {}
+  cookie@0.9.1: {}
 
   deepmerge@4.3.1: {}
 
