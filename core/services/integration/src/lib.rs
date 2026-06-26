@@ -25,8 +25,8 @@ use tracing::{Instrument, Span, instrument};
 use uuid::Uuid;
 // for gRPC: https://docs.rs/protobuf/latest/protobuf/reflect/
 
-/// header: { "ordinary-integration": "nm; i" }
-pub const ORDINARY_INTEGRATION: HeaderName = HeaderName::from_static("ordinary-integration");
+/// header: { "ordinary": "domain; service-type; nm; i" }
+pub const ORDINARY: HeaderName = HeaderName::from_static("ordinary");
 
 #[derive(Clone)]
 pub struct Integration {
@@ -49,6 +49,7 @@ impl Integration {
         secrets: &BTreeMap<String, &Secret>,
         log_headers: bool,
         redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
+        domain: &str,
     ) -> anyhow::Result<Integration> {
         Span::current().record("i", config.idx);
         Span::current().record("nm", tracing::field::display(&config.name));
@@ -101,7 +102,10 @@ impl Integration {
             redacted_hash,
 
             config: usable_config,
-            header: HeaderValue::from_str(&format!("{}; {}", config.name, config.idx))?,
+            header: HeaderValue::from_str(&format!(
+                "{domain}; int; {}; {}",
+                config.name, config.idx
+            ))?,
         };
 
         let integration_clone = Arc::new(integration.clone());
@@ -276,7 +280,7 @@ impl Integration {
 
         req = req.header(X_CORRELATION_ID, cid.to_string());
         req = req.header(USER_AGENT, SERVER);
-        req = req.header(ORDINARY_INTEGRATION, self.header.clone());
+        req = req.header(ORDINARY, self.header.clone());
 
         for (key, val) in headers {
             req = req.header(key.clone(), val);

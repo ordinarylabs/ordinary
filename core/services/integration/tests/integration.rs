@@ -69,6 +69,7 @@ async fn integration() -> Result<(), Box<dyn std::error::Error>> {
         &BTreeMap::new(),
         false,
         Arc::new(None),
+        "example.com",
     )?;
 
     let mut send_builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);

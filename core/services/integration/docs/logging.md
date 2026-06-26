@@ -50,7 +50,7 @@ We can also see that our integration is itentifiable by a span name `int` with a
   "fld": {
     "headers": {
       "content-type": "application/json; charset=UTF-8",
-      "ordinary-integration": "test; 0",
+      "ordinary": "example.com; int; test_int; 0",
       "user-agent": "ordinaryd/0.9.1 (macOS)",
       "x-correlation-id": "140707fc-ee10-4590-9f7c-89a83488b71a",
       "x-request-id": "1d12e068-b04d-4dfd-b177-6abeb230d26b"

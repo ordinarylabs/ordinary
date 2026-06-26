@@ -337,17 +337,18 @@ impl OrdinaryAppServer {
             if let Some(mut integration_configs) = config.integrations.clone() {
                 integration_configs.sort_by_key(|a| a.idx);
 
-                for (i, config) in integration_configs.iter().enumerate() {
-                    if i != config.idx as usize {
+                for (i, integration_config) in integration_configs.iter().enumerate() {
+                    if i != integration_config.idx as usize {
                         tracing::error!("gap in or duplicate integration indexes");
                     }
 
                     if let Ok(integration) = Integration::new(
-                        config.clone(),
+                        integration_config.clone(),
                         storage.clone(),
                         &secrets,
                         log_headers,
                         redacted_hash.clone(),
+                        &config.domain,
                     ) {
                         integrations.push(integration);
                     }
