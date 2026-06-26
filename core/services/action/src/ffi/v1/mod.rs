@@ -15,6 +15,7 @@ use ordinary_storage::RefDepth;
 use parking_lot::Mutex;
 use std::sync::Arc;
 use tracing::Span;
+use uuid::Uuid;
 use wasi_common::{
     WasiCtx,
     sync::{WasiCtxBuilder, add_to_linker},
@@ -1287,6 +1288,8 @@ pub fn call(
         let allowed_integrations = action.allowed_integrations.clone();
         let integration_span = integration_span.expect("span not declared");
 
+        let cid = Uuid::new_v4();
+
         linker.func_wrap(
             "env",
             "host_integration",
@@ -1323,6 +1326,7 @@ pub fn call(
                                     return {
                                         match integration.invoke_blocking(
                                             builder.view(),
+                                            cid,
                                             integration_span.clone(),
                                         ) {
                                             Ok(val) => {

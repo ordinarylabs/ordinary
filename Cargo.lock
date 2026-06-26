@@ -5286,6 +5286,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "uuid",
  "wasi-common",
  "wasmtime",
 ]
@@ -5518,6 +5519,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]

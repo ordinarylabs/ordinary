@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::{
-    GMT_FORMAT, HeadersDebug, LatencyDisplay, SERVER, WrappedRedactedHashingAlg, X_REQUEST_ID,
-    X_VIA, get_host, get_http_version_str, response_for_panic,
+    GMT_FORMAT, HeadersDebug, LatencyDisplay, SERVER, WrappedRedactedHashingAlg, X_CORRELATION_ID,
+    X_REQUEST_ID, X_VIA, get_host, get_http_version_str, response_for_panic,
 };
 use ahash::AHasher;
 use axum::Router;
@@ -71,16 +71,20 @@ where
                 .layer(
                     TraceLayer::new_for_http()
                         .make_span_with(move |req: &axum::http::Request<_>| {
-                            let request_id = req
-                                .headers()
-                                .get(X_REQUEST_ID)
-                                .and_then(|rid| {
-                                    rid.to_str()
+                            let request_id = req.headers().get(X_REQUEST_ID).and_then(|rid| {
+                                rid.to_str()
+                                    .ok()
+                                    .and_then(|rid| Uuid::parse_str(rid).ok())
+                                    .map(tracing::field::display)
+                            });
+
+                            let correlation_id =
+                                req.headers().get(X_CORRELATION_ID).and_then(|cid| {
+                                    cid.to_str()
                                         .ok()
-                                        .and_then(|rid| Uuid::parse_str(rid).ok())
+                                        .and_then(|cid| Uuid::parse_str(cid).ok())
                                         .map(tracing::field::display)
-                                })
-                                .unwrap_or(tracing::field::display(Uuid::new_v4()));
+                                });
 
                             let host =
                                 get_host(req.headers(), req.uri()).map(tracing::field::display);
@@ -97,8 +101,9 @@ where
                                                 "app",
                                                 %domain,
                                                 host,
-                                                rid = %request_id,
                                                 ip,
+                                                rid = request_id,
+                                                cid = correlation_id,
                                                 path = %req.uri().path(),
                                                 query,
                                             )
@@ -108,8 +113,9 @@ where
                                             "app",
                                             %domain,
                                             host,
-                                            rid = %request_id,
                                             ip,
+                                            rid = request_id,
+                                            cid = correlation_id,
                                             path = %req.uri().path(),
                                             query,
                                         )
@@ -122,8 +128,9 @@ where
                                                 "proxy",
                                                 %domain,
                                                 host,
-                                                rid = %request_id,
                                                 ip,
+                                                rid = request_id,
+                                                cid = correlation_id,
                                                 path = %req.uri().path(),
                                                 query,
                                             )
@@ -133,8 +140,9 @@ where
                                             "proxy",
                                             %domain,
                                             host,
-                                            rid = %request_id,
                                             ip,
+                                            rid = request_id,
+                                            cid = correlation_id,
                                             path = %req.uri().path(),
                                             query,
                                         )
@@ -147,8 +155,9 @@ where
                                                 "api",
                                                 %domain,
                                                 host,
-                                                rid = %request_id,
                                                 ip,
+                                                rid = request_id,
+                                                cid = correlation_id,
                                                 path = %req.uri().path(),
                                                 query,
                                             )
@@ -158,8 +167,9 @@ where
                                             "api",
                                             %domain,
                                             host,
-                                            rid = %request_id,
                                             ip,
+                                            rid = request_id,
+                                            cid = correlation_id,
                                             path = %req.uri().path(),
                                             query,
                                         )
@@ -171,8 +181,9 @@ where
                                             tracing::info_span!(
                                                 "redirect",
                                                 host,
-                                                rid = %request_id,
                                                 ip,
+                                                rid = request_id,
+                                                cid = correlation_id,
                                                 path = %req.uri().path(),
                                                 query,
                                             )
@@ -181,8 +192,9 @@ where
                                         tracing::info_span!(
                                             "redirect",
                                             host,
-                                            rid = %request_id,
                                             ip,
+                                            rid = request_id,
+                                            cid = correlation_id,
                                             path = %req.uri().path(),
                                             query,
                                         )

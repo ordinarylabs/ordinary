@@ -17,6 +17,7 @@ use ordinary_storage::{
 };
 use ordinary_types::json_to_flexbuffer_vec;
 use std::{error::Error, path::Path, sync::Arc};
+use uuid::Uuid;
 use wasmtime::Engine;
 
 #[tokio::test]

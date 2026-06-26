@@ -17,15 +17,16 @@ We can also see that our integration is itentifiable by a span name `int` with a
 
 ```jsonc
 {
-  "ts": "2026-06-22T18:22:28.213316Z",
+  "ts": "2026-06-26T21:11:45.740180Z",
   "lvl": "INFO",
   "spn": {
     "app": {
       "_": 0,
       "domain": "example.com",
       "host": "localhost:4433",
+      "ip": "::1",
       "path": "/test",
-      "rid": "7ce9fee7-13f6-4c77-916e-ea17be506199"
+      "rid": "c2f809c1-c75b-4353-9c36-227fad3e9ecd"
     },
     "act": {
       "_": 1,
@@ -40,13 +41,19 @@ We can also see that our integration is itentifiable by a span name `int` with a
     },
     "http": {
       "_": 3,
+      "cid": "140707fc-ee10-4590-9f7c-89a83488b71a",
       "host": "jsonplaceholder.typicode.com",
-      "path": "/posts"
+      "path": "/posts",
+      "rid": "1d12e068-b04d-4dfd-b177-6abeb230d26b"
     }
   },
   "fld": {
     "headers": {
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "ordinary-integration": "test; 0",
+      "user-agent": "ordinaryd/0.9.1 (macOS)",
+      "x-correlation-id": "140707fc-ee10-4590-9f7c-89a83488b71a",
+      "x-request-id": "1d12e068-b04d-4dfd-b177-6abeb230d26b"
     },
     "msg": "req",
     "method": "POST"
@@ -58,15 +65,16 @@ We can also see that our integration is itentifiable by a span name `int` with a
 
 ```jsonc
 {
-  "ts": "2026-06-22T18:22:28.403310Z",
+  "ts": "2026-06-26T21:11:45.893266Z",
   "lvl": "INFO",
   "spn": {
     "app": {
       "_": 0,
-      "domain": "example.com",
+      "domain": "integration.com",
       "host": "localhost:4433",
+      "ip": "::1",
       "path": "/test",
-      "rid": "7ce9fee7-13f6-4c77-916e-ea17be506199"
+      "rid": "c2f809c1-c75b-4353-9c36-227fad3e9ecd"
     },
     "act": {
       "_": 1,
@@ -81,15 +89,19 @@ We can also see that our integration is itentifiable by a span name `int` with a
     },
     "http": {
       "_": 3,
+      "cid": "140707fc-ee10-4590-9f7c-89a83488b71a",
       "host": "jsonplaceholder.typicode.com",
-      "path": "/posts"
+      "path": "/posts",
+      "rid": "1d12e068-b04d-4dfd-b177-6abeb230d26b"
     }
   },
   "fld": {
     "headers": {
-      // truncated for brevity...
+      "content-length": "75",
+      "content-type": "application/json; charset=utf-8",
+      // truncated ...
     },
-    "latency": "190ms",
+    "latency": "153ms",
     "msg": "res",
     "status": 201,
     "version": "HTTP/2.0"

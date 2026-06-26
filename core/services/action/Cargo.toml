@@ -37,6 +37,7 @@ flexbuffers.workspace = true
 tracing.workspace = true
 oneshot.workspace = true
 http.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
