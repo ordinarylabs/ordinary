@@ -8,13 +8,14 @@ use crate::{
 };
 use ahash::AHasher;
 use axum::Router;
+use axum::body::HttpBody;
 use axum::extract::Request;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use http_body_util::BodyExt;
 use hyper::HeaderMap;
+use hyper::header::LAST_MODIFIED;
 use ordinary_config::{HttpCache, HttpEtagAlgorithm, XXH3Variation};
 use std::hash::Hasher;
 use std::sync::Arc;
@@ -252,6 +253,7 @@ where
 #[allow(clippy::similar_names)]
 pub async fn http_cache_middleware(
     last_modified: UtcDateTime,
+    last_modified_header: HeaderValue,
     req_headers: HeaderMap,
     request: Request,
     next: Next,
@@ -259,13 +261,17 @@ pub async fn http_cache_middleware(
     let response = next.run(request).await;
     let (mut parts, body) = response.into_parts();
 
-    let body_bytes = if let Ok(collected) = body.collect().await {
-        collected.to_bytes()
+    let body_bytes = if let Some(limit) = body.size_hint().upper()
+        && let Ok(limit) = usize::try_from(limit)
+        && let Ok(body_bytes) = axum::body::to_bytes(body, limit).await
+    {
+        body_bytes
     } else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
 
     let mut res_headers = HeaderMap::new();
+    res_headers.insert(LAST_MODIFIED, last_modified_header);
 
     let etag_string = get_etag_hash(body_bytes.as_ref(), None);
     let etag_str = etag_string.as_str();
@@ -328,6 +334,7 @@ pub fn get_etag_hash(content: &[u8], http_cache: Option<&HttpCache>) -> String {
     b64.encode(hasher.finish().to_be_bytes())
 }
 
+// todo: switch to using request extensions
 #[must_use]
 pub async fn x_via(headers: HeaderMap, request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;

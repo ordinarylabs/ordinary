@@ -4,6 +4,7 @@
 
 pub(crate) mod apps;
 pub(crate) mod auth;
+pub mod console;
 pub(crate) mod openapi;
 pub(crate) mod ops;
 mod start;
@@ -46,7 +47,7 @@ use anyhow::bail;
 use getrandom::SysRng;
 use ordinary_config::{
     AccessTokenConfig, AuthConfig, InviteConfig, InviteMode, MfaConfig, OrdinaryApiConfig,
-    PasswordConfig, RedactedHashAlg, RefreshTokenConfig, TotpConfig,
+    PasswordConfig, ProxiedMetric, RedactedHashAlg, RefreshTokenConfig, TotpConfig,
 };
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_utils::{ProvisionMode, SecurityMode};
@@ -99,6 +100,8 @@ pub struct OrdinaryApiServerState {
     pub stored_logs: bool,
     pub limits: String,
     pub config: OrdinaryApiConfig,
+    pub proxied_metrics: HashMap<String, ProxiedMetric>,
+    pub reqwest_client: reqwest::Client,
 
     pub signal_tx: Arc<RwLock<Option<Sender<()>>>>,
     pub close_rx: Arc<RwLock<Option<Receiver<()>>>>,
@@ -152,6 +155,9 @@ impl OrdinaryApiServer {
                 public_dns_ip: None,
                 env_name: env_name.to_string(),
                 limits,
+                proxied_metrics: vec![],
+                console: false,
+                invite_token_link: "/".to_string(),
             };
             let config_file = serde_json::to_string_pretty(&config)?;
 

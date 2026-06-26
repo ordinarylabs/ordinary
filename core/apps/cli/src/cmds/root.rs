@@ -12,6 +12,12 @@ pub enum Root {
     /// get system and process info for the
     /// Ordinary API server.
     Info,
+    /// get proxied service metrics
+    Metrics {
+        /// name of the service that you'd like to retrieve metrics for
+        #[arg(short, long)]
+        service: String,
+    },
     /// query system and application logs
     Logs {
         #[command(subcommand)]
@@ -49,6 +55,10 @@ impl Root {
         )?;
 
         match self {
+            Self::Metrics { service } => {
+                let metrics = client.root_get_metrics(service.to_owned()).await?;
+                println!("{metrics}");
+            }
             Self::Info => {
                 let api_info = client.root_get_info().await?;
                 println!("{}", serde_json::to_string(&api_info)?);
@@ -67,6 +77,14 @@ impl Root {
                     let res = client.root_logs_search(query, format.as_str(), limit)?;
 
                     print!("{res}");
+                }
+                Logs::List => client.root_logs_file_list()?,
+                Logs::Read { name } => {
+                    if let Some(name) = name {
+                        client.root_logs_file_read(name)?;
+                    } else {
+                        client.root_logs_file_read_all()?;
+                    }
                 }
                 Logs::Sync { sync } => match sync {
                     Sync::Info => {

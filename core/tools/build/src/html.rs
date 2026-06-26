@@ -36,6 +36,9 @@ pub fn minify(file_string: &str) -> anyhow::Result<String> {
                 wr,
                 swc_html_codegen::CodegenConfig {
                     minify: true,
+                    // todo: keep the head and body tags while also respecting the askama
+                    // todo: fragment inclusion.
+                    // keep_head_and_body: Some(true),
                     ..Default::default()
                 },
             );

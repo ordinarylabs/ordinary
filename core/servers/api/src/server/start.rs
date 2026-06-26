@@ -11,6 +11,7 @@ use axum::middleware::Next;
 use axum::response::{Redirect, Response};
 use axum::routing::{delete, get, post, put};
 use hashbrown::{HashMap, HashSet};
+use hyper::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use hyper_util::rt::TokioIo;
 use ordinary_config::RedactedHashAlg;
 use ordinary_utils::middleware::{
@@ -18,10 +19,11 @@ use ordinary_utils::middleware::{
 };
 use ordinary_utils::tcp::{handle_handshake, handle_stream};
 use ordinary_utils::{
-    GMT_FORMAT, SecurityMode, WrappedRedactedHashingAlg, get_host, redirect_service,
-    rustls_server_config, shutdown_signal,
+    GMT_FORMAT, REPORTING_ENDPOINTS, SERVER, SecurityMode, WrappedRedactedHashingAlg, get_host,
+    redirect_service, reports, rustls_server_config, shutdown_signal,
 };
 use parking_lot::{Mutex, RwLock};
+use reqwest::redirect::Policy;
 use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
 use rustls_acme::rustls::ServerConfig;
@@ -95,6 +97,22 @@ where
     let account_lock_manager = Arc::new(AccountLockManager::new(&server.env)?);
     let mode_clone = mode.clone();
 
+    let mut proxied_metrics = HashMap::new();
+
+    for proxied_metric in &server.config.proxied_metrics {
+        proxied_metrics.insert(proxied_metric.name.clone(), proxied_metric.clone());
+    }
+
+    let reqwest_client = reqwest::Client::builder()
+        .use_rustls_tls()
+        .no_brotli()
+        .no_deflate()
+        .no_gzip()
+        .no_zstd()
+        .redirect(Policy::none())
+        .user_agent(SERVER)
+        .build()?;
+
     let state = start_span.in_scope(|| {
         tracing::debug!("initializing API server state");
         Arc::new(OrdinaryApiServerState {
@@ -137,6 +155,9 @@ where
             account_lock_manager,
 
             danger_dns_no_verify,
+
+            proxied_metrics,
+            reqwest_client,
         })
     });
 
@@ -149,6 +170,13 @@ where
 
     let redacted_hash_clone1 = redacted_hash.clone();
 
+    let reporting_endpoints = format!(
+        "csp=\"http{}://{}/reports/csp\"",
+        if state.secure { "s" } else { "" },
+        server.config.domain
+    );
+    let reporting_endpoints = HeaderValue::from_str(reporting_endpoints.as_str())?;
+
     let last_modified = UtcDateTime::now();
 
     let last_modified_string = last_modified.format(&GMT_FORMAT)?;
@@ -160,15 +188,12 @@ where
             move |req_headers: HeaderMap, request: axum::extract::Request, next: Next| {
                 ordinary_utils::middleware::http_cache_middleware(
                     last_modified,
+                    last_modified_header.clone(),
                     req_headers,
                     request,
                     next,
                 )
             },
-        ))
-        .layer(SetResponseHeaderLayer::if_not_present(
-            header::LAST_MODIFIED,
-            last_modified_header.clone(),
         ))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::EXPIRES,
@@ -187,6 +212,21 @@ where
         .layer(SetResponseHeaderLayer::if_not_present(
             header::VARY,
             HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            REPORTING_ENDPOINTS,
+            move |res: &Response<_>| {
+                if let Some(content_type) = res.headers().get(CONTENT_TYPE)
+                    && matches!(
+                        content_type.as_bytes(),
+                        b"text/html" | b"text/html; charset=utf-8"
+                    )
+                {
+                    return Some(reporting_endpoints.clone());
+                }
+
+                None
+            },
         ));
 
     let mut service = Router::new();
@@ -206,9 +246,9 @@ where
             .merge(
                 swagger_router.route_layer(ordinaryd_resource_layers.clone().layer(
                     SetResponseHeaderLayer::if_not_present(
-                        header::CONTENT_SECURITY_POLICY,
+                        CONTENT_SECURITY_POLICY,
                         HeaderValue::from_static(
-                            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://img.shields.io",
+                            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://img.shields.io; upgrade-insecure-requests; report-to csp",
                         ),
                     ),
                 )),
@@ -222,16 +262,30 @@ where
 
         service = service.route(
             "/openapi",
-            get(|| async move {
-                (
-                    StatusCode::OK,
-                    [(header::CONTENT_TYPE, "application/json")],
-                    api,
-                )
-            })
-            .route_layer(ordinaryd_resource_layers.clone()),
+            get(|| async move { (StatusCode::OK, [(CONTENT_TYPE, "application/json")], api) })
+                .route_layer(ordinaryd_resource_layers.clone()),
         );
     }
+
+    if !server.config.proxied_metrics.is_empty() {
+        tracing::debug!("setting up proxied metrics");
+
+        service = service.route("/v1/metrics/{service}", get(ops::root::metrics));
+    }
+
+    if server.config.console {
+        let mut console_router = super::console::setup_routes(
+            &state.config.domain,
+            swagger,
+            &state.config.invite_token_link,
+        )?;
+        console_router = console_router.route_layer(ordinaryd_resource_layers.clone());
+        service = service.merge(console_router);
+    }
+
+    tracing::debug!("setting up CSP reports");
+    let reports_router = reports::setup_routes("/reports/csp");
+    service = service.merge(reports_router);
 
     tracing::debug!("setting up base service");
     let service = service

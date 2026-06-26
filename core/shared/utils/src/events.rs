@@ -2,21 +2,18 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::server::OrdinaryAppRouter;
+use crate::json::JsonValuable;
 use async_compression::tokio::write::ZlibDecoder;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::post;
 use bytes::Bytes;
-use ordinary_config::OrdinaryConfig;
-use ordinary_utils::json::JsonValuable;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use tokio::io::AsyncWriteExt;
 
 #[derive(Serialize, Deserialize, Debug)]
-pub(crate) struct ClientEvent {
+pub struct ClientEvent {
     /// timestamp
     pub ts: String,
     /// timezone
@@ -53,8 +50,13 @@ pub(crate) struct ClientEvent {
     pub msg: String,
 }
 
-pub fn setup_routes(config: &Arc<OrdinaryConfig>) -> Option<OrdinaryAppRouter> {
-    if config.client_events == Some(true) {
+#[must_use]
+#[allow(clippy::ref_option)]
+pub fn setup_routes<S>(client_events: &Option<bool>) -> Option<Router<S>>
+where
+    S: Clone + Send + Sync + 'static,
+{
+    if client_events == &Some(true) {
         let router = Router::new().route(
             "/.ordinary/v1/events",
             post(|body: Bytes| async move {

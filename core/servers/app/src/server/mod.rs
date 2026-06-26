@@ -5,7 +5,6 @@
 pub mod actions;
 pub mod assets;
 pub mod cors;
-mod events;
 pub mod middleware;
 mod ops;
 mod proxy;
@@ -30,7 +29,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::{Arc, OnceLock};
 
-use bytes::{Bytes, BytesMut};
+use bytes::Bytes;
 use ordinary_auth::Auth;
 use ordinary_integration::Integration;
 
@@ -49,22 +48,22 @@ use tracing::{Instrument, Span};
 use crate::server::ops::assets::get_asset_to_res;
 use anyhow::bail;
 use async_compression::Level;
-
+use axum::middleware::Next;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use blake2::digest::{FixedOutput, Mac};
 use getrandom::SysRng;
-use hyper::header::{CONTENT_ENCODING, LAST_MODIFIED};
+use hyper::header::{CACHE_CONTROL, CONTENT_ENCODING, LAST_MODIFIED};
 use hyper::{HeaderMap, header};
 use mime::Mime;
-use ordinary_assets::{APP_V1_IMG_PX, APP_V1_JS, APP_V1_JS_PX, APP_V1_WASM};
+use ordinary_assets::{APP_V1_JS, APP_V1_JS_PX, IMG_PX, V1_WASM};
 use ordinary_utils::compression::{get_compressed, get_compressed_all};
-use ordinary_utils::json::JsonValuable;
 use ordinary_utils::middleware::{
     ServiceKind, apply_common_middleware, check_if_none_match, get_etag_hash,
     modify_etag_for_encoding, x_via,
 };
 use ordinary_utils::{
-    GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, get_host,
+    GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events, get_host,
+    reports,
 };
 use ordinary_utils::{SERVER, dns};
 use parking_lot::RwLock;
@@ -273,6 +272,15 @@ impl OrdinaryAppServer {
         };
 
         async {
+            let redacted_hash = if let Some(logging) = &config.logging
+                && let Some(server) = &logging.server
+                && let Some(credentials) = &server.credentials
+            {
+                Arc::new(Some(WrappedRedactedHashingAlg(credentials.clone())))
+            } else {
+                Arc::new(None)
+            };
+
             if let Some(assets) = &mut config.assets {
                 // todo: pass in default assets cache control from Ordinary API
                 assets.init("max-age=600")?;
@@ -334,9 +342,13 @@ impl OrdinaryAppServer {
                         tracing::error!("gap in or duplicate integration indexes");
                     }
 
-                    if let Ok(integration) =
-                        Integration::new(config.clone(), storage.clone(), &secrets)
-                    {
+                    if let Ok(integration) = Integration::new(
+                        config.clone(),
+                        storage.clone(),
+                        &secrets,
+                        log_headers,
+                        redacted_hash.clone(),
+                    ) {
                         integrations.push(integration);
                     }
                 }
@@ -391,15 +403,6 @@ impl OrdinaryAppServer {
                     &mut model_map,
                     &mut content_map,
                 );
-
-            let redacted_hash = if let Some(logging) = &config.logging
-                && let Some(server) = &logging.server
-                && let Some(credentials) = &server.credentials
-            {
-                Arc::new(Some(WrappedRedactedHashingAlg(credentials.clone())))
-            } else {
-                Arc::new(None)
-            };
 
             let html_asset_csp =
                 config
@@ -473,31 +476,10 @@ impl OrdinaryAppServer {
                 ),
             );
 
-            router = router.route(
-                "/.ordinary/reports/csp",
-                post(|mut body: BytesMut| async move {
-                    if let Ok(report) = simd_json::from_slice::<serde_json::Value>(body.as_mut()) {
-                        let csp_span = tracing::info_span!("csp");
+            let reports_router = reports::setup_routes("/.ordinary/reports/csp");
+            router = router.merge(reports_router);
 
-                        csp_span.in_scope(|| {
-                            #[cfg(tracing_unstable)]
-                            tracing::error!(
-                                report = tracing::field::valuable(&JsonValuable(report))
-                            );
-
-                            #[cfg(not(tracing_unstable))]
-                            tracing::error!(report = tracing::field::debug(&report));
-                        });
-
-                        StatusCode::OK
-                    } else {
-                        tracing::error!("failed to parse report");
-                        StatusCode::UNSUPPORTED_MEDIA_TYPE
-                    }
-                }),
-            );
-
-            if let Some(events_router) = events::setup_routes(&config) {
+            if let Some(events_router) = events::setup_routes(&config.client_events) {
                 router = router.merge(events_router);
             }
 
@@ -520,23 +502,30 @@ impl OrdinaryAppServer {
                 bail!("failed to get header value for last_modified");
             };
 
-            if state.config.hide_schema != Some(true)
+            let schema = if state.config.hide_schema != Some(true)
                 && let Some(schema) = &state.schema
             {
-                let compression_map = get_compressed_all(schema.as_bytes()).await;
+                schema.clone()
+            } else {
+                let schema = OrdinaryConfig {
+                    domain: state.config.domain.clone(),
+                    version: state.config.version.clone(),
+                    ..Default::default()
+                };
 
-                let schema_router = get_precompressed_router(
-                    Bytes::copy_from_slice(schema.as_bytes()),
-                    "/.ordinary/schema",
-                    &shared_last_modified,
-                    shared_last_modified_ts,
-                    &prebuilt_http_cache,
-                    HeaderValue::from_static("application/json"),
-                    &OnceLock::from(compression_map),
-                )?;
+                simd_json::to_string(&schema)?
+            };
 
-                router = router.merge(schema_router);
-            }
+            let compression_map = get_compressed_all(schema.as_bytes()).await;
+            let schema_router = get_precompressed_router(
+                Bytes::copy_from_slice(schema.as_bytes()),
+                "/.ordinary/schema",
+                &shared_last_modified,
+                shared_last_modified_ts,
+                &prebuilt_http_cache,
+                HeaderValue::from_static("application/json"),
+                &OnceLock::from(compression_map),
+            )?;
 
             if V1_JS_COMPRESSION.get().is_none() {
                 let compression_map = get_compressed_all(APP_V1_JS.as_bytes()).await;
@@ -568,25 +557,51 @@ impl OrdinaryAppServer {
                 &V1_JS_PX_COMPRESSION,
             )?;
 
-            router = router.merge(v1_js_router).merge(v1_js_px_router).route(
-                "/.ordinary/v1/img/px",
-                get(|| async {
-                    (
-                        StatusCode::OK,
-                        [(CONTENT_TYPE, HeaderValue::from_static("img/png"))],
-                        APP_V1_IMG_PX,
-                    )
-                }),
-            );
+            let shared_last_modified_clone = shared_last_modified.clone();
+
+            router = router
+                .merge(schema_router)
+                .merge(v1_js_router)
+                .merge(v1_js_px_router)
+                .route(
+                    "/.ordinary/v1/img/px",
+                    get(|| async {
+                        (
+                            StatusCode::OK,
+                            [(CONTENT_TYPE, HeaderValue::from_static("img/png"))],
+                            IMG_PX,
+                        )
+                    })
+                    .route_layer(
+                        ServiceBuilder::new()
+                            .layer(axum::middleware::from_fn(
+                                move |req_headers: HeaderMap,
+                                      request: axum::extract::Request,
+                                      next: Next| {
+                                    ordinary_utils::middleware::http_cache_middleware(
+                                        shared_last_modified_date,
+                                        shared_last_modified_clone.clone(),
+                                        req_headers,
+                                        request,
+                                        next,
+                                    )
+                                },
+                            ))
+                            .layer(SetResponseHeaderLayer::if_not_present(
+                                CACHE_CONTROL,
+                                HeaderValue::from_static("no-cache"),
+                            )),
+                    ),
+                );
 
             if state.config.auth.is_some() || state.config.has_ordinary_actions() {
                 if V1_WASM_COMPRESSION.get().is_none() {
-                    let compression_map = get_compressed_all(APP_V1_WASM).await;
+                    let compression_map = get_compressed_all(V1_WASM).await;
                     let _ = V1_WASM_COMPRESSION.set(compression_map);
                 }
 
                 let v1_wasm_router = get_precompressed_router(
-                    Bytes::copy_from_slice(APP_V1_WASM),
+                    Bytes::copy_from_slice(V1_WASM),
                     "/.ordinary/v1/wasm",
                     &shared_last_modified,
                     shared_last_modified_ts,
@@ -1196,11 +1211,8 @@ impl OrdinaryAppServer {
         csp_script: Option<Vec<String>>,
         secure: bool,
     ) -> anyhow::Result<String> {
-        let span = tracing::info_span!(
-            "template",
-            nm = tracing::field::Empty,
-            i = tracing::field::Empty
-        );
+        let span =
+            tracing::info_span!("tmp", nm = tracing::field::Empty, i = tracing::field::Empty);
 
         async {
             if let Some(template) = self.state.templates.get(pos as usize) {
@@ -1221,11 +1233,8 @@ impl OrdinaryAppServer {
     }
 
     pub async fn set_action(&self, pos: u8, bin: &[u8]) -> anyhow::Result<String> {
-        let span = tracing::info_span!(
-            "action",
-            nm = tracing::field::Empty,
-            i = tracing::field::Empty
-        );
+        let span =
+            tracing::info_span!("act", nm = tracing::field::Empty, i = tracing::field::Empty);
 
         if let Some(action) = self.state.actions.get(pos as usize) {
             span.record("nm", tracing::field::display(&action.config.name));

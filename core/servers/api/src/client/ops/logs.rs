@@ -229,3 +229,64 @@ pub async fn logs_sync(
 
     Ok(())
 }
+
+#[allow(clippy::missing_panics_doc, clippy::ref_option)]
+pub fn logs_search(
+    proj_path: &str,
+    query: &str,
+    format: &str,
+    limit: &Option<usize>,
+) -> anyhow::Result<String> {
+    let monitor_client = if proj_path == "root" {
+        OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
+    } else {
+        let config = OrdinaryConfig::get(proj_path)?;
+        OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
+    };
+
+    match format {
+        "all" => monitor_client.tantivy_search_all(query),
+        "top" => monitor_client.tantivy_search_top(query, limit),
+        "count" => Ok(monitor_client.tantivy_search_count(query)?.to_string()),
+        _ => bail!("invalid format '{format}' -- try 'all', 'top' or 'count'"),
+    }
+}
+
+pub fn logs_file_list(proj_path: &str) -> anyhow::Result<()> {
+    let monitor_client = if proj_path == "root" {
+        OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
+    } else {
+        let config = OrdinaryConfig::get(proj_path)?;
+        OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
+    };
+
+    monitor_client.file_list()?;
+
+    Ok(())
+}
+
+pub fn logs_file_read(proj_path: &str, name: &str) -> anyhow::Result<()> {
+    let monitor_client = if proj_path == "root" {
+        OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
+    } else {
+        let config = OrdinaryConfig::get(proj_path)?;
+        OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
+    };
+
+    monitor_client.file_read(name)?;
+
+    Ok(())
+}
+
+pub fn logs_file_read_all(proj_path: &str) -> anyhow::Result<()> {
+    let monitor_client = if proj_path == "root" {
+        OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
+    } else {
+        let config = OrdinaryConfig::get(proj_path)?;
+        OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
+    };
+
+    monitor_client.file_read_all()?;
+
+    Ok(())
+}

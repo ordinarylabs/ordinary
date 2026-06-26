@@ -2,70 +2,40 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import {ALG, getHeaders, getSchema} from "../core";
+import {getHeaders, wasmInit} from "../utils";
 import {
     decrypt_token,
-    decrypt_totp_mfa, login_finish_req,
+    decrypt_totp_mfa,
+    login_finish_req,
     login_start_req,
     registration_finish_req,
     registration_start_req
 } from "../../wasm/client";
-import {setRefreshToken, setTokenSigningKey} from "./index";
-import {wasmInit} from "../utils";
-
-async function hash(
-    domain,
-    account,
-    password,
-    mfa_code,
-) {
-    const encoder = new TextEncoder();
-
-    const encoded_domain = encoder.encode(domain);
-    const encoded_account = encoder.encode(account);
-    const encoded_password = encoder.encode(password);
-
-    const all = new Uint8Array([...encoded_domain, ...encoded_account, ...encoded_password]);
-
-    const schema = await getSchema();
-
-    const alg = ALG[schema.auth.client_hash]
-    const password_hash = await crypto.subtle.digest(alg, all);
-
-    if (mfa_code) {
-        const encoded_mfa_code = encoder.encode(mfa_code);
-        const mfa_all = new Uint8Array([...encoded_domain, ...encoded_account, ...encoded_mfa_code]);
-
-        const mfa_hash = await crypto.subtle.digest(alg, mfa_all);
-
-        return [new Uint8Array(password_hash), new Uint8Array(mfa_hash)];
-    } else {
-        return [new Uint8Array(password_hash)];
-    }
-}
-
 export async function register(
     account,
     password,
     domain,
+    needs_invite,
+    client_hash,
+    accounts_route,
+    wasm_path,
     invite_token = null,
 ) {
-    const schema = await getSchema();
-    if (schema.auth.invite && !invite_token) throw new Error('invite token must be included');
+    if (needs_invite && !invite_token) throw new Error('invite token must be included');
 
-    await wasmInit();
+    await wasmInit(wasm_path);
 
-    const password_hash = await hash(domain, account, password);
+    const password_hash = await hashAuthComponents(domain, account, password, client_hash);
     const start_req = registration_start_req(
         account,
-        password_hash[0],
+        password_hash[1],
     );
 
-    const start_res = await fetch('/.ordinary/v1/accounts/registration/start', {
+    const start_res = await fetch(`${accounts_route}/registration/start`, {
         method: 'POST',
         body: start_req.request,
         headers: {
-            ...await getHeaders({cookies: false}),
+            ...await getHeaders(false,{cookies: false}),
             ...(invite_token ? {'authorization': invite_token} : {}),
         },
     });
@@ -75,10 +45,10 @@ export async function register(
         account, password_hash[0], start_req.client_state, server_message
     );
 
-    const finish_res = await fetch('/.ordinary/v1/accounts/registration/finish', {
+    const finish_res = await fetch(`${accounts_route}/registration/finish`, {
         method: 'POST',
         body: finish_req.request,
-        headers: await getHeaders({cookies: false}),
+        headers: await getHeaders(false,{cookies: false}),
     });
     const encrypted_totp_mfa = await finish_res.bytes();
 
@@ -90,21 +60,26 @@ export async function register(
     return [mfa_svg, recovery_codes];
 }
 
+import {hashAuthComponents, setRefreshToken, setTokenSigningKey} from "./index";
+
 export async function login(
     account,
     password,
     mfa_code,
     domain,
+    client_hash,
+    accounts_route,
+    wasm_path,
 ) {
-    await wasmInit();
+    await wasmInit(wasm_path);
 
-    const [password_hash, mfa_hash] = await hash(domain, account, password, mfa_code);
+    const [_, password_hash, mfa_hash] = await hashAuthComponents(domain, account, password, mfa_code, client_hash);
     const start_req = login_start_req(account, password_hash);
 
-    const start_res = await fetch('/.ordinary/v1/accounts/login/start', {
+    const start_res = await fetch(`${accounts_route}/login/start`, {
         method: 'POST',
         body: start_req.request,
-        headers: await getHeaders({cookies: false}),
+        headers: await getHeaders(false,{cookies: false}),
     });
     const server_message = await start_res.bytes();
 
@@ -124,11 +99,11 @@ export async function login(
         account, password_hash, mfa_hash, start_req.client_state, server_message, pubKeyBytes
     );
 
-    const finish_res = await fetch('/.ordinary/v1/accounts/login/finish', {
+    const finish_res = await fetch(`${accounts_route}/login/finish`, {
         method: 'POST',
         body: finish_req.request,
         credentials: 'omit',
-        headers: await getHeaders({cookies: false}),
+        headers: await getHeaders(false,{cookies: false}),
     });
     const encrypted_token = await finish_res.bytes();
 

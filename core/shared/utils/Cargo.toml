@@ -35,6 +35,8 @@ tower-http.workspace = true
 uuid.workspace = true
 time.workspace = true
 ref-cast.workspace = true
+simd-json.workspace = true
+serde.workspace = true
 
 wasi-common.workspace = true
 wasmtime.workspace = true

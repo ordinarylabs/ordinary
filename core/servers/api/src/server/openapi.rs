@@ -18,8 +18,8 @@ pub const AUTHENTICATION: &str = "authentication";
         description = "
 ## ordinary-api
 
-[![docs.rs](https://img.shields.io/docsrs/ordinary-api/0.8.4)](https://docs.rs/ordinary-api/0.8.4)
-[![dependency status](https://img.shields.io/deps-rs/ordinary-api/0.8.4)](https://deps.rs/crate/ordinary-api/0.8.4)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-api/0.9.0)](https://docs.rs/ordinary-api/0.9.0)
+[![dependency status](https://img.shields.io/deps-rs/ordinary-api/0.9.0)](https://deps.rs/crate/ordinary-api/0.9.0)
 
 ### Access Token
 
@@ -94,6 +94,7 @@ impl Modify for Security {
     ops::accounts::account_delete_finish,
     ops::root::log_files_metadata,
     ops::root::log_files,
+    ops::root::metrics,
     ops::root::info,
     ops::root::lock,
     ops::root::unlock,

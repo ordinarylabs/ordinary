@@ -6,15 +6,16 @@ use anyhow::bail;
 use schemars::Schema;
 use serde_json::{Map, Value};
 
-pub fn to_markdown(schema: &Schema) -> anyhow::Result<String> {
-    let mut markdown = "<!--
+pub fn to_markdown(schema: &Schema, title: &str) -> anyhow::Result<String> {
+    let mut markdown = format!(
+        "<!--
 Copyright (C) 2026 Ordinary Labs, LLC.
 
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-# `ordinary.json` Reference\n\n"
-        .to_owned();
+# `{title}` Reference\n\n"
+    );
 
     let Some(root) = schema.as_object() else {
         bail!("schema is not object");

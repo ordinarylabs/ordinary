@@ -48,6 +48,14 @@ pub enum Logs {
         #[command(subcommand)]
         sync: Sync,
     },
+    /// list all log files
+    List,
+    /// read one or all files to stdout
+    Read {
+        #[arg(short, long)]
+        /// name of the log file to read
+        name: Option<String>,
+    },
     /// search the tantivy index
     Search {
         /// format

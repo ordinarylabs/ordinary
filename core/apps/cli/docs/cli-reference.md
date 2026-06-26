@@ -65,6 +65,8 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app logs sync info`↴](#ordinary-app-logs-sync-info)
 * [`ordinary app logs sync file`↴](#ordinary-app-logs-sync-file)
 * [`ordinary app logs sync all`↴](#ordinary-app-logs-sync-all)
+* [`ordinary app logs list`↴](#ordinary-app-logs-list)
+* [`ordinary app logs read`↴](#ordinary-app-logs-read)
 * [`ordinary app logs search`↴](#ordinary-app-logs-search)
 * [`ordinary app accounts`↴](#ordinary-app-accounts)
 * [`ordinary app accounts list`↴](#ordinary-app-accounts-list)
@@ -73,11 +75,14 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary secrets store`↴](#ordinary-secrets-store)
 * [`ordinary root`↴](#ordinary-root)
 * [`ordinary root info`↴](#ordinary-root-info)
+* [`ordinary root metrics`↴](#ordinary-root-metrics)
 * [`ordinary root logs`↴](#ordinary-root-logs)
 * [`ordinary root logs sync`↴](#ordinary-root-logs-sync)
 * [`ordinary root logs sync info`↴](#ordinary-root-logs-sync-info)
 * [`ordinary root logs sync file`↴](#ordinary-root-logs-sync-file)
 * [`ordinary root logs sync all`↴](#ordinary-root-logs-sync-all)
+* [`ordinary root logs list`↴](#ordinary-root-logs-list)
+* [`ordinary root logs read`↴](#ordinary-root-logs-read)
 * [`ordinary root logs search`↴](#ordinary-root-logs-search)
 * [`ordinary root lock`↴](#ordinary-root-lock)
 * [`ordinary root unlock`↴](#ordinary-root-unlock)
@@ -1001,6 +1006,8 @@ query application logs
 ###### **Subcommands:**
 
 * `sync` — sync files, indexes and tables
+* `list` — list all log files
+* `read` — read one or all files to stdout
 * `search` — search the tantivy index
 
 
@@ -1055,6 +1062,26 @@ repair local state for all out of sync (⚠️) and remote files not yet downloa
 
   Possible values: `true`, `false`
 
+
+
+
+## `ordinary app logs list`
+
+list all log files
+
+**Usage:** `ordinary app logs list`
+
+
+
+## `ordinary app logs read`
+
+read one or all files to stdout
+
+**Usage:** `ordinary app logs read [OPTIONS]`
+
+###### **Options:**
+
+* `-n`, `--name <NAME>` — name of the log file to read
 
 
 
@@ -1144,6 +1171,7 @@ Note: currently requires a restart via `ordinary app restart` after being stored
 ###### **Subcommands:**
 
 * `info` — get system and process info for the Ordinary API server
+* `metrics` — get proxied service metrics
 * `logs` — query system and application logs
 * `lock` — lock resources to prevent abuse
 * `unlock` — unlock resources upon resolution
@@ -1158,6 +1186,18 @@ get system and process info for the Ordinary API server
 
 
 
+## `ordinary root metrics`
+
+get proxied service metrics
+
+**Usage:** `ordinary root metrics --service <SERVICE>`
+
+###### **Options:**
+
+* `-s`, `--service <SERVICE>` — name of the service that you'd like to retrieve metrics for
+
+
+
 ## `ordinary root logs`
 
 query system and application logs
@@ -1167,6 +1207,8 @@ query system and application logs
 ###### **Subcommands:**
 
 * `sync` — sync files, indexes and tables
+* `list` — list all log files
+* `read` — read one or all files to stdout
 * `search` — search the tantivy index
 
 
@@ -1221,6 +1263,26 @@ repair local state for all out of sync (⚠️) and remote files not yet downloa
 
   Possible values: `true`, `false`
 
+
+
+
+## `ordinary root logs list`
+
+list all log files
+
+**Usage:** `ordinary root logs list`
+
+
+
+## `ordinary root logs read`
+
+read one or all files to stdout
+
+**Usage:** `ordinary root logs read [OPTIONS]`
+
+###### **Options:**
+
+* `-n`, `--name <NAME>` — name of the log file to read
 
 
 

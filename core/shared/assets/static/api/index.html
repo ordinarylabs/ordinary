@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>ordinaryd | console</title>
+
+    <script>
+        function init() {
+            const installMethodSelect = document.getElementById("install-method");
+
+            const cargoInstallBlock = document.getElementById("cargo-install");
+            const homebrewInstallBlock = document.getElementById("homebrew-install");
+
+            let previous = "cargo";
+            const installBlocks = {"cargo": cargoInstallBlock, "homebrew": homebrewInstallBlock};
+
+            installMethodSelect.addEventListener('change', () => {
+                const newVal = installMethodSelect.value;
+
+                if (newVal !== previous) {
+                    installBlocks[previous].classList.add("hidden");
+                    installBlocks[newVal].classList.remove("hidden");
+
+                    previous = newVal;
+                }
+            });
+        }
+
+        document.addEventListener("DOMContentLoaded", init);
+    </script>
+
+    <link rel="stylesheet" href="/styles.css">
+
+    <style>
+        section {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+
+        section > hr {
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+{% include "header.html" %}
+<main>
+    <section>
+        <h1>{{ domain }}</h1>
+        <p>{{ server }}</p>
+        <hr>
+        <p>
+            <a href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/apps/cli/README.md#installation">install
+                the CLI</a>
+        </p>
+
+        <span>---</span>
+        <br>
+
+        <span>
+            <label for="install-method">method:</label>
+            <select name="install-method" id="install-method">
+                <option value="cargo">cargo</option>
+                <option value="homebrew">homebrew</option>
+            </select>
+        </span>
+
+        <pre id="cargo-install"><code><span class="code-comment"># download and build from <a
+                href="https://crates.io/crates/ordinary">crates.io</a></span>
+cargo install ordinary
+
+<span class="code-comment"># OR with <a href="https://crates.io/crates/cargo-binstall">cargo-binstall</a> if your platform has <a
+        href="https://codeberg.org/ordinarylabs/Ordinary/releases">prebuilt binaries</a></span>
+cargo binstall ordinary</code></pre>
+
+        <pre id="homebrew-install" class="hidden"><code><span class="code-comment"># add the ordinarylabs tap</span>
+brew tap ordinarylabs/tap --custom-remote https://codeberg.org/ordinarylabs/homebrew-tap
+
+<span class="code-comment"># trust the ordinarylabs tap</span>
+brew trust ordinarylabs/tap
+
+<span class="code-comment"># supported for `aarch64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`</span>
+brew install ordinary</code></pre>
+    </section>
+</main>
+{% include "footer.html" %}
+</body>
+</html>

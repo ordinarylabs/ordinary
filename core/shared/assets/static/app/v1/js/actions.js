@@ -2,9 +2,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import {getHeaders, getSchema, tryCompress} from "./core";
-import {invoke_req, invoke_res} from "../wasm/client";
-import {wasmInit} from "./utils";
+import {BASE_ACCOUNTS_ROUTE, getSchema} from "./core";
+import {invoke_req, invoke_res} from "../../../v1/wasm/client";
+import {getHeaders, wasmInit, tryCompress} from "../../../v1/js/utils";
 
 export async function json(
     method,
@@ -12,6 +12,8 @@ export async function json(
     authorization = false,
     object = null,
 ) {
+    const schema = getSchema();
+
     if (object && method !== 'GET') {
         const {body, headers} = await tryCompress(
             JSON.stringify(object),
@@ -23,7 +25,7 @@ export async function json(
             body,
             headers: {
                 ...headers,
-                ...(await getHeaders({authorization})),
+                ...(await getHeaders(BASE_ACCOUNTS_ROUTE, schema.auth.cookies_enabled, {authorization})),
             },
             credentials: 'omit',
         })
@@ -31,7 +33,7 @@ export async function json(
         return fetch(path, {
             method,
             headers: {
-                ...(await getHeaders({authorization})),
+                ...(await getHeaders(BASE_ACCOUNTS_ROUTE, schema.auth.cookies_enabled, {authorization})),
             },
             credentials: 'omit',
         })
@@ -39,7 +41,7 @@ export async function json(
 }
 
 export async function invoke(actionId, payload) {
-    await wasmInit();
+    await wasmInit("/.ordinary/v1/wasm");
 
     const schema = await getSchema();
 
@@ -58,7 +60,7 @@ export async function invoke(actionId, payload) {
                 method: 'POST',
                 body: send.body,
                 headers: {
-                    ...(await getHeaders({cookies: false, authorization: action.protected})),
+                    ...(await getHeaders(BASE_ACCOUNTS_ROUTE, schema.auth.cookies_enabled, {cookies: false, authorization: action.protected})),
                     ...send.headers,
                 },
             });

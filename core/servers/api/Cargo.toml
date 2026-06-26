@@ -19,11 +19,12 @@ categories = ["web-programming", "wasm"]
 
 [features]
 default = ["server", "client"]
-client = ["dep:reqwest", "ordinary-auth/client", "ordinary-monitor/client"]
+client = ["ordinary-auth/client", "ordinary-monitor/client"]
 server = [
     "dep:ordinary-app",
     "dep:ordinary-storage",
     "dep:ordinary-utils",
+    "dep:ordinary-assets",
     "dep:axum-extra",
     "dep:tokio-util",
     "dep:tokio-rustls",
@@ -46,6 +47,7 @@ ordinary-storage = { workspace = true, optional = true }
 ordinary-utils = { workspace = true, optional = true }
 ordinary-action = { workspace = true, optional = true }
 ordinary-auth = { workspace = true }
+ordinary-assets = { workspace = true, optional = true }
 ordinary-types.workspace = true
 axum-extra = { workspace = true, optional = true }
 tokio-util = { workspace = true, optional = true }
@@ -60,6 +62,8 @@ utoipa-swagger-ui = { workspace = true, features = ["axum", "vendored"], optiona
 # shared
 ordinary-config = { workspace = true, features = ["utoipa"] }
 ordinary-monitor.workspace = true
+
+reqwest.workspace = true
 
 simd-json.workspace = true
 anyhow.workspace = true
@@ -91,12 +95,10 @@ x25519-dalek.workspace = true
 chacha20poly1305.workspace = true
 fs-err = { workspace = true }
 url.workspace = true
+askama.workspace = true
 
 num_threads.workspace = true
 sysinfo.workspace = true
-
-# client
-reqwest = { workspace = true, optional = true }
 
 [dev-dependencies]
 ordinary-build.workspace = true

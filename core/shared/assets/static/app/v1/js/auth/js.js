@@ -2,39 +2,11 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import {ALG, getHeaders, getSchema} from "../core";
-import {setRefreshToken, setTokenSigningKey} from "./index";
+import {BASE_ACCOUNTS_ROUTE, getSchema} from "../core";
+import {hashAuthComponents, setRefreshToken, setTokenSigningKey} from "../../../../v1/js/auth";
+import {getHeaders} from "../../../../v1/js/utils";
 
-async function hash(
-    domain,
-    account,
-    password,
-    mfa_code,
-) {
-    const txt_encoder = new TextEncoder();
 
-    const encoded_domain = txt_encoder.encode(domain);
-    const encoded_account = txt_encoder.encode(account);
-    const encoded_password = txt_encoder.encode(password);
-
-    const all = new Uint8Array([...encoded_domain, ...encoded_account, ...encoded_password]);
-
-    const schema = await getSchema();
-
-    const alg = ALG[schema.auth.client_hash]
-    const password_hash = await crypto.subtle.digest(alg, all);
-
-    if (mfa_code) {
-        const encoded_mfa_code = txt_encoder.encode(mfa_code);
-        const mfa_all = new Uint8Array([...encoded_domain, ...encoded_account, ...encoded_mfa_code]);
-
-        const mfa_hash = await crypto.subtle.digest(alg, mfa_all);
-
-        return [encoded_account, new Uint8Array(password_hash), new Uint8Array(mfa_hash)]
-    } else {
-        return [encoded_account, new Uint8Array(password_hash)];
-    }
-}
 
 export async function register(
     account,
@@ -45,7 +17,7 @@ export async function register(
     const schema = await getSchema();
     if (schema.auth.invite && !invite_token) throw new Error('invite token must be included');
 
-    const [encoded_account, password_hash] = await hash(domain, account, password);
+    const [encoded_account, password_hash] = await hashAuthComponents(domain, account, password, schema.auth.client_hash);
     if (encoded_account.length > 255) throw new Error('encoded account cannot be longer than 255 bytes');
 
     const keypair = await crypto.subtle.generateKey(
@@ -71,7 +43,7 @@ export async function register(
         method: 'POST',
         body,
         headers: {
-            ...await getHeaders(),
+            ...await getHeaders(BASE_ACCOUNTS_ROUTE, schema.auth.cookies_enabled),
             ...(invite_token ? {'authorization': invite_token} : {}),
         },
     });
@@ -126,7 +98,7 @@ export async function login(
     domain,
     get_cookies,
 ) {
-    const [encoded_account, password_hash, mfa_hash] = await hash(domain, account, password, mfa_code);
+    const [encoded_account, password_hash, mfa_hash] = await hashAuthComponents(domain, account, password, mfa_code, schema.auth.client_hash);
     if (encoded_account.length > 255) throw new Error('encoded account cannot be longer than 255 bytes');
 
     const schema = await getSchema();
@@ -161,7 +133,7 @@ export async function login(
         method: 'POST',
         body,
         credentials: get_cookies ? 'include' : 'omit',
-        headers: await getHeaders({cookies: get_cookies}),
+        headers: await getHeaders(BASE_ACCOUNTS_ROUTE,false, {cookies: get_cookies}),
     });
 
     const refresh_token = await res.bytes();

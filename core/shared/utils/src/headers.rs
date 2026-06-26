@@ -8,10 +8,32 @@ use crate::{
 };
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{HeaderMap, HeaderValue, header};
-use hyper::Version;
+use hyper::{Method, Version};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Instant;
+
+pub fn log_request(
+    log_headers: bool,
+    headers: &HeaderMap,
+    redacted_hash: &Arc<Option<WrappedRedactedHashingAlg>>,
+    method: &Method,
+) {
+    {
+        let hd = log_headers.then_some(HeadersDebug(headers, redacted_hash.clone()));
+
+        #[cfg(tracing_unstable)]
+        let headers = log_headers.then_some(tracing::field::valuable(&hd));
+        #[cfg(not(tracing_unstable))]
+        let headers = self.log_headers.then_some(tracing::field::debug(&hd));
+
+        tracing::info!(
+            %method,
+            headers,
+            "req"
+        );
+    }
+}
 
 pub fn log_response(
     status: u16,

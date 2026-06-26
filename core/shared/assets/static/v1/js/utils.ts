@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import __wbg_init from "../wasm/client";
-import {getHeaders} from "./core";
+import {getAccess} from "./auth";
 
 type CacheSendHeaders = {
     ["If-None-Match"]?: string,
@@ -123,7 +123,7 @@ export async function cachedFetch(moduleOrPath: string | Request | URL, force?: 
         let res = await fetch(moduleOrPath, {
             headers: {
                 ...send_headers,
-                ...(await getHeaders() ?? {}),
+                ...(await getHeaders("", false) ?? {}),
             },
         });
 
@@ -168,9 +168,9 @@ export async function cachedFetch(moduleOrPath: string | Request | URL, force?: 
 
 let wasmInitialized = false;
 
-export async function wasmInit() {
+export async function wasmInit(path: string) {
     if (!wasmInitialized) {
-        let cachedWasm = cachedFetch("/.ordinary/v1/wasm");
+        let cachedWasm = cachedFetch(path);
         await __wbg_init(cachedWasm);
 
         wasmInitialized = true;
@@ -198,4 +198,58 @@ export async function compress(value: string | Uint8Array<ArrayBuffer>, mime: st
     ))).bytes();
 
     return ['deflate', deflate] as const;
+}
+
+export async function tryCompress(value: string, mime: string, force: boolean) {
+    const [compression, compressed] = await compress(value, mime)
+    const useCompressed = compressed.length < value.length || force;
+
+    return {
+        body: useCompressed ? compressed : value,
+        headers: {
+            'content-type': mime,
+            ...(useCompressed ? {'content-encoding': compression} : {}),
+        },
+    };
+}
+
+
+const CORRELATION = 'ORDINARY_CORRELATION_ID';
+let correlationId: string;
+
+export function getCorrelationId() {
+    if (correlationId) return correlationId;
+
+    correlationId = sessionStorage.getItem(CORRELATION) ?? '';
+
+    if (correlationId) {
+        return correlationId;
+    }
+
+    correlationId = crypto.randomUUID();
+    sessionStorage.setItem(CORRELATION, correlationId);
+
+    return correlationId;
+}
+
+export async function getHeaders(baseRoute: string, cookies_enabled: boolean, params?: {
+    cookies?: boolean,
+    requestId?: boolean,
+    correlationId?: boolean,
+    authorization?: boolean,
+}) {
+    const {
+        cookies = true,
+        requestId = true,
+        correlationId = true,
+        authorization = false,
+    } = params ?? {};
+
+    const token = authorization ? await getAccess(baseRoute, cookies, cookies_enabled) : new Uint8Array([]);
+
+    return {
+        ...(requestId ? {'x-request-id': crypto.randomUUID()} : {}),
+        ...(correlationId ? {'x-correlation-id': getCorrelationId()} : {}),
+        ...(authorization ? {'authorization': `Bearer ${base64encode(token)}`} : {}),
+    }
 }

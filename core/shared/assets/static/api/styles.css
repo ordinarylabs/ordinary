@@ -1,0 +1,57 @@
+body {
+    padding: 0;
+    margin: 0;
+
+    font-family: monospace;
+    font-size: 14px;
+    background-color: black;
+    color: white;
+}
+
+header {
+    padding: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+a {
+    color: white;
+}
+
+main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+h1 {
+    margin-top: 24px;
+}
+
+form {
+    margin: 12px 0 48px 0;
+}
+
+input {
+    margin: 4px 0 12px 0;
+}
+
+pre {
+    border: 1px solid white;
+    color: limegreen;
+    padding: 12px;
+}
+
+.code-comment, .code-comment > a {
+    color: grey;
+}
+
+footer {
+    margin-top: 48px;
+    text-align: center;
+}
+
+.hidden {
+    display: none !important;
+}

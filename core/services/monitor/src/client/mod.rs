@@ -4,7 +4,7 @@
 
 use crate::LogFileMetadata;
 use anyhow::bail;
-use fs_err::File;
+use fs_err::{File, read_to_string};
 use serde::Deserialize;
 use std::env::home_dir;
 use std::fmt::{Debug, Display, Formatter, Write};
@@ -178,6 +178,58 @@ impl OrdinaryMonitorClient {
         }
 
         Ok(out)
+    }
+
+    pub fn file_list(&self) -> anyhow::Result<()> {
+        let dir_path = self.logs_dir.join("files");
+
+        let mut files = vec![];
+
+        for entry in fs_err::read_dir(dir_path)? {
+            let entry = entry?;
+
+            if let Some(name) = entry.path().file_name() {
+                files.push(format!("{}", name.display()));
+            }
+        }
+
+        files.sort();
+
+        for file in files {
+            println!("{file}");
+        }
+
+        Ok(())
+    }
+
+    pub fn file_read(&self, name: &str) -> anyhow::Result<()> {
+        let file_path = self.logs_dir.join("files").join(name);
+
+        let file_string = read_to_string(file_path)?;
+        println!("{file_string}");
+
+        Ok(())
+    }
+
+    pub fn file_read_all(&self) -> anyhow::Result<()> {
+        let dir_path = self.logs_dir.join("files");
+
+        let mut file_paths = vec![];
+
+        for entry in fs_err::read_dir(dir_path)? {
+            let entry = entry?;
+
+            file_paths.push(entry.path());
+        }
+
+        file_paths.sort();
+
+        for file_path in file_paths {
+            let file_string = read_to_string(file_path)?;
+            println!("{file_string}");
+        }
+
+        Ok(())
     }
 
     /// returns a cursor when should refetch

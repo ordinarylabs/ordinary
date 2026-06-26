@@ -13,9 +13,9 @@ use ordinary_config::{
     MiddlewareConfig, MiddlewareMechanism, MiddlewareOperation, MiddlewareValidationComponent,
     MiddlewareValidationRule, OrdinaryConfig,
 };
-use ordinary_utils::headers::{get_request_headers_for_forward, log_response};
+use ordinary_utils::WrappedRedactedHashingAlg;
+use ordinary_utils::headers::{get_request_headers_for_forward, log_request, log_response};
 use ordinary_utils::response::get_response_for_forwarded;
-use ordinary_utils::{HeadersDebug, WrappedRedactedHashingAlg};
 use std::sync::Arc;
 use std::time::Instant;
 use tower::ServiceBuilder;
@@ -167,27 +167,20 @@ async fn run_custom(
                                 }
                             }
 
-                            let host = out_req.url().host().map(tracing::field::display);
-                            let port = out_req.url().port().map(tracing::field::display);
-                            let query = out_req.url().query().map(tracing::field::display);
+                            let url = out_req.url();
 
-                            let span = tracing::info_span!("mdw", nm = %middleware.name, host, port, path = %out_req.url().path(), query);
+                            let host = url.host().map(tracing::field::display);
+                            let port = url.port().map(tracing::field::display);
+                            let query = url.query().map(tracing::field::display);
+
+                            let span = tracing::info_span!("mdw", nm = %middleware.name, host, port, path = %url.path(), query);
 
                             span.in_scope(|| {
-                                let hd = log_headers.then_some(HeadersDebug(
+                                log_request(
+                                    log_headers,
                                     out_req.headers(),
-                                    redacted_hash.clone(),
-                                ));
-
-                                #[cfg(tracing_unstable)]
-                                let headers = log_headers.then_some(tracing::field::valuable(&hd));
-                                #[cfg(not(tracing_unstable))]
-                                let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                                tracing::info!(
-                                    method = %out_req.method(),
-                                    headers,
-                                    "req"
+                                    &redacted_hash,
+                                    out_req.method(),
                                 );
                             });
 

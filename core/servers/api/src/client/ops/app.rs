@@ -9,7 +9,6 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use hashbrown::HashSet;
 use hyper::StatusCode;
 use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
-use ordinary_monitor::client::{IndexDbs, OrdinaryMonitorClient};
 use ordinary_types::flexbuffer_reader_to_json;
 use reqwest::Response;
 use serde_json::Value;
@@ -237,24 +236,6 @@ pub async fn erase(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
         Ok(())
     } else {
         bail!("{}", res.status())
-    }
-}
-
-#[allow(clippy::missing_panics_doc, clippy::ref_option)]
-pub fn logs_search(
-    proj_path: &str,
-    query: &str,
-    format: &str,
-    limit: &Option<usize>,
-) -> anyhow::Result<String> {
-    let config = OrdinaryConfig::get(proj_path)?;
-    let monitor_client = OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?;
-
-    match format {
-        "all" => monitor_client.tantivy_search_all(query),
-        "top" => monitor_client.tantivy_search_top(query, limit),
-        "count" => Ok(monitor_client.tantivy_search_count(query)?.to_string()),
-        _ => bail!("invalid format '{format}' -- try 'all', 'top' or 'count'"),
     }
 }
 

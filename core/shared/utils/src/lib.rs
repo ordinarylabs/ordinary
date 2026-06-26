@@ -9,9 +9,11 @@
 
 pub mod compression;
 pub mod dns;
+pub mod events;
 pub mod headers;
 pub mod json;
 pub mod middleware;
+pub mod reports;
 pub mod response;
 mod server;
 pub mod tcp;

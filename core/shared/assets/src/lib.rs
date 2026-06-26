@@ -6,21 +6,69 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use askama::Template;
+
 pub const APP_V1_JS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/v1/js/index.js"
+    "/generated/app/v1/js/index.js"
 ));
 
 pub const APP_V1_JS_PX: &str = "import { px } from '/.ordinary/v1/js'; px();";
 
 // generated with https://singlecolorimage.com where generated results are
 // licenced under https://creativecommons.org/publicdomain/zero/1.0/
-pub const APP_V1_IMG_PX: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/generated/v1/img/px.png"
-));
+pub const IMG_PX: &[u8] =
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/generated/img/px.png"));
 
-pub const APP_V1_WASM: &[u8] = include_bytes!(concat!(
+pub const V1_WASM: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/generated/v1/wasm/client.wasm"
+));
+
+pub const API_CLIENT_JS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/api/js/index.js"
+));
+
+pub const API_STYLES_CSS: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/api/styles.css"
+));
+
+#[derive(Template)]
+#[template(path = "index.html")]
+pub struct ApiIndexHtml<'a> {
+    pub domain: &'a str,
+    pub server: &'a str,
+    pub swagger: bool,
+}
+
+pub const API_INDEX_HTML_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/api/index.html.csp"
+));
+
+#[derive(Template)]
+#[template(path = "login.html")]
+pub struct ApiLoginHtml<'a> {
+    pub domain: &'a str,
+    pub swagger: bool,
+}
+
+pub const API_LOGIN_HTML_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/api/login.html.csp"
+));
+
+#[derive(Template)]
+#[template(path = "register.html")]
+pub struct ApiRegisterHtml<'a> {
+    pub domain: &'a str,
+    pub swagger: bool,
+    pub invite_token_link: &'a str,
+}
+
+pub const API_REGISTER_HTML_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/api/register.html.csp"
 ));

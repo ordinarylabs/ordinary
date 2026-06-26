@@ -11,10 +11,10 @@ use axum::response::IntoResponse;
 use axum::routing::any;
 use hashbrown::HashMap;
 use ordinary_config::OrdinaryConfig;
-use ordinary_utils::headers::{get_request_headers_for_forward, log_response};
+use ordinary_utils::WrappedRedactedHashingAlg;
+use ordinary_utils::headers::{get_request_headers_for_forward, log_request, log_response};
 use ordinary_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_utils::response::get_response_for_forwarded;
-use ordinary_utils::{HeadersDebug, WrappedRedactedHashingAlg};
 use std::sync::Arc;
 use std::time::Instant;
 use tracing::{Span, instrument};
@@ -303,25 +303,14 @@ async fn send_proxy_req(
         }
     };
 
-    Span::current().record("host", req.url().host().map(tracing::field::display));
-    Span::current().record("port", req.url().port().map(tracing::field::display));
-    Span::current().record("path", tracing::field::display(req.url().path()));
-    Span::current().record("query", req.url().query().map(tracing::field::display));
+    let url = req.url();
 
-    {
-        let hd = log_headers.then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
+    Span::current().record("host", url.host().map(tracing::field::display));
+    Span::current().record("port", url.port().map(tracing::field::display));
+    Span::current().record("path", tracing::field::display(url.path()));
+    Span::current().record("query", url.query().map(tracing::field::display));
 
-        #[cfg(tracing_unstable)]
-        let headers = log_headers.then_some(tracing::field::valuable(&hd));
-        #[cfg(not(tracing_unstable))]
-        let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-        tracing::info!(
-            method = %req.method(),
-            headers,
-            "req"
-        );
-    }
+    log_request(log_headers, req.headers(), &redacted_hash, req.method());
 
     match state.reqwest_client.execute(req).await {
         Ok(res) => {

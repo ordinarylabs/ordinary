@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>ordinaryd | register</title>
+
+    <link rel="stylesheet" href="/styles.css">
+
+    <script type="module">
+        function displayRecoveryCodes(codes) {
+            const recoveryCodes = document.getElementById("recovery-codes");
+
+            codes.forEach((code) => {
+                const li = document.createElement("li");
+                li.textContent = code;
+
+                recoveryCodes.appendChild(li);
+            });
+        }
+
+        function init() {
+            const registerForm = document.getElementById("register-form");
+
+            registerForm.addEventListener("submit", async (e) => {
+                e.preventDefault();
+
+                const domain = document.getElementById("domain").dataset.domain;
+
+                const account = registerForm.elements["register-account"].value;
+                const password = registerForm.elements["register-password"].value;
+                const invite_token = registerForm.elements["register-invite-token"].value;
+
+                const {auth} = await import("/client.js");
+
+                try {
+                    // todo: should also return the secret string
+                    const [mfa_svg, recovery_codes] = auth.register(account, password, domain, invite_token);
+
+                    const mfaConfirmForm =
+                        document.getElementById("mfa-confirm-form");
+
+                    registerForm.classList.add("hidden");
+                    mfaConfirmForm.classList.remove("hidden");
+
+                    const qrCodeElement =
+                        document.getElementById("confirm-qr-code");
+                    qrCodeElement.innerHTML = mfa_svg;
+
+                    displayRecoveryCodes(recovery_codes);
+
+                    mfaConfirmForm.addEventListener("submit", (e) => {
+                        e.preventDefault();
+
+                        const mfa_code =
+                            mfaConfirmForm.elements["register-mfa-code"].value;
+
+                        auth.login(account, password, mfa_code, domain);
+                    });
+                } catch (err) {
+                    console.error(err);
+                }
+            });
+        }
+
+        document.addEventListener("DOMContentLoaded", init);
+    </script>
+</head>
+<body>
+{% include "header.html" %}
+<main>
+    <span id="domain" data-domain="{{ domain }}"></span>
+
+    <section id="register">
+        <form id="register-form">
+            <h1>register</h1>
+
+            <label for="register-account">account</label>
+            <br>
+            <input id="register-account" name="account" type="text"/>
+            <br>
+            <label for="register-password">password</label>
+            <br>
+            <input id="register-password" name="password" type="password"/>
+            <br>
+            <label for="register-invite-token">invite token</label>
+            <br>
+            <input id="register-invite-token" name="invite" type="text"/>
+            <br>
+            <br>
+            <input type="submit" value="submit"/>
+        </form>
+
+        <form id="mfa-confirm-form" class="hidden">
+            <h1>confirmation</h1>
+
+            <div id="confirm-qr-code"></div>
+
+            <h3>recovery codes</h3>
+            <ul id="recovery-codes"></ul>
+            <p>store some place safe.</p>
+
+            <label for="register-mfa-code">MFA code</label>
+            <br>
+            <input id="register-mfa-code" type="text"/>
+            <br>
+            <br>
+            <input type="submit" value="submit"/>
+        </form>
+
+        <p>
+            <i>or</i> register with the <a
+                href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/apps/cli/docs/cli-reference.md#ordinary-accounts-register">
+            CLI</a>
+        </p>
+
+        <pre><code>ordinary accounts register \
+    https://{{ domain }} your_account \
+    --password 'SEcRue123!' \
+    --invite 'BASE64_ENCODED_TOKEN'
+        </code></pre>
+        <br>
+        <strong>instructions on how to get an invite token:</strong> <a href="{{ invite_token_link }}">here</a>
+    </section>
+</main>
+{% include "footer.html" %}
+</body>
+</html>

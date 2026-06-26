@@ -14,20 +14,24 @@ use ordinary_types::{
     Kind, flexbuffer_reader_to_json, flexbuffer_reader_to_path_component,
     flexbuffer_reader_to_string, json_to_flexbuffer_vec,
 };
-use ordinary_utils::SERVER;
+use ordinary_utils::headers::{log_request, log_response};
+use ordinary_utils::{SERVER, WrappedRedactedHashingAlg};
 use reqwest::redirect::Policy;
+use std::time::Instant;
 use std::{collections::BTreeMap, sync::Arc};
 use tokio::runtime::Handle;
-use tracing::instrument;
-
+use tracing::{Instrument, Span, instrument};
 // for gRPC: https://docs.rs/protobuf/latest/protobuf/reflect/
 
 #[derive(Clone)]
 pub struct Integration {
     client: reqwest::Client,
-    sender: crossbeam_channel::Sender<(Bytes, oneshot::Sender<Bytes>)>,
+    sender: crossbeam_channel::Sender<(Bytes, oneshot::Sender<Bytes>, Span)>,
 
     pub config: IntegrationConfig,
+
+    log_headers: bool,
+    redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
 }
 
 impl Integration {
@@ -36,9 +40,11 @@ impl Integration {
         config: IntegrationConfig,
         storage: Arc<Storage>,
         secrets: &BTreeMap<String, &Secret>,
+        log_headers: bool,
+        redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     ) -> anyhow::Result<Integration> {
-        tracing::Span::current().record("i", config.idx);
-        tracing::Span::current().record("nm", tracing::field::display(&config.name));
+        Span::current().record("i", config.idx);
+        Span::current().record("nm", tracing::field::display(&config.name));
 
         let mut usable_config = config.clone();
 
@@ -85,27 +91,34 @@ impl Integration {
             client,
             sender,
 
+            log_headers,
+            redacted_hash,
+
             config: usable_config,
         };
 
         let integration_clone = Arc::new(integration.clone());
 
         std::thread::spawn(move || {
-            while let Ok((payload, tx)) = receiver.recv() {
+            while let Ok((payload, tx, span)) = receiver.recv() {
                 {
                     let integration = integration_clone.clone();
 
                     rt.spawn(async move {
-                        match integration.invoke(payload.as_ref()).await {
-                            Ok(res) => {
-                                if let Err(err) = tx.send(res) {
+                        async {
+                            match integration.invoke(payload.as_ref()).await {
+                                Ok(res) => {
+                                    if let Err(err) = tx.send(res) {
+                                        tracing::error!(%err);
+                                    }
+                                }
+                                Err(err) => {
                                     tracing::error!(%err);
                                 }
                             }
-                            Err(err) => {
-                                tracing::error!(%err);
-                            }
                         }
+                        .instrument(span)
+                        .await;
                     });
                 }
             }
@@ -114,19 +127,20 @@ impl Integration {
         Ok(integration)
     }
 
-    pub fn invoke_blocking(&self, payload: &[u8]) -> anyhow::Result<Bytes> {
+    pub fn invoke_blocking(&self, payload: &[u8], span: Span) -> anyhow::Result<Bytes> {
         let (tx, rx) = oneshot::channel();
 
-        self.sender.send((Bytes::copy_from_slice(payload), tx))?;
+        self.sender
+            .send((Bytes::copy_from_slice(payload), tx, span))?;
 
         let res = rx.recv()?;
         Ok(res)
     }
 
-    #[instrument(skip_all, fields(i, nm), err)]
+    #[instrument(name = "int", skip_all, fields(i, nm), err)]
     pub async fn invoke(&self, payload: &[u8]) -> anyhow::Result<Bytes> {
-        tracing::Span::current().record("i", self.config.idx);
-        tracing::Span::current().record("nm", tracing::field::display(&self.config.name));
+        Span::current().record("i", self.config.idx);
+        Span::current().record("nm", tracing::field::display(&self.config.name));
 
         match &self.config.protocol {
             IntegrationProtocol::Http {
@@ -221,15 +235,17 @@ impl Integration {
         }
     }
 
-    #[instrument(skip(self, body, headers), err)]
+    #[instrument(skip_all, fields(host, port, path, query), err)]
     async fn http(
         &self,
-        endpoint: &String,
-        method: &String,
+        endpoint: &str,
+        method: &str,
         headers: &Vec<(String, String)>,
         body: Bytes,
     ) -> anyhow::Result<reqwest::Response> {
-        let mut req = match method.as_str() {
+        let start = Instant::now();
+
+        let mut req = match method {
             "GET" => self.client.get(endpoint),
             "POST" => {
                 let req = self.client.post(endpoint);
@@ -251,7 +267,31 @@ impl Integration {
             req = req.header(key.clone(), val);
         }
 
-        let res = req.send().await?;
+        let req = req.build()?;
+        let url = req.url();
+
+        Span::current().record("host", url.host().map(tracing::field::display));
+        Span::current().record("port", url.port().map(tracing::field::display));
+        Span::current().record("path", tracing::field::display(url.path()));
+        Span::current().record("query", url.query().map(tracing::field::display));
+
+        log_request(
+            self.log_headers,
+            req.headers(),
+            &self.redacted_hash,
+            req.method(),
+        );
+
+        let res = self.client.execute(req).await?;
+
+        log_response(
+            res.status().as_u16(),
+            self.log_headers,
+            &self.redacted_hash,
+            start,
+            res.headers(),
+            res.version(),
+        );
 
         Ok(res)
     }

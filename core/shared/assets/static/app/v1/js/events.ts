@@ -2,8 +2,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import {getCorrelationId, getSchema, getVersion, tryCompress} from "./core";
+import {getSchema, getVersion} from "./core";
 import {getFlags} from "./flags";
+import {getCorrelationId, tryCompress} from "../../../v1/js/utils";
 
 const MIN_EVENT_DELAY_S = 5;
 const MAX_EVENT_DELAY_S = 10;

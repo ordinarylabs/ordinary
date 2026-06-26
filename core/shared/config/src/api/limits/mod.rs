@@ -2,7 +2,83 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{MiddlewareMechanism, OrdinaryApiLimits, OrdinaryConfig};
+pub mod action;
+pub mod artifact;
+pub mod assets;
+pub mod auth;
+pub mod cache;
+pub mod content;
+pub mod integration;
+pub mod middleware;
+pub mod model;
+pub mod monitor;
+pub mod proxy;
+pub mod secrets;
+pub mod storage;
+pub mod template;
+
+pub use action::*;
+pub use artifact::*;
+pub use assets::*;
+pub use auth::*;
+pub use cache::*;
+pub use content::*;
+pub use integration::*;
+pub use middleware::*;
+pub use model::*;
+pub use monitor::*;
+pub use proxy::*;
+pub use secrets::*;
+pub use storage::*;
+pub use template::*;
+
+use serde::{Deserialize, Serialize};
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct OrdinaryApiLimits {
+    pub app_domains: Vec<String>,
+    pub privileged_domains: Vec<String>,
+
+    /// Max default timeout for all HTTP requests.
+    ///
+    /// Default: 10
+    pub max_default_timeout: u16,
+
+    pub proxy: ProxyLimits,
+    pub middleware: MiddlewareLimits,
+
+    pub action: ActionLimits,
+    pub auth: AuthLimits,
+    pub integration: IntegrationLimits,
+    pub monitor: MonitorLimits,
+    pub storage: StorageLimits,
+    pub template: TemplateLimits,
+}
+
+impl Default for OrdinaryApiLimits {
+    fn default() -> Self {
+        Self {
+            app_domains: vec![],
+            privileged_domains: vec![],
+
+            max_default_timeout: 10,
+
+            proxy: ProxyLimits::default(),
+            middleware: MiddlewareLimits::default(),
+
+            action: ActionLimits::default(),
+            auth: AuthLimits::default(),
+            integration: IntegrationLimits::default(),
+            monitor: MonitorLimits::default(),
+            storage: StorageLimits::default(),
+            template: TemplateLimits::default(),
+        }
+    }
+}
+
+use crate::{MiddlewareMechanism, OrdinaryConfig};
 use anyhow::bail;
 use hashbrown::HashSet;
 use regex::Regex;

@@ -85,7 +85,8 @@ pub async fn finish(
 
                 for action in &state.registration_actions {
                     if let Some(action) = state.actions.get(*action as usize) {
-                        let span = tracing::info_span!("action");
+                        let span =
+                            tracing::info_span!("act", i = action.idx, nm = %action.config.name);
 
                         span.in_scope(|| {
                             if let Err(err) = action.call(builder.view(), &state.actions) {
@@ -215,7 +216,7 @@ pub async fn form(
 
                                     for action in &state.registration_actions {
                                         if let Some(action) = state.actions.get(*action as usize) {
-                                            let span = tracing::info_span!("action");
+                                            let span = tracing::info_span!("act", i = action.idx, nm = %action.config.name);
 
                                             span.in_scope(|| {
                                                 if let Err(err) =
@@ -395,7 +396,7 @@ pub async fn hash_only(
                                                 if let Some(action) =
                                                     state.actions.get(*action as usize)
                                                 {
-                                                    let span = tracing::info_span!("action");
+                                                    let span = tracing::info_span!("act", i = action.idx, nm = %action.config.name);
 
                                                     span.in_scope(|| {
                                                         if let Err(err) = action

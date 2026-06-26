@@ -8,9 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 ---
 
-[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.8.4)
-[![docs.rs](https://img.shields.io/docsrs/ordinary/0.8.4)](https://docs.rs/ordinary/0.8.4)
-[![dependency status](https://deps.rs/crate/ordinary/0.8.4/status.svg)](https://deps.rs/crate/ordinary/0.8.4)
+[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.9.0)
+[![docs.rs](https://img.shields.io/docsrs/ordinary/0.9.0)](https://docs.rs/ordinary/0.9.0)
+[![dependency status](https://deps.rs/crate/ordinary/0.9.0/status.svg)](https://deps.rs/crate/ordinary/0.9.0)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 A web server, CMS, proxy, cache, auth provider, database, edge runtime, and observability platform, all rolled into one.
@@ -71,7 +71,8 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 
 - CLI: [`ordinary`](core/apps/cli/docs/cli-reference.md)
 - API & Application Servers: [`ordinaryd`](core/apps/daemon/docs/cli-reference.md)
-- Configuration: [`ordinary.json`](core/shared/config/docs/config-reference.md)
+- App Configuration: [`ordinary.json`](core/shared/config/docs/app-config-reference.md)
+- Multi-tenant API Configuration: [`ordinaryd.json`](core/shared/config/docs/api-config-reference.md)
 - Quick Start: [`quick-start.md`](docs/quick-start.md)
 
 ## Getting Started

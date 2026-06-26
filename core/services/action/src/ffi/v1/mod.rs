@@ -14,6 +14,7 @@ use ordinary_auth::{validate_account, validate_domain};
 use ordinary_storage::RefDepth;
 use parking_lot::Mutex;
 use std::sync::Arc;
+use tracing::Span;
 use wasi_common::{
     WasiCtx,
     sync::{WasiCtxBuilder, add_to_linker},
@@ -45,7 +46,7 @@ pub fn call(
     let memory_ty = MemoryType::new(1, None);
     Memory::new(&mut store, memory_ty)?;
 
-    let trace_span = tracing::info_span!("trace");
+    let trace_span = tracing::info_span!("trc");
 
     let privileged_span =
         if action.config.privileged == Some(true) && action.privileged_components.is_some() {
@@ -72,12 +73,12 @@ pub fn call(
         None
     };
     let integration_span = if action.has_integrations {
-        Some(tracing::info_span!("integration"))
+        Some(Span::current())
     } else {
         None
     };
     let action_span = if action.has_actions {
-        Some(tracing::info_span!("action"))
+        Some(Span::current())
     } else {
         None
     };
@@ -1319,8 +1320,11 @@ pub fn call(
 
                                     item.end_vector();
 
-                                    return integration_span.in_scope(|| {
-                                        match integration.invoke_blocking(builder.view()) {
+                                    return {
+                                        match integration.invoke_blocking(
+                                            builder.view(),
+                                            integration_span.clone(),
+                                        ) {
                                             Ok(val) => {
                                                 let val = match action.config.ffi.serialization {
                                                     ActionFfiSerialization::FlexBufferVector => val,
@@ -1336,7 +1340,7 @@ pub fn call(
                                         }
 
                                         0
-                                    });
+                                    };
                                 }
                                 tracing::error!("no integration at index {}", idx);
                             } else {

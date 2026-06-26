@@ -30,7 +30,7 @@ pub async fn invoke(
     // todo: check origin for valid template.actions routes
 
     let span = tracing::info_span!(
-        "action",
+        "act",
         i = tracing::field::Empty,
         nm = tracing::field::Empty,
         tgr = "Ordinary",
@@ -84,7 +84,7 @@ pub async fn form(
     // todo: check origin for valid template.actions routes
 
     let span = tracing::info_span!(
-        "action",
+        "act",
         i = tracing::field::Empty,
         nm = tracing::field::Empty,
         tgr = "Form",
@@ -289,7 +289,7 @@ pub async fn json(
     // todo: check origin for valid template.actions routes
 
     let span = tracing::info_span!(
-        "action",
+        "act",
         i = tracing::field::Empty,
         nm = tracing::field::Empty,
         tgr = "Json",

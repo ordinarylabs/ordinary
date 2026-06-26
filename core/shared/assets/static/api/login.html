@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>ordinaryd | login</title>
+
+    <link rel="stylesheet" href="/styles.css">
+
+    <script type="module">
+        function init() {
+            const loginForm = document.getElementById("login-form");
+
+            loginForm.addEventListener("submit", async (e) => {
+                e.preventDefault();
+
+                const domain = document.getElementById("domain").dataset.domain;
+
+                const account = loginForm.elements["login-account"].value;
+                const password = loginForm.elements["login-password"].value;
+                const mfa_code = loginForm.elements["login-mfa-code"].value;
+
+                const {auth} = await import("/client.js");
+
+                try {
+                    auth.login(account, password, mfa_code, domain);
+                } catch (err) {
+                    console.error(err);
+                }
+            });
+        }
+
+        document.addEventListener("DOMContentLoaded", init);
+    </script>
+</head>
+<body>
+{% include "header.html" %}
+<main>
+    <span id="domain" data-domain="{{ domain }}"></span>
+
+    <section id="login">
+        <h1>login</h1>
+
+        <form id="login-form">
+            <label for="login-account">account</label>
+            <br>
+            <input id="login-account" name="account" type="text"/>
+            <br>
+            <label for="login-password">password</label>
+            <br>
+            <input id="login-password" name="password" type="password"/>
+            <br>
+            <label for="login-mfa-code">MFA code</label>
+            <br>
+            <input id="login-mfa-code" name="mfa-code" type="text"/>
+            <br>
+            <br>
+            <input type="submit" value="submit"/>
+        </form>
+
+        <p>
+            <i>or</i> log in with the <a
+                href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/apps/cli/docs/cli-reference.md#ordinary-accounts-login">
+            CLI</a>
+        </p>
+
+        <pre><code>ordinary accounts login \
+    https://{{ domain }} your_account \
+    --password 'SEcRue123!' \
+    --mfa 123456
+        </code></pre>
+    </section>
+</main>
+{% include "footer.html" %}
+</body>
+</html>

@@ -58,7 +58,7 @@ pub async fn upload(
     let idx = i;
 
     let span = tracing::info_span!("app", %domain);
-    let span = span.in_scope(|| tracing::info_span!("template", idx));
+    let span = span.in_scope(|| tracing::info_span!("tmp", idx));
     let span = span.in_scope(|| tracing::info_span!("upload"));
 
     async {

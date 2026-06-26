@@ -14,6 +14,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use hyper::HeaderMap;
 use ordinary_monitor::LogLine;
+use ordinary_utils::response::get_response_for_forwarded;
 use serde::Deserialize;
 use std::fmt::{Display, Formatter};
 use std::sync::Arc;
@@ -106,6 +107,55 @@ impl Display for CpuPercentageDisplay {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(f, "{:.2}%", self.0)
     }
+}
+
+#[utoipa::path(
+    get,
+    path = "/metrics/{service}",
+    tags = [ROOT],
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "metrics format", body = String),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn metrics(
+    State(state): State<Arc<OrdinaryApiServerState>>,
+    headers: HeaderMap,
+    Path(service): Path<String>,
+) -> impl IntoResponse {
+    let span = tracing::info_span!("root");
+    let span = span.in_scope(|| tracing::info_span!("metrics"));
+
+    async {
+        match crate::server::auth::check(&state, &headers, 1, "root") {
+            Ok(account) => account,
+            Err(code) => return code.into_response(),
+        };
+
+        if let Some(proxied_metric) = state.proxied_metrics.get(&service) {
+            match state
+                .reqwest_client
+                .get(&proxied_metric.endpoint)
+                .send()
+                .await
+            {
+                Ok(res) => {
+                    get_response_for_forwarded(state.config.domain.as_str(), res).into_response()
+                }
+                Err(err) => {
+                    tracing::error!(%err);
+                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                }
+            }
+        } else {
+            StatusCode::NOT_FOUND.into_response()
+        }
+    }
+    .instrument(span)
+    .await
 }
 
 #[utoipa::path(

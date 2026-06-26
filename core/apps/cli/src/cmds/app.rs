@@ -170,6 +170,14 @@ impl App {
 
                     print!("{res}");
                 }
+                Logs::List => client.app_logs_file_list(project)?,
+                Logs::Read { name } => {
+                    if let Some(name) = name {
+                        client.app_logs_file_read(project, name)?;
+                    } else {
+                        client.app_logs_file_read_all(project)?;
+                    }
+                }
                 Logs::Sync { sync } => match sync {
                     Sync::Info => {
                         let remote_metadata = client.app_logs_remote_metadata(project).await?;

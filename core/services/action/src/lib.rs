@@ -269,8 +269,7 @@ impl Action {
         Ok(())
     }
 
-    #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
-    #[instrument(skip_all, err)]
+    #[allow(clippy::missing_panics_doc)]
     pub fn call(&self, args: &[u8], actions: &Arc<Vec<Action>>) -> anyhow::Result<ActionResult> {
         match self.config.ffi.version {
             ActionFfiVersion::V1 => ffi::v1::call(self, args, actions),

@@ -64,11 +64,7 @@ pub async fn get(
     matched_path: MatchedPath,
     req: Request,
 ) -> Result<impl IntoResponse, (StatusCode, Redirect)> {
-    let span = tracing::info_span!(
-        "template",
-        i = tracing::field::Empty,
-        nm = tracing::field::Empty,
-    );
+    let span = tracing::info_span!("tmp", i = tracing::field::Empty, nm = tracing::field::Empty,);
 
     let uri = req.uri();
     let headers = req.headers();
@@ -440,11 +436,7 @@ pub async fn query(
     Path((idx, path)): Path<(u8, String)>,
     req: Request,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!(
-        "template",
-        i = tracing::field::Empty,
-        nm = tracing::field::Empty,
-    );
+    let span = tracing::info_span!("tmp", i = tracing::field::Empty, nm = tracing::field::Empty,);
 
     let uri = req.uri();
     let headers = req.headers();

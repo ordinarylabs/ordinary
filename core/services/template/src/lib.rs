@@ -263,7 +263,7 @@ pub struct Template {
 impl Template {
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     #[instrument(
-        name = "template"
+        name = "tmp"
         skip_all,
         fields(i, nm),
         err
@@ -620,8 +620,7 @@ impl Template {
             let cache_config_clone = stored_cache.clone();
             let idx = self.config.idx;
 
-            let template_span =
-                info_span!("template", i = &self.config.idx, nm = %self.config.name);
+            let template_span = info_span!("tmp", i = &self.config.idx, nm = %self.config.name);
 
             let cache_span = template_span.in_scope(|| info_span!("cache"));
 

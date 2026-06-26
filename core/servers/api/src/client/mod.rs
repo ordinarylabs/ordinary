@@ -329,6 +329,12 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::app::erase(self, proj_path).await
     }
 
+    /// root metrics
+    #[instrument(skip_all, err)]
+    pub async fn root_get_metrics(&self, service: String) -> anyhow::Result<String> {
+        ops::root::metrics(self, None, service).await
+    }
+
     /// root info
     #[instrument(skip_all, err)]
     pub async fn root_get_info(&self) -> anyhow::Result<ApiInfo> {
@@ -359,6 +365,7 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::logs::logs_remote_metadata(self, "root", None, false).await
     }
 
+    /// sync system logs
     #[instrument(skip_all, err)]
     pub async fn root_logs_sync(
         &self,
@@ -368,7 +375,7 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::logs::logs_sync(self, "root", force, file, false).await
     }
 
-    /// query an app's logs
+    /// search system logs
     #[instrument(skip_all, err)]
     pub fn root_logs_search(
         &self,
@@ -376,7 +383,25 @@ impl<'a> OrdinaryApiClient<'a> {
         format: &str,
         limit: &Option<usize>,
     ) -> anyhow::Result<String> {
-        ops::app::logs_search("root", query, format, limit)
+        ops::logs::logs_search("root", query, format, limit)
+    }
+
+    /// list system log files
+    #[instrument(skip_all, err)]
+    pub fn root_logs_file_list(&self) -> anyhow::Result<()> {
+        ops::logs::logs_file_list("root")
+    }
+
+    /// read system log file
+    #[instrument(skip_all, err)]
+    pub fn root_logs_file_read(&self, name: &str) -> anyhow::Result<()> {
+        ops::logs::logs_file_read("root", name)
+    }
+
+    /// read all system log files
+    #[instrument(skip_all, err)]
+    pub fn root_logs_file_read_all(&self) -> anyhow::Result<()> {
+        ops::logs::logs_file_read_all("root")
     }
 
     /// get the local logs metadata
@@ -394,6 +419,7 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::logs::logs_remote_metadata(self, proj_path, None, true).await
     }
 
+    /// sync an app's logs
     #[instrument(skip_all, err)]
     pub async fn app_logs_sync(
         &self,
@@ -404,7 +430,7 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::logs::logs_sync(self, proj_path, force, file, true).await
     }
 
-    /// query an app's logs
+    /// search an app's logs
     #[instrument(skip_all, err)]
     pub fn app_logs_search(
         &self,
@@ -413,7 +439,25 @@ impl<'a> OrdinaryApiClient<'a> {
         format: &str,
         limit: &Option<usize>,
     ) -> anyhow::Result<String> {
-        ops::app::logs_search(proj_path, query, format, limit)
+        ops::logs::logs_search(proj_path, query, format, limit)
+    }
+
+    /// list app log files
+    #[instrument(skip_all, err)]
+    pub fn app_logs_file_list(&self, project_path: &str) -> anyhow::Result<()> {
+        ops::logs::logs_file_list(project_path)
+    }
+
+    /// read app log file
+    #[instrument(skip_all, err)]
+    pub fn app_logs_file_read(&self, project_path: &str, name: &str) -> anyhow::Result<()> {
+        ops::logs::logs_file_read(project_path, name)
+    }
+
+    /// read all app log files
+    #[instrument(skip_all, err)]
+    pub fn app_logs_file_read_all(&self, project_path: &str) -> anyhow::Result<()> {
+        ops::logs::logs_file_read_all(project_path)
     }
 
     /// list accounts for an app

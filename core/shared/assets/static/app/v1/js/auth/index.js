@@ -1,0 +1,11 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import {login as login_js, register as register_js} from "./js";
+import {login as login_wasm, register as register_wasm} from "./wasm";
+
+const js = { register: register_js, login: login_js };
+const wasm = { register: register_wasm, login: login_wasm };
+
+export const auth = { js, wasm };

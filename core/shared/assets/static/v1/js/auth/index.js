@@ -2,16 +2,51 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import {base64decode, base64encode} from "../utils";
-import {getHeaders, getSchema} from "../core";
-import {login as login_js, register as register_js} from "./js";
-import {login as login_wasm, register as register_wasm} from "./wasm";
+import {base64decode, base64encode, getHeaders} from "../utils";
+import {BASE_ACCOUNTS_ROUTE} from "../../../app/v1/js/core";
 
 const REFRESH_TOKEN = 'ORDINARY_REFRESH_TOKEN';
 const ACCESS_TOKEN = 'ORDINARY_ACCESS_TOKEN';
 
 const TOKEN_SIGNING_KEY = 'ORDINARY_TOKEN_SIGNING_KEY';
 const DEFAULT_CLIENT_EXP_S = 3;
+
+export const ALG = {
+    // 'Sha512': 'SHA-512',
+    // 'Sha384': 'SHA-384',
+    'Sha256': 'SHA-256',
+};
+
+
+export async function hashAuthComponents(
+    domain,
+    account,
+    password,
+    mfa_code,
+    client_hash,
+) {
+    const txt_encoder = new TextEncoder();
+
+    const encoded_domain = txt_encoder.encode(domain);
+    const encoded_account = txt_encoder.encode(account);
+    const encoded_password = txt_encoder.encode(password);
+
+    const all = new Uint8Array([...encoded_domain, ...encoded_account, ...encoded_password]);
+
+    const alg = ALG[client_hash]
+    const password_hash = await crypto.subtle.digest(alg, all);
+
+    if (mfa_code) {
+        const encoded_mfa_code = txt_encoder.encode(mfa_code);
+        const mfa_all = new Uint8Array([...encoded_domain, ...encoded_account, ...encoded_mfa_code]);
+
+        const mfa_hash = await crypto.subtle.digest(alg, mfa_all);
+
+        return [encoded_account, new Uint8Array(password_hash), new Uint8Array(mfa_hash)]
+    } else {
+        return [encoded_account, new Uint8Array(password_hash)];
+    }
+}
 
 export function setTokenSigningKey(key) {
     const encoded = base64encode(key);
@@ -27,26 +62,26 @@ export function setRefreshToken(token) {
     localStorage.removeItem(ACCESS_TOKEN);
 }
 
-export async function getAccess(withCookies) {
+export async function getAccess(baseRoute, withCookies, cookies_enabled) {
     const encoded = localStorage.getItem(ACCESS_TOKEN);
 
     let access_token;
 
     if (!encoded) {
-        access_token = await refetchAccess(withCookies);
+        access_token = await refetchAccess(baseRoute, withCookies, cookies_enabled);
     } else {
         access_token = base64decode(encoded);
         const exp = new DataView(access_token.buffer).getBigUint64(0, false);
 
         if (exp < Math.round(new Date().getTime() / 1000)) {
-            access_token = await refetchAccess(withCookies);
+            access_token = await refetchAccess(baseRoute, withCookies, cookies_enabled);
         }
     }
 
     return await trySigningToken(access_token);
 }
 
-async function refetchAccess(withCookies) {
+async function refetchAccess(baseRoute, withCookies, cookies_enabled) {
     const encoded = localStorage.getItem(REFRESH_TOKEN);
 
     if (!encoded) {
@@ -67,16 +102,14 @@ async function refetchAccess(withCookies) {
 
     let access_res;
 
-    const schema = await getSchema();
-
-    if (withCookies && schema.auth.cookies_enabled) {
-        access_res = await fetch('/.ordinary/v1/accounts/access/cookies', {
+    if (withCookies && cookies_enabled) {
+        access_res = await fetch(`${baseRoute}/access/cookies`, {
             credentials: 'include',
-            headers: {...await getHeaders(), authorization: `Bearer ${base64encode(signed_token)}`},
+            headers: {...await getHeaders(BASE_ACCOUNTS_ROUTE, cookies_enabled), authorization: `Bearer ${base64encode(signed_token)}`},
         });
     } else {
-        access_res = await fetch('/.ordinary/v1/accounts/access', {
-            headers: {...await getHeaders(), authorization: `Bearer ${base64encode(signed_token)}`},
+        access_res = await fetch(`${baseRoute}/access`, {
+            headers: {...await getHeaders(BASE_ACCOUNTS_ROUTE, cookies_enabled), authorization: `Bearer ${base64encode(signed_token)}`},
         });
     }
 
@@ -118,8 +151,3 @@ async function trySigningToken(token) {
     const signature = await crypto.subtle.sign("Ed25519", signingKey, withExp);
     return new Uint8Array([...withExp, ...new Uint8Array(signature)]);
 }
-
-const js = { register: register_js, login: login_js };
-const wasm = { register: register_wasm, login: login_wasm };
-
-export const auth = { js, wasm };

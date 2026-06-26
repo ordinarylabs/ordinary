@@ -15,9 +15,11 @@ categories = []
 include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md"]
 
 [dependencies]
+askama.workspace = true
 
 [build-dependencies]
 wasm-bindgen-cli.workspace = true
+ordinary-build.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"
