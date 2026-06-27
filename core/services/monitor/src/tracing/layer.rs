@@ -18,6 +18,7 @@ use tracing_serde::{AsSerde, SerializeLevel};
 use tracing_subscriber::Layer;
 use tracing_subscriber::layer::Context;
 use tracing_subscriber::registry::{ExtensionsMut, LookupSpan};
+use uuid::{ContextV7, Uuid, timestamp};
 
 pub struct OrdinaryLayer {
     sender: Sender<Msg>,
@@ -94,8 +95,9 @@ impl OrdinaryLayer {
 
 #[derive(Serialize)]
 struct OrdinaryEvent<'a> {
-    ts: String,
     lvl: SerializeLevel<'a>,
+    ts: String,
+    id: Uuid,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     spn: Option<BTreeMap<&'a str, JsonVisitor<'a>>>,
@@ -132,6 +134,7 @@ where
     fn on_event(&self, event: &Event<'_>, ctx: Context<'_, S>) {
         thread_local! {
             static BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+            static UUID_V7_CONTEXT: RefCell<ContextV7> = const { RefCell::new(ContextV7::new()) };
         }
 
         let now = UtcDateTime::now();
@@ -150,57 +153,71 @@ where
                     &mut b
                 };
 
-                buf.put_i64(now.unix_timestamp());
+                let unix_ts = now.unix_timestamp();
+                buf.put_i64(unix_ts);
 
                 let mut visitor = JsonVisitor::new();
                 event.record(&mut visitor);
 
-                let mut route = None;
-                let mut evt = OrdinaryEvent {
-                    ts: timestamp,
-                    lvl: event.metadata().level().as_serde(),
-                    spn: None,
-                    fld: visitor,
-                };
+                UUID_V7_CONTEXT.with(|uuid_ctx| {
+                    let event_id = if let Ok(uuid_ctx) = uuid_ctx.try_borrow() {
+                        Uuid::new_v7(timestamp::Timestamp::from_unix(
+                            &*uuid_ctx,
+                            unix_ts.cast_unsigned(),
+                            now.nanosecond(),
+                        ))
+                    } else {
+                        Uuid::now_v7()
+                    };
 
-                if let Some(leaf_span) = ctx.lookup_current() {
-                    for (i, span) in leaf_span.scope().from_root().enumerate() {
-                        let mut ext = span.extensions_mut();
+                    let mut route = None;
+                    let mut evt = OrdinaryEvent {
+                        lvl: event.metadata().level().as_serde(),
+                        ts: timestamp,
+                        id: event_id,
+                        spn: None,
+                        fld: visitor,
+                    };
 
-                        if route.is_none()
-                            && let Some(Route(domain)) = ext.get_mut::<Route>()
-                        {
-                            route = Some(domain.clone());
-                        }
+                    if let Some(leaf_span) = ctx.lookup_current() {
+                        for (i, span) in leaf_span.scope().from_root().enumerate() {
+                            let mut ext = span.extensions_mut();
 
-                        if let Some(span_visitor) = ext.get_mut::<JsonVisitor>() {
-                            span_visitor.set_i(i);
+                            if route.is_none()
+                                && let Some(Route(domain)) = ext.get_mut::<Route>()
+                            {
+                                route = Some(domain.clone());
+                            }
 
-                            if let Some(spn) = evt.spn.as_mut() {
-                                spn.insert(span.metadata().name(), span_visitor.clone());
-                            } else {
-                                let mut spn = BTreeMap::new();
-                                spn.insert(span.metadata().name(), span_visitor.clone());
-                                evt.spn = Some(spn);
+                            if let Some(span_visitor) = ext.get_mut::<JsonVisitor>() {
+                                span_visitor.set_i(i);
+
+                                if let Some(spn) = evt.spn.as_mut() {
+                                    spn.insert(span.metadata().name(), span_visitor.clone());
+                                } else {
+                                    let mut spn = BTreeMap::new();
+                                    spn.insert(span.metadata().name(), span_visitor.clone());
+                                    evt.spn = Some(spn);
+                                }
                             }
                         }
                     }
-                }
 
-                if let Err(err) = simd_json::to_writer(&mut buf, &evt) {
-                    eprintln!("err: {err}, failed to serialize");
-                } else {
-                    buf.push(b'\n');
+                    if let Err(err) = simd_json::to_writer(&mut buf, &evt) {
+                        eprintln!("err: {err}, failed to serialize");
+                    } else {
+                        buf.push(b'\n');
 
-                    if let Err(err) = self
-                        .sender
-                        .send(Msg::Line(route, Bytes::copy_from_slice(buf)))
-                    {
-                        eprintln!("err: {err}, failed to send");
+                        if let Err(err) = self
+                            .sender
+                            .send(Msg::Line(route, Bytes::copy_from_slice(buf)))
+                        {
+                            eprintln!("err: {err}, failed to send");
+                        }
                     }
-                }
 
-                buf.clear();
+                    buf.clear();
+                });
             });
         }
     }

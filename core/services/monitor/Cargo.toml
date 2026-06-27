@@ -19,13 +19,14 @@ categories = ["web-programming", "visualization"]
 
 [features]
 default = ["client", "service"]
-client = ["dep:tantivy"]
+client = ["dep:tantivy", "dep:rusqlite"]
 service = []
 
 [dependencies]
 
 # client
 tantivy = { workspace = true, optional = true }
+rusqlite = { workspace = true, optional = true }
 
 tokio = { workspace = true, features = ["fs"] }
 anyhow.workspace = true
@@ -50,6 +51,7 @@ simd-json.workspace = true
 hashbrown.workspace = true
 
 crossbeam-channel.workspace = true
+uuid.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"
