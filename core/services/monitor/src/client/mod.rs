@@ -2,9 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+mod sqlite;
+
 use crate::LogFileMetadata;
 use anyhow::bail;
 use fs_err::{File, read_to_string};
+use rusqlite::Connection;
 use serde::Deserialize;
 use std::env::home_dir;
 use std::fmt::{Debug, Display, Formatter, Write};
@@ -101,12 +104,13 @@ impl OrdinaryMonitorClient {
                 .set_precision(tantivy::schema::DateTimePrecision::Microseconds);
 
             let file = schema_builder.add_text_field("file", STRING | STORED | FAST);
+            let id = schema_builder.add_text_field("id", STRING | STORED | FAST);
             let timestamp = schema_builder.add_date_field("ts", ts_opts);
             let level = schema_builder.add_text_field("lvl", STRING | STORED);
             let fields = schema_builder.add_json_field("fld", TEXT | STORED);
             let spans = schema_builder.add_json_field("spn", TEXT | STORED);
 
-            let fields = vec![file, timestamp, level, fields, spans];
+            let fields = vec![file, id, timestamp, level, fields, spans];
             let schema = schema_builder.build();
 
             let mmap_dir = MmapDirectory::open(tantivy_dir)?;
@@ -261,8 +265,34 @@ impl OrdinaryMonitorClient {
         Ok(Some(0))
     }
 
+    #[must_use]
+    pub fn sqlite_path(&self) -> PathBuf {
+        sqlite::path(&self.logs_dir)
+    }
+
+    #[instrument(name = "query:connect", skip_all, err)]
+    pub fn sqlite_connect(&self) -> anyhow::Result<Connection> {
+        sqlite::connect(&self.logs_dir)
+    }
+
+    #[instrument(name = "query:index", skip_all, err)]
+    pub fn sqlite_index(
+        &self,
+        conn: &Connection,
+        name: &str,
+        cursor: &Option<u64>,
+        force: bool,
+    ) -> anyhow::Result<()> {
+        sqlite::index(self, conn, name, cursor, force)
+    }
+
+    #[instrument(name = "query", skip_all, err)]
+    pub fn sqlite_query(&self, query: &str) -> anyhow::Result<String> {
+        sqlite::query(self, query)
+    }
+
     #[allow(clippy::ref_option)]
-    #[instrument(name = "index", skip_all, err)]
+    #[instrument(name = "search:index", skip_all, err)]
     pub fn tantivy_index(
         &self,
         name: &str,
@@ -285,6 +315,7 @@ impl OrdinaryMonitorClient {
 
             let lines = reader.lines();
 
+            // todo: reuse writer
             let mut writer: IndexWriter = tantivy.index.writer(15_000_000)?;
             let mut count = 0;
 
@@ -298,14 +329,15 @@ impl OrdinaryMonitorClient {
             for line in lines {
                 let line = line?;
 
-                let mut parsed =
-                    serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&line)?;
+                let mut parsed = simd_json::from_slice::<serde_json::Map<String, serde_json::Value>>(
+                    &mut line.into_bytes()[..],
+                )?;
                 parsed.insert(
                     "file".to_string(),
                     serde_json::Value::String(name.to_string()),
                 );
 
-                let line = serde_json::to_string(&parsed)?;
+                let line = simd_json::to_string(&parsed)?;
 
                 let json = match TantivyDocument::parse_json(&tantivy.schema, &line) {
                     Ok(json) => json,
@@ -330,7 +362,7 @@ impl OrdinaryMonitorClient {
     }
 
     #[allow(clippy::ref_option)]
-    #[instrument(name = "search", skip_all, err)]
+    #[instrument(name = "search:all", skip_all, err)]
     pub fn tantivy_search_all(&self, query: &str) -> anyhow::Result<String> {
         if let Some(tantivy) = &self.tantivy {
             let query = tantivy.parser.parse_query(query)?;
@@ -355,7 +387,7 @@ impl OrdinaryMonitorClient {
     }
 
     #[allow(clippy::ref_option)]
-    #[instrument(name = "search", skip_all, err)]
+    #[instrument(name = "search:count", skip_all, err)]
     pub fn tantivy_search_count(&self, query: &str) -> anyhow::Result<usize> {
         if let Some(tantivy) = &self.tantivy {
             let query = tantivy.parser.parse_query(query)?;
@@ -368,7 +400,7 @@ impl OrdinaryMonitorClient {
     }
 
     #[allow(clippy::ref_option)]
-    #[instrument(name = "search", skip_all, err)]
+    #[instrument(name = "search:top", skip_all, err)]
     pub fn tantivy_search_top(&self, query: &str, limit: &Option<usize>) -> anyhow::Result<String> {
         if let Some(tantivy) = &self.tantivy {
             let query = tantivy.parser.parse_query(query)?;

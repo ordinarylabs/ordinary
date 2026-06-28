@@ -67,6 +67,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app logs sync all`↴](#ordinary-app-logs-sync-all)
 * [`ordinary app logs list`↴](#ordinary-app-logs-list)
 * [`ordinary app logs read`↴](#ordinary-app-logs-read)
+* [`ordinary app logs query`↴](#ordinary-app-logs-query)
 * [`ordinary app logs search`↴](#ordinary-app-logs-search)
 * [`ordinary app accounts`↴](#ordinary-app-accounts)
 * [`ordinary app accounts list`↴](#ordinary-app-accounts-list)
@@ -83,6 +84,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary root logs sync all`↴](#ordinary-root-logs-sync-all)
 * [`ordinary root logs list`↴](#ordinary-root-logs-list)
 * [`ordinary root logs read`↴](#ordinary-root-logs-read)
+* [`ordinary root logs query`↴](#ordinary-root-logs-query)
 * [`ordinary root logs search`↴](#ordinary-root-logs-search)
 * [`ordinary root lock`↴](#ordinary-root-lock)
 * [`ordinary root unlock`↴](#ordinary-root-unlock)
@@ -1008,6 +1010,7 @@ query application logs
 * `sync` — sync files, indexes and tables
 * `list` — list all log files
 * `read` — read one or all files to stdout
+* `query` — query logs with SQL
 * `search` — search the tantivy index
 
 
@@ -1082,6 +1085,28 @@ read one or all files to stdout
 ###### **Options:**
 
 * `-n`, `--name <NAME>` — name of the log file to read
+
+
+
+## `ordinary app logs query`
+
+query logs with SQL
+
+stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqlite`
+
+**Usage:** `ordinary app logs query <QUERY>`
+
+###### **Arguments:**
+
+* `<QUERY>` — [reference](https://sqlite.org/lang.html)
+
+   schema:
+
+   ```sql CREATE TABLE IF NOT EXISTS events ( id   TEXT PRIMARY KEY, -- string formatted UUID ts   TEXT NOT NULL,    -- timestamp (2026-06-28T14:19:54.937575Z) lvl  TEXT NOT NULL,    -- level string (TRACE | DEBUG | INFO | WARN | ERROR) spn  BLOB,             -- JSONB formatted spans fld  BLOB,             -- JSONB formatted fields file TEXT NOT NULL     -- file name the event was pulled from ); ```
+
+   query:
+
+   ```sql SELECT file, id, ts, lvl, json(spn), json(fld) FROM events; ```
 
 
 
@@ -1209,6 +1234,7 @@ query system and application logs
 * `sync` — sync files, indexes and tables
 * `list` — list all log files
 * `read` — read one or all files to stdout
+* `query` — query logs with SQL
 * `search` — search the tantivy index
 
 
@@ -1283,6 +1309,28 @@ read one or all files to stdout
 ###### **Options:**
 
 * `-n`, `--name <NAME>` — name of the log file to read
+
+
+
+## `ordinary root logs query`
+
+query logs with SQL
+
+stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqlite`
+
+**Usage:** `ordinary root logs query <QUERY>`
+
+###### **Arguments:**
+
+* `<QUERY>` — [reference](https://sqlite.org/lang.html)
+
+   schema:
+
+   ```sql CREATE TABLE IF NOT EXISTS events ( id   TEXT PRIMARY KEY, -- string formatted UUID ts   TEXT NOT NULL,    -- timestamp (2026-06-28T14:19:54.937575Z) lvl  TEXT NOT NULL,    -- level string (TRACE | DEBUG | INFO | WARN | ERROR) spn  BLOB,             -- JSONB formatted spans fld  BLOB,             -- JSONB formatted fields file TEXT NOT NULL     -- file name the event was pulled from ); ```
+
+   query:
+
+   ```sql SELECT file, id, ts, lvl, json(spn), json(fld) FROM events; ```
 
 
 

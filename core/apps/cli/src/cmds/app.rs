@@ -156,6 +156,10 @@ impl App {
                 }
             }
             Self::Logs { logs } => match logs {
+                Logs::Query { query } => {
+                    let res = client.app_logs_query(project, query)?;
+                    print!("{res}");
+                }
                 Logs::Search {
                     format,
                     query,

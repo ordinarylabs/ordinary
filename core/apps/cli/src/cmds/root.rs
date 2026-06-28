@@ -64,6 +64,10 @@ impl Root {
                 println!("{}", serde_json::to_string(&api_info)?);
             }
             Self::Logs { logs } => match logs {
+                Logs::Query { query } => {
+                    let res = client.root_logs_query(query)?;
+                    print!("{res}");
+                }
                 Logs::Search {
                     format,
                     query,

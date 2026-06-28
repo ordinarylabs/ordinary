@@ -56,6 +56,33 @@ pub enum Logs {
         /// name of the log file to read
         name: Option<String>,
     },
+    /// query logs with SQL
+    ///
+    /// stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqlite`
+    Query {
+        /// [reference](https://sqlite.org/lang.html)
+        ///
+        /// schema:
+        ///
+        /// ```sql
+        /// CREATE TABLE IF NOT EXISTS events (
+        ///     id   TEXT PRIMARY KEY, -- string formatted UUID
+        ///     ts   TEXT NOT NULL,    -- timestamp (2026-06-28T14:19:54.937575Z)
+        ///     lvl  TEXT NOT NULL,    -- level string (TRACE | DEBUG | INFO | WARN | ERROR)
+        ///     spn  BLOB,             -- JSONB formatted spans
+        ///     fld  BLOB,             -- JSONB formatted fields
+        ///     file TEXT NOT NULL     -- file name the event was pulled from
+        /// );
+        /// ```
+        ///
+        /// query:
+        ///
+        /// ```sql
+        /// SELECT file, id, ts, lvl, json(spn), json(fld) FROM events;
+        /// ```
+        ///
+        query: String,
+    },
     /// search the tantivy index
     Search {
         /// format

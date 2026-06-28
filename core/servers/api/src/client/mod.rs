@@ -375,6 +375,12 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::logs::logs_sync(self, "root", force, file, false).await
     }
 
+    /// query system logs
+    #[instrument(skip_all, err)]
+    pub fn root_logs_query(&self, query: &str) -> anyhow::Result<String> {
+        ops::logs::logs_query("root", query)
+    }
+
     /// search system logs
     #[instrument(skip_all, err)]
     pub fn root_logs_search(
@@ -428,6 +434,12 @@ impl<'a> OrdinaryApiClient<'a> {
         file: Option<&str>,
     ) -> anyhow::Result<()> {
         ops::logs::logs_sync(self, proj_path, force, file, true).await
+    }
+
+    /// query an app's logs
+    #[instrument(skip_all, err)]
+    pub fn app_logs_query(&self, proj_path: &str, query: &str) -> anyhow::Result<String> {
+        ops::logs::logs_query(proj_path, query)
     }
 
     /// search an app's logs
