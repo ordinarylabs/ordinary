@@ -377,8 +377,12 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// query system logs
     #[instrument(skip_all, err)]
-    pub fn root_logs_query(&self, query: &str) -> anyhow::Result<String> {
-        ops::logs::logs_query("root", query)
+    pub fn root_logs_query(
+        &self,
+        query: &str,
+        json_columns: Option<&Vec<String>>,
+    ) -> anyhow::Result<String> {
+        ops::logs::logs_query("root", query, json_columns)
     }
 
     /// search system logs
@@ -438,8 +442,13 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// query an app's logs
     #[instrument(skip_all, err)]
-    pub fn app_logs_query(&self, proj_path: &str, query: &str) -> anyhow::Result<String> {
-        ops::logs::logs_query(proj_path, query)
+    pub fn app_logs_query(
+        &self,
+        proj_path: &str,
+        query: &str,
+        json_columns: Option<&Vec<String>>,
+    ) -> anyhow::Result<String> {
+        ops::logs::logs_query(proj_path, query, json_columns)
     }
 
     /// search an app's logs

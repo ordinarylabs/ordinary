@@ -84,6 +84,22 @@ pub enum Logs {
         /// ```
         ///
         query: String,
+
+        #[arg(short, long, value_delimiter = ',')]
+        /// which columns should be nested as JSON
+        ///
+        /// i.e.
+        ///
+        /// ```sh
+        /// ordinary app logs query \
+        ///     'SELECT file, id, ts, lvl, json(spn) as spn, json(fld) as fld FROM events'  \
+        ///     --json-columns spn,fld
+        /// ```
+        json_columns: Option<Vec<String>>,
+
+        #[arg(short, long)]
+        /// whether to sync from remote
+        sync: Option<bool>,
     },
     /// search the tantivy index
     Search {

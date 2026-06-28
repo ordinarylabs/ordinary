@@ -9,6 +9,7 @@ use rusqlite::Connection;
 use rusqlite::types::ValueRef;
 use serde::Deserialize;
 use serde_json::{Number, Value};
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -98,7 +99,11 @@ pub fn index(
     Ok(())
 }
 
-pub fn query(client: &OrdinaryMonitorClient, query: &str) -> anyhow::Result<String> {
+pub fn query(
+    client: &OrdinaryMonitorClient,
+    query: &str,
+    json_columns: Option<&Vec<String>>,
+) -> anyhow::Result<String> {
     let conn = connect(&client.logs_dir)?;
 
     let mut stmt = conn.prepare(query)?;
@@ -108,7 +113,25 @@ pub fn query(client: &OrdinaryMonitorClient, query: &str) -> anyhow::Result<Stri
         .map(ToString::to_string)
         .collect::<Vec<_>>();
 
-    tracing::warn!(?cols);
+    let mut json_columns_set = BTreeSet::new();
+
+    if let Some(json_columns) = json_columns {
+        let cols_set = cols
+            .iter()
+            .map(ToString::to_string)
+            .collect::<BTreeSet<_>>();
+
+        for json_column in json_columns {
+            if cols_set.contains(json_column) {
+                json_columns_set.insert(json_column);
+            } else {
+                tracing::warn!(
+                    "json column {json_column} does not exist in SQL columns {:?}",
+                    cols
+                );
+            }
+        }
+    }
 
     let row_iter = stmt.query_map([], |row| {
         let mut map: serde_json::Map<String, Value> = serde_json::Map::new();
@@ -118,14 +141,24 @@ pub fn query(client: &OrdinaryMonitorClient, query: &str) -> anyhow::Result<Stri
 
             match val {
                 ValueRef::Null => map.insert(col.clone(), Value::Null),
-                ValueRef::Text(val) => map.insert(
-                    col.clone(),
-                    Value::String(
-                        str::from_utf8(val)
-                            .expect("failed to convert to utf8")
-                            .to_string(),
-                    ),
-                ),
+                ValueRef::Text(val) => {
+                    if json_columns_set.contains(col) {
+                        let mut val = val.to_vec();
+                        let json =
+                            simd_json::from_slice::<Value>(&mut val).expect("failed to parse json");
+
+                        map.insert(col.clone(), json)
+                    } else {
+                        map.insert(
+                            col.clone(),
+                            Value::String(
+                                str::from_utf8(val)
+                                    .expect("failed to convert to utf8")
+                                    .to_string(),
+                            ),
+                        )
+                    }
+                }
                 ValueRef::Integer(num) => map.insert(col.clone(), Value::Number(Number::from(num))),
                 ValueRef::Real(real) => map.insert(
                     col.clone(),

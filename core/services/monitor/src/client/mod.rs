@@ -287,8 +287,12 @@ impl OrdinaryMonitorClient {
     }
 
     #[instrument(name = "query", skip_all, err)]
-    pub fn sqlite_query(&self, query: &str) -> anyhow::Result<String> {
-        sqlite::query(self, query)
+    pub fn sqlite_query(
+        &self,
+        query: &str,
+        json_columns: Option<&Vec<String>>,
+    ) -> anyhow::Result<String> {
+        sqlite::query(self, query, json_columns)
     }
 
     #[allow(clippy::ref_option)]

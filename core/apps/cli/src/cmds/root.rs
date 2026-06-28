@@ -64,8 +64,16 @@ impl Root {
                 println!("{}", serde_json::to_string(&api_info)?);
             }
             Self::Logs { logs } => match logs {
-                Logs::Query { query } => {
-                    let res = client.root_logs_query(query)?;
+                Logs::Query {
+                    query,
+                    json_columns,
+                    sync,
+                } => {
+                    if sync == &Some(true) {
+                        client.root_logs_sync(None, None).await?;
+                    }
+
+                    let res = client.root_logs_query(query, json_columns.as_ref())?;
                     print!("{res}");
                 }
                 Logs::Search {

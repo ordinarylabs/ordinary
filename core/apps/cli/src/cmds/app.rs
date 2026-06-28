@@ -156,8 +156,16 @@ impl App {
                 }
             }
             Self::Logs { logs } => match logs {
-                Logs::Query { query } => {
-                    let res = client.app_logs_query(project, query)?;
+                Logs::Query {
+                    query,
+                    json_columns,
+                    sync,
+                } => {
+                    if sync == &Some(true) {
+                        client.app_logs_sync(project, None, None).await?;
+                    }
+
+                    let res = client.app_logs_query(project, query, json_columns.as_ref())?;
                     print!("{res}");
                 }
                 Logs::Search {

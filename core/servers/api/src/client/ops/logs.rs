@@ -235,7 +235,11 @@ pub async fn logs_sync(
     Ok(())
 }
 
-pub fn logs_query(proj_path: &str, query: &str) -> anyhow::Result<String> {
+pub fn logs_query(
+    proj_path: &str,
+    query: &str,
+    json_columns: Option<&Vec<String>>,
+) -> anyhow::Result<String> {
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     } else {
@@ -243,7 +247,7 @@ pub fn logs_query(proj_path: &str, query: &str) -> anyhow::Result<String> {
         OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
     };
 
-    monitor_client.sqlite_query(query)
+    monitor_client.sqlite_query(query, json_columns)
 }
 
 #[allow(clippy::missing_panics_doc, clippy::ref_option)]
