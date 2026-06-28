@@ -15,7 +15,7 @@ use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 #[derive(Deserialize)]
-struct ParsedOrdinaryEvent {
+struct ParsedSqliteEvent {
     id: String,
     ts: String,
     lvl: String,
@@ -79,13 +79,13 @@ pub fn index(
     for line in lines {
         let line = line?;
 
-        let ParsedOrdinaryEvent {
+        let ParsedSqliteEvent {
             id,
             ts,
             lvl,
             spn,
             fld,
-        } = simd_json::from_slice::<ParsedOrdinaryEvent>(&mut line.into_bytes()[..])?;
+        } = simd_json::from_slice::<ParsedSqliteEvent>(&mut line.into_bytes()[..])?;
 
         conn.execute(
             "INSERT INTO events (id, ts, lvl, spn, fld, file) VALUES (?1, ?2, ?3, jsonb(?4), jsonb(?5), ?6)",

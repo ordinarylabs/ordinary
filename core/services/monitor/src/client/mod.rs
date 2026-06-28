@@ -9,6 +9,7 @@ use anyhow::bail;
 use fs_err::{File, read_to_string};
 use rusqlite::Connection;
 use serde::Deserialize;
+use serde_json::Value;
 use std::env::home_dir;
 use std::fmt::{Debug, Display, Formatter, Write};
 use std::io;
@@ -22,6 +23,16 @@ use time::UtcDateTime;
 use time::format_description::BorrowedFormatItem;
 use time::macros::format_description;
 use tracing::instrument;
+
+#[derive(Deserialize)]
+struct TantivyResultEvent {
+    id: [String; 1],
+    ts: [String; 1],
+    lvl: [String; 1],
+    file: [String; 1],
+    spn: [Value; 1],
+    fld: [Value; 1],
+}
 
 static TS_FORMAT: &[BorrowedFormatItem<'static>] =
     format_description!("[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:6]Z");
@@ -333,13 +344,10 @@ impl OrdinaryMonitorClient {
             for line in lines {
                 let line = line?;
 
-                let mut parsed = simd_json::from_slice::<serde_json::Map<String, serde_json::Value>>(
+                let mut parsed = simd_json::from_slice::<serde_json::Map<String, Value>>(
                     &mut line.into_bytes()[..],
                 )?;
-                parsed.insert(
-                    "file".to_string(),
-                    serde_json::Value::String(name.to_string()),
-                );
+                parsed.insert("file".to_string(), Value::String(name.to_string()));
 
                 let line = simd_json::to_string(&parsed)?;
 
@@ -379,7 +387,9 @@ impl OrdinaryMonitorClient {
 
             for doc in &docs {
                 if let Ok(doc) = searcher.doc::<TantivyDocument>(*doc) {
-                    let line = doc.to_json(&tantivy.schema);
+                    let json = doc.to_json(&tantivy.schema);
+                    let line = Self::process_tantivy_result(json)?;
+
                     writeln!(&mut jsonl, "{line}")?;
                 }
             }
@@ -423,7 +433,9 @@ impl OrdinaryMonitorClient {
 
                 for (_, doc) in &docs {
                     if let Ok(doc) = searcher.doc::<TantivyDocument>(*doc) {
-                        let line = doc.to_json(&tantivy.schema);
+                        let json = doc.to_json(&tantivy.schema);
+                        let line = Self::process_tantivy_result(json)?;
+
                         writeln!(&mut jsonl, "{line}")?;
                     }
                 }
@@ -433,6 +445,22 @@ impl OrdinaryMonitorClient {
         }
 
         bail!("failed to search")
+    }
+
+    fn process_tantivy_result(line: String) -> anyhow::Result<String> {
+        let mut map: serde_json::Map<String, Value> = serde_json::Map::new();
+        let event = simd_json::from_slice::<TantivyResultEvent>(&mut line.into_bytes()[..])?;
+
+        map.insert("id".to_string(), Value::String(event.id[0].clone()));
+        map.insert("ts".to_string(), Value::String(event.ts[0].clone()));
+        map.insert("lvl".to_string(), Value::String(event.lvl[0].clone()));
+        map.insert("file".to_string(), Value::String(event.file[0].clone()));
+
+        map.insert("spn".to_string(), event.spn[0].clone());
+        map.insert("fld".to_string(), event.fld[0].clone());
+
+        let line = simd_json::to_string(&map)?;
+        Ok(line)
     }
 
     pub fn tantivy_cleanup(&self, max_ttl_hours: u32) -> anyhow::Result<()> {
