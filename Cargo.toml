@@ -187,7 +187,7 @@ sync_wrapper = "1.0.2"
 
 schemars = { version = "1.2.1", features = ["preserve_order"] }
 askama = "0.16.0"
-rusqlite = { version = "0.40.1", features = ["bundled", "serde_json"] }
+rusqlite = { version = "0.40.1", features = ["bundled"] }
 
 
 [profile.dev]

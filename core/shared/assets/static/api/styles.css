@@ -40,7 +40,10 @@ input {
 pre {
     border: 1px solid white;
     color: limegreen;
-    padding: 12px;
+    padding: 24px 20px;
+    max-width: calc(100vw - 46px);
+    overflow-x: scroll;
+    scrollbar-color: grey black;
 }
 
 .code-comment, .code-comment > a {

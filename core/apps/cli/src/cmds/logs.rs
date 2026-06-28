@@ -58,7 +58,9 @@ pub enum Logs {
     },
     /// query logs with SQL
     ///
-    /// stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqlite`
+    /// stored in a `SQLite` file located at `~/.ordinary/logs/<your-domain>/events.sqlite`.
+    ///
+    /// results are logged to stdout as JSON lines.
     Query {
         /// [reference](https://sqlite.org/lang.html)
         ///
