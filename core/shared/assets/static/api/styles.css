@@ -42,7 +42,7 @@ pre {
     color: limegreen;
     padding: 24px 20px;
     max-width: calc(100vw - 46px);
-    overflow-x: scroll;
+    overflow-x: auto;
     scrollbar-color: grey black;
 }
 

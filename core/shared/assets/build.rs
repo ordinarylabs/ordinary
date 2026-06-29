@@ -123,6 +123,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let api_css_string = read_to_string(api_css_path)?;
         let minified_css = ordinary_build::css::minify(&api_css_string)?;
         fs::write(api_dest_dir.join("styles.css"), minified_css)?;
+
+        fs::copy(
+            api_src_dir.join("favicon.svg"),
+            api_dest_dir.join("favicon.svg"),
+        )?;
     }
 
     Ok(())

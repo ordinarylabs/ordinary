@@ -8,10 +8,11 @@ use axum::http::StatusCode;
 use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use axum::routing::get;
 use ordinary_assets::{
-    API_CLIENT_JS, API_INDEX_HTML_CSP, API_LOGIN_HTML_CSP, API_REGISTER_HTML_CSP, API_STYLES_CSS,
-    ApiIndexHtml, ApiLoginHtml, ApiRegisterHtml, V1_WASM,
+    API_CLIENT_JS, API_FAVICON, API_INDEX_HTML_CSP, API_LOGIN_HTML_CSP, API_REGISTER_HTML_CSP,
+    API_STYLES_CSS, ApiIndexHtml, ApiLoginHtml, ApiRegisterHtml, V1_WASM,
 };
 use ordinary_utils::SERVER;
+use std::future::ready;
 
 pub fn setup_routes<S>(
     domain: &str,
@@ -43,66 +44,76 @@ where
 
     let router = Router::new()
         .route(
+            "/favicon.svg",
+            get(|| {
+                ready((
+                    StatusCode::OK,
+                    [(CONTENT_TYPE, "image/svg+xml")],
+                    API_FAVICON,
+                ))
+            }),
+        )
+        .route(
             "/client.wasm",
-            get(|| async move {
-                (
+            get(|| {
+                ready((
                     StatusCode::OK,
                     [(CONTENT_TYPE, "application/wasm")],
                     V1_WASM,
-                )
+                ))
             }),
         )
         .route(
             "/client.js",
-            get(|| async move {
-                (
+            get(|| {
+                ready((
                     StatusCode::OK,
                     [(CONTENT_TYPE, "text/javascript")],
                     API_CLIENT_JS,
-                )
+                ))
             }),
         )
         .route(
             "/styles.css",
-            get(|| async move { (StatusCode::OK, [(CONTENT_TYPE, "text/css")], API_STYLES_CSS) }),
+            get(|| ready((StatusCode::OK, [(CONTENT_TYPE, "text/css")], API_STYLES_CSS))),
         )
         .route(
             "/",
-            get(|| async move {
-                (
+            get(move || {
+                ready((
                     StatusCode::OK,
                     [
                         (CONTENT_TYPE, "text/html"),
                         (CONTENT_SECURITY_POLICY, API_INDEX_HTML_CSP),
                     ],
                     index_html.clone(),
-                )
+                ))
             }),
         )
         .route(
             "/login",
-            get(|| async move {
-                (
+            get(move || {
+                ready((
                     StatusCode::OK,
                     [
                         (CONTENT_TYPE, "text/html"),
                         (CONTENT_SECURITY_POLICY, API_LOGIN_HTML_CSP),
                     ],
                     login_html.clone(),
-                )
+                ))
             }),
         )
         .route(
             "/register",
-            get(|| async move {
-                (
+            get(move || {
+                ready((
                     StatusCode::OK,
                     [
                         (CONTENT_TYPE, "text/html"),
                         (CONTENT_SECURITY_POLICY, API_REGISTER_HTML_CSP),
                     ],
                     register_html.clone(),
-                )
+                ))
             }),
         );
 

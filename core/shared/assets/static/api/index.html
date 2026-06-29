@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>ordinaryd | console</title>
 
-    <script>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg"/>
+    <link rel="stylesheet" href="/styles.css">
+
+    <script defer>
         function init() {
             const installMethodSelect = document.getElementById("install-method");
 
@@ -30,14 +33,17 @@
         document.addEventListener("DOMContentLoaded", init);
     </script>
 
-    <link rel="stylesheet" href="/styles.css">
-
     <style>
         section {
             display: flex;
             justify-content: center;
             align-items: center;
             flex-direction: column;
+        }
+
+        #logo {
+            height: 90px;
+            padding: 22px 0 9px;
         }
 
         section > hr {
@@ -49,9 +55,13 @@
 {% include "header.html" %}
 <main>
     <section>
+        <img id="logo" src="/favicon.svg" alt="white hexagon with 5 white lines crossing through it at an angle">
+
         <h1>{{ domain }}</h1>
         <p>{{ server }}</p>
+
         <hr>
+
         <p>
             <a href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/apps/cli/README.md#installation">install
                 the CLI</a>

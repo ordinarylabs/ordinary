@@ -29,6 +29,7 @@ use rustls_acme::caches::DirCache;
 use rustls_acme::rustls::ServerConfig;
 use rustls_acme::rustls::crypto::ring;
 use rustls_acme::rustls::server::Acceptor;
+use std::future::ready;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process;
@@ -262,7 +263,7 @@ where
 
         service = service.route(
             "/openapi",
-            get(|| async move { (StatusCode::OK, [(CONTENT_TYPE, "application/json")], api) })
+            get(|| ready((StatusCode::OK, [(CONTENT_TYPE, "application/json")], api)))
                 .route_layer(ordinaryd_resource_layers.clone()),
         );
     }

@@ -25,6 +25,11 @@ pub const V1_WASM: &[u8] = include_bytes!(concat!(
     "/generated/v1/wasm/client.wasm"
 ));
 
+pub const API_FAVICON: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/api/favicon.svg"
+));
+
 pub const API_CLIENT_JS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/generated/api/js/index.js"

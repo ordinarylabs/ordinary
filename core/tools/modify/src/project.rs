@@ -420,7 +420,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
             "/error",
             "text/html",
             r#"
-    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/favicon.svg">
     <link rel="stylesheet" href="/assets/themes/tmp.css">
 "#,
             r#"{% include "fragments/header.html" %}"#,
