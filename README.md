@@ -8,9 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 ---
 
-[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.9.1)
-[![docs.rs](https://img.shields.io/docsrs/ordinary/0.9.1)](https://docs.rs/ordinary/0.9.1)
-[![dependency status](https://deps.rs/crate/ordinary/0.9.1/status.svg)](https://deps.rs/crate/ordinary/0.9.1)
+[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.9.2)
+[![docs.rs](https://img.shields.io/docsrs/ordinary/0.9.2)](https://docs.rs/ordinary/0.9.2)
+[![dependency status](https://deps.rs/crate/ordinary/0.9.2/status.svg)](https://deps.rs/crate/ordinary/0.9.2)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 A web server, CMS, proxy, cache, auth provider, database, edge runtime, and observability platform, all rolled into one.

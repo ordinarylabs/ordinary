@@ -4,8 +4,10 @@
 
 use anyhow::bail;
 use bytes::Bytes;
-use chacha20poly1305::aead::{Aead, OsRng};
-use chacha20poly1305::{AeadCore, KeyInit, XChaCha20Poly1305, XNonce};
+use chacha20poly1305::{
+    KeyInit, XChaCha20Poly1305, XNonce,
+    aead::{Aead, Generate},
+};
 use saferlmdb::{
     self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
 };
@@ -42,7 +44,7 @@ impl SecretsStore {
         tracing::info!(name);
 
         let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let nonce = XNonce::generate();
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -83,7 +85,7 @@ impl SecretsStore {
         let ciphertext_len = result.len() - 24;
 
         match cipher.decrypt(
-            XNonce::from_slice(&result[ciphertext_len..]),
+            &XNonce::try_from(&result[ciphertext_len..])?,
             &result[..ciphertext_len],
         ) {
             Ok(plaintext) => Ok(Bytes::copy_from_slice(plaintext.as_ref())),

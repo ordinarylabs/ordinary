@@ -67,12 +67,12 @@ export interface InitOutput {
     readonly __wbg_registrationfinishreq_free: (a: number, b: number) => void;
     readonly __wbg_registrationstartreq_free: (a: number, b: number) => void;
     readonly __wbg_loginstartreq_free: (a: number, b: number) => void;
-    readonly loginstartreq_request: (a: number, b: number) => void;
+    readonly registrationstartreq_client_state: (a: number, b: number) => void;
+    readonly registrationfinishreq_request: (a: number, b: number) => void;
+    readonly registrationstartreq_request: (a: number, b: number) => void;
     readonly registrationfinishreq_private_key: (a: number, b: number) => void;
     readonly loginstartreq_client_state: (a: number, b: number) => void;
-    readonly registrationfinishreq_request: (a: number, b: number) => void;
-    readonly registrationstartreq_client_state: (a: number, b: number) => void;
-    readonly registrationstartreq_request: (a: number, b: number) => void;
+    readonly loginstartreq_request: (a: number, b: number) => void;
     readonly __wbindgen_export: (a: number) => void;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
     readonly __wbindgen_export2: (a: number, b: number) => number;

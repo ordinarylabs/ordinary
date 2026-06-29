@@ -8,8 +8,10 @@ use crate::{
 };
 use anyhow::bail;
 use bytes::{BufMut, Bytes, BytesMut};
-use chacha20poly1305::aead::{Aead, OsRng};
-use chacha20poly1305::{AeadCore, KeyInit, XChaCha20Poly1305, XNonce};
+use chacha20poly1305::{
+    KeyInit, XChaCha20Poly1305, XNonce,
+    aead::{Aead, Generate},
+};
 use flexbuffers::Reader;
 use hashbrown::{HashMap, HashSet};
 use ordinary_config::{ModelConfig, ModelLimits, UuidVersion};
@@ -259,7 +261,7 @@ impl ModelStore {
             }
 
             let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
-            let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+            let nonce = XNonce::generate();
 
             let plaintext = if field.compressed == Some(true) {
                 let bytes = field_to_bytes(field, reader);
@@ -1474,9 +1476,9 @@ impl ModelStore {
 
                         let ciphertext = &bytes[..len - 24];
                         let nonce: [u8; 24] = bytes[len - 24..].try_into()?;
-                        let nonce = XNonce::from_slice(nonce.as_slice());
+                        let nonce = XNonce::try_from(nonce.as_slice())?;
 
-                        match cipher.decrypt(nonce, ciphertext) {
+                        match cipher.decrypt(&nonce, ciphertext) {
                             Ok(plaintext) => {
                                 if field.compressed == Some(true) {
                                     let decompressed =

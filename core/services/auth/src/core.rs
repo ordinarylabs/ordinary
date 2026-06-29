@@ -7,10 +7,12 @@ use std::{sync::Arc, time::SystemTime};
 use anyhow::bail;
 use blake2::digest::{FixedOutput, Mac};
 use bytes::{BufMut, Bytes, BytesMut};
+use chacha20poly1305::aead::Key;
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, OsRng},
+    aead::{Aead, Generate},
 };
+use ed25519_rand::rngs::OsRng;
 use flexbuffers::VectorReader;
 use ordinary_config::{
     AccessTokenConfig, AuthConfig, ClientPasswordHash, InviteConfig, InviteMode, MfaConfig,
@@ -199,12 +201,12 @@ impl Auth {
         key_name: &str,
     ) -> anyhow::Result<[u8; 32]> {
         let mut access = txn.access();
-        let mut rng = OsRng;
 
         let cipher = {
             use chacha20poly1305::aead::KeyInit;
 
-            XChaCha20Poly1305::new(encryption_key.as_ref().into())
+            let key = Key::<XChaCha20Poly1305>::try_from(encryption_key.as_ref())?;
+            XChaCha20Poly1305::new(&key)
         };
 
         let mut lookup: BytesMut = key_name.as_bytes().into();
@@ -219,7 +221,7 @@ impl Auth {
                         .duration_since(SystemTime::UNIX_EPOCH)?
                         .as_secs()
                 {
-                    let (kid_key, new_key, _kid) = generate_256_bit_key(&cipher, &mut rng)?;
+                    let (kid_key, new_key, _kid) = generate_256_bit_key(&cipher)?;
 
                     access.put(key_db, lookup.as_ref(), &kid_key, &put::Flags::empty())?;
 
@@ -231,7 +233,7 @@ impl Auth {
                 curr_key
             }
         } else {
-            let (kid_key, hmac_key, _kid) = generate_256_bit_key(&cipher, &mut rng)?;
+            let (kid_key, hmac_key, _kid) = generate_256_bit_key(&cipher)?;
 
             access.put(key_db, lookup.as_ref(), &kid_key, &put::Flags::empty())?;
 
@@ -332,7 +334,7 @@ impl Auth {
             let out = crate::registration::server_start(&opaque, account, client_start)?;
 
             let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
-            let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+            let nonce = XNonce::generate();
 
             let mut encrypted_stored = match cipher.encrypt(&nonce, opaque.serialize().as_ref()) {
                 Ok(v) => v,
@@ -406,8 +408,8 @@ impl Auth {
 
         let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
 
-        let totp_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-        let password_file_nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let totp_nonce = XNonce::generate();
+        let password_file_nonce = XNonce::generate();
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -551,7 +553,7 @@ impl Auth {
             }
 
             let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
-            let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+            let nonce = XNonce::generate();
 
             totp_mfa_secret.extend_from_slice(recovery_codes.as_bytes());
 
@@ -613,8 +615,8 @@ impl Auth {
 
             let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
 
-            let nonce = XNonce::from_slice(&account_record[144..168]);
-            let serialized_opaque = match cipher.decrypt(nonce, &account_record[0..144]) {
+            let nonce = XNonce::try_from(&account_record[144..168])?;
+            let serialized_opaque = match cipher.decrypt(&nonce, &account_record[0..144]) {
                 Ok(v) => v,
                 Err(err) => bail!("{err}"),
             };
@@ -624,8 +626,8 @@ impl Auth {
                 Err(e) => bail!("{e}"),
             };
 
-            let nonce = XNonce::from_slice(&account_record[436..460]);
-            let password_file = match cipher.decrypt(nonce, &account_record[228..436]) {
+            let nonce = XNonce::try_from(&account_record[436..460])?;
+            let password_file = match cipher.decrypt(&nonce, &account_record[228..436]) {
                 Ok(v) => v,
                 Err(err) => bail!("{err}"),
             };
@@ -696,8 +698,8 @@ impl Auth {
                 XChaCha20Poly1305::new(&self.encryption_key.into())
             };
 
-            let nonce = XNonce::from_slice(&account_record[204..228]);
-            let mfa_secret = match cipher.decrypt(nonce, &account_record[168..204]) {
+            let nonce = XNonce::try_from(&account_record[204..228])?;
+            let mfa_secret = match cipher.decrypt(&nonce, &account_record[168..204]) {
                 Ok(v) => v,
                 Err(err) => bail!("{err}"),
             };
@@ -792,7 +794,7 @@ impl Auth {
         )?;
 
         let cipher = XChaCha20Poly1305::new(&key.into());
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let nonce = XNonce::generate();
         let mut encrypted_password_reset_token =
             match cipher.encrypt(&nonce, password_reset_token.as_ref()) {
                 Ok(et) => et,
@@ -939,7 +941,7 @@ impl Auth {
 
             let mfa_secret = Secret::generate_secret().to_bytes()?;
 
-            let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+            let nonce = XNonce::generate();
             let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
 
             let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
@@ -971,7 +973,7 @@ impl Auth {
         txn.commit()?;
 
         let cipher = XChaCha20Poly1305::new(&key.into());
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let nonce = XNonce::generate();
         let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
             Ok(es) => es,
             Err(err) => bail!("{err}"),
@@ -1055,7 +1057,7 @@ impl Auth {
 
                 let mfa_secret = Secret::generate_secret().to_bytes()?;
 
-                let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+                let nonce = XNonce::generate();
                 let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
 
                 let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
@@ -1090,7 +1092,7 @@ impl Auth {
         txn.commit()?;
 
         let cipher = XChaCha20Poly1305::new(&key.into());
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let nonce = XNonce::generate();
         let mut encrypted_mfa_secret = match cipher.encrypt(&nonce, mfa_secret.as_ref()) {
             Ok(es) => es,
             Err(err) => bail!("{err}"),
@@ -1133,7 +1135,7 @@ impl Auth {
         txn.commit()?;
 
         let cipher = XChaCha20Poly1305::new(&key.into());
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let nonce = XNonce::generate();
         let mut encrypted_recovery_codes = match cipher.encrypt(&nonce, recovery_codes.as_bytes()) {
             Ok(rc) => rc,
             Err(err) => bail!("{err}"),

@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 # Ordinary Obfuscation
 
-[![crates.io](https://img.shields.io/crates/v/ordinary-obfuscation.svg)](https://crates.io/crates/ordinary-obfuscation/0.9.1)
-[![docs.rs](https://img.shields.io/docsrs/ordinary-obfuscation/0.9.1)](https://docs.rs/ordinary-obfuscation/0.9.1)
-[![dependency status](https://deps.rs/crate/ordinary-obfuscation/0.9.1/status.svg)](https://deps.rs/crate/ordinary-obfuscation/0.9.1)
+[![crates.io](https://img.shields.io/crates/v/ordinary-obfuscation.svg)](https://crates.io/crates/ordinary-obfuscation/0.9.2)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-obfuscation/0.9.2)](https://docs.rs/ordinary-obfuscation/0.9.2)
+[![dependency status](https://deps.rs/crate/ordinary-obfuscation/0.9.2/status.svg)](https://deps.rs/crate/ordinary-obfuscation/0.9.2)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Obfuscation for Ordinary.

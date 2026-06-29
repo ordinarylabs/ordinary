@@ -31,10 +31,10 @@ cargo install --path Ordinary/core/apps/cli/ --debug
 
 ```sh
 ## ordinary CLI
-cargo install ordinary@0.9.1
+cargo install ordinary@0.9.2
 
 ## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
-cargo binstall ordinary@0.9.1
+cargo binstall ordinary@0.9.2
 ```
 
 ### Homebrew

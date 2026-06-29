@@ -5,9 +5,10 @@
 use crate::client::OrdinaryApiClient;
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use chacha20poly1305::aead::Aead;
-use chacha20poly1305::{AeadCore, KeyInit, XChaCha20Poly1305};
-use ordinary_auth::OsRng;
+use chacha20poly1305::{
+    KeyInit, XChaCha20Poly1305, XNonce,
+    aead::{Aead, Generate},
+};
 use ordinary_config::{OrdinaryConfig, SecretSource};
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
@@ -63,7 +64,7 @@ pub async fn store(
                 }
 
                 let public_key = PublicKey::from(public_key);
-                let ephemeral_secret = EphemeralSecret::random_from_rng(OsRng);
+                let ephemeral_secret = EphemeralSecret::random();
                 let ephemeral_public_key = PublicKey::from(&ephemeral_secret);
 
                 let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
@@ -75,7 +76,7 @@ pub async fn store(
                 let mut payload = ephemeral_public_key.as_bytes().to_vec();
 
                 let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
-                let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+                let nonce = XNonce::generate();
                 payload.extend_from_slice(nonce.as_slice());
 
                 match cipher.encrypt(&nonce, secret) {

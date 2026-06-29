@@ -121,9 +121,11 @@ pub async fn store(
             let shared_secret = wrapped_app.dh_keypair.0.diffie_hellman(&public_key);
 
             let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
-            let nonce = XNonce::from_slice(&body[32..32 + 24]);
+            let Ok(nonce) = XNonce::try_from(&body[32..32 + 24]) else {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            };
 
-            let Ok(secret) = cipher.decrypt(nonce, &body[32 + 24..]) else {
+            let Ok(secret) = cipher.decrypt(&nonce, &body[32 + 24..]) else {
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             };
 

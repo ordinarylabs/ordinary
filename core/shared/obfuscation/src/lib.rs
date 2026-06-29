@@ -104,7 +104,7 @@ pub fn encrypt_dh(
         rgp::Encrypt::Dh(fixed_private_key, &fixed_public_keys, None),
     ) {
         Ok((encrypted_content, _)) => encrypted_content,
-        Err(err) => return Ok(err.into()),
+        Err(err) => return Err(err.to_string()),
     };
 
     Ok(encrypted_content)
@@ -133,8 +133,8 @@ pub fn decrypt_dh(
         Err(_) => return Err("failed to convert private_key to 32 len array".into()),
     };
 
-    if let rgp::Components::Dh(encrypted_key, _) =
-        rgp::extract_components_mut(position, &mut encrypted_content)
+    if let Ok(component) = rgp::extract_components_mut(position, &mut encrypted_content)
+        && let rgp::Components::Dh(encrypted_key, _) = component
     {
         let decrypted_content = match rgp::decrypt(
             Some(&fixed_verifier),
@@ -142,7 +142,7 @@ pub fn decrypt_dh(
             rgp::Decrypt::Dh(encrypted_key, fixed_public_key, fixed_private_key, None),
         ) {
             Ok((decrypted_content, _)) => decrypted_content,
-            Err(err) => return Err(err.into()),
+            Err(err) => return Err(err.to_string()),
         };
 
         return Ok(decrypted_content);

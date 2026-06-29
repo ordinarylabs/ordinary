@@ -9,7 +9,7 @@ use blake2::{
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, AeadCore, KeyInit, OsRng},
+    aead::{Aead, Generate, KeyInit},
 };
 use qrcodegen::QrCode;
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -63,7 +63,7 @@ impl AuthClient {
         let account = account_str.as_bytes();
         let account_len = account.len();
 
-        let static_secret = StaticSecret::random_from_rng(OsRng);
+        let static_secret = StaticSecret::random();
         let public_key = PublicKey::from(&static_secret);
 
         let private_key = *static_secret.as_bytes();
@@ -100,8 +100,8 @@ impl AuthClient {
 
         let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
 
-        let nonce = XNonce::from_slice(&response[91..115]);
-        let (secret, codes) = match cipher.decrypt(nonce, &response[0..91]) {
+        let nonce = XNonce::try_from(&response[91..115])?;
+        let (secret, codes) = match cipher.decrypt(&nonce, &response[0..91]) {
             Ok(secret_and_codes) => (
                 secret_and_codes[0..20].to_vec(),
                 std::str::from_utf8(&secret_and_codes[20..])?.to_string(),
@@ -212,7 +212,7 @@ impl AuthClient {
             mfa_hash_verifier_and_verifier_pub_key.put(client_verifier);
         }
 
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let nonce = XNonce::generate();
         let mut encrypted_mfa_hash =
             match cipher.encrypt(&nonce, &mfa_hash_verifier_and_verifier_pub_key[..]) {
                 Ok(e) => e,

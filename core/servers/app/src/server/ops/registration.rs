@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use aes_gcm::{
-    Aes256Gcm, Key,
-    aead::{Aead, AeadCore, OsRng},
+    Aes256Gcm, Key, Nonce,
+    aead::{Aead, Generate},
 };
 use axum::body::Bytes;
 use axum::extract::{Form, State};
@@ -16,7 +16,7 @@ use axum::response::IntoResponse;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{BufMut, BytesMut};
 use hyper::HeaderMap;
-use ordinary_auth::AuthClient;
+use ordinary_auth::{AuthClient, OsRng};
 use ordinary_config::ClientPasswordHash;
 use ordinary_template::TemplateResult;
 use ordinary_utils::{get_bearer_token_as_bytes, get_host};
@@ -433,34 +433,33 @@ pub async fn hash_only(
                                                             .into_response();
                                                     }
 
-                                                    let key = Key::<Aes256Gcm>::from_slice(
-                                                        shared_secret.as_bytes(),
-                                                    );
-
-                                                    let cipher = Aes256Gcm::new(key);
-                                                    let nonce =
-                                                        Aes256Gcm::generate_nonce(&mut OsRng); // 96-bits; unique per message
-
-                                                    let ciphertext = match cipher.encrypt(
-                                                        &nonce,
-                                                        format!("{recovery_codes}__{qr_code}")
-                                                            .as_ref(),
+                                                    if let Ok(key) = Key::<Aes256Gcm>::try_from(
+                                                        &shared_secret.as_bytes()[..],
                                                     ) {
-                                                        Ok(v) => v,
-                                                        Err(err) => {
-                                                            tracing::error!(%err);
-                                                            return StatusCode::INTERNAL_SERVER_ERROR
-                                                            .into_response();
-                                                        }
-                                                    };
+                                                        let cipher = Aes256Gcm::new(&key);
+                                                        let nonce = Nonce::generate(); // 96-bits; unique per message
 
-                                                    let mut res = BytesMut::new();
+                                                        let ciphertext = match cipher.encrypt(
+                                                            &nonce,
+                                                            format!("{recovery_codes}__{qr_code}")
+                                                                .as_ref(),
+                                                        ) {
+                                                            Ok(v) => v,
+                                                            Err(err) => {
+                                                                tracing::error!(%err);
+                                                                return StatusCode::INTERNAL_SERVER_ERROR
+                                                                    .into_response();
+                                                            }
+                                                        };
 
-                                                    res.put(&ephemeral_public_key.as_bytes()[..]);
-                                                    res.put(&nonce[..]);
-                                                    res.put(&ciphertext[..]);
+                                                        let mut res = BytesMut::new();
 
-                                                    return (StatusCode::OK, res).into_response();
+                                                        res.put(&ephemeral_public_key.as_bytes()[..]);
+                                                        res.put(&nonce[..]);
+                                                        res.put(&ciphertext[..]);
+
+                                                        return (StatusCode::OK, res).into_response();
+                                                    }
                                                 }
                                                 Err(err) => tracing::error!(%err),
                                             }

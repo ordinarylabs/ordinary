@@ -148,9 +148,8 @@ pub fn verify_client_signature(token: &[u8], public_key: &[u8; 32]) -> anyhow::R
 #[cfg(test)]
 mod test {
     use super::*;
-
-    use chacha20poly1305::aead::OsRng;
     use ed25519_dalek::{Signer, SigningKey};
+    use ed25519_rand::rngs::OsRng;
 
     const HMAC_KEY: [u8; 32] = [0u8; 32];
 

@@ -9,11 +9,12 @@ use blake2::{
 };
 use bytes::Bytes;
 #[cfg(feature = "core")]
-use chacha20poly1305::aead::AeadCore;
+use chacha20poly1305::aead::Generate;
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
-    aead::{Aead, KeyInit, OsRng},
+    aead::{Aead, KeyInit},
 };
+use ed25519_rand::rngs::OsRng;
 #[cfg(feature = "client")]
 use opaque_ke::{ClientLogin, ClientLoginFinishParameters, CredentialResponse};
 #[cfg(feature = "core")]
@@ -81,8 +82,8 @@ pub fn server_finish(
 
     let cipher = XChaCha20Poly1305::new(&key.into());
 
-    let mfa_nonce = XNonce::from_slice(mfa_hash_nonce);
-    let mfa_hash_verifier_key_bytes = match cipher.decrypt(mfa_nonce, encrypted_mfa_hash) {
+    let mfa_nonce = XNonce::try_from(mfa_hash_nonce)?;
+    let mfa_hash_verifier_key_bytes = match cipher.decrypt(&mfa_nonce, encrypted_mfa_hash) {
         Ok(v) => v,
         Err(err) => bail!("{err}"),
     };
@@ -101,7 +102,7 @@ pub fn server_finish(
         auth.generate_refresh_token(account, None)?
     };
 
-    let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+    let nonce = XNonce::generate();
     let mut ciphertext = match cipher.encrypt(&nonce, token.as_ref()) {
         Ok(v) => v,
         Err(err) => bail!("{err}"),
@@ -177,9 +178,9 @@ pub fn decrypt_token(encrypted_token: &[u8], session_key: &[u8]) -> anyhow::Resu
         let nonce_start = encrypted_token.len() - 24;
 
         let cipher = XChaCha20Poly1305::new(&key.into());
-        let nonce = XNonce::from_slice(&encrypted_token[nonce_start..]);
+        let nonce = XNonce::try_from(&encrypted_token[nonce_start..])?;
 
-        let plaintext = match cipher.decrypt(nonce, encrypted_token[..nonce_start].as_ref()) {
+        let plaintext = match cipher.decrypt(&nonce, encrypted_token[..nonce_start].as_ref()) {
             Ok(pt) => pt,
             Err(err) => bail!("{err}"),
         };
