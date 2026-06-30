@@ -5,7 +5,7 @@
 use crate::{Action, ActionResult};
 
 use ordinary_config::{ActionAccessModelOps, ActionFfiSerialization};
-use ordinary_utils::wasm::{read_mem, write_mem};
+use ordinary_utils::wasm::{read_mem_wasip1, write_mem_wasip1};
 
 use anyhow::bail;
 use bytes::{Bytes, BytesMut};
@@ -92,7 +92,7 @@ pub fn call(
         "env",
         "host_get_input",
         move |mut caller: Caller<'_, WasiCtx>| -> i64 {
-            if let Some(res) = write_mem(&mut caller, args.as_ref()) {
+            if let Some(res) = write_mem_wasip1(&mut caller, args.as_ref()) {
                 return res;
             }
 
@@ -109,7 +109,7 @@ pub fn call(
         move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
             let mut buf = BytesMut::zeroed(len as usize);
 
-            if read_mem(&mut caller, ptr, &mut buf).is_ok() {
+            if read_mem_wasip1(&mut caller, ptr, &mut buf).is_ok() {
                 let buf: Bytes = match action.config.ffi.serialization {
                     ActionFfiSerialization::FlexBufferVector => buf.into(),
                 };
@@ -132,7 +132,7 @@ pub fn call(
         move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
             let mut payload = BytesMut::zeroed(len as usize);
 
-            if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+            if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                 let payload: Bytes = match action.config.ffi.serialization {
                     ActionFfiSerialization::FlexBufferVector => payload.into(),
                 };
@@ -179,7 +179,7 @@ pub fn call(
                 move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                     let mut payload = BytesMut::zeroed(len as usize);
 
-                    if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                    if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                         let src_claims: Bytes = match action.config.ffi.serialization {
                             ActionFfiSerialization::FlexBufferVector => payload.into(),
                         };
@@ -276,7 +276,7 @@ pub fn call(
                                         ActionFfiSerialization::FlexBufferVector => token,
                                     };
 
-                                    if let Some(res) = write_mem(&mut caller, token.as_ref()) {
+                                    if let Some(res) = write_mem_wasip1(&mut caller, token.as_ref()) {
                                         return res;
                                     }
                                 }
@@ -303,7 +303,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -364,7 +364,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -393,7 +393,8 @@ pub fn call(
                                                 ActionFfiSerialization::FlexBufferVector => val,
                                             };
 
-                                            if let Some(res) = write_mem(&mut caller, val.as_ref())
+                                            if let Some(res) =
+                                                write_mem_wasip1(&mut caller, val.as_ref())
                                             {
                                                 return res;
                                             }
@@ -422,7 +423,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -441,7 +442,8 @@ pub fn call(
                                                 ActionFfiSerialization::FlexBufferVector => val,
                                             };
 
-                                            if let Some(res) = write_mem(&mut caller, val.as_ref())
+                                            if let Some(res) =
+                                                write_mem_wasip1(&mut caller, val.as_ref())
                                             {
                                                 return res;
                                             }
@@ -470,7 +472,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -493,7 +495,9 @@ pub fn call(
                                             ActionFfiSerialization::FlexBufferVector => val,
                                         };
 
-                                        if let Some(res) = write_mem(&mut caller, val.as_ref()) {
+                                        if let Some(res) =
+                                            write_mem_wasip1(&mut caller, val.as_ref())
+                                        {
                                             return res;
                                         }
                                     }
@@ -633,7 +637,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -691,7 +695,7 @@ pub fn call(
                                                                         ActionFfiSerialization::FlexBufferVector => val,
                                                                     };
 
-                                                                    if let Some(res) = write_mem(
+                                                                    if let Some(res) = write_mem_wasip1(
                                                                         &mut caller,
                                                                         &val[0..16],
                                                                     ) {
@@ -716,7 +720,7 @@ pub fn call(
                                                                 };
 
                                                                 if let Some(res) =
-                                                                    write_mem(&mut caller, val.as_ref())
+                                                                    write_mem_wasip1(&mut caller, val.as_ref())
                                                                 {
                                                                     return res;
                                                                 }
@@ -753,7 +757,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -857,7 +861,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i32 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -932,7 +936,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -993,7 +997,7 @@ pub fn call(
                                                                     };
 
                                                                     if let Some(res) =
-                                                                        write_mem(&mut caller, val.as_ref())
+                                                                        write_mem_wasip1(&mut caller, val.as_ref())
                                                                     {
                                                                         return res;
                                                                     }
@@ -1019,7 +1023,7 @@ pub fn call(
                                                                 };
 
                                                                 if let Some(res) =
-                                                                    write_mem(&mut caller, val.as_ref())
+                                                                    write_mem_wasip1(&mut caller, val.as_ref())
                                                                 {
                                                                     return res;
                                                                 }
@@ -1055,7 +1059,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -1116,7 +1120,7 @@ pub fn call(
                                                                     };
 
                                                                     if let Some(res) =
-                                                                        write_mem(&mut caller, val.as_ref())
+                                                                        write_mem_wasip1(&mut caller, val.as_ref())
                                                                     {
                                                                         return res;
                                                                     }
@@ -1142,7 +1146,7 @@ pub fn call(
                                                                 };
 
                                                                 if let Some(res) =
-                                                                    write_mem(&mut caller, val.as_ref())
+                                                                    write_mem_wasip1(&mut caller, val.as_ref())
                                                                 {
                                                                     return res;
                                                                 }
@@ -1177,7 +1181,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -1234,7 +1238,7 @@ pub fn call(
                                                                     };
 
                                                                     if let Some(res) =
-                                                                        write_mem(&mut caller, val.as_ref())
+                                                                        write_mem_wasip1(&mut caller, val.as_ref())
                                                                     {
                                                                         return res;
                                                                     }
@@ -1259,7 +1263,7 @@ pub fn call(
                                                                 };
 
                                                                 if let Some(res) =
-                                                                    write_mem(&mut caller, val.as_ref())
+                                                                    write_mem_wasip1(&mut caller, val.as_ref())
                                                                 {
                                                                     return res;
                                                                 }
@@ -1296,7 +1300,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -1335,7 +1339,7 @@ pub fn call(
                                                 };
 
                                                 if let Some(res) =
-                                                    write_mem(&mut caller, val.as_ref())
+                                                    write_mem_wasip1(&mut caller, val.as_ref())
                                                 {
                                                     return res;
                                                 }
@@ -1371,7 +1375,7 @@ pub fn call(
             move |mut caller: Caller<'_, WasiCtx>, ptr: i32, len: i32| -> i64 {
                 let mut payload = BytesMut::zeroed(len as usize);
 
-                if read_mem(&mut caller, ptr, &mut payload).is_ok() {
+                if read_mem_wasip1(&mut caller, ptr, &mut payload).is_ok() {
                     let payload: Bytes = match action.config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => payload.into(),
                     };
@@ -1409,9 +1413,10 @@ pub fn call(
 
                                                 match val {
                                                     ActionResult::Result(val) => {
-                                                        if let Some(res) =
-                                                            write_mem(&mut caller, val.as_ref())
-                                                        {
+                                                        if let Some(res) = write_mem_wasip1(
+                                                            &mut caller,
+                                                            val.as_ref(),
+                                                        ) {
                                                             return res;
                                                         }
                                                     }

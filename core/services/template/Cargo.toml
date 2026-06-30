@@ -30,6 +30,7 @@ ordinary-utils.workspace = true
 anyhow.workspace = true
 wasi-common.workspace = true
 wasmtime.workspace = true
+wasmtime-wasi.workspace = true
 bytes.workspace = true
 parking_lot.workspace = true
 hashbrown.workspace = true
@@ -39,6 +40,7 @@ tracing.workspace = true
 tokio.workspace = true
 rand.workspace = true
 http.workspace = true
+simd-json.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

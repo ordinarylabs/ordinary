@@ -15,8 +15,19 @@ use tracing::instrument;
 
 #[derive(Debug)]
 pub enum ArtifactKind {
-    Template,
     Action,
+    TemplateWasiP1,
+    TemplateWasiP2,
+}
+
+impl ArtifactKind {
+    fn key(&self, idx: u8) -> [u8; 2] {
+        match self {
+            ArtifactKind::Action => [0, idx],
+            ArtifactKind::TemplateWasiP1 => [1, idx],
+            ArtifactKind::TemplateWasiP2 => [2, idx],
+        }
+    }
 }
 
 pub struct ArtifactStore {
@@ -71,10 +82,7 @@ impl ArtifactStore {
 
     #[instrument(skip_all, err)]
     pub fn put(&self, idx: u8, kind: ArtifactKind, content: &[u8]) -> anyhow::Result<()> {
-        let key = match kind {
-            ArtifactKind::Action => [0, idx],
-            ArtifactKind::Template => [1, idx],
-        };
+        let key = kind.key(idx);
 
         let compressed = zstd::stream::encode_all(std::io::Cursor::new(content), 17)?;
         let size = (key.len() + compressed.len()) as u64;
@@ -123,11 +131,7 @@ impl ArtifactStore {
 
     #[instrument(skip_all, err(level = Level::WARN))]
     pub fn get(&self, idx: u8, kind: ArtifactKind) -> anyhow::Result<Bytes> {
-        let key = match kind {
-            ArtifactKind::Action => [0, idx],
-            ArtifactKind::Template => [1, idx],
-        };
-
+        let key = kind.key(idx);
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let access = txn.access();
@@ -140,11 +144,7 @@ impl ArtifactStore {
 
     #[instrument(skip_all, err)]
     pub fn delete(&self, idx: u8, kind: ArtifactKind) -> anyhow::Result<()> {
-        let key = match kind {
-            ArtifactKind::Action => [0, idx],
-            ArtifactKind::Template => [1, idx],
-        };
-
+        let key = kind.key(idx);
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {

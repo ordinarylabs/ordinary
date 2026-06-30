@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::server::{GMT_FORMAT, OrdinaryAppServerState};
+use async_recursion::async_recursion;
 use axum::extract::{Path, State};
 use axum::http::header;
 use axum::http::header::CONTENT_TYPE;
@@ -16,6 +17,7 @@ use ordinary_utils::get_host;
 use ordinary_utils::middleware::check_if_none_match;
 use std::sync::Arc;
 use time::{Duration, UtcDateTime};
+use tracing::Instrument;
 
 pub async fn get(
     State(state): State<Arc<OrdinaryAppServerState>>,
@@ -24,10 +26,13 @@ pub async fn get(
     headers: HeaderMap,
 ) -> impl IntoResponse {
     get_asset_to_res(state, path.map(|p| p.0), uri, headers, false)
+        .await
+        .into_response()
 }
 
 #[allow(clippy::needless_pass_by_value, clippy::too_many_lines)]
-pub fn get_asset_to_res(
+#[async_recursion]
+pub async fn get_asset_to_res(
     state: Arc<OrdinaryAppServerState>,
     path: Option<String>,
     uri: Uri,
@@ -37,7 +42,7 @@ pub fn get_asset_to_res(
     let span = tracing::info_span!("storage");
     let span = span.in_scope(|| tracing::info_span!("assets"));
 
-    span.in_scope(|| {
+    async {
         let Some(assets_config) = &state.config.assets else {
             tracing::warn!("no assets config");
             return StatusCode::NOT_FOUND.into_response();
@@ -130,14 +135,17 @@ pub fn get_asset_to_res(
                 return StatusCode::BAD_REQUEST.into_response();
             };
 
-            match err_template.render(
-                host.as_str(),
-                "/404".into(),
-                None,
-                Some(("Not found".into(), 404)),
-                None,
-                &None,
-            ) {
+            match err_template
+                .render(
+                    host.as_str(),
+                    "/404".into(),
+                    None,
+                    Some(("Not found".into(), 404)),
+                    None,
+                    &None,
+                )
+                .await
+            {
                 Ok(res) => {
                     if let TemplateResult::Result(bytes) = res {
                         return (
@@ -155,11 +163,14 @@ pub fn get_asset_to_res(
             && let Some(asset_name) = &error_config.asset
         {
             return get_asset_to_res(state.clone(), Some(asset_name.clone()), uri, headers, true)
+                .await
                 .into_response();
         }
 
         StatusCode::NOT_FOUND.into_response()
-    })
+    }
+    .instrument(span)
+    .await
 }
 
 fn get_asset_with_compression(

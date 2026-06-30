@@ -253,7 +253,7 @@ pub async fn form(
                                                             recovery_codes,
                                                         )),
                                                         &None,
-                                                    ) {
+                                                    ).await {
                                                         Ok(res) => {
                                                             return match res {
                                                                 TemplateResult::Result(bytes) => (

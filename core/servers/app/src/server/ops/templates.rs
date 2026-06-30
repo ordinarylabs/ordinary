@@ -15,7 +15,7 @@ use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b6
 use hyper::HeaderMap;
 use ordinary_config::{CompressionAlgorithm, StoredCache};
 use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
-use ordinary_template::{Template, TemplateResult};
+use ordinary_template::{OrdinaryTemplate, TemplateResult};
 use ordinary_utils::compression::get_compressed;
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash};
 use ordinary_utils::{GMT_FORMAT, get_host};
@@ -24,7 +24,7 @@ use time::{Duration, UtcDateTime};
 use tracing::{Instrument, Span};
 
 fn insert_headers(
-    template: &Template,
+    template: &OrdinaryTemplate,
     header_map: &mut HeaderMap,
     etag: &str,
     last_modified: &str,
@@ -176,14 +176,17 @@ pub async fn get(
                 }
 
                 {
-                    match template.render(
-                        host.as_str(),
-                        path_and_query.into(),
-                        params.clone(),
-                        None,
-                        None,
-                        &claims,
-                    ) {
+                    match template
+                        .render(
+                            host.as_str(),
+                            path_and_query.into(),
+                            params.clone(),
+                            None,
+                            None,
+                            &claims,
+                        )
+                        .await
+                    {
                         Ok(res) => {
                             let mut res = match res {
                                 TemplateResult::Result(bytes) => bytes,
@@ -271,14 +274,17 @@ pub async fn get(
         if let Some(idx) = state.error_template_idx
             && let Some(err_template) = state.templates.get(idx as usize)
         {
-            match err_template.render(
-                host.as_str(),
-                "/error".into(),
-                params,
-                Some(("no template for this route".into(), 404)),
-                None,
-                &claims,
-            ) {
+            match err_template
+                .render(
+                    host.as_str(),
+                    "/error".into(),
+                    params,
+                    Some(("no template for this route".into(), 404)),
+                    None,
+                    &claims,
+                )
+                .await
+            {
                 Ok(res) => {
                     return match res {
                         TemplateResult::Result(bytes) => Ok((
@@ -302,6 +308,7 @@ pub async fn get(
                 headers.clone(),
                 true,
             )
+            .await
             .into_response());
         }
 
@@ -334,7 +341,7 @@ async fn get_compressed_res(res: &Bytes, compression: &CacheCompression) -> Byte
 fn process_response(
     check_last_modified: bool,
     headers: &HeaderMap,
-    template: &Template,
+    template: &OrdinaryTemplate,
     mut header_map: HeaderMap,
     compression: Option<&CacheCompression>,
     etag: &str,
@@ -413,7 +420,7 @@ fn set_compression_opts(
     });
 }
 
-fn insert_base_headers(template: &Template, header_map: &mut HeaderMap) {
+fn insert_base_headers(template: &OrdinaryTemplate, header_map: &mut HeaderMap) {
     {
         let csp_lock = template.csp.read();
         if let Some(csp) = csp_lock.as_ref() {
@@ -481,7 +488,7 @@ pub async fn query(
             let params = query.map(ToString::to_string);
 
             match template.query(host.as_str(), path, params, None, None, &claims) {
-                Ok(res) => {
+                Ok((res, _)) => {
                     let mut header_map = HeaderMap::with_capacity(11);
 
                     {

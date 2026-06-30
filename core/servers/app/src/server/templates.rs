@@ -14,7 +14,7 @@ use ordinary_action::Engine;
 use ordinary_auth::Auth;
 use ordinary_config::{ContentDefinition, ModelConfig, OrdinaryConfig};
 use ordinary_storage::{ArtifactKind, Storage};
-use ordinary_template::Template;
+use ordinary_template::OrdinaryTemplate;
 use ordinary_types::json_to_flexbuffer_vec;
 use ordinary_utils::middleware::{modify_etag_for_encoding, x_via};
 use std::sync::Arc;
@@ -33,7 +33,7 @@ pub(crate) fn setup(
     model_map: &mut HashMap<String, ModelConfig>,
     content_map: &mut HashMap<String, ContentDefinition>,
 ) -> (
-    Vec<Template>,
+    Vec<OrdinaryTemplate>,
     HashMap<String, usize>,
     Option<u8>,
     Option<u8>,
@@ -75,7 +75,7 @@ pub(crate) fn setup(
                 let src = artifact_span.in_scope(|| {
                     match storage
                         .artifact
-                        .get(template_config.idx, ArtifactKind::Template)
+                        .get(template_config.idx, ArtifactKind::TemplateWasiP1)
                     {
                         Ok(val) => Some(val),
                         Err(err) => {
@@ -127,8 +127,18 @@ pub(crate) fn setup(
                 fields_vec.end_vector();
                 let template_fields = Bytes::copy_from_slice(fields.view());
 
-                Template::new(
+                OrdinaryTemplate::new(
                     &config.domain,
+                    &config.version,
+                    &config.canonical.clone().unwrap_or(
+                        config
+                            .cnames
+                            .clone()
+                            .unwrap_or(vec![config.domain.clone()])
+                            .first()
+                            .unwrap_or(&config.domain)
+                            .clone(),
+                    ),
                     secure,
                     src,
                     template_config.clone(),
@@ -145,7 +155,7 @@ pub(crate) fn setup(
                 )
                 .ok()
             })
-            .collect::<Vec<Template>>();
+            .collect::<Vec<OrdinaryTemplate>>();
 
         for template in &templates {
             if let Some(auth) = &config.auth

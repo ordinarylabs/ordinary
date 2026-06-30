@@ -6,7 +6,11 @@ use anyhow::bail;
 use wasi_common::WasiCtx;
 use wasmtime::{AsContext, AsContextMut, Caller, Extern};
 
-pub fn read_mem(caller: &mut Caller<'_, WasiCtx>, ptr: i32, buf: &mut [u8]) -> anyhow::Result<()> {
+pub fn read_mem_wasip1(
+    caller: &mut Caller<'_, WasiCtx>,
+    ptr: i32,
+    buf: &mut [u8],
+) -> anyhow::Result<()> {
     let Some(Extern::Memory(mem)) = caller.get_export("memory") else {
         bail!("no mem");
     };
@@ -15,7 +19,7 @@ pub fn read_mem(caller: &mut Caller<'_, WasiCtx>, ptr: i32, buf: &mut [u8]) -> a
     Ok(())
 }
 
-pub fn write_mem(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64> {
+pub fn write_mem_wasip1(caller: &mut Caller<'_, WasiCtx>, bytes: &[u8]) -> Option<i64> {
     let alloc = match caller.get_export("alloc") {
         Some(Extern::Func(malloc)) => match malloc.typed::<i32, i32>(caller.as_context()) {
             Ok(malloc) => malloc,

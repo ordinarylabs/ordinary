@@ -39,7 +39,7 @@ use tokio::net::TcpListener;
 
 use ordinary_action::{Action, Engine, PrivilegedComponents};
 use ordinary_config::OrdinaryConfig;
-use ordinary_template::{Template, TemplateResult};
+use ordinary_template::{OrdinaryTemplate, TemplateResult};
 use ordinary_types::ContentObject;
 
 use tower::ServiceBuilder;
@@ -98,7 +98,7 @@ pub(crate) struct OrdinaryAppServerState {
 
     auth: Arc<Auth>,
     storage: Arc<Storage>,
-    templates: Vec<Template>,
+    templates: Vec<OrdinaryTemplate>,
     actions: Arc<Vec<Action>>,
     template_route_map: HashMap<String, usize>,
     action_route_map: HashMap<String, usize>,
@@ -789,14 +789,17 @@ impl OrdinaryAppServer {
                                 return StatusCode::BAD_REQUEST.into_response();
                             };
 
-                            match err_template.render(
-                                host.as_str(),
-                                "/404".into(),
-                                None,
-                                Some(("Not found".into(), 404)),
-                                None,
-                                &None,
-                            ) {
+                            match err_template
+                                .render(
+                                    host.as_str(),
+                                    "/404".into(),
+                                    None,
+                                    Some(("Not found".into(), 404)),
+                                    None,
+                                    &None,
+                                )
+                                .await
+                            {
                                 Ok(res) => {
                                     if let TemplateResult::Result(bytes) = res {
                                         return (
@@ -819,6 +822,7 @@ impl OrdinaryAppServer {
                                 headers,
                                 true,
                             )
+                            .await
                             .into_response();
                         }
 

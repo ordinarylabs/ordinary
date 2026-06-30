@@ -489,7 +489,13 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                                 &config.auth,
                             )
                         }
+                        TemplateFfiSerialization::Json => {
+                            bail!("Json serialization is not supported for V1 FFI templates");
+                        }
                     },
+                    TemplateFfiVersion::V2 => {
+                        bail!("template version v2 not yet implemented");
+                    }
                 };
 
                 client_file = format!("{client_file}\n{client}");

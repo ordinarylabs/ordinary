@@ -7,29 +7,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 mod ffi;
+pub mod query;
 
 use anyhow::bail;
 use bytes::Bytes;
 use flexbuffers::VectorReader;
 use hashbrown::HashMap;
 use http::{HeaderName, HeaderValue, StatusCode};
+use ordinary_auth::Auth;
+use ordinary_config::{
+    ContentDefinition, ModelConfig, OrdinaryConfig, QueryExpression, StoredCachePolicy,
+    TemplateConfig, TemplateFfiVersion, TemplateRefFieldBind,
+};
+use ordinary_storage::{ArtifactKind, CacheRead, Storage};
+use ordinary_types::{Field, Kind};
 use parking_lot::RwLock;
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 use tracing::{Instrument, info_span, instrument};
-
-use ordinary_auth::Auth;
-use ordinary_config::{
-    ContentDefinition, ModelConfig, OrdinaryConfig, QueryExpression, StoredCachePolicy,
-    TemplateConfig, TemplateFfiVersion, TemplateRef, TemplateRefField, TemplateRefFieldBind,
-};
-use ordinary_storage::{ArtifactKind, CacheRead, RefDepth, Storage};
-use ordinary_types::{Field, Kind};
+use wasmtime::component::Component;
 
 use wasmtime::Module;
 
+use crate::query::{Include, Query, QueryKind};
 use ordinary_utils::REPORTING_ENDPOINTS;
 pub use wasmtime::Engine;
 
@@ -42,205 +44,12 @@ pub enum TemplateResult {
     StatusCode(StatusCode),
 }
 
-#[derive(Clone, Debug)]
-enum Include {
-    Field(u8, Kind),
-    Fields(u8, Vec<Include>, bool),
-}
-
-impl Include {
-    fn build_for_field(
-        field: &Field,
-        ref_field: &TemplateRefField,
-        model_map: &HashMap<String, ModelConfig>,
-        ref_depth: &mut RefDepth,
-    ) -> anyhow::Result<Self> {
-        let field_idx = field.idx;
-
-        match &ref_field.fields {
-            Some(nested_ref_fields) => {
-                let mut nested = vec![];
-                let mut is_list = false;
-
-                let mut nested_field_map = HashMap::new();
-
-                match &field.kind {
-                    Kind::List { kind } => {
-                        if let Kind::Object { name: _, fields } = &**kind {
-                            for nested_field in fields {
-                                nested_field_map.insert(nested_field.name.clone(), nested_field);
-                            }
-
-                            is_list = true;
-                        } else {
-                            bail!("cannot have nested fields on non object");
-                        }
-                    }
-                    Kind::Object { name: _, fields } => {
-                        for nested_field in fields {
-                            nested_field_map.insert(nested_field.name.clone(), nested_field);
-                        }
-                    }
-                    Kind::Ref {
-                        model,
-                        field: _,
-                        many: _,
-                    } => {
-                        if let Some(model) = model_map.get(model) {
-                            for nested_field in &model.fields {
-                                nested_field_map.insert(nested_field.name.clone(), nested_field);
-                            }
-
-                            ref_depth.0.push(((field.idx, 1, None), RefDepth(vec![])));
-                        }
-                    }
-                    _ => bail!("cannot have nested fields on non object"),
-                }
-
-                let mut fields_clone = nested_ref_fields.clone();
-                fields_clone.sort_by_key(|a| a.idx);
-
-                for nested_ref_field in fields_clone {
-                    if let Some(nested_field) = nested_field_map.get(&nested_ref_field.name) {
-                        nested.push(Self::build_for_field(
-                            nested_field,
-                            &nested_ref_field,
-                            model_map,
-                            ref_depth,
-                        )?);
-                    }
-                }
-
-                nested.shrink_to_fit();
-                Ok(Include::Fields(field_idx, nested, is_list))
-            }
-            None => Ok(Include::Field(field_idx, field.kind.clone())),
-        }
-    }
-
-    fn build_for_content(
-        content_def: &ContentDefinition,
-        template_ref: &TemplateRef,
-    ) -> anyhow::Result<Vec<Self>> {
-        let mut include_fields = vec![];
-
-        let mut fields_clone = template_ref.fields.clone();
-        fields_clone.sort_by_key(|a| a.idx);
-
-        let mut content_def_field_map = HashMap::new();
-        for field in &content_def.fields {
-            content_def_field_map.insert(field.name.clone(), field);
-        }
-
-        for field in fields_clone {
-            if let Some(def_field) = content_def_field_map.get(&field.name) {
-                let include = Self::build_for_field(
-                    def_field,
-                    &field,
-                    &HashMap::new(),
-                    &mut RefDepth(vec![]),
-                )?;
-                include_fields.push(include);
-            }
-        }
-
-        include_fields.shrink_to_fit();
-        Ok(include_fields)
-    }
-
-    fn build_for_model(
-        model_config: &ModelConfig,
-        template_ref: &TemplateRef,
-        model_map: &HashMap<String, ModelConfig>,
-    ) -> anyhow::Result<(Vec<Self>, RefDepth)> {
-        let mut include_fields = vec![];
-
-        let mut fields_clone = template_ref.fields.clone();
-        fields_clone.sort_by_key(|a| a.idx);
-
-        let mut model_config_field_map = HashMap::new();
-        for field in &model_config.fields {
-            model_config_field_map.insert(field.name.clone(), field);
-        }
-        let mut ref_depth = RefDepth(vec![]);
-
-        for field in fields_clone {
-            if let Some(def_field) = model_config_field_map.get(&field.name) {
-                let include = Self::build_for_field(def_field, &field, model_map, &mut ref_depth)?;
-                include_fields.push(include);
-            }
-        }
-
-        include_fields.shrink_to_fit();
-        Ok((include_fields, ref_depth))
-    }
-
-    fn marry(
-        &self,
-        builder: &mut flexbuffers::VectorBuilder,
-        reader: &VectorReader<&[u8]>,
-    ) -> anyhow::Result<()> {
-        match self {
-            Include::Field(idx, kind) => {
-                kind.copy_to(&reader.idx(*idx as usize), builder, None)?;
-            }
-            Include::Fields(idx, fields, is_list) => {
-                let mut nested = builder.start_vector();
-                let reader = reader.idx(*idx as usize).as_vector();
-
-                if *is_list {
-                    for list_reader in &reader {
-                        let mut builder = nested.start_vector();
-
-                        for field in fields {
-                            field.marry(&mut builder, &list_reader.as_vector())?;
-                        }
-
-                        builder.end_vector();
-                    }
-                } else {
-                    for field in fields {
-                        field.marry(&mut nested, &reader)?;
-                    }
-                }
-
-                nested.end_vector();
-            }
-        }
-
-        Ok(())
-    }
-}
-
-#[derive(Clone, Debug)]
-enum QueryKind {
-    /// path position, whether it's a wildcard
-    Segment(usize, bool),
-    /// token field idx
-    Token(u8),
-    /// if there is no query
-    None,
-}
-
-#[derive(Clone, Debug)]
-enum Query {
-    /// model kind, field idx, type
-    Model(
-        u8,
-        u8,
-        Kind,
-        RefDepth,
-        Option<ordinary_storage::QueryExpression>,
-    ),
-    /// def idx, field idx, type
-    Content(u8, u8, Kind),
-
-    /// def idx
-    ContentMulti(u8),
-}
-
 #[derive(Clone)]
-pub struct Template {
+pub struct OrdinaryTemplate {
+    domain: String,
+    version: String,
+    canonical: String,
+
     pub idx: u8,
     pub mime: HeaderValue,
     pub reporting_endpoints: (HeaderName, HeaderValue),
@@ -254,13 +63,16 @@ pub struct Template {
 
     engine: Engine,
     module: Arc<RwLock<Option<Module>>>,
+    component: Arc<tokio::sync::RwLock<Option<Component>>>,
+
+    input_kind: Kind,
 
     storage: Arc<Storage>,
 
     queries: Option<Vec<(Query, QueryKind, Vec<Include>)>>,
 }
 
-impl Template {
+impl OrdinaryTemplate {
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     #[instrument(
         name = "tmp"
@@ -270,6 +82,9 @@ impl Template {
     )]
     pub fn new(
         domain: &str,
+        version: &str,
+        canonical: &str,
+
         secure: bool,
 
         src: Option<Bytes>,
@@ -284,47 +99,67 @@ impl Template {
 
         engine: Engine,
         storage: Arc<Storage>,
-    ) -> anyhow::Result<Template> {
+    ) -> anyhow::Result<OrdinaryTemplate> {
         tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", tracing::field::display(&config.name));
 
-        let (module, csp) = if let Some(src) = src {
+        let (module, component, csp) = if let Some(src) = src {
             let root = flexbuffers::Reader::get_root(src.as_ref())?;
             let root_vec = root.as_vector();
 
-            if let Ok(module) = Module::new(&engine, root_vec.idx(1).as_blob().0) {
-                let csp = if matches!(
-                    config.mime.as_str(),
-                    "text/html" | "text/html; charset=utf-8" | "text/xml"
-                ) {
-                    Some(HeaderValue::from_str(root_vec.idx(0).as_str())?)
-                } else {
-                    None
-                };
-
-                (
-                    Arc::new(RwLock::new(Some(module))),
-                    Arc::new(RwLock::new(csp)),
-                )
+            let csp = if matches!(
+                config.mime.as_str(),
+                "text/html" | "text/html; charset=utf-8" | "text/xml"
+            ) {
+                Some(HeaderValue::from_str(root_vec.idx(0).as_str())?)
             } else {
-                (Arc::new(RwLock::new(None)), Arc::new(RwLock::new(None)))
+                None
+            };
+
+            let csp = Arc::new(RwLock::new(csp));
+
+            match &config.ffi.version {
+                TemplateFfiVersion::V1 => (
+                    Arc::new(RwLock::new(Some(Module::new(
+                        &engine,
+                        root_vec.idx(1).as_blob().0,
+                    )?))),
+                    Arc::new(tokio::sync::RwLock::new(None)),
+                    csp,
+                ),
+                TemplateFfiVersion::V2 => (
+                    Arc::new(RwLock::new(None)),
+                    Arc::new(tokio::sync::RwLock::new(Some(Component::from_binary(
+                        &engine,
+                        root_vec.idx(1).as_blob().0,
+                    )?))),
+                    csp,
+                ),
             }
         } else {
-            (Arc::new(RwLock::new(None)), Arc::new(RwLock::new(None)))
+            (
+                Arc::new(RwLock::new(None)),
+                Arc::new(tokio::sync::RwLock::new(None)),
+                Arc::new(RwLock::new(None)),
+            )
         };
 
         tracing::info!("init");
 
+        let mut input_fields = vec![];
         let mut queries = vec![];
 
         // todo: disallow conflicting bindings
 
         if let Some(content_refs) = &config.content {
+            let mut content_fields = vec![];
+
             for content_ref in content_refs {
                 if let Some(content_def) = content_map.get(&content_ref.name) {
                     let mut def_fields_map = BTreeMap::new();
 
                     for field in &content_def.fields {
+                        content_fields.push(field.clone());
                         def_fields_map.insert(field.name.clone(), field);
                     }
 
@@ -405,9 +240,23 @@ impl Template {
                     }
                 }
             }
+
+            let content_kind = Field {
+                idx: 0,
+                name: "content".into(),
+                kind: Kind::Object {
+                    name: String::new(),
+                    fields: content_fields,
+                },
+                ..Default::default()
+            };
+
+            input_fields.push(content_kind);
         }
 
         if let Some(model_refs) = &config.models {
+            let mut model_fields = vec![];
+
             for model_ref in model_refs {
                 if let Some(model_config) = model_map.get(&model_ref.name) {
                     let mut model_config_fields_map = BTreeMap::new();
@@ -433,6 +282,7 @@ impl Template {
                     model_config.fields = new_fields;
 
                     for field in &model_config.fields {
+                        model_fields.push(field.clone());
                         model_config_fields_map.insert(field.name.clone(), field);
                     }
 
@@ -551,7 +401,48 @@ impl Template {
                     }
                 }
             }
+
+            let model_kind = Field {
+                idx: 0,
+                name: "content".into(),
+                kind: Kind::Object {
+                    name: String::new(),
+                    fields: model_fields,
+                },
+                ..Default::default()
+            };
+
+            input_fields.push(model_kind);
         }
+
+        input_fields.push(Field {
+            name: "domain".into(),
+            kind: Kind::String,
+            ..Default::default()
+        });
+
+        input_fields.push(Field {
+            name: "version".into(),
+            kind: Kind::String,
+            ..Default::default()
+        });
+
+        input_fields.push(Field {
+            name: "canonical".into(),
+            kind: Kind::String,
+            ..Default::default()
+        });
+
+        input_fields.push(Field {
+            name: "host".into(),
+            kind: Kind::String,
+            ..Default::default()
+        });
+
+        let input_kind = Kind::Object {
+            name: String::new(),
+            fields: input_fields,
+        };
 
         let mut cache_control = String::new();
 
@@ -570,7 +461,11 @@ impl Template {
             if secure { "s" } else { "" }
         );
 
-        Ok(Template {
+        Ok(OrdinaryTemplate {
+            domain: domain.to_string(),
+            version: version.to_string(),
+            canonical: canonical.to_string(),
+
             idx: config.idx,
             mime: HeaderValue::from_str(config.mime.as_str())?,
             reporting_endpoints: (
@@ -590,8 +485,10 @@ impl Template {
 
             engine,
             module,
+            component,
             storage,
 
+            input_kind,
             globals,
             fields,
 
@@ -694,17 +591,34 @@ impl Template {
 
         builder_vec.end_vector();
 
-        span.in_scope(|| {
-            self.storage
-                .artifact
-                .put(self.idx, ArtifactKind::Template, builder.view())
+        span.in_scope(|| match &self.config.ffi.version {
+            TemplateFfiVersion::V1 => {
+                self.storage
+                    .artifact
+                    .put(self.idx, ArtifactKind::TemplateWasiP1, builder.view())
+            }
+            TemplateFfiVersion::V2 => {
+                self.storage
+                    .artifact
+                    .put(self.idx, ArtifactKind::TemplateWasiP2, builder.view())
+            }
         })?;
 
         {
-            let mut lock = self.module.write();
-            let module = Module::new(&self.engine, src)?;
+            match &self.config.ffi.version {
+                TemplateFfiVersion::V1 => {
+                    let mut lock = self.module.write();
+                    let module = Module::new(&self.engine, src)?;
 
-            *lock = Some(module);
+                    *lock = Some(module);
+                }
+                TemplateFfiVersion::V2 => {
+                    let mut lock = self.component.write().await;
+                    let component = Component::new(&self.engine, src)?;
+
+                    *lock = Some(component);
+                }
+            }
         }
 
         if let Ok(mime) = self.mime.to_str()
@@ -731,7 +645,7 @@ impl Template {
     }
 
     #[instrument(skip_all, err)]
-    pub fn render(
+    pub async fn render(
         &self,
         host: &str,
         path: String,
@@ -742,42 +656,38 @@ impl Template {
         totp: Option<(String, String, String)>,
         claims: &Option<VectorReader<&[u8]>>,
     ) -> anyhow::Result<TemplateResult> {
-        let args = self.query(host, path, params, error, totp, claims)?;
+        let (args, additional_fields) = self.query(host, path, params, error, totp, claims)?;
 
-        match self.config.ffi.version {
-            TemplateFfiVersion::V1 => {
-                #[cfg(not(feature = "studio"))]
-                {
-                    ffi::v1::call(self, &args)
-                }
+        let res = match &self.config.ffi.version {
+            TemplateFfiVersion::V1 => ffi::v1::call(self, &args),
+            TemplateFfiVersion::V2 => ffi::v2::call(self, &args, additional_fields).await,
+        };
 
-                #[cfg(feature = "studio")]
-                {
-                    if self.config.mime.contains("html") {
-                        let res = ffi::v1::call(self, &args)?;
+        #[cfg(feature = "studio")]
+        {
+            if self.config.mime.contains("html") {
+                let res = res?;
 
-                        match res {
-                            TemplateResult::StatusCode(_) => Ok(res),
-                            TemplateResult::Result(bytes) => {
-                                let str = std::str::from_utf8(bytes.as_ref())?;
+                return match res {
+                    TemplateResult::StatusCode(_) => Ok(res),
+                    TemplateResult::Result(bytes) => {
+                        let str = std::str::from_utf8(bytes.as_ref())?;
 
-                                let res = if str.contains("<head>") {
-                                    str.replace("<head>", &format!(r#"<head><script async src="{IFRAME_RESIZER_CHILD_URL}"></script>"#))
-                                } else {
-                                    str.replace("<html lang=en>", &format!(r#"<html lang=en><script async src="{IFRAME_RESIZER_CHILD_URL}"></script>"#))
-                                };
+                        let res = if str.contains("<head>") {
+                            str.replace("<head>", &format!(r#"<head><script async src="{IFRAME_RESIZER_CHILD_URL}"></script>"#))
+                        } else {
+                            str.replace("<html lang=en>", &format!(r#"<html lang=en><script async src="{IFRAME_RESIZER_CHILD_URL}"></script>"#))
+                        };
 
-                                Ok(TemplateResult::Result(Bytes::copy_from_slice(
-                                    res.as_bytes(),
-                                )))
-                            }
-                        }
-                    } else {
-                        ffi::v1::call(self, &args)
+                        Ok(TemplateResult::Result(Bytes::copy_from_slice(
+                            res.as_bytes(),
+                        )))
                     }
-                }
+                };
             }
         }
+
+        res
     }
 
     // accepts token + bound arguments and then uses config to go request all the stuff
@@ -793,7 +703,7 @@ impl Template {
         // svg qr_code, account and recovery_codes
         totp: Option<(String, String, String)>,
         claims: &Option<VectorReader<&[u8]>>,
-    ) -> anyhow::Result<Bytes> {
+    ) -> anyhow::Result<(Bytes, Option<Vec<Field>>)> {
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
 
@@ -808,10 +718,6 @@ impl Template {
                 }
                 None => None,
             };
-
-            // todo: push params into
-
-            // todo: push flags into
 
             for (query, query_kind, includes) in queries {
                 let kind = match query {
@@ -968,50 +874,158 @@ impl Template {
             }
         }
 
-        if let Some(error) = error {
-            let mut error_builder = vec_builder.start_vector();
+        let mut additional_fields: Option<Vec<Field>> = None;
 
-            error_builder.push(error.0.as_str());
-            error_builder.push(error.1);
+        match &self.config.ffi.version {
+            TemplateFfiVersion::V1 => {
+                if let Some(error) = error {
+                    let mut error_builder = vec_builder.start_vector();
 
-            error_builder.end_vector();
-        }
+                    error_builder.push(error.0.as_str());
+                    error_builder.push(error.1);
 
-        if let Some(totp) = totp {
-            let mut totp_builder = vec_builder.start_vector();
+                    error_builder.end_vector();
+                }
 
-            totp_builder.push(totp.0.as_str());
-            totp_builder.push(totp.1.as_str());
+                if let Some(totp) = totp {
+                    let mut totp_builder = vec_builder.start_vector();
 
-            let mut recovery_codes_vec = totp_builder.start_vector();
+                    totp_builder.push(totp.0.as_str());
+                    totp_builder.push(totp.1.as_str());
 
-            let mut chunk = String::new();
+                    let mut recovery_codes_vec = totp_builder.start_vector();
 
-            for (i, c) in totp.2.chars().enumerate() {
-                if i != 0 && i % 11 == 0 {
-                    recovery_codes_vec.push(chunk.as_str());
-                    chunk = String::new();
-                } else {
-                    chunk = format!("{chunk}{c}");
+                    let mut chunk = String::new();
+
+                    for (i, c) in totp.2.chars().enumerate() {
+                        if i != 0 && i % 11 == 0 {
+                            recovery_codes_vec.push(chunk.as_str());
+                            chunk = String::new();
+                        } else {
+                            chunk = format!("{chunk}{c}");
+                        }
+                    }
+
+                    recovery_codes_vec.end_vector();
+
+                    totp_builder.end_vector();
+                }
+
+                vec_builder.push(host);
+
+                if let Some(globals) = &self.globals {
+                    vec_builder.push(flexbuffers::Blob(globals.as_ref()));
+                }
+                if let Some(fields) = &self.fields {
+                    vec_builder.push(flexbuffers::Blob(fields.as_ref()));
                 }
             }
+            TemplateFfiVersion::V2 => {
+                vec_builder.push(self.domain.as_str());
+                vec_builder.push(self.version.as_str());
+                vec_builder.push(self.canonical.as_str());
 
-            recovery_codes_vec.end_vector();
+                vec_builder.push(host);
 
-            totp_builder.end_vector();
-        }
+                // todo: push query params onto
+                // todo: push flags onto
 
-        vec_builder.push(host);
+                if let Some(error) = error {
+                    let error_field = Field {
+                        name: "error".into(),
+                        kind: Kind::Object {
+                            name: String::new(),
+                            fields: vec![
+                                Field {
+                                    name: "message".into(),
+                                    kind: Kind::String,
+                                    ..Default::default()
+                                },
+                                Field {
+                                    name: "code".into(),
+                                    kind: Kind::U16,
+                                    ..Default::default()
+                                },
+                            ],
+                        },
+                        ..Default::default()
+                    };
 
-        if let Some(globals) = &self.globals {
-            vec_builder.push(flexbuffers::Blob(globals.as_ref()));
-        }
-        if let Some(fields) = &self.fields {
-            vec_builder.push(flexbuffers::Blob(fields.as_ref()));
+                    if let Some(additional_fields) = additional_fields.as_mut() {
+                        additional_fields.push(error_field);
+                    } else {
+                        additional_fields = Some(vec![error_field]);
+                    }
+
+                    let mut error_builder = vec_builder.start_vector();
+
+                    error_builder.push(error.0.as_str());
+                    error_builder.push(error.1);
+
+                    error_builder.end_vector();
+                }
+
+                if let Some(totp) = totp {
+                    let totp_field = Field {
+                        name: "totp".into(),
+                        kind: Kind::Object {
+                            name: String::new(),
+                            fields: vec![
+                                Field {
+                                    name: "qr_code".into(),
+                                    kind: Kind::String,
+                                    ..Default::default()
+                                },
+                                Field {
+                                    name: "account".into(),
+                                    kind: Kind::String,
+                                    ..Default::default()
+                                },
+                                Field {
+                                    name: "reqovery_codes".into(),
+                                    kind: Kind::List {
+                                        kind: Box::new(Kind::String),
+                                    },
+                                    ..Default::default()
+                                },
+                            ],
+                        },
+                        ..Default::default()
+                    };
+
+                    if let Some(additional_fields) = additional_fields.as_mut() {
+                        additional_fields.push(totp_field);
+                    } else {
+                        additional_fields = Some(vec![totp_field]);
+                    }
+
+                    let mut totp_builder = vec_builder.start_vector();
+
+                    totp_builder.push(totp.0.as_str());
+                    totp_builder.push(totp.1.as_str());
+
+                    let mut recovery_codes_vec = totp_builder.start_vector();
+
+                    let mut chunk = String::new();
+
+                    for (i, c) in totp.2.chars().enumerate() {
+                        if i != 0 && i % 11 == 0 {
+                            recovery_codes_vec.push(chunk.as_str());
+                            chunk = String::new();
+                        } else {
+                            chunk = format!("{chunk}{c}");
+                        }
+                    }
+
+                    recovery_codes_vec.end_vector();
+
+                    totp_builder.end_vector();
+                }
+            }
         }
 
         vec_builder.end_vector();
 
-        Ok(Bytes::copy_from_slice(builder.view()))
+        Ok((Bytes::copy_from_slice(builder.view()), additional_fields))
     }
 }

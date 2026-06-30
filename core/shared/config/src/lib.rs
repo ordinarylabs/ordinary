@@ -831,6 +831,7 @@ impl Default for TemplateFfiVersion {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateFfiVersion {
     V1,
+    V2,
 }
 
 #[allow(clippy::derivable_impls)]
@@ -846,6 +847,8 @@ impl Default for TemplateFfiSerialization {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateFfiSerialization {
     FlexBufferVector,
+    /// only supported for V2 and up
+    Json,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]

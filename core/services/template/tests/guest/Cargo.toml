@@ -1,0 +1,22 @@
+[workspace]
+
+[package]
+name = "guest"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+wit-bindgen = "0.58.0"
+
+[lib]
+path = "guest.rs"
+name = "guest"
+crate-type = ["cdylib"]
+
+[profile.release]
+strip = "symbols"
+lto = "fat"
+opt-level = "z"
+codegen-units = 1
+panic = "abort"

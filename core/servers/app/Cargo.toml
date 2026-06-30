@@ -60,6 +60,7 @@ regex.workspace = true
 url.workspace = true
 
 parking_lot.workspace = true
+async-recursion.workspace = true
 
 tokio-rustls.workspace = true
 tower-service.workspace = true

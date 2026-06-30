@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use bytes::Bytes;
 use hashbrown::HashMap;
 use http::StatusCode;
 use ordinary_auth::Auth;
@@ -12,12 +13,12 @@ use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},
 };
-use ordinary_template::{Template, TemplateResult};
+use ordinary_template::{OrdinaryTemplate, TemplateResult};
 use std::{error::Error, path::Path, sync::Arc};
 use wasmtime::Engine;
 
-#[test]
-fn integration() -> Result<(), Box<dyn Error>> {
+#[tokio::test]
+async fn integration() -> Result<(), Box<dyn Error>> {
     let store_dir = Path::new(".ordinary").join("store");
 
     if std::fs::read_dir(&store_dir).is_ok() {
@@ -68,7 +69,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         content_map.insert(content_def.name.clone(), content_def);
     }
 
-    let config = TemplateConfig {
+    let config_v1 = TemplateConfig {
         ffi: TemplateFfi {
             version: TemplateFfiVersion::V1,
             serialization: TemplateFfiSerialization::FlexBufferVector,
@@ -80,11 +81,58 @@ fn integration() -> Result<(), Box<dyn Error>> {
         ..Default::default()
     };
 
-    let template = Template::new(
+    let template_v1 = OrdinaryTemplate::new(
+        "example.com",
+        "0.0.0",
         "example.com",
         false,
         None,
-        config,
+        config_v1,
+        auth.clone(),
+        &model_map,
+        &content_map,
+        None,
+        None,
+        Engine::default(),
+        storage.clone(),
+    )?;
+
+    let res = template_v1
+        .render("example.com", "test".to_string(), None, None, None, &None)
+        .await?;
+
+    assert_eq!(
+        res,
+        TemplateResult::StatusCode(StatusCode::SERVICE_UNAVAILABLE)
+    );
+
+    let config_v2 = TemplateConfig {
+        ffi: TemplateFfi {
+            version: TemplateFfiVersion::V2,
+            serialization: TemplateFfiSerialization::Json,
+        },
+        idx: 0,
+        name: "test".into(),
+        mime: "application/json".into(),
+        route: "/test".into(),
+        ..Default::default()
+    };
+
+    let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+    let mut builder_vec = builder.start_vector();
+    builder_vec.push("");
+    builder_vec.push(flexbuffers::Blob(
+        &include_bytes!("guest/target/wasm32-wasip2/debug/guest.wasm")[..],
+    ));
+    builder_vec.end_vector();
+
+    let template_v2 = OrdinaryTemplate::new(
+        "example.com",
+        "0.0.0",
+        "example.com",
+        false,
+        Some(Bytes::copy_from_slice(builder.view())),
+        config_v2,
         auth,
         &model_map,
         &content_map,
@@ -94,12 +142,11 @@ fn integration() -> Result<(), Box<dyn Error>> {
         storage,
     )?;
 
-    let res = template.render("example.com", "test".to_string(), None, None, None, &None)?;
+    let res = template_v2
+        .render("example.com", "test".to_string(), None, None, None, &None)
+        .await?;
 
-    assert_eq!(
-        res,
-        TemplateResult::StatusCode(StatusCode::SERVICE_UNAVAILABLE)
-    );
+    assert_eq!(res, TemplateResult::Result(Bytes::from_static(b"{\"canonical\":\"example.com\",\"domain\":\"example.com\",\"host\":\"example.com\",\"version\":\"0.0.0\"}")));
 
     Ok(())
 }
