@@ -18,7 +18,7 @@ pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
             && let Some(lifecycle) = &update_config.lifecycle
             && let Some(before) = &lifecycle.before
         {
-            OrdinaryConfig::exec_lifecycle_script(
+            OrdinaryConfig::exec_script(
                 Path::new(proj_path),
                 &None,
                 "content update",
@@ -59,7 +59,7 @@ pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
             && let Some(lifecycle) = &update_config.lifecycle
             && let Some(after) = &lifecycle.after
         {
-            OrdinaryConfig::exec_lifecycle_script(
+            OrdinaryConfig::exec_script(
                 Path::new(proj_path),
                 &None,
                 "content update",

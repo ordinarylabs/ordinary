@@ -12,7 +12,7 @@ use bytes::Bytes;
 use hashbrown::HashMap;
 use ordinary_action::Engine;
 use ordinary_auth::Auth;
-use ordinary_config::{ContentDefinition, ModelConfig, OrdinaryConfig};
+use ordinary_config::{ContentDefinition, ModelConfig, OrdinaryConfig, TemplateFfiVersion};
 use ordinary_storage::{ArtifactKind, Storage};
 use ordinary_template::OrdinaryTemplate;
 use ordinary_types::json_to_flexbuffer_vec;
@@ -73,10 +73,12 @@ pub(crate) fn setup(
                 let artifact_span = tracing::info_span!("artifact");
 
                 let src = artifact_span.in_scope(|| {
-                    match storage
-                        .artifact
-                        .get(template_config.idx, ArtifactKind::TemplateWasiP1)
-                    {
+                    let artifact_kind = match template_config.ffi.version {
+                        TemplateFfiVersion::V1 => ArtifactKind::TemplateWasiP1,
+                        TemplateFfiVersion::V2 => ArtifactKind::TemplateWasiP2,
+                    };
+
+                    match storage.artifact.get(template_config.idx, artifact_kind) {
                         Ok(val) => Some(val),
                         Err(err) => {
                             tracing::warn!(
@@ -93,16 +95,20 @@ pub(crate) fn setup(
                     flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut globals_vec = globals.start_vector();
 
+                let mut globals_list = vec![];
+
                 if let Some(template_globals) = &template_config.globals {
                     for template_global in template_globals {
-                        if let Some(global) = globals_map.get(template_global)
-                            && let Err(err) = json_to_flexbuffer_vec(
+                        if let Some(global) = globals_map.get(template_global) {
+                            globals_list.push(global.clone());
+
+                            if let Err(err) = json_to_flexbuffer_vec(
                                 &global.kind,
                                 &global.value,
                                 &mut globals_vec,
-                            )
-                        {
-                            tracing::error!(%err);
+                            ) {
+                                tracing::error!(%err);
+                            }
                         }
                     }
                 }
@@ -139,6 +145,11 @@ pub(crate) fn setup(
                             .unwrap_or(&config.domain)
                             .clone(),
                     ),
+                    if globals_list.is_empty() {
+                        None
+                    } else {
+                        Some(globals_list)
+                    },
                     secure,
                     src,
                     template_config.clone(),

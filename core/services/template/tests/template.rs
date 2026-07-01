@@ -7,13 +7,15 @@ use hashbrown::HashMap;
 use http::StatusCode;
 use ordinary_auth::Auth;
 use ordinary_config::{
-    StorageLimits, TemplateConfig, TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion,
+    Global, StorageLimits, TemplateConfig, TemplateFfi, TemplateFfiSerialization,
+    TemplateFfiVersion, TemplateField,
 };
 use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},
 };
 use ordinary_template::{OrdinaryTemplate, TemplateResult};
+use ordinary_types::Kind;
 use std::{error::Error, path::Path, sync::Arc};
 use wasmtime::Engine;
 
@@ -85,6 +87,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         "example.com",
         "0.0.0",
         "example.com",
+        None,
         false,
         None,
         config_v1,
@@ -115,6 +118,11 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         name: "test".into(),
         mime: "application/json".into(),
         route: "/test".into(),
+        fields: Some(vec![TemplateField {
+            name: "test_template_field".into(),
+            kind: Kind::String,
+            value: serde_json::Value::String("hi!".into()),
+        }]),
         ..Default::default()
     };
 
@@ -130,6 +138,11 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         "example.com",
         "0.0.0",
         "example.com",
+        Some(vec![Global {
+            name: "test_global".into(),
+            kind: Kind::String,
+            value: serde_json::Value::String("hello!".into()),
+        }]),
         false,
         Some(Bytes::copy_from_slice(builder.view())),
         config_v2,
@@ -146,7 +159,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .render("example.com", "test".to_string(), None, None, None, &None)
         .await?;
 
-    assert_eq!(res, TemplateResult::Result(Bytes::from_static(b"{\"canonical\":\"example.com\",\"domain\":\"example.com\",\"host\":\"example.com\",\"version\":\"0.0.0\"}")));
+    assert_eq!(res, TemplateResult::Result(Bytes::from_static(b"{\"canonical\":\"example.com\",\"domain\":\"example.com\",\"fields\":{\"test_template_field\":\"hi!\"},\"globals\":{\"test_global\":\"hello!\"},\"host\":\"example.com\",\"version\":\"0.0.0\"}")));
 
     Ok(())
 }

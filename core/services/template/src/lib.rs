@@ -16,11 +16,11 @@ use hashbrown::HashMap;
 use http::{HeaderName, HeaderValue, StatusCode};
 use ordinary_auth::Auth;
 use ordinary_config::{
-    ContentDefinition, ModelConfig, OrdinaryConfig, QueryExpression, StoredCachePolicy,
-    TemplateConfig, TemplateFfiVersion, TemplateRefFieldBind,
+    ContentDefinition, Global, ModelConfig, OrdinaryConfig, QueryExpression, StoredCachePolicy,
+    TemplateConfig, TemplateFfiSerialization, TemplateFfiVersion, TemplateRefFieldBind,
 };
 use ordinary_storage::{ArtifactKind, CacheRead, Storage};
-use ordinary_types::{Field, Kind};
+use ordinary_types::{Field, Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use parking_lot::RwLock;
 use std::collections::BTreeMap;
 use std::str::FromStr;
@@ -49,6 +49,8 @@ pub struct OrdinaryTemplate {
     domain: String,
     version: String,
     canonical: String,
+
+    globals_list: Option<Vec<Global>>,
 
     pub idx: u8,
     pub mime: HeaderValue,
@@ -84,6 +86,8 @@ impl OrdinaryTemplate {
         domain: &str,
         version: &str,
         canonical: &str,
+
+        globals_list: Option<Vec<Global>>,
 
         secure: bool,
 
@@ -433,6 +437,42 @@ impl OrdinaryTemplate {
             ..Default::default()
         });
 
+        if let Some(globals_list) = &globals_list {
+            input_fields.push(Field {
+                name: "globals".into(),
+                kind: Kind::Object {
+                    name: String::new(),
+                    fields: globals_list
+                        .iter()
+                        .map(|g| Field {
+                            name: g.name.clone(),
+                            kind: g.kind.clone(),
+                            ..Default::default()
+                        })
+                        .collect::<Vec<_>>(),
+                },
+                ..Default::default()
+            });
+        }
+
+        if let Some(template_fields) = &config.fields {
+            input_fields.push(Field {
+                name: "fields".into(),
+                kind: Kind::Object {
+                    name: String::new(),
+                    fields: template_fields
+                        .iter()
+                        .map(|tf| Field {
+                            name: tf.name.clone(),
+                            kind: tf.kind.clone(),
+                            ..Default::default()
+                        })
+                        .collect::<Vec<_>>(),
+                },
+                ..Default::default()
+            });
+        }
+
         input_fields.push(Field {
             name: "host".into(),
             kind: Kind::String,
@@ -465,6 +505,8 @@ impl OrdinaryTemplate {
             domain: domain.to_string(),
             version: version.to_string(),
             canonical: canonical.to_string(),
+
+            globals_list,
 
             idx: config.idx,
             mime: HeaderValue::from_str(config.mime.as_str())?,
@@ -644,6 +686,48 @@ impl OrdinaryTemplate {
         Ok(())
     }
 
+    pub fn serialize_fields(
+        &self,
+        args: Bytes,
+        additional_fields: Option<Vec<Field>>,
+    ) -> anyhow::Result<Bytes> {
+        let res = match &self.config.ffi.serialization {
+            TemplateFfiSerialization::FlexBufferVector => args,
+            TemplateFfiSerialization::Json => {
+                if let TemplateFfiVersion::V1 = &self.config.ffi.version {
+                    bail!("json serialization not supported for < v2");
+                }
+
+                let root = flexbuffers::Reader::get_root(args.as_ref())?;
+                let input_kind = if let Some(additional_fields) = additional_fields {
+                    if let Kind::Object { name: _, fields } = &self.input_kind {
+                        let mut fields = fields.clone();
+
+                        for field in additional_fields {
+                            fields.push(field);
+                        }
+
+                        &Kind::Object {
+                            name: String::new(),
+                            fields,
+                        }
+                    } else {
+                        &self.input_kind
+                    }
+                } else {
+                    &self.input_kind
+                };
+
+                let json = flexbuffer_reader_to_json(input_kind, &root)?;
+                let bytes = simd_json::to_vec(&json)?;
+
+                Bytes::copy_from_slice(bytes.as_slice())
+            }
+        };
+
+        Ok(res)
+    }
+
     #[instrument(skip_all, err)]
     pub async fn render(
         &self,
@@ -659,8 +743,8 @@ impl OrdinaryTemplate {
         let (args, additional_fields) = self.query(host, path, params, error, totp, claims)?;
 
         let res = match &self.config.ffi.version {
-            TemplateFfiVersion::V1 => ffi::v1::call(self, &args),
-            TemplateFfiVersion::V2 => ffi::v2::call(self, &args, additional_fields).await,
+            TemplateFfiVersion::V1 => ffi::v1::call(self, args),
+            TemplateFfiVersion::V2 => ffi::v2::call(self, args, additional_fields).await,
         };
 
         #[cfg(feature = "studio")]
@@ -921,9 +1005,37 @@ impl OrdinaryTemplate {
                 }
             }
             TemplateFfiVersion::V2 => {
+                // todo: see about moving these "more static" vars to their
+                // todo: to a one-time instantiation
+                // todo: start ---------------------------
                 vec_builder.push(self.domain.as_str());
                 vec_builder.push(self.version.as_str());
                 vec_builder.push(self.canonical.as_str());
+
+                if let Some(globals_list) = &self.globals_list {
+                    let mut globals_vec = vec_builder.start_vector();
+
+                    for global in globals_list {
+                        json_to_flexbuffer_vec(&global.kind, &global.value, &mut globals_vec)?;
+                    }
+
+                    globals_vec.end_vector();
+                }
+
+                if let Some(template_fields) = &self.config.fields {
+                    let mut template_fields_vec = vec_builder.start_vector();
+
+                    for template_field in template_fields {
+                        json_to_flexbuffer_vec(
+                            &template_field.kind,
+                            &template_field.value,
+                            &mut template_fields_vec,
+                        )?;
+                    }
+
+                    template_fields_vec.end_vector();
+                }
+                // todo: end ---------------------------
 
                 vec_builder.push(host);
 

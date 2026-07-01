@@ -5,8 +5,7 @@
 use crate::{OrdinaryTemplate, TemplateResult};
 use bytes::Bytes;
 use http::StatusCode;
-use ordinary_config::TemplateFfiSerialization;
-use ordinary_types::{Field, Kind, flexbuffer_reader_to_json};
+use ordinary_types::Field;
 use wasmtime::{
     Store,
     component::{Linker, ResourceTable},
@@ -38,38 +37,10 @@ impl WasiView for ComponentRunStates {
 
 pub async fn call(
     template: &OrdinaryTemplate,
-    args: &Bytes,
+    args: Bytes,
     additional_fields: Option<Vec<Field>>,
 ) -> anyhow::Result<TemplateResult> {
-    let args = match &template.config.ffi.serialization {
-        TemplateFfiSerialization::FlexBufferVector => args,
-        TemplateFfiSerialization::Json => {
-            let root = flexbuffers::Reader::get_root(args.as_ref())?;
-            let input_kind = if let Some(additional_fields) = additional_fields {
-                if let Kind::Object { name: _, fields } = &template.input_kind {
-                    let mut fields = fields.clone();
-
-                    for field in additional_fields {
-                        fields.push(field);
-                    }
-
-                    &Kind::Object {
-                        name: String::new(),
-                        fields,
-                    }
-                } else {
-                    &template.input_kind
-                }
-            } else {
-                &template.input_kind
-            };
-
-            let json = flexbuffer_reader_to_json(input_kind, &root)?;
-            let bytes = simd_json::to_vec(&json)?;
-
-            &Bytes::copy_from_slice(bytes.as_slice())
-        }
-    };
+    let args = template.serialize_fields(args, additional_fields)?;
 
     let mut linker = Linker::new(&template.engine);
     add_to_linker_async(&mut linker)?;
@@ -88,7 +59,7 @@ pub async fn call(
     };
 
     let template = Template::instantiate_async(&mut store, component, &linker).await?;
-    let result = template.call_run(&mut store, args).await?;
+    let result = template.call_run(&mut store, &args).await?;
 
     match result {
         Ok(res) => Ok(TemplateResult::Result(Bytes::copy_from_slice(

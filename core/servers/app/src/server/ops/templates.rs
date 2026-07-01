@@ -488,7 +488,15 @@ pub async fn query(
             let params = query.map(ToString::to_string);
 
             match template.query(host.as_str(), path, params, None, None, &claims) {
-                Ok((res, _)) => {
+                Ok((res, additional_fields)) => {
+                    let res = match template.serialize_fields(res, additional_fields) {
+                        Ok(res) => res,
+                        Err(err) => {
+                            tracing::error!(%err);
+                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                        }
+                    };
+
                     let mut header_map = HeaderMap::with_capacity(11);
 
                     {
