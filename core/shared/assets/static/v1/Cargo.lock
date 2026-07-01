@@ -879,6 +879,7 @@ dependencies = [
  "heck",
  "serde",
  "serde_json",
+ "tracing",
  "url",
  "uuid",
 ]

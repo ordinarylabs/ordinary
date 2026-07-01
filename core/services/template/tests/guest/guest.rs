@@ -19,6 +19,7 @@ impl Guest for TemplateComponent {
         let input = input::get(&input)?;
 
         serde_json::to_vec(&input).map_err(|e| e.to_string())
+        // Ok(input)
     }
 }
 

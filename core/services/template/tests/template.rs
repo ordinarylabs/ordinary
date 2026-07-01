@@ -97,8 +97,6 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         auth.clone(),
         &model_map,
         &content_map,
-        None,
-        None,
         Engine::default(),
         storage.clone(),
     )?;
@@ -132,7 +130,11 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut builder_vec = builder.start_vector();
     builder_vec.push("");
-    builder_vec.push(flexbuffers::Blob(&include_bytes!("component.wasm")[..]));
+    builder_vec.push(flexbuffers::Blob(
+        // &include_bytes!("guest/target/wasm32-wasip2/release/guest.wasm")[..],
+        &include_bytes!("component.wasm")[..],
+    ));
+
     builder_vec.end_vector();
 
     let template_v2 = OrdinaryTemplate::new(
@@ -150,8 +152,6 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         auth,
         &model_map,
         &content_map,
-        None,
-        None,
         Engine::default(),
         storage,
     )?;

@@ -968,13 +968,28 @@ pub fn flexbuffer_reader_to_json(
 
             out
         }),
-        Kind::Object { name: _, fields } => {
+        Kind::Object { name, fields } => {
             let mut fields = fields.clone();
             fields.sort_by_key(|a| a.idx);
 
             let mut map = serde_json::Map::new();
 
-            for (i, v) in val.as_vector().iter().enumerate() {
+            let object_vec = val.as_vector();
+
+            let object_vec = if !fields.is_empty() && object_vec.is_empty() {
+                let object_blob = val.as_blob().0;
+                tracing::warn!(?object_blob);
+                let object_root = match flexbuffers::Reader::get_root(object_blob) {
+                    Ok(root) => root,
+                    Err(err) => bail!("{err:?} for object '{name}'"),
+                };
+
+                object_root.as_vector()
+            } else {
+                object_vec
+            };
+
+            for (i, v) in object_vec.iter().enumerate() {
                 if let Some(field) = fields.get(i) {
                     map.insert(
                         field.name.clone(),

@@ -8,14 +8,12 @@ use axum::Router;
 use axum::http::StatusCode;
 use axum::http::header::ETAG;
 use axum::routing::get;
-use bytes::Bytes;
 use hashbrown::HashMap;
 use ordinary_action::Engine;
 use ordinary_auth::Auth;
 use ordinary_config::{ContentDefinition, ModelConfig, OrdinaryConfig, TemplateFfiVersion};
 use ordinary_storage::{ArtifactKind, Storage};
 use ordinary_template::OrdinaryTemplate;
-use ordinary_types::json_to_flexbuffer_vec;
 use ordinary_utils::middleware::{modify_etag_for_encoding, x_via};
 use std::sync::Arc;
 use std::time::Duration;
@@ -91,47 +89,15 @@ pub(crate) fn setup(
                     }
                 });
 
-                let mut globals =
-                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-                let mut globals_vec = globals.start_vector();
-
                 let mut globals_list = vec![];
 
                 if let Some(template_globals) = &template_config.globals {
                     for template_global in template_globals {
                         if let Some(global) = globals_map.get(template_global) {
                             globals_list.push(global.clone());
-
-                            if let Err(err) = json_to_flexbuffer_vec(
-                                &global.kind,
-                                &global.value,
-                                &mut globals_vec,
-                            ) {
-                                tracing::error!(%err);
-                            }
                         }
                     }
                 }
-
-                globals_vec.end_vector();
-                let template_globals = Bytes::copy_from_slice(globals.view());
-
-                let mut fields =
-                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-                let mut fields_vec = fields.start_vector();
-
-                if let Some(template_fields) = &template_config.fields {
-                    for field in template_fields {
-                        if let Err(err) =
-                            json_to_flexbuffer_vec(&field.kind, &field.value, &mut fields_vec)
-                        {
-                            tracing::error!(%err);
-                        }
-                    }
-                }
-
-                fields_vec.end_vector();
-                let template_fields = Bytes::copy_from_slice(fields.view());
 
                 OrdinaryTemplate::new(
                     &config.domain,
@@ -156,11 +122,6 @@ pub(crate) fn setup(
                     auth.clone(),
                     model_map,
                     content_map,
-                    template_config
-                        .globals
-                        .is_some()
-                        .then_some(template_globals),
-                    template_config.fields.is_some().then_some(template_fields),
                     engine.clone(),
                     storage.clone(),
                 )

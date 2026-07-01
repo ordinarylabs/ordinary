@@ -382,6 +382,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
         ("ordinary_doctor", &log_level_str),      // doctor
         ("ordinary_build", &log_level_str),       // build
         ("ordinary_modify", &log_level_str),      // modify
+        ("ordinary_types", &log_level_str),       // types
         ("ordinary_utils", &log_level_str),       // utils
         ("ordinary_auth", &log_level_str),        // auth
         ("ordinary_api", &log_level_str),         // api

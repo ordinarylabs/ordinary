@@ -21,20 +21,14 @@ pub fn construct(
     model_map: &HashMap<String, ModelConfig>,
     content_map: &HashMap<String, ContentDefinition>,
 ) -> anyhow::Result<(Vec<(Query, QueryKind, Vec<Include>)>, Kind)> {
-    let mut input_fields = vec![];
     let mut queries = vec![];
 
-    // todo: disallow conflicting bindings
-
     if let Some(content_refs) = &config.content {
-        let mut content_fields = vec![];
-
         for content_ref in content_refs {
             if let Some(content_def) = content_map.get(&content_ref.name) {
                 let mut def_fields_map = BTreeMap::new();
 
                 for field in &content_def.fields {
-                    content_fields.push(field.clone());
                     def_fields_map.insert(field.name.clone(), field);
                 }
 
@@ -115,23 +109,9 @@ pub fn construct(
                 }
             }
         }
-
-        let content_kind = Field {
-            idx: 0,
-            name: "content".into(),
-            kind: Kind::Object {
-                name: String::new(),
-                fields: content_fields,
-            },
-            ..Default::default()
-        };
-
-        input_fields.push(content_kind);
     }
 
     if let Some(model_refs) = &config.models {
-        let mut model_fields = vec![];
-
         for model_ref in model_refs {
             if let Some(model_config) = model_map.get(&model_ref.name) {
                 let mut model_config_fields_map = BTreeMap::new();
@@ -157,7 +137,6 @@ pub fn construct(
                 model_config.fields = new_fields;
 
                 for field in &model_config.fields {
-                    model_fields.push(field.clone());
                     model_config_fields_map.insert(field.name.clone(), field);
                 }
 
@@ -276,19 +255,17 @@ pub fn construct(
                 }
             }
         }
-
-        let model_kind = Field {
-            idx: 0,
-            name: "content".into(),
-            kind: Kind::Object {
-                name: String::new(),
-                fields: model_fields,
-            },
-            ..Default::default()
-        };
-
-        input_fields.push(model_kind);
     }
+
+    queries.sort_by_key(|a| a.0);
+    let mut queries = queries
+        .iter()
+        .map(|(_, q, qk, i)| (q.clone(), qk.clone(), i.clone()))
+        .collect::<Vec<_>>();
+
+    queries.shrink_to_fit();
+
+    let mut input_fields = vec![];
 
     input_fields.push(Field {
         name: "domain".into(),
@@ -312,7 +289,7 @@ pub fn construct(
         input_fields.push(Field {
             name: "globals".into(),
             kind: Kind::Object {
-                name: String::new(),
+                name: "globals".into(),
                 fields: globals_list
                     .iter()
                     .map(|g| Field {
@@ -330,7 +307,7 @@ pub fn construct(
         input_fields.push(Field {
             name: "fields".into(),
             kind: Kind::Object {
-                name: String::new(),
+                name: "fields".into(),
                 fields: template_fields
                     .iter()
                     .map(|tf| Field {
@@ -351,17 +328,9 @@ pub fn construct(
     });
 
     let input_kind = Kind::Object {
-        name: String::new(),
+        name: "input".into(),
         fields: input_fields,
     };
-
-    queries.sort_by_key(|a| a.0);
-    let mut queries = queries
-        .iter()
-        .map(|(_, q, qk, i)| (q.clone(), qk.clone(), i.clone()))
-        .collect::<Vec<_>>();
-
-    queries.shrink_to_fit();
 
     Ok((queries, input_kind))
 }

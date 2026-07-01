@@ -24,8 +24,8 @@ fn flexbuffer_vector_to_input(buffer: &[u8]) -> Result<Input, Box<dyn std::error
     let root = flexbuffers::Reader::get_root(buffer)?;
     let root_vec = root.as_vector();
 
-    let globals_vec = root_vec.idx(3).as_vector();
-    let fields_vec = root_vec.idx(4).as_vector();
+    let globals_vec = flexbuffers::Reader::get_root(root_vec.idx(3).as_blob().0)?.as_vector();
+    let fields_vec = flexbuffers::Reader::get_root(root_vec.idx(4).as_blob().0)?.as_vector();
 
     Ok(Input {
         domain: root_vec.idx(0).as_str().into(),

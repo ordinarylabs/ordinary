@@ -50,8 +50,6 @@ pub struct OrdinaryTemplate {
     version: String,
     canonical: String,
 
-    globals_list: Option<Vec<Global>>,
-
     pub idx: u8,
     pub mime: HeaderValue,
     pub reporting_endpoints: (HeaderName, HeaderValue),
@@ -97,9 +95,6 @@ impl OrdinaryTemplate {
         auth: Arc<Auth>,
         model_map: &HashMap<String, ModelConfig>,
         content_map: &HashMap<String, ContentDefinition>,
-
-        globals: Option<Bytes>,
-        fields: Option<Bytes>,
 
         engine: Engine,
         storage: Arc<Storage>,
@@ -150,6 +145,41 @@ impl OrdinaryTemplate {
 
         tracing::info!("init");
 
+        let globals = if let Some(template_globals) = &globals_list {
+            let mut globals = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut globals_vec = globals.start_vector();
+
+            for global in template_globals {
+                if let Err(err) =
+                    json_to_flexbuffer_vec(&global.kind, &global.value, &mut globals_vec)
+                {
+                    tracing::error!(%err);
+                }
+            }
+
+            globals_vec.end_vector();
+            Some(Bytes::copy_from_slice(globals.view()))
+        } else {
+            None
+        };
+
+        let fields = if let Some(template_fields) = &config.fields {
+            let mut fields = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut fields_vec = fields.start_vector();
+
+            for field in template_fields {
+                if let Err(err) = json_to_flexbuffer_vec(&field.kind, &field.value, &mut fields_vec)
+                {
+                    tracing::error!(%err);
+                }
+            }
+
+            fields_vec.end_vector();
+            Some(Bytes::copy_from_slice(fields.view()))
+        } else {
+            None
+        };
+
         let (queries, input_kind) = query::structure::construct(
             globals_list.as_ref(),
             &config,
@@ -179,8 +209,6 @@ impl OrdinaryTemplate {
             domain: domain.to_string(),
             version: version.to_string(),
             canonical: canonical.to_string(),
-
-            globals_list,
 
             idx: config.idx,
             mime: HeaderValue::from_str(config.mime.as_str())?,
@@ -671,37 +699,16 @@ impl OrdinaryTemplate {
                 }
             }
             TemplateFfiVersion::V2 => {
-                // todo: see about moving these "more static" vars to their
-                // todo: to a one-time instantiation
-                // todo: start ---------------------------
                 vec_builder.push(self.domain.as_str());
                 vec_builder.push(self.version.as_str());
                 vec_builder.push(self.canonical.as_str());
 
-                if let Some(globals_list) = &self.globals_list {
-                    let mut globals_vec = vec_builder.start_vector();
-
-                    for global in globals_list {
-                        json_to_flexbuffer_vec(&global.kind, &global.value, &mut globals_vec)?;
-                    }
-
-                    globals_vec.end_vector();
+                if let Some(globals) = &self.globals {
+                    vec_builder.push(flexbuffers::Blob(globals.as_ref()));
                 }
-
-                if let Some(template_fields) = &self.config.fields {
-                    let mut template_fields_vec = vec_builder.start_vector();
-
-                    for template_field in template_fields {
-                        json_to_flexbuffer_vec(
-                            &template_field.kind,
-                            &template_field.value,
-                            &mut template_fields_vec,
-                        )?;
-                    }
-
-                    template_fields_vec.end_vector();
+                if let Some(fields) = &self.fields {
+                    vec_builder.push(flexbuffers::Blob(fields.as_ref()));
                 }
-                // todo: end ---------------------------
 
                 vec_builder.push(host);
 
