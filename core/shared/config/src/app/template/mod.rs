@@ -207,9 +207,15 @@ pub struct TemplateConfig {
     #[serde(default)]
     pub minify: Option<bool>,
 
+    /// commands for building the WASM component
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub cmds: Option<Vec<Vec<String>>>,
+
+    /// path to the WASM component binary
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub bin: Option<String>,
 
     /// Relative path to the template file
     #[serde(skip_serializing_if = "Option::is_none")]

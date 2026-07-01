@@ -58,6 +58,9 @@ ed25519-rand = { package = "rand", version = "0.8" }
 # client only
 qrcodegen = { workspace = true, optional = true }
 
+[dev-dependencies]
+ordinary-test-utils.workspace = true
+
 [lints.clippy]
 unwrap_used = "deny"
 

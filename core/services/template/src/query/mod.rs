@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+pub mod structure;
+
 use anyhow::bail;
 use flexbuffers::VectorReader;
 use hashbrown::HashMap;

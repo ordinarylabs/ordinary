@@ -14,10 +14,13 @@ use ordinary_auth::{Auth, AuthClient};
 use ordinary_app::{self, server::OrdinaryAppServer};
 use ordinary_config::{AuthConfig, OrdinaryApiLimits, OrdinaryConfig, StorageLimits};
 
+use ordinary_test_utils::init_tracing_subscriber;
 use ordinary_utils::shutdown_signal;
 use std::error::Error;
 
 async fn server() -> Result<SocketAddr, Box<dyn Error>> {
+    init_tracing_subscriber();
+
     if tokio_rustls::rustls::crypto::ring::default_provider()
         .install_default()
         .is_err()
@@ -88,7 +91,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     )?);
 
     let app = OrdinaryAppServer::new(
-        config, limits, auth, storage, false, false, false, false, None, None, None, None,
+        config, limits, auth, storage, false, false, true, true, None, None, None, None,
     )
     .await?;
 

@@ -10,10 +10,13 @@ use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},
 };
+use ordinary_test_utils::init_tracing_subscriber;
 use ordinary_types::Kind;
 
 #[tokio::test]
 async fn integration() -> Result<(), Box<dyn std::error::Error>> {
+    init_tracing_subscriber();
+
     let store_dir = Path::new(".ordinary").join("store");
 
     if std::fs::read_dir(&store_dir).is_ok() {

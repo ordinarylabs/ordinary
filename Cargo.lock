@@ -5300,6 +5300,7 @@ dependencies = [
  "ordinary-config",
  "ordinary-integration",
  "ordinary-storage",
+ "ordinary-test-utils",
  "ordinary-types",
  "ordinary-utils",
  "parking_lot",
@@ -5340,6 +5341,7 @@ dependencies = [
  "ordinary-config",
  "ordinary-monitor",
  "ordinary-storage",
+ "ordinary-test-utils",
  "ordinary-types",
  "ordinary-utils",
  "page_size",
@@ -5398,6 +5400,7 @@ dependencies = [
  "ordinary-integration",
  "ordinary-storage",
  "ordinary-template",
+ "ordinary-test-utils",
  "ordinary-types",
  "ordinary-utils",
  "parking_lot",
@@ -5444,6 +5447,7 @@ dependencies = [
  "fexbluffers",
  "opaque-ke",
  "ordinary-config",
+ "ordinary-test-utils",
  "qrcodegen",
  "rand 0.8.6",
  "regex",
@@ -5454,6 +5458,15 @@ dependencies = [
  "tracing",
  "uuid",
  "x25519-dalek",
+]
+
+[[package]]
+name = "ordinary-bindgen"
+version = "0.10.0"
+dependencies = [
+ "anyhow",
+ "ordinary-config",
+ "ordinary-types",
 ]
 
 [[package]]
@@ -5535,6 +5548,7 @@ dependencies = [
  "oneshot 0.2.1",
  "ordinary-config",
  "ordinary-storage",
+ "ordinary-test-utils",
  "ordinary-types",
  "ordinary-utils",
  "reqwest",
@@ -5609,6 +5623,7 @@ dependencies = [
  "fexbluffers",
  "hashbrown 0.17.1",
  "ordinary-config",
+ "ordinary-test-utils",
  "ordinary-types",
  "parking_lot",
  "rustc-hash",
@@ -5660,6 +5675,7 @@ dependencies = [
  "ordinary-auth",
  "ordinary-config",
  "ordinary-storage",
+ "ordinary-test-utils",
  "ordinary-types",
  "ordinary-utils",
  "parking_lot",
@@ -5672,6 +5688,13 @@ dependencies = [
  "wasi-common",
  "wasmtime",
  "wasmtime-wasi",
+]
+
+[[package]]
+name = "ordinary-test-utils"
+version = "0.10.0"
+dependencies = [
+ "tracing-subscriber",
 ]
 
 [[package]]

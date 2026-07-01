@@ -59,7 +59,7 @@ pub async fn call(
     };
 
     let template = Template::instantiate_async(&mut store, component, &linker).await?;
-    let result = template.call_run(&mut store, &args).await?;
+    let result = template.interface0.call_run(&mut store, &args).await?;
 
     match result {
         Ok(res) => Ok(TemplateResult::Result(Bytes::copy_from_slice(

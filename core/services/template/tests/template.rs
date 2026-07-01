@@ -15,12 +15,15 @@ use ordinary_storage::{
     saferlmdb::{self, EnvBuilder},
 };
 use ordinary_template::{OrdinaryTemplate, TemplateResult};
+use ordinary_test_utils::init_tracing_subscriber;
 use ordinary_types::Kind;
 use std::{error::Error, path::Path, sync::Arc};
 use wasmtime::Engine;
 
 #[tokio::test]
 async fn integration() -> Result<(), Box<dyn Error>> {
+    init_tracing_subscriber();
+
     let store_dir = Path::new(".ordinary").join("store");
 
     if std::fs::read_dir(&store_dir).is_ok() {
@@ -112,7 +115,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let config_v2 = TemplateConfig {
         ffi: TemplateFfi {
             version: TemplateFfiVersion::V2,
-            serialization: TemplateFfiSerialization::Json,
+            serialization: TemplateFfiSerialization::FlexBufferVector,
         },
         idx: 0,
         name: "test".into(),
@@ -129,9 +132,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut builder_vec = builder.start_vector();
     builder_vec.push("");
-    builder_vec.push(flexbuffers::Blob(
-        &include_bytes!("guest/target/wasm32-wasip2/debug/guest.wasm")[..],
-    ));
+    builder_vec.push(flexbuffers::Blob(&include_bytes!("component.wasm")[..]));
     builder_vec.end_vector();
 
     let template_v2 = OrdinaryTemplate::new(
@@ -159,7 +160,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .render("example.com", "test".to_string(), None, None, None, &None)
         .await?;
 
-    assert_eq!(res, TemplateResult::Result(Bytes::from_static(b"{\"canonical\":\"example.com\",\"domain\":\"example.com\",\"fields\":{\"test_template_field\":\"hi!\"},\"globals\":{\"test_global\":\"hello!\"},\"host\":\"example.com\",\"version\":\"0.0.0\"}")));
+    assert_eq!(res, TemplateResult::Result(Bytes::from_static(b"{\"domain\":\"example.com\",\"version\":\"0.0.0\",\"canonical\":\"example.com\",\"globals\":{\"test_global\":\"hello!\"},\"fields\":{\"test_template_field\":\"hi!\"},\"host\":\"example.com\"}")));
 
     Ok(())
 }

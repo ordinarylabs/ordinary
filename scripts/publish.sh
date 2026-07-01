@@ -21,6 +21,8 @@ set -x
 #    (core|sdks|.cargo|scripts|examples)/**/*(.rs|.toml|.svelte|.js|.ts|.sh|.md|.html|.css) README.md Cargo.toml Dockerfile
 
 # publish
+cargo publish -p ordinary-test-utils --allow-dirty --no-verify
+
 cargo publish -p ordinary-types --allow-dirty
 cargo publish -p ordinary-config --allow-dirty
 
@@ -29,6 +31,7 @@ cargo publish -p ordinary-build --allow-dirty --no-verify
 cargo publish -p ordinary-modify --allow-dirty --no-verify
 cargo publish -p ordinary-download --allow-dirty --no-verify
 cargo publish -p ordinary-doctor --allow-dirty --no-verify
+cargo publish -p ordinary-bindgen --allow-dirty --no-verify
 
 cargo publish -p ordinary-monitor --allow-dirty --no-verify
 cargo publish -p ordinary-utils --allow-dirty

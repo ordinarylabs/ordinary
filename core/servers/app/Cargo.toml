@@ -83,7 +83,7 @@ simd-json.workspace = true
 reqwest.workspace = true
 
 [dev-dependencies]
-reqwest = { workspace = true }
+ordinary-test-utils.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

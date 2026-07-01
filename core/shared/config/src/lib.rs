@@ -2232,6 +2232,7 @@ impl OrdinaryConfig {
         if let Some(templates) = config.templates.as_mut() {
             for template in templates {
                 template.cmds = None;
+                template.bin = None;
                 template.path = None;
                 template.wasm_opt = None;
                 template.minify = None;

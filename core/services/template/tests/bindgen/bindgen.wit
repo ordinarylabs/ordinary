@@ -1,0 +1,26 @@
+package ordinary:bindgen@0.1.0;
+
+interface input {
+    record globals {
+        test-global: string,
+    }
+
+    record fields {
+        test-template-field: string,
+    }
+
+    record input {
+        domain: string,
+        version: string,
+        canonical: string,
+        globals: globals,
+        fields: fields,
+        host: string,
+    }
+
+    get: func(input: list<u8>) -> result<input, string>;
+}
+
+world bindgen {
+    export input;
+}

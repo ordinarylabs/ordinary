@@ -41,6 +41,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+ordinary-test-utils.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

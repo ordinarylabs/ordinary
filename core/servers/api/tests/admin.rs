@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use ordinary_api::{client::OrdinaryApiClient, server::OrdinaryApiServer};
+use ordinary_test_utils::init_tracing_subscriber;
 use ordinary_utils::{SecurityMode, shutdown_signal};
 use reqwest::StatusCode;
 use std::{error::Error, net::SocketAddr, path::Path};
@@ -12,6 +13,8 @@ use totp_rs::{Secret, TOTP};
 static USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
 async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
+    init_tracing_subscriber();
+
     if tokio_rustls::rustls::crypto::ring::default_provider()
         .install_default()
         .is_err()
@@ -58,9 +61,9 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
                 SecurityMode::Insecure,
                 listener,
                 false,
-                false,
-                false,
-                false,
+                true,
+                true,
+                true,
                 None,
                 true,
                 false,

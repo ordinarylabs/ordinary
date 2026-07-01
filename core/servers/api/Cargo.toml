@@ -102,6 +102,7 @@ sysinfo.workspace = true
 
 [dev-dependencies]
 ordinary-build.workspace = true
+ordinary-test-utils.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

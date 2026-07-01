@@ -39,5 +39,8 @@ zstd.workspace = true
 hashbrown.workspace = true
 rustc-hash.workspace = true
 
+[dev-dependencies]
+ordinary-test-utils.workspace = true
+
 [lints.clippy]
 unwrap_used = "deny"

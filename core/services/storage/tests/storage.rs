@@ -4,6 +4,7 @@
 
 use ordinary_config::{ModelConfig, StorageLimits, UuidVersion};
 use ordinary_storage::{RefDepth, Storage};
+use ordinary_test_utils::init_tracing_subscriber;
 use ordinary_types::{Field, Kind};
 use saferlmdb::EnvBuilder;
 use std::collections::BTreeMap;
@@ -11,6 +12,8 @@ use std::{path::Path, sync::Arc};
 
 #[test]
 fn integration() -> Result<(), Box<dyn std::error::Error>> {
+    init_tracing_subscriber();
+
     let store_dir = Path::new(".ordinary").join("store");
 
     if std::fs::read_dir(&store_dir).is_ok() {
