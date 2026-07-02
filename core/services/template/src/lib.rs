@@ -512,7 +512,7 @@ impl OrdinaryTemplate {
                 vec_builder.push(flexbuffers::Blob(model_builder.view()));
             }
         } else {
-            self.v1_query(&path, params, claims.as_ref(), &mut vec_builder)?;
+            self.v1_query(&path, claims.as_ref(), &mut vec_builder)?;
         }
 
         let mut additional_fields: Option<Vec<Field>> = None;
@@ -685,21 +685,11 @@ impl OrdinaryTemplate {
     fn v1_query(
         &self,
         path: &str,
-        params: Option<String>,
         claims: Option<&VectorReader<&[u8]>>,
         vec_builder: &mut VectorBuilder,
     ) -> anyhow::Result<()> {
         if let Some(queries) = &self.queries {
             let segments: Vec<&str> = path.split('/').collect();
-
-            let _params_map = match params {
-                Some(_params) => {
-                    let params_map: BTreeMap<String, String> = BTreeMap::new();
-                    // todo: update params map
-                    Some(params_map)
-                }
-                None => None,
-            };
 
             for (query, query_kind, includes) in queries {
                 let kind = match query {

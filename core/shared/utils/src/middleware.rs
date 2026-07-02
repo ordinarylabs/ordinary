@@ -312,7 +312,7 @@ pub fn get_query_for_trace_uri(uri: &Uri) -> Option<QueryFmt> {
     if let Some(qs) = uri.query() {
         #[cfg(tracing_unstable)]
         {
-            if let Ok(parsed) = serde_urlencoded::from_str::<Value>(qs) {
+            if let Ok(parsed) = serde_html_form::from_str::<Value>(qs) {
                 query = Some(QueryFmt::Value(JsonValuable(parsed)));
             } else {
                 query = Some(QueryFmt::String(qs.to_string()));
@@ -335,7 +335,7 @@ pub fn get_query_for_trace_url(uri: &Url) -> Option<QueryFmt> {
     if let Some(qs) = uri.query() {
         #[cfg(tracing_unstable)]
         {
-            if let Ok(parsed) = serde_urlencoded::from_str::<Value>(qs) {
+            if let Ok(parsed) = serde_html_form::from_str::<Value>(qs) {
                 query = Some(QueryFmt::Value(JsonValuable(parsed)));
             } else {
                 query = Some(QueryFmt::String(qs.to_string()));
