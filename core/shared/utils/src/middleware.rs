@@ -321,7 +321,7 @@ pub fn get_query_for_trace_uri(uri: &Uri) -> Option<QueryFmt> {
 
         #[cfg(not(tracing_unstable))]
         {
-            query = Some(QueryFmt::String(qs.to_string()))
+            query = Some(QueryFmt::String(qs.to_string()));
         }
     }
 
@@ -344,7 +344,7 @@ pub fn get_query_for_trace_url(uri: &Url) -> Option<QueryFmt> {
 
         #[cfg(not(tracing_unstable))]
         {
-            query = Some(QueryFmt::String(qs.to_string()))
+            query = Some(QueryFmt::String(qs.to_string()));
         }
     }
 
