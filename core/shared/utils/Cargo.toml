@@ -53,6 +53,7 @@ async-compression.workspace = true
 hickory-resolver.workspace = true
 hyper-util.workspace = true
 hashbrown.workspace = true
+serde_urlencoded.workspace = true
 
 rcgen = "0.14.7"
 

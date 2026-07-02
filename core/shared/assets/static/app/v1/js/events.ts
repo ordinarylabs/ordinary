@@ -60,7 +60,7 @@ interface ClientEvent {
     cid: string,
     mid: string,
     p: string,
-    q: string | null,
+    q: Record<string, string> | null,
     f: string | null,
     fld: string | null,
     flg: Record<string, string> | null,
@@ -88,7 +88,9 @@ async function recordEvent(level: Level, message: string, fields: any) {
         cid: getCorrelationId(),
         mid: MEMORY_ID,
         p: location.pathname,
-        q: location.search ? location.search : null,
+        q: location.search ? (new URLSearchParams(location.search)).entries().reduce<Record<string, string>>((acc, [key, value]) => {
+            return {...acc, [key]: value};
+        }, {}) : null,
         f: location.hash ? location.hash : null,
         fld: fields ?? null,
         flg: Object.getOwnPropertyNames(flags).length ? flags : null,

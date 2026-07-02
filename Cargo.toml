@@ -183,6 +183,7 @@ tracing-serde = { version = "0.2.0", features = ["valuable"] }
 tracing-journald = "0.3.2"
 crossbeam-channel = "0.5.15"
 simd-json = "0.17.0"
+serde_urlencoded = "0.7.1"
 
 mimalloc = "0.1.52"
 tikv-jemallocator = "0.7.0"

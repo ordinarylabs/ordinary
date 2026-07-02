@@ -32,7 +32,7 @@ pub struct ClientEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     /// query
-    pub q: Option<String>,
+    pub q: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     /// fragment

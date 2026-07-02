@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::json::JsonValuable;
 use crate::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, SERVER, WrappedRedactedHashingAlg, X_CORRELATION_ID,
     X_REQUEST_ID, X_VIA, get_host, get_http_version_str, response_for_panic,
@@ -14,9 +15,11 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use hyper::HeaderMap;
 use hyper::header::LAST_MODIFIED;
+use hyper::{HeaderMap, Uri};
 use ordinary_config::{HttpCache, HttpEtagAlgorithm, XXH3Variation};
+use reqwest::Url;
+use serde_json::Value;
 use std::hash::Hasher;
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,6 +34,31 @@ use tower_http::set_header::{SetRequestHeaderLayer, SetResponseHeaderLayer};
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 use uuid::Uuid;
+
+pub enum QueryFmt {
+    String(String),
+    #[cfg(tracing_unstable)]
+    Value(JsonValuable),
+}
+
+impl QueryFmt {
+    #[cfg(tracing_unstable)]
+    #[must_use]
+    pub fn trace_display(&self) -> valuable::Value<'_> {
+        match self {
+            Self::String(s) => tracing::field::valuable(s),
+            #[cfg(tracing_unstable)]
+            Self::Value(json) => tracing::field::valuable(json),
+        }
+    }
+
+    #[cfg(not(tracing_unstable))]
+    pub fn trace_display(&self) -> tracing::field::DebugValue<&String> {
+        match self {
+            Self::String(s) => tracing::field::debug(s),
+        }
+    }
+}
 
 #[derive(Clone)]
 pub enum ServiceKind {
@@ -86,12 +114,14 @@ where
                                         .map(tracing::field::display)
                                 });
 
-                            let host =
-                                get_host(req.headers(), req.uri()).map(tracing::field::display);
+                            let uri = req.uri();
+
+                            let host = get_host(req.headers(), uri).map(tracing::field::display);
 
                             let ip = crate::get_display_ip(log_ips, req);
 
-                            let query = req.uri().query().map(tracing::field::display);
+                            let query = get_query_for_trace_uri(uri);
+                            let query = query.as_ref().map(|q| q.trace_display());
 
                             match kind {
                                 ServiceKind::App => {
@@ -104,7 +134,7 @@ where
                                                 ip,
                                                 rid = request_id,
                                                 cid = correlation_id,
-                                                path = %req.uri().path(),
+                                                path = %uri.path(),
                                                 query,
                                             )
                                         })
@@ -116,7 +146,7 @@ where
                                             ip,
                                             rid = request_id,
                                             cid = correlation_id,
-                                            path = %req.uri().path(),
+                                            path = %uri.path(),
                                             query,
                                         )
                                     }
@@ -131,7 +161,7 @@ where
                                                 ip,
                                                 rid = request_id,
                                                 cid = correlation_id,
-                                                path = %req.uri().path(),
+                                                path = %uri.path(),
                                                 query,
                                             )
                                         })
@@ -143,7 +173,7 @@ where
                                             ip,
                                             rid = request_id,
                                             cid = correlation_id,
-                                            path = %req.uri().path(),
+                                            path = %uri.path(),
                                             query,
                                         )
                                     }
@@ -158,7 +188,7 @@ where
                                                 ip,
                                                 rid = request_id,
                                                 cid = correlation_id,
-                                                path = %req.uri().path(),
+                                                path = %uri.path(),
                                                 query,
                                             )
                                         })
@@ -170,7 +200,7 @@ where
                                             ip,
                                             rid = request_id,
                                             cid = correlation_id,
-                                            path = %req.uri().path(),
+                                            path = %uri.path(),
                                             query,
                                         )
                                     }
@@ -184,7 +214,7 @@ where
                                                 ip,
                                                 rid = request_id,
                                                 cid = correlation_id,
-                                                path = %req.uri().path(),
+                                                path = %uri.path(),
                                                 query,
                                             )
                                         })
@@ -195,7 +225,7 @@ where
                                             ip,
                                             rid = request_id,
                                             cid = correlation_id,
-                                            path = %req.uri().path(),
+                                            path = %uri.path(),
                                             query,
                                         )
                                     }
@@ -260,6 +290,51 @@ where
                     })
                 })),
         )
+}
+
+pub fn get_query_for_trace_uri(uri: &Uri) -> Option<QueryFmt> {
+    let mut query = None;
+
+    if let Some(qs) = uri.query() {
+        #[cfg(tracing_unstable)]
+        {
+            if let Ok(parsed) = serde_urlencoded::from_str::<Value>(qs) {
+                query = Some(QueryFmt::Value(JsonValuable(parsed)));
+            } else {
+                query = Some(QueryFmt::String(qs.to_string()));
+            }
+        }
+
+        #[cfg(not(tracing_unstable))]
+        {
+            query = Some(QueryFmt::String(qs.to_string()))
+        }
+    }
+
+    query
+}
+
+#[must_use]
+pub fn get_query_for_trace_url(uri: &Url) -> Option<QueryFmt> {
+    let mut query = None;
+
+    if let Some(qs) = uri.query() {
+        #[cfg(tracing_unstable)]
+        {
+            if let Ok(parsed) = serde_urlencoded::from_str::<Value>(qs) {
+                query = Some(QueryFmt::Value(JsonValuable(parsed)));
+            } else {
+                query = Some(QueryFmt::String(qs.to_string()));
+            }
+        }
+
+        #[cfg(not(tracing_unstable))]
+        {
+            query = Some(QueryFmt::String(qs.to_string()))
+        }
+    }
+
+    query
 }
 
 #[allow(clippy::similar_names)]
