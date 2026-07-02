@@ -13,8 +13,8 @@ use ordinary_types::{Field, Kind};
 
 #[derive(Clone, Debug)]
 pub enum Include {
-    Field(u8, Kind),
-    Fields(u8, Vec<Include>, bool),
+    Field(u8, String, Kind),
+    Fields(u8, String, Vec<Include>, bool),
 }
 
 impl Include {
@@ -25,6 +25,7 @@ impl Include {
         ref_depth: &mut RefDepth,
     ) -> anyhow::Result<Self> {
         let field_idx = field.idx;
+        let field_name = field.name.clone();
 
         match &ref_field.fields {
             Some(nested_ref_fields) => {
@@ -81,9 +82,9 @@ impl Include {
                 }
 
                 nested.shrink_to_fit();
-                Ok(Include::Fields(field_idx, nested, is_list))
+                Ok(Include::Fields(field_idx, field_name, nested, is_list))
             }
-            None => Ok(Include::Field(field_idx, field.kind.clone())),
+            None => Ok(Include::Field(field_idx, field_name, field.kind.clone())),
         }
     }
 
@@ -150,10 +151,10 @@ impl Include {
         reader: &VectorReader<&[u8]>,
     ) -> anyhow::Result<()> {
         match self {
-            Include::Field(idx, kind) => {
+            Include::Field(idx, _name, kind) => {
                 kind.copy_to(&reader.idx(*idx as usize), builder, None)?;
             }
-            Include::Fields(idx, fields, is_list) => {
+            Include::Fields(idx, _name, fields, is_list) => {
                 let mut nested = builder.start_vector();
                 let reader = reader.idx(*idx as usize).as_vector();
 

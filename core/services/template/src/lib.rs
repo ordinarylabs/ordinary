@@ -11,7 +11,7 @@ pub mod query;
 
 use anyhow::bail;
 use bytes::Bytes;
-use flexbuffers::VectorReader;
+use flexbuffers::{VectorBuilder, VectorReader};
 use hashbrown::HashMap;
 use http::{HeaderName, HeaderValue, StatusCode};
 use ordinary_auth::Auth;
@@ -485,6 +485,210 @@ impl OrdinaryTemplate {
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
 
+        if let TemplateFfiVersion::V2 = &self.config.ffi.version {
+            let mut content_builder =
+                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+            let mut model_builder =
+                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+
+            let mut vec_content_builder = content_builder.start_vector();
+            let mut vec_model_builder = model_builder.start_vector();
+
+            let (has_content, has_models) = self.v2_query(
+                &path,
+                params,
+                claims.as_ref(),
+                &mut vec_content_builder,
+                &mut vec_model_builder,
+            )?;
+
+            vec_content_builder.end_vector();
+            vec_model_builder.end_vector();
+
+            if has_content {
+                vec_builder.push(flexbuffers::Blob(content_builder.view()));
+            }
+            if has_models {
+                vec_builder.push(flexbuffers::Blob(model_builder.view()));
+            }
+        } else {
+            self.v1_query(&path, params, claims.as_ref(), &mut vec_builder)?;
+        }
+
+        let mut additional_fields: Option<Vec<Field>> = None;
+
+        match &self.config.ffi.version {
+            TemplateFfiVersion::V1 => {
+                if let Some(error) = error {
+                    let mut error_builder = vec_builder.start_vector();
+
+                    error_builder.push(error.0.as_str());
+                    error_builder.push(error.1);
+
+                    error_builder.end_vector();
+                }
+
+                if let Some(totp) = totp {
+                    let mut totp_builder = vec_builder.start_vector();
+
+                    totp_builder.push(totp.0.as_str());
+                    totp_builder.push(totp.1.as_str());
+
+                    let mut recovery_codes_vec = totp_builder.start_vector();
+
+                    let mut chunk = String::new();
+
+                    for (i, c) in totp.2.chars().enumerate() {
+                        if i != 0 && i % 11 == 0 {
+                            recovery_codes_vec.push(chunk.as_str());
+                            chunk = String::new();
+                        } else {
+                            chunk = format!("{chunk}{c}");
+                        }
+                    }
+
+                    recovery_codes_vec.end_vector();
+
+                    totp_builder.end_vector();
+                }
+
+                vec_builder.push(host);
+
+                if let Some(globals) = &self.globals {
+                    vec_builder.push(flexbuffers::Blob(globals.as_ref()));
+                }
+                if let Some(fields) = &self.fields {
+                    vec_builder.push(flexbuffers::Blob(fields.as_ref()));
+                }
+            }
+            TemplateFfiVersion::V2 => {
+                vec_builder.push(self.domain.as_str());
+                vec_builder.push(self.version.as_str());
+                vec_builder.push(self.canonical.as_str());
+
+                if let Some(globals) = &self.globals {
+                    vec_builder.push(flexbuffers::Blob(globals.as_ref()));
+                }
+                if let Some(fields) = &self.fields {
+                    vec_builder.push(flexbuffers::Blob(fields.as_ref()));
+                }
+
+                vec_builder.push(host);
+
+                // todo: push query params onto
+                // todo: push flags onto
+
+                if let Some(error) = error {
+                    if let TemplateFfiSerialization::Json = &self.config.ffi.serialization {
+                        let error_field = Field {
+                            name: "error".into(),
+                            kind: Kind::Object {
+                                name: String::new(),
+                                fields: vec![
+                                    Field {
+                                        name: "message".into(),
+                                        kind: Kind::String,
+                                        ..Default::default()
+                                    },
+                                    Field {
+                                        name: "code".into(),
+                                        kind: Kind::U16,
+                                        ..Default::default()
+                                    },
+                                ],
+                            },
+                            ..Default::default()
+                        };
+
+                        if let Some(additional_fields) = additional_fields.as_mut() {
+                            additional_fields.push(error_field);
+                        } else {
+                            additional_fields = Some(vec![error_field]);
+                        }
+                    }
+
+                    let mut error_builder = vec_builder.start_vector();
+
+                    error_builder.push(error.0.as_str());
+                    error_builder.push(error.1);
+
+                    error_builder.end_vector();
+                }
+
+                if let Some(totp) = totp {
+                    if let TemplateFfiSerialization::Json = &self.config.ffi.serialization {
+                        let totp_field = Field {
+                            name: "totp".into(),
+                            kind: Kind::Object {
+                                name: String::new(),
+                                fields: vec![
+                                    Field {
+                                        name: "qr_code".into(),
+                                        kind: Kind::String,
+                                        ..Default::default()
+                                    },
+                                    Field {
+                                        name: "account".into(),
+                                        kind: Kind::String,
+                                        ..Default::default()
+                                    },
+                                    Field {
+                                        name: "reqovery_codes".into(),
+                                        kind: Kind::List {
+                                            kind: Box::new(Kind::String),
+                                        },
+                                        ..Default::default()
+                                    },
+                                ],
+                            },
+                            ..Default::default()
+                        };
+
+                        if let Some(additional_fields) = additional_fields.as_mut() {
+                            additional_fields.push(totp_field);
+                        } else {
+                            additional_fields = Some(vec![totp_field]);
+                        }
+                    }
+
+                    let mut totp_builder = vec_builder.start_vector();
+
+                    totp_builder.push(totp.0.as_str());
+                    totp_builder.push(totp.1.as_str());
+
+                    let mut recovery_codes_vec = totp_builder.start_vector();
+
+                    let mut chunk = String::new();
+
+                    for (i, c) in totp.2.chars().enumerate() {
+                        if i != 0 && i % 11 == 0 {
+                            recovery_codes_vec.push(chunk.as_str());
+                            chunk = String::new();
+                        } else {
+                            chunk = format!("{chunk}{c}");
+                        }
+                    }
+
+                    recovery_codes_vec.end_vector();
+
+                    totp_builder.end_vector();
+                }
+            }
+        }
+
+        vec_builder.end_vector();
+
+        Ok((Bytes::copy_from_slice(builder.view()), additional_fields))
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn v1_query(
+        &self,
+        path: &str,
+        params: Option<String>,
+        claims: Option<&VectorReader<&[u8]>>,
+        vec_builder: &mut VectorBuilder,
+    ) -> anyhow::Result<()> {
         if let Some(queries) = &self.queries {
             let segments: Vec<&str> = path.split('/').collect();
 
@@ -651,166 +855,191 @@ impl OrdinaryTemplate {
                 }
             }
         }
+        Ok(())
+    }
 
-        let mut additional_fields: Option<Vec<Field>> = None;
+    #[allow(clippy::too_many_lines)]
+    fn v2_query(
+        &self,
+        path: &str,
+        params: Option<String>,
+        claims: Option<&VectorReader<&[u8]>>,
+        vec_content_builder: &mut VectorBuilder,
+        vec_model_builder: &mut VectorBuilder,
+    ) -> anyhow::Result<(bool, bool)> {
+        let mut has_content = false;
+        let mut has_models = false;
 
-        match &self.config.ffi.version {
-            TemplateFfiVersion::V1 => {
-                if let Some(error) = error {
-                    let mut error_builder = vec_builder.start_vector();
+        if let Some(queries) = &self.queries {
+            let segments: Vec<&str> = path.split('/').collect();
 
-                    error_builder.push(error.0.as_str());
-                    error_builder.push(error.1);
-
-                    error_builder.end_vector();
+            let _params_map = match params {
+                Some(_params) => {
+                    let params_map: BTreeMap<String, String> = BTreeMap::new();
+                    // todo: update params map
+                    Some(params_map)
                 }
+                None => None,
+            };
 
-                if let Some(totp) = totp {
-                    let mut totp_builder = vec_builder.start_vector();
+            for (query, query_kind, includes) in queries {
+                let kind = match query {
+                    Query::Model(_, _, kind, _, _) | Query::Content(_, _, kind) => kind,
+                    Query::ContentMulti(_) => &Kind::Void,
+                };
 
-                    totp_builder.push(totp.0.as_str());
-                    totp_builder.push(totp.1.as_str());
+                let indexed_val: Bytes = match query_kind {
+                    QueryKind::Segment(pos, is_wildcard) => {
+                        if pos <= &segments.len() {
+                            let val = if *is_wildcard {
+                                let mut out = String::new();
 
-                    let mut recovery_codes_vec = totp_builder.start_vector();
+                                for (i, segment) in segments.iter().enumerate() {
+                                    if i == *pos {
+                                        (*segment).clone_into(&mut out);
+                                    } else if i > *pos {
+                                        out = format!("{out}/{segment}");
+                                    }
+                                }
 
-                    let mut chunk = String::new();
+                                out
+                            } else {
+                                segments[*pos].to_string()
+                            };
 
-                    for (i, c) in totp.2.chars().enumerate() {
-                        if i != 0 && i % 11 == 0 {
-                            recovery_codes_vec.push(chunk.as_str());
-                            chunk = String::new();
+                            match kind {
+                                Kind::Uuid => {
+                                    let uuid = uuid::Uuid::from_str(&val)?;
+                                    Bytes::copy_from_slice(uuid.as_bytes())
+                                }
+                                _ => Bytes::copy_from_slice(val.as_bytes()),
+                            }
                         } else {
-                            chunk = format!("{chunk}{c}");
+                            bail!("position out of bounds for route");
                         }
                     }
+                    QueryKind::Token(field_idx) => {
+                        if let Some(claims) = claims {
+                            let reader = claims.idx(*field_idx as usize);
 
-                    recovery_codes_vec.end_vector();
-
-                    totp_builder.end_vector();
-                }
-
-                vec_builder.push(host);
-
-                if let Some(globals) = &self.globals {
-                    vec_builder.push(flexbuffers::Blob(globals.as_ref()));
-                }
-                if let Some(fields) = &self.fields {
-                    vec_builder.push(flexbuffers::Blob(fields.as_ref()));
-                }
-            }
-            TemplateFfiVersion::V2 => {
-                vec_builder.push(self.domain.as_str());
-                vec_builder.push(self.version.as_str());
-                vec_builder.push(self.canonical.as_str());
-
-                if let Some(globals) = &self.globals {
-                    vec_builder.push(flexbuffers::Blob(globals.as_ref()));
-                }
-                if let Some(fields) = &self.fields {
-                    vec_builder.push(flexbuffers::Blob(fields.as_ref()));
-                }
-
-                vec_builder.push(host);
-
-                // todo: push query params onto
-                // todo: push flags onto
-
-                if let Some(error) = error {
-                    let error_field = Field {
-                        name: "error".into(),
-                        kind: Kind::Object {
-                            name: String::new(),
-                            fields: vec![
-                                Field {
-                                    name: "message".into(),
-                                    kind: Kind::String,
-                                    ..Default::default()
-                                },
-                                Field {
-                                    name: "code".into(),
-                                    kind: Kind::U16,
-                                    ..Default::default()
-                                },
-                            ],
-                        },
-                        ..Default::default()
-                    };
-
-                    if let Some(additional_fields) = additional_fields.as_mut() {
-                        additional_fields.push(error_field);
-                    } else {
-                        additional_fields = Some(vec![error_field]);
-                    }
-
-                    let mut error_builder = vec_builder.start_vector();
-
-                    error_builder.push(error.0.as_str());
-                    error_builder.push(error.1);
-
-                    error_builder.end_vector();
-                }
-
-                if let Some(totp) = totp {
-                    let totp_field = Field {
-                        name: "totp".into(),
-                        kind: Kind::Object {
-                            name: String::new(),
-                            fields: vec![
-                                Field {
-                                    name: "qr_code".into(),
-                                    kind: Kind::String,
-                                    ..Default::default()
-                                },
-                                Field {
-                                    name: "account".into(),
-                                    kind: Kind::String,
-                                    ..Default::default()
-                                },
-                                Field {
-                                    name: "reqovery_codes".into(),
-                                    kind: Kind::List {
-                                        kind: Box::new(Kind::String),
-                                    },
-                                    ..Default::default()
-                                },
-                            ],
-                        },
-                        ..Default::default()
-                    };
-
-                    if let Some(additional_fields) = additional_fields.as_mut() {
-                        additional_fields.push(totp_field);
-                    } else {
-                        additional_fields = Some(vec![totp_field]);
-                    }
-
-                    let mut totp_builder = vec_builder.start_vector();
-
-                    totp_builder.push(totp.0.as_str());
-                    totp_builder.push(totp.1.as_str());
-
-                    let mut recovery_codes_vec = totp_builder.start_vector();
-
-                    let mut chunk = String::new();
-
-                    for (i, c) in totp.2.chars().enumerate() {
-                        if i != 0 && i % 11 == 0 {
-                            recovery_codes_vec.push(chunk.as_str());
-                            chunk = String::new();
+                            match kind {
+                                Kind::Uuid => Bytes::copy_from_slice(reader.as_blob().0),
+                                Kind::String => Bytes::copy_from_slice(reader.as_str().as_bytes()),
+                                _ => Bytes::new(),
+                            }
                         } else {
-                            chunk = format!("{chunk}{c}");
+                            bail!("no claims on query");
                         }
                     }
+                    QueryKind::None => Bytes::new(),
+                };
 
-                    recovery_codes_vec.end_vector();
+                let span = info_span!("storage");
 
-                    totp_builder.end_vector();
+                match query {
+                    Query::Content(def_idx, field_idx, _kind) => {
+                        let content_obj = span.in_scope(|| {
+                            let content_span = info_span!("content");
+
+                            content_span.in_scope(|| {
+                                self.storage.content.get(*def_idx, *field_idx, &indexed_val)
+                            })
+                        })?;
+
+                        let root = flexbuffers::Reader::get_root(&content_obj[..])?;
+
+                        let mut fields_builder = vec_content_builder.start_vector();
+                        has_content = true;
+
+                        for include in includes {
+                            include.marry(&mut fields_builder, &root.as_vector())?;
+                        }
+
+                        fields_builder.end_vector();
+                    }
+                    Query::ContentMulti(def_idx) => {
+                        let content_objs = span.in_scope(|| {
+                            let content_span = info_span!("content");
+
+                            content_span.in_scope(|| self.storage.content.list(*def_idx))
+                        })?;
+
+                        let root = flexbuffers::Reader::get_root(&content_objs[..])?;
+
+                        let mut object_vector = vec_content_builder.start_vector();
+                        has_content = true;
+
+                        for object in &root.as_vector() {
+                            let obj_bytes = object.as_blob().0;
+
+                            let object = flexbuffers::Reader::get_root(obj_bytes)?;
+
+                            let mut fields_builder = object_vector.start_vector();
+
+                            for include in includes {
+                                include.marry(&mut fields_builder, &object.as_vector())?;
+                            }
+
+                            fields_builder.end_vector();
+                        }
+
+                        object_vector.end_vector();
+                    }
+                    Query::Model(model_kind, field_idx, _kind, ref_depth, expression) => {
+                        if let Some(exp) = expression {
+                            let items = span.in_scope(|| {
+                                self.storage.model.query_model(
+                                    *model_kind,
+                                    *field_idx,
+                                    exp.as_byte(),
+                                    &indexed_val,
+                                    ref_depth,
+                                    None,
+                                )
+                            })?;
+
+                            let root = flexbuffers::Reader::get_root(&items[..])?;
+
+                            let mut item_builder = vec_model_builder.start_vector();
+                            has_models = true;
+
+                            for item in &root.as_vector() {
+                                let mut fields_builder = item_builder.start_vector();
+
+                                for include in includes {
+                                    include.marry(&mut fields_builder, &item.as_vector())?;
+                                }
+
+                                fields_builder.end_vector();
+                            }
+
+                            item_builder.end_vector();
+                        } else {
+                            let model_item = span.in_scope(|| {
+                                self.storage.model.get_model(
+                                    *model_kind,
+                                    *field_idx,
+                                    &indexed_val,
+                                    ref_depth,
+                                    None,
+                                )
+                            })?;
+
+                            let root = flexbuffers::Reader::get_root(&model_item[..])?;
+
+                            let mut fields_builder = vec_model_builder.start_vector();
+                            has_models = true;
+
+                            for include in includes {
+                                include.marry(&mut fields_builder, &root.as_vector())?;
+                            }
+
+                            fields_builder.end_vector();
+                        }
+                    }
                 }
             }
         }
-
-        vec_builder.end_vector();
-
-        Ok((Bytes::copy_from_slice(builder.view()), additional_fields))
+        Ok((has_content, has_models))
     }
 }

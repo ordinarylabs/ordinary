@@ -23,8 +23,14 @@ pub fn construct(
 ) -> anyhow::Result<(Vec<(Query, QueryKind, Vec<Include>)>, Kind)> {
     let mut queries = vec![];
 
+    let mut content_fields = vec![];
+    let mut model_fields = vec![];
+
     if let Some(content_refs) = &config.content {
-        for content_ref in content_refs {
+        let mut content_refs = content_refs.clone();
+        content_refs.sort_by_key(|f| f.idx);
+
+        for content_ref in &content_refs {
             if let Some(content_def) = content_map.get(&content_ref.name) {
                 let mut def_fields_map = BTreeMap::new();
 
@@ -33,6 +39,15 @@ pub fn construct(
                 }
 
                 let include_fields = Include::build_for_content(content_def, content_ref)?;
+
+                content_fields.push(Field {
+                    name: content_ref.name.clone(),
+                    kind: Kind::Object {
+                        name: content_ref.name.clone(),
+                        fields: build_fields_for_query(&include_fields),
+                    },
+                    ..Default::default()
+                });
 
                 if content_ref.all.is_some() {
                     queries.push((
@@ -112,7 +127,10 @@ pub fn construct(
     }
 
     if let Some(model_refs) = &config.models {
-        for model_ref in model_refs {
+        let mut model_refs = model_refs.clone();
+        model_refs.sort_by_key(|f| f.idx);
+
+        for model_ref in &model_refs {
             if let Some(model_config) = model_map.get(&model_ref.name) {
                 let mut model_config_fields_map = BTreeMap::new();
 
@@ -142,6 +160,15 @@ pub fn construct(
 
                 let (include_fields, ref_depth) =
                     Include::build_for_model(&model_config, model_ref, model_map)?;
+
+                model_fields.push(Field {
+                    name: model_ref.name.clone(),
+                    kind: Kind::Object {
+                        name: model_ref.name.clone(),
+                        fields: build_fields_for_query(&include_fields),
+                    },
+                    ..Default::default()
+                });
 
                 for ref_field in &model_ref.fields {
                     if let Some(config_field) = model_config_fields_map.get(&ref_field.name)
@@ -267,6 +294,28 @@ pub fn construct(
 
     let mut input_fields = vec![];
 
+    if !content_fields.is_empty() {
+        input_fields.push(Field {
+            name: "content".into(),
+            kind: Kind::Object {
+                name: "content".into(),
+                fields: content_fields,
+            },
+            ..Default::default()
+        });
+    }
+
+    if !model_fields.is_empty() {
+        input_fields.push(Field {
+            name: "models".into(),
+            kind: Kind::Object {
+                name: "models".into(),
+                fields: model_fields,
+            },
+            ..Default::default()
+        });
+    }
+
     input_fields.push(Field {
         name: "domain".into(),
         kind: Kind::String,
@@ -333,4 +382,43 @@ pub fn construct(
     };
 
     Ok((queries, input_kind))
+}
+
+fn build_fields_for_query(include_fields: &Vec<Include>) -> Vec<Field> {
+    let mut query_fields = vec![];
+
+    for include_field in include_fields {
+        match include_field {
+            Include::Field(_idx, name, kind) => query_fields.push(Field {
+                name: name.clone(),
+                kind: kind.clone(),
+                ..Default::default()
+            }),
+            Include::Fields(_idx, name, include_fields, is_list) => {
+                if *is_list {
+                    query_fields.push(Field {
+                        name: name.clone(),
+                        kind: Kind::List {
+                            kind: Box::new(Kind::Object {
+                                name: name.clone(),
+                                fields: build_fields_for_query(include_fields),
+                            }),
+                        },
+                        ..Default::default()
+                    });
+                } else {
+                    query_fields.push(Field {
+                        name: name.clone(),
+                        kind: Kind::Object {
+                            name: name.clone(),
+                            fields: build_fields_for_query(include_fields),
+                        },
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+    }
+
+    query_fields
 }
