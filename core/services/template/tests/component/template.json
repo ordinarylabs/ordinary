@@ -1,0 +1,30 @@
+{
+  "ffi": {
+    "version": "V2",
+    "serialization": "FlexBufferVector"
+  },
+  "idx": 0,
+  "name": "test",
+  "mime": "application/json",
+  "route": "/test",
+  "fields": [
+    {
+      "name": "test_template_field",
+      "kind": "String",
+      "value": "hi!"
+    }
+  ],
+  "content": [
+    {
+      "idx": 0,
+      "name": "first",
+      "fields": [
+        {
+          "idx": 0,
+          "name": "field_one"
+        }
+      ],
+      "all": "all_content"
+    }
+  ]
+}

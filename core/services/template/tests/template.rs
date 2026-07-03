@@ -16,15 +16,14 @@ use ordinary_storage::{
 };
 use ordinary_template::{OrdinaryTemplate, TemplateResult};
 use ordinary_test_utils::init_tracing_subscriber;
-use ordinary_types::{ContentField, ContentObject, Field, Kind};
+use ordinary_types::{ContentObject, Kind};
 use serde_json::Value;
 use std::{error::Error, path::Path, sync::Arc};
-use uuid::Uuid;
 use wasmtime::Engine;
 
 #[tokio::test]
 async fn integration() -> Result<(), Box<dyn Error>> {
-    init_tracing_subscriber();
+    init_tracing_subscriber("template");
 
     let store_dir = Path::new(".ordinary").join("store");
 
@@ -54,18 +53,11 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     )?);
 
     let model_configs = vec![];
-    let content_defs = vec![ContentDefinition {
-        idx: 0,
-        name: "first".into(),
-        fields: vec![Field {
-            idx: 0,
-            name: "field_one".into(),
-            kind: Kind::String,
-            indexed: Some(true),
-            ..Default::default()
-        }],
-        lifecycle: None,
-    }];
+
+    let mut content_def_bytes = include_bytes!("def.content.json").to_vec();
+    let content_def: ContentDefinition = simd_json::from_slice(content_def_bytes.as_mut_slice())?;
+
+    let content_defs = vec![content_def];
 
     let storage = Arc::new(Storage::new(
         StorageLimits::default(),
@@ -77,18 +69,9 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         false,
     )?);
 
-    let mut content_objects = vec![];
-
-    for _ in 0..10 {
-        content_objects.push(ContentObject {
-            uuid: Uuid::new_v4().to_string(),
-            instance_of: "first".to_string(),
-            fields: vec![ContentField {
-                name: "field_one".to_string(),
-                value: Value::String(format!("hello {}", Uuid::new_v4())),
-            }],
-        });
-    }
+    let mut content_objs_bytes = include_bytes!("objs.content.json").to_vec();
+    let content_objects: Vec<ContentObject> =
+        simd_json::from_slice(content_objs_bytes.as_mut_slice())?;
 
     storage.content.update(&content_objects)?;
 
@@ -138,40 +121,15 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         TemplateResult::StatusCode(StatusCode::SERVICE_UNAVAILABLE)
     );
 
-    let config_v2 = TemplateConfig {
-        ffi: TemplateFfi {
-            version: TemplateFfiVersion::V2,
-            serialization: TemplateFfiSerialization::FlexBufferVector,
-        },
-        idx: 0,
-        name: "test".into(),
-        mime: "application/json".into(),
-        route: "/test".into(),
-        fields: Some(vec![TemplateField {
-            name: "test_template_field".into(),
-            kind: Kind::String,
-            value: Value::String("hi!".into()),
-        }]),
-        content: Some(vec![TemplateRef {
-            idx: 0,
-            name: "first".to_string(),
-            fields: vec![TemplateRefField {
-                idx: 0,
-                name: "field_one".to_string(),
-                bind: None,
-                fields: None,
-            }],
-            all: Some("all_content".into()),
-        }]),
-        ..Default::default()
-    };
+    let mut config_v2_bytes = include_bytes!("component/template.json").to_vec();
+    let config_v2: TemplateConfig = simd_json::from_slice(config_v2_bytes.as_mut_slice())?;
 
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut builder_vec = builder.start_vector();
     builder_vec.push("");
     builder_vec.push(flexbuffers::Blob(
         // &include_bytes!("guest/target/wasm32-wasip2/release/guest.wasm")[..],
-        &include_bytes!("component.wasm")[..],
+        &include_bytes!("component/.ordinary/component.wasm")[..],
     ));
 
     builder_vec.end_vector();

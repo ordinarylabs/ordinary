@@ -19,7 +19,7 @@ use ordinary_utils::shutdown_signal;
 use std::error::Error;
 
 async fn server() -> Result<SocketAddr, Box<dyn Error>> {
-    init_tracing_subscriber();
+    init_tracing_subscriber("app");
 
     if tokio_rustls::rustls::crypto::ring::default_provider()
         .install_default()

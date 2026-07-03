@@ -9,10 +9,10 @@
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-pub fn init_tracing_subscriber() {
+pub fn init_tracing_subscriber(name: &str) {
     let log_level_str = "DEBUG".to_string();
 
-    let directives = [
+    let mut directives = vec![
         ("ordinaryd", &log_level_str),            // daemon
         ("ordinary_modify", &log_level_str),      // modify
         ("ordinary_types", &log_level_str),       // types
@@ -32,9 +32,11 @@ pub fn init_tracing_subscriber() {
         ("tower_http", &log_level_str),           // http
     ];
 
+    directives.push((name, &log_level_str));
+
     let mut directives_string = format!("ordinary={}", &log_level_str);
 
-    for (lib, lvl) in directives {
+    for (lib, lvl) in &directives {
         directives_string = format!("{directives_string},{lib}={lvl}");
     }
 

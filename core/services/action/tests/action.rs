@@ -22,7 +22,7 @@ use wasmtime::Engine;
 
 #[tokio::test]
 async fn integration() -> Result<(), Box<dyn Error>> {
-    init_tracing_subscriber();
+    init_tracing_subscriber("action");
 
     let store_dir = Path::new(".ordinary").join("store");
 

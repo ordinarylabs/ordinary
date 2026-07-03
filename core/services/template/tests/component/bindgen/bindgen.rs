@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 wit_bindgen::generate!({
-    path: ".",
+    path: "../bindgen.wit",
     world: "bindgen"
 });
 

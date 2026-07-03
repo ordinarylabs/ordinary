@@ -16,8 +16,8 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 use wasmtime::component::bindgen;
 
 bindgen!({
-    path: "./src/ffi/v2/template.wit",
-    world: "template",
+    path: "./src/ffi/v2/host.wit",
+    world: "host",
     exports: { default: async },
 });
 
@@ -58,8 +58,8 @@ pub async fn call(
         return Ok(TemplateResult::StatusCode(StatusCode::SERVICE_UNAVAILABLE));
     };
 
-    let template = Template::instantiate_async(&mut store, component, &linker).await?;
-    let result = template.interface0.call_run(&mut store, &args).await?;
+    let host = Host_::instantiate_async(&mut store, component, &linker).await?;
+    let result = host.interface0.call_run(&mut store, &args).await?;
 
     match result {
         Ok(res) => Ok(TemplateResult::Result(Bytes::copy_from_slice(

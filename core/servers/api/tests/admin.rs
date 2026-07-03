@@ -13,7 +13,7 @@ use totp_rs::{Secret, TOTP};
 static USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
 async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
-    init_tracing_subscriber();
+    init_tracing_subscriber("admin");
 
     if tokio_rustls::rustls::crypto::ring::default_provider()
         .install_default()

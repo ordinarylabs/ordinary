@@ -15,7 +15,7 @@ use ordinary_types::Kind;
 
 #[tokio::test]
 async fn integration() -> Result<(), Box<dyn std::error::Error>> {
-    init_tracing_subscriber();
+    init_tracing_subscriber("integration");
 
     let store_dir = Path::new(".ordinary").join("store");
 

@@ -540,7 +540,7 @@ impl OrdinaryTemplate {
 
                 vec_builder.push(host);
 
-                // todo: push query params onto
+                // todo: push query params (serde_html_form)
 
                 if let Some(globals) = &self.globals {
                     vec_builder.push(flexbuffers::Blob(globals.as_ref()));
@@ -549,7 +549,7 @@ impl OrdinaryTemplate {
                     vec_builder.push(flexbuffers::Blob(fields.as_ref()));
                 }
 
-                // todo: push flags onto
+                // todo: push flag
 
                 let mut content_builder =
                     flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
@@ -865,7 +865,7 @@ impl OrdinaryTemplate {
             let _params_map = match params {
                 Some(_params) => {
                     let params_map: BTreeMap<String, String> = BTreeMap::new();
-                    // todo: update params map (serde_html_form)
+                    // todo: update params map
                     Some(params_map)
                 }
                 None => None,

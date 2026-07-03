@@ -1,0 +1,9 @@
+package ordinary:host@0.1.0;
+
+interface run {
+    run: func(input: list<u8>) -> result<list<u8>, string>;
+}
+
+world host {
+    export run;
+}

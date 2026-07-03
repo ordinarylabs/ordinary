@@ -1,0 +1,38 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+wit_bindgen::generate!({
+    path: ["../bindgen.wit", "../host.wit", "../guest.wit"],
+    world: "ordinary:guest/guest",
+    generate_all,
+    additional_derives: [serde::Serialize]
+});
+
+use crate::exports::ordinary::host::run::Guest;
+use crate::ordinary::bindgen::input::{Input, get};
+use askama::Template;
+
+#[derive(askama::Template)]
+#[template(path = "template.html")]
+struct OrdinaryTemplate {
+    template: Input,
+}
+
+struct Component;
+
+impl Guest for Component {
+    fn run(input: Vec<u8>) -> Result<Vec<u8>, String> {
+        let input = get(&input)?;
+
+        let mut rendered = Vec::new();
+
+        OrdinaryTemplate { template: input }
+            .write_into(&mut rendered)
+            .map_err(|err| err.to_string())?;
+
+        Ok(rendered)
+    }
+}
+
+export!(Component);

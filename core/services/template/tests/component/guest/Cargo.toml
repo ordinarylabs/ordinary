@@ -9,7 +9,7 @@ publish = false
 [dependencies]
 wit-bindgen = "0.58.0"
 serde = { version = "1.0.228", features = ["serde_derive"] }
-serde_json = "1.0.150"
+askama = { version = "0.16.0", features = ["serde_json"] }
 
 [lib]
 path = "guest.rs"

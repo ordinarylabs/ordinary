@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 
 #[test]
 fn integration() -> Result<(), Box<dyn Error>> {
-    init_tracing_subscriber();
+    init_tracing_subscriber("auth");
 
     let auth_dir = Path::new(".ordinary").join("auth");
 

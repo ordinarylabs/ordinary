@@ -12,7 +12,7 @@ use std::{path::Path, sync::Arc};
 
 #[test]
 fn integration() -> Result<(), Box<dyn std::error::Error>> {
-    init_tracing_subscriber();
+    init_tracing_subscriber("storage");
 
     let store_dir = Path::new(".ordinary").join("store");
 

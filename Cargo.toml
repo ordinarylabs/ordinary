@@ -55,7 +55,7 @@ ordinaryd = { path = "core/apps/daemon", version = "0.10.0" }
 base64 = "0.22.1"
 blake2 = "0.10.6"
 bytes = { version = "1.12.0", features = ["serde"] }
-bytesize = "2.4.0"
+bytesize = "2.4.2"
 chacha20poly1305 = "0.11.0"
 saferlmdb = "0.9.35"
 serde = { version = "1.0.228", features = ["derive"] }
