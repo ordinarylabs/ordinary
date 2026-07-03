@@ -40,11 +40,19 @@ pub fn construct(
 
                 let include_fields = Include::build_for_content(content_def, content_ref)?;
 
-                content_fields.push(Field {
+                let content_kind = Kind::Object {
                     name: content_ref.name.clone(),
-                    kind: Kind::Object {
-                        name: content_ref.name.clone(),
-                        fields: build_fields_for_query(&include_fields),
+                    fields: build_fields_for_query(&include_fields),
+                };
+
+                content_fields.push(Field {
+                    name: content_ref.all.clone().unwrap_or(content_ref.name.clone()),
+                    kind: if content_ref.all.is_some() {
+                        Kind::List {
+                            kind: Box::new(content_kind),
+                        }
+                    } else {
+                        content_kind
                     },
                     ..Default::default()
                 });
@@ -161,14 +169,7 @@ pub fn construct(
                 let (include_fields, ref_depth) =
                     Include::build_for_model(&model_config, model_ref, model_map)?;
 
-                model_fields.push(Field {
-                    name: model_ref.name.clone(),
-                    kind: Kind::Object {
-                        name: model_ref.name.clone(),
-                        fields: build_fields_for_query(&include_fields),
-                    },
-                    ..Default::default()
-                });
+                let mut is_many = false;
 
                 for ref_field in &model_ref.fields {
                     if let Some(config_field) = model_config_fields_map.get(&ref_field.name)
@@ -176,6 +177,10 @@ pub fn construct(
                     {
                         match binding {
                             TemplateRefFieldBind::Segment { name, expression } => {
+                                if !is_many {
+                                    is_many = expression.is_some();
+                                }
+
                                 let mut path_pos = None;
 
                                 for (i, segment) in config.route.split('/').enumerate() {
@@ -228,6 +233,10 @@ pub fn construct(
                                 }
                             }
                             TemplateRefFieldBind::Token { field, expression } => {
+                                if !is_many {
+                                    is_many = expression.is_some();
+                                }
+
                                 let mut auth_field_idx = None;
 
                                 for auth_field in &auth.config.access_token.claims {
@@ -280,6 +289,27 @@ pub fn construct(
                         }
                     }
                 }
+
+                let model_kind = Kind::Object {
+                    name: model_ref.name.clone(),
+                    fields: build_fields_for_query(&include_fields),
+                };
+
+                model_fields.push(Field {
+                    name: if is_many {
+                        format!("{}s", model_ref.name)
+                    } else {
+                        model_ref.name.clone()
+                    },
+                    kind: if is_many {
+                        Kind::List {
+                            kind: Box::new(model_kind),
+                        }
+                    } else {
+                        model_kind
+                    },
+                    ..Default::default()
+                });
             }
         }
     }
@@ -292,47 +322,28 @@ pub fn construct(
 
     queries.shrink_to_fit();
 
-    let mut input_fields = vec![];
-
-    if !content_fields.is_empty() {
-        input_fields.push(Field {
-            name: "content".into(),
-            kind: Kind::Object {
-                name: "content".into(),
-                fields: content_fields,
-            },
+    let mut input_fields = vec![
+        Field {
+            name: "domain".into(),
+            kind: Kind::String,
             ..Default::default()
-        });
-    }
-
-    if !model_fields.is_empty() {
-        input_fields.push(Field {
-            name: "models".into(),
-            kind: Kind::Object {
-                name: "models".into(),
-                fields: model_fields,
-            },
+        },
+        Field {
+            name: "version".into(),
+            kind: Kind::String,
             ..Default::default()
-        });
-    }
-
-    input_fields.push(Field {
-        name: "domain".into(),
-        kind: Kind::String,
-        ..Default::default()
-    });
-
-    input_fields.push(Field {
-        name: "version".into(),
-        kind: Kind::String,
-        ..Default::default()
-    });
-
-    input_fields.push(Field {
-        name: "canonical".into(),
-        kind: Kind::String,
-        ..Default::default()
-    });
+        },
+        Field {
+            name: "canonical".into(),
+            kind: Kind::String,
+            ..Default::default()
+        },
+        Field {
+            name: "host".into(),
+            kind: Kind::String,
+            ..Default::default()
+        },
+    ];
 
     if let Some(globals_list) = &globals_list {
         input_fields.push(Field {
@@ -370,11 +381,27 @@ pub fn construct(
         });
     }
 
-    input_fields.push(Field {
-        name: "host".into(),
-        kind: Kind::String,
-        ..Default::default()
-    });
+    if !content_fields.is_empty() {
+        input_fields.push(Field {
+            name: "content".into(),
+            kind: Kind::Object {
+                name: "content".into(),
+                fields: content_fields,
+            },
+            ..Default::default()
+        });
+    }
+
+    if !model_fields.is_empty() {
+        input_fields.push(Field {
+            name: "models".into(),
+            kind: Kind::Object {
+                name: "models".into(),
+                fields: model_fields,
+            },
+            ..Default::default()
+        });
+    }
 
     let input_kind = Kind::Object {
         name: "input".into(),

@@ -13,7 +13,7 @@ use hashbrown::HashMap;
 use ordinary_config::OrdinaryConfig;
 use ordinary_utils::WrappedRedactedHashingAlg;
 use ordinary_utils::headers::{get_request_headers_for_forward, log_request, log_response};
-use ordinary_utils::middleware::{ServiceKind, apply_common_middleware, get_query_for_trace_url};
+use ordinary_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_utils::response::get_response_for_forwarded;
 use std::sync::Arc;
 use std::time::Instant;
@@ -308,10 +308,7 @@ async fn send_proxy_req(
     Span::current().record("host", url.host().map(tracing::field::display));
     Span::current().record("port", url.port().map(tracing::field::display));
     Span::current().record("path", tracing::field::display(url.path()));
-
-    let query = get_query_for_trace_url(url);
-    let query = query.as_ref().map(|q| q.trace_display());
-    Span::current().record("query", query);
+    Span::current().record("query", url.query().map(tracing::field::display));
 
     log_request(log_headers, req.headers(), &redacted_hash, req.method());
 

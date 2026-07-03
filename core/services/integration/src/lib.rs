@@ -15,7 +15,6 @@ use ordinary_types::{
     flexbuffer_reader_to_string, json_to_flexbuffer_vec,
 };
 use ordinary_utils::headers::{log_request, log_response};
-use ordinary_utils::middleware::get_query_for_trace_url;
 use ordinary_utils::{SERVER, WrappedRedactedHashingAlg, X_CORRELATION_ID, X_REQUEST_ID};
 use reqwest::header::{HeaderName, HeaderValue, USER_AGENT};
 use reqwest::redirect::Policy;
@@ -297,10 +296,7 @@ impl Integration {
         Span::current().record("cid", tracing::field::display(cid));
 
         Span::current().record("path", tracing::field::display(url.path()));
-
-        let query = get_query_for_trace_url(url);
-        let query = query.as_ref().map(|q| q.trace_display());
-        Span::current().record("query", query);
+        Span::current().record("query", url.query().map(tracing::field::display));
 
         log_request(
             self.log_headers,

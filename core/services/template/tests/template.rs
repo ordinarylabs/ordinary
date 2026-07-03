@@ -7,8 +7,8 @@ use hashbrown::HashMap;
 use http::StatusCode;
 use ordinary_auth::Auth;
 use ordinary_config::{
-    Global, StorageLimits, TemplateConfig, TemplateFfi, TemplateFfiSerialization,
-    TemplateFfiVersion, TemplateField,
+    ContentDefinition, Global, StorageLimits, TemplateConfig, TemplateFfi,
+    TemplateFfiSerialization, TemplateFfiVersion, TemplateField, TemplateRef, TemplateRefField,
 };
 use ordinary_storage::{
     Storage,
@@ -16,8 +16,10 @@ use ordinary_storage::{
 };
 use ordinary_template::{OrdinaryTemplate, TemplateResult};
 use ordinary_test_utils::init_tracing_subscriber;
-use ordinary_types::Kind;
+use ordinary_types::{ContentField, ContentObject, Field, Kind};
+use serde_json::Value;
 use std::{error::Error, path::Path, sync::Arc};
+use uuid::Uuid;
 use wasmtime::Engine;
 
 #[tokio::test]
@@ -52,7 +54,18 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     )?);
 
     let model_configs = vec![];
-    let content_defs = vec![];
+    let content_defs = vec![ContentDefinition {
+        idx: 0,
+        name: "first".into(),
+        fields: vec![Field {
+            idx: 0,
+            name: "field_one".into(),
+            kind: Kind::String,
+            indexed: Some(true),
+            ..Default::default()
+        }],
+        lifecycle: None,
+    }];
 
     let storage = Arc::new(Storage::new(
         StorageLimits::default(),
@@ -63,6 +76,21 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         store_dir.join("search"),
         false,
     )?);
+
+    let mut content_objects = vec![];
+
+    for _ in 0..10 {
+        content_objects.push(ContentObject {
+            uuid: Uuid::new_v4().to_string(),
+            instance_of: "first".to_string(),
+            fields: vec![ContentField {
+                name: "field_one".to_string(),
+                value: Value::String(format!("hello {}", Uuid::new_v4())),
+            }],
+        });
+    }
+
+    storage.content.update(&content_objects)?;
 
     let mut model_map = HashMap::new();
     for model_config in model_configs {
@@ -122,7 +150,18 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         fields: Some(vec![TemplateField {
             name: "test_template_field".into(),
             kind: Kind::String,
-            value: serde_json::Value::String("hi!".into()),
+            value: Value::String("hi!".into()),
+        }]),
+        content: Some(vec![TemplateRef {
+            idx: 0,
+            name: "first".to_string(),
+            fields: vec![TemplateRefField {
+                idx: 0,
+                name: "field_one".to_string(),
+                bind: None,
+                fields: None,
+            }],
+            all: Some("all_content".into()),
         }]),
         ..Default::default()
     };
@@ -144,7 +183,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         Some(vec![Global {
             name: "test_global".into(),
             kind: Kind::String,
-            value: serde_json::Value::String("hello!".into()),
+            value: Value::String("hello!".into()),
         }]),
         false,
         Some(Bytes::copy_from_slice(builder.view())),

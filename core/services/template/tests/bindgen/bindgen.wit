@@ -9,13 +9,22 @@ interface input {
         test-template-field: string,
     }
 
+    record first {
+        field-one: string,
+    }
+
+    record content {
+        all-content: list<first>,
+    }
+
     record input {
         domain: string,
         version: string,
         canonical: string,
+        host: string,
         globals: globals,
         fields: fields,
-        host: string,
+        content: content,
     }
 
     get: func(input: list<u8>) -> result<input, string>;

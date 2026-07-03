@@ -9,7 +9,6 @@ use axum::http::StatusCode;
 use axum::routing::post;
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::BTreeMap;
 use tokio::io::AsyncWriteExt;
 
@@ -33,7 +32,7 @@ pub struct ClientEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     /// query
-    pub q: Option<Value>,
+    pub q: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     /// fragment
@@ -84,19 +83,11 @@ where
                 let client_span = tracing::info_span!("client");
 
                 client_span.in_scope(|| {
-                    for mut event in events {
+                    for event in events {
                         #[cfg(tracing_unstable)]
                         {
                             let level = event.lvl.as_str();
                             let message = event.msg.as_str();
-
-                            if let Some(q) = event.q.as_mut()
-                                && let Value::String(q_string) = q
-                                && let Ok(q_parsed) = serde_html_form::from_str::<Value>(q_string)
-                            {
-                                tracing::warn!(?q_parsed);
-                                *q = q_parsed;
-                            }
 
                             if let Ok(value) = serde_json::to_value(&event) {
                                 let event = JsonValuable(value);

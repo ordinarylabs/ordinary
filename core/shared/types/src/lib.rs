@@ -879,7 +879,6 @@ pub fn flexbuffer_reader_to_string(
 
             let object_vec = if !fields.is_empty() && object_vec.is_empty() {
                 let object_blob = val.as_blob().0;
-                tracing::warn!(?object_blob);
                 let object_root = match flexbuffers::Reader::get_root(object_blob) {
                     Ok(root) => root,
                     Err(err) => bail!("{err:?} for object '{name}'"),
@@ -993,7 +992,6 @@ pub fn flexbuffer_reader_to_json(
 
             let object_vec = if !fields.is_empty() && object_vec.is_empty() {
                 let object_blob = val.as_blob().0;
-                tracing::warn!(?object_blob);
                 let object_root = match flexbuffers::Reader::get_root(object_blob) {
                     Ok(root) => root,
                     Err(err) => bail!("{err:?} for object '{name}'"),

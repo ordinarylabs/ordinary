@@ -15,11 +15,9 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use hyper::HeaderMap;
 use hyper::header::LAST_MODIFIED;
-use hyper::{HeaderMap, Uri};
 use ordinary_config::{HttpCache, HttpEtagAlgorithm, XXH3Variation};
-use reqwest::Url;
-use serde_json::Value;
 use std::hash::Hasher;
 use std::sync::Arc;
 use std::time::Duration;
@@ -131,11 +129,8 @@ where
                             let uri = req.uri();
 
                             let host = get_host(req.headers(), uri).map(tracing::field::display);
-
                             let ip = crate::get_display_ip(log_ips, req);
-
-                            let query = get_query_for_trace_uri(uri);
-                            let query = query.as_ref().map(|q| q.trace_display());
+                            let query = uri.query().map(tracing::field::display);
 
                             match kind {
                                 ServiceKind::App => {
@@ -304,51 +299,6 @@ where
                     })
                 })),
         )
-}
-
-pub fn get_query_for_trace_uri(uri: &Uri) -> Option<QueryFmt> {
-    let mut query = None;
-
-    if let Some(qs) = uri.query() {
-        #[cfg(tracing_unstable)]
-        {
-            if let Ok(parsed) = serde_html_form::from_str::<Value>(qs) {
-                query = Some(QueryFmt::Value(JsonValuable(parsed)));
-            } else {
-                query = Some(QueryFmt::String(qs.to_string()));
-            }
-        }
-
-        #[cfg(not(tracing_unstable))]
-        {
-            query = Some(QueryFmt::String(qs.to_string()));
-        }
-    }
-
-    query
-}
-
-#[must_use]
-pub fn get_query_for_trace_url(uri: &Url) -> Option<QueryFmt> {
-    let mut query = None;
-
-    if let Some(qs) = uri.query() {
-        #[cfg(tracing_unstable)]
-        {
-            if let Ok(parsed) = serde_html_form::from_str::<Value>(qs) {
-                query = Some(QueryFmt::Value(JsonValuable(parsed)));
-            } else {
-                query = Some(QueryFmt::String(qs.to_string()));
-            }
-        }
-
-        #[cfg(not(tracing_unstable))]
-        {
-            query = Some(QueryFmt::String(qs.to_string()));
-        }
-    }
-
-    query
 }
 
 #[allow(clippy::similar_names)]

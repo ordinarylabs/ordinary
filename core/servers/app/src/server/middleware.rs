@@ -15,7 +15,6 @@ use ordinary_config::{
 };
 use ordinary_utils::WrappedRedactedHashingAlg;
 use ordinary_utils::headers::{get_request_headers_for_forward, log_request, log_response};
-use ordinary_utils::middleware::get_query_for_trace_url;
 use ordinary_utils::response::get_response_for_forwarded;
 use std::sync::Arc;
 use std::time::Instant;
@@ -173,9 +172,7 @@ async fn run_custom(
 
                                 let host = url.host().map(tracing::field::display);
                                 let port = url.port().map(tracing::field::display);
-
-                                let query = get_query_for_trace_url(url);
-                                let query = query.as_ref().map(|q| q.trace_display());
+                                let query = url.query().map(tracing::field::display);
 
                                 tracing::info_span!("mdw", nm = %middleware.name, host, port, path = %url.path(), query)
                             };

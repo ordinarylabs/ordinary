@@ -485,40 +485,12 @@ impl OrdinaryTemplate {
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
 
-        if let TemplateFfiVersion::V2 = &self.config.ffi.version {
-            let mut content_builder =
-                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-            let mut model_builder =
-                flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-
-            let mut vec_content_builder = content_builder.start_vector();
-            let mut vec_model_builder = model_builder.start_vector();
-
-            let (has_content, has_models) = self.v2_query(
-                &path,
-                params,
-                claims.as_ref(),
-                &mut vec_content_builder,
-                &mut vec_model_builder,
-            )?;
-
-            vec_content_builder.end_vector();
-            vec_model_builder.end_vector();
-
-            if has_content {
-                vec_builder.push(flexbuffers::Blob(content_builder.view()));
-            }
-            if has_models {
-                vec_builder.push(flexbuffers::Blob(model_builder.view()));
-            }
-        } else {
-            self.v1_query(&path, claims.as_ref(), &mut vec_builder)?;
-        }
-
         let mut additional_fields: Option<Vec<Field>> = None;
 
         match &self.config.ffi.version {
             TemplateFfiVersion::V1 => {
+                self.v1_query(&path, claims.as_ref(), &mut vec_builder)?;
+
                 if let Some(error) = error {
                     let mut error_builder = vec_builder.start_vector();
 
@@ -566,6 +538,10 @@ impl OrdinaryTemplate {
                 vec_builder.push(self.version.as_str());
                 vec_builder.push(self.canonical.as_str());
 
+                vec_builder.push(host);
+
+                // todo: push query params onto
+
                 if let Some(globals) = &self.globals {
                     vec_builder.push(flexbuffers::Blob(globals.as_ref()));
                 }
@@ -573,10 +549,33 @@ impl OrdinaryTemplate {
                     vec_builder.push(flexbuffers::Blob(fields.as_ref()));
                 }
 
-                vec_builder.push(host);
-
-                // todo: push query params onto
                 // todo: push flags onto
+
+                let mut content_builder =
+                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+                let mut model_builder =
+                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+
+                let mut vec_content_builder = content_builder.start_vector();
+                let mut vec_model_builder = model_builder.start_vector();
+
+                let (has_content, has_models) = self.v2_query(
+                    &path,
+                    params,
+                    claims.as_ref(),
+                    &mut vec_content_builder,
+                    &mut vec_model_builder,
+                )?;
+
+                vec_content_builder.end_vector();
+                vec_model_builder.end_vector();
+
+                if has_content {
+                    vec_builder.push(flexbuffers::Blob(content_builder.view()));
+                }
+                if has_models {
+                    vec_builder.push(flexbuffers::Blob(model_builder.view()));
+                }
 
                 if let Some(error) = error {
                     if let TemplateFfiSerialization::Json = &self.config.ffi.serialization {
@@ -866,7 +865,7 @@ impl OrdinaryTemplate {
             let _params_map = match params {
                 Some(_params) => {
                     let params_map: BTreeMap<String, String> = BTreeMap::new();
-                    // todo: update params map
+                    // todo: update params map (serde_html_form)
                     Some(params_map)
                 }
                 None => None,

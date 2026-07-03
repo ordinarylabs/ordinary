@@ -7,7 +7,7 @@ wit_bindgen::generate!({
     world: "bindgen"
 });
 
-use crate::exports::ordinary::bindgen::input::{Fields, Globals, Guest, Input};
+use crate::exports::ordinary::bindgen::input::{Content, Fields, First, Globals, Guest, Input};
 
 struct BindgenComponent;
 
@@ -24,8 +24,11 @@ fn flexbuffer_vector_to_input(buffer: &[u8]) -> Result<Input, Box<dyn std::error
     let root = flexbuffers::Reader::get_root(buffer)?;
     let root_vec = root.as_vector();
 
-    let globals_vec = flexbuffers::Reader::get_root(root_vec.idx(3).as_blob().0)?.as_vector();
-    let fields_vec = flexbuffers::Reader::get_root(root_vec.idx(4).as_blob().0)?.as_vector();
+    let globals_vec = flexbuffers::Reader::get_root(root_vec.idx(4).as_blob().0)?.as_vector();
+    let fields_vec = flexbuffers::Reader::get_root(root_vec.idx(5).as_blob().0)?.as_vector();
+
+    let content_vec = flexbuffers::Reader::get_root(root_vec.idx(6).as_blob().0)?.as_vector();
+    let all_content_vec = content_vec.idx(0).as_vector();
 
     Ok(Input {
         domain: root_vec.idx(0).as_str().into(),
@@ -37,6 +40,17 @@ fn flexbuffer_vector_to_input(buffer: &[u8]) -> Result<Input, Box<dyn std::error
         fields: Fields {
             test_template_field: fields_vec.idx(0).as_str().into(),
         },
-        host: root_vec.idx(5).as_str().into(),
+        host: root_vec.idx(3).as_str().into(),
+        content: Content {
+            all_content: all_content_vec
+                .iter()
+                .map(|n| {
+                    let n_vec = n.as_vector();
+                    First {
+                        field_one: n_vec.idx(0).as_str().into(),
+                    }
+                })
+                .collect::<Vec<_>>(),
+        },
     })
 }
