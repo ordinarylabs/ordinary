@@ -7,8 +7,8 @@ use hashbrown::HashMap;
 use http::StatusCode;
 use ordinary_auth::Auth;
 use ordinary_config::{
-    ContentDefinition, Global, StorageLimits, TemplateConfig, TemplateFfi,
-    TemplateFfiSerialization, TemplateFfiVersion, TemplateField, TemplateRef, TemplateRefField,
+    ContentDefinition, Global, OrdinaryConfig, StorageLimits, TemplateConfig, TemplateFfi,
+    TemplateFfiSerialization, TemplateFfiVersion,
 };
 use ordinary_storage::{
     Storage,
@@ -27,11 +27,11 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     let store_dir = Path::new(".ordinary").join("store");
 
-    if std::fs::read_dir(&store_dir).is_ok() {
-        std::fs::remove_dir_all(&store_dir)?;
+    if fs_err::read_dir(&store_dir).is_ok() {
+        fs_err::remove_dir_all(&store_dir)?;
     }
 
-    std::fs::create_dir_all(&store_dir)?;
+    fs_err::create_dir_all(&store_dir)?;
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;
@@ -124,12 +124,24 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let mut config_v2_bytes = include_bytes!("component/template.json").to_vec();
     let config_v2: TemplateConfig = simd_json::from_slice(config_v2_bytes.as_mut_slice())?;
 
+    OrdinaryConfig::exec_script(
+        &Path::new("tests").join("component"),
+        &None,
+        "template",
+        "build",
+        config_v2.cmds.as_ref().expect("'cmds' is not defined"),
+    )?;
+
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
     let mut builder_vec = builder.start_vector();
     builder_vec.push("");
     builder_vec.push(flexbuffers::Blob(
-        // &include_bytes!("guest/target/wasm32-wasip2/release/guest.wasm")[..],
-        &include_bytes!("component/.ordinary/component.wasm")[..],
+        fs_err::read(
+            Path::new("tests")
+                .join("component")
+                .join(config_v2.bin.as_ref().expect("'bin' is not defined")),
+        )?
+        .as_slice(),
     ));
 
     builder_vec.end_vector();

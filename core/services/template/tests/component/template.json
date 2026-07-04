@@ -3,6 +3,29 @@
     "version": "V2",
     "serialization": "FlexBufferVector"
   },
+  "path": "template.html",
+  "cmds": [
+    [
+      "sh",
+      "-c",
+      "cargo build --target wasm32-wasip2 --release --manifest-path guest/Cargo.toml"
+    ],
+    [
+      "sh",
+      "-c",
+      "cargo build --target wasm32-wasip2 --release --manifest-path bindgen/Cargo.toml"
+    ],
+    [
+      "wac",
+      "plug",
+      "guest/target/wasm32-wasip2/release/guest.wasm",
+      "--plug",
+      "bindgen/target/wasm32-wasip2/release/bindgen.wasm",
+      "-o",
+      ".ordinary/component.wasm"
+    ]
+  ],
+  "bin": ".ordinary/component.wasm",
   "idx": 0,
   "name": "test",
   "mime": "application/json",

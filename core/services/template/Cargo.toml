@@ -45,6 +45,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 ordinary-test-utils.workspace = true
+fs-err.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"
