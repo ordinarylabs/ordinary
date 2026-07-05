@@ -1209,9 +1209,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.2.65"
+version = "1.2.66"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e228eec9be7c17ccb640b59b36a5cd805ea2a564a4c5e162c2f659fea30d3b96"
+checksum = "f5d6cac793997bd970000024b2934968efe83b382de4fdcf4fcb46b6ee4ad996"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -2097,9 +2097,9 @@ checksum = "c286de4e81ea2590afc24d754e0f83810c566f50a1388fa75ebd57928c0d9745"
 
 [[package]]
 name = "dbus"
-version = "0.9.11"
+version = "0.9.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b942602992bb7acfd1f51c49811c58a610ef9181b6e66f3e519d79b540a3bf73"
+checksum = "3ab69f03cc8c4340c9c8e315114e1658e6775a9b16a04357973aa21cec22b32e"
 dependencies = [
  "libc",
  "libdbus-sys",
@@ -2118,9 +2118,9 @@ dependencies = [
 
 [[package]]
 name = "defmt"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6e524506490a1953d237cb87b1cfc1e46f88c18f10a22dfe0f507dc6bfc7f7f"
+checksum = "e2953bfe4f93bbd20cc71198842756f77d161884c99ebbabc41d80231ded88d1"
 dependencies = [
  "bitflags 1.3.2",
  "defmt-macros",
@@ -2128,12 +2128,11 @@ dependencies = [
 
 [[package]]
 name = "defmt-macros"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0a27770e9c8f719a79d8b638281f4d828f77d8fd61e0bd94451b9b85e576a0b"
+checksum = "bad9c72e7ca2137e0dc3813245a0d282fd6daad32fd800af018306a9169b5fe8"
 dependencies = [
  "defmt-parser",
- "proc-macro-error2",
  "proc-macro2",
  "quote",
  "syn 2.0.118",
@@ -4836,9 +4835,9 @@ dependencies = [
 
 [[package]]
 name = "num-bigint"
-version = "0.4.6"
+version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5e44f723f1133c9deac646763579fdb3ac745e418f2a7af9cd0c431da1f20b9"
+checksum = "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367"
 dependencies = [
  "num-integer",
  "num-traits",
@@ -5335,9 +5334,9 @@ dependencies = [
  "oneshot 0.2.1",
  "ordinary-action",
  "ordinary-app",
- "ordinary-assets",
  "ordinary-auth",
  "ordinary-build",
+ "ordinary-builtins",
  "ordinary-config",
  "ordinary-monitor",
  "ordinary-storage",
@@ -5394,8 +5393,8 @@ dependencies = [
  "hyper-util",
  "mime",
  "ordinary-action",
- "ordinary-assets",
  "ordinary-auth",
+ "ordinary-builtins",
  "ordinary-config",
  "ordinary-integration",
  "ordinary-storage",
@@ -5428,11 +5427,6 @@ dependencies = [
 [[package]]
 name = "ordinary-assets"
 version = "0.10.0"
-dependencies = [
- "askama",
- "ordinary-build",
- "wasm-bindgen-cli",
-]
 
 [[package]]
 name = "ordinary-auth"
@@ -5461,15 +5455,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ordinary-bindgen"
-version = "0.10.0"
-dependencies = [
- "anyhow",
- "ordinary-config",
- "ordinary-types",
-]
-
-[[package]]
 name = "ordinary-build"
 version = "0.10.0"
 dependencies = [
@@ -5492,6 +5477,15 @@ dependencies = [
  "swc_html_minifier",
  "swc_html_parser",
  "tracing",
+ "wasm-bindgen-cli",
+]
+
+[[package]]
+name = "ordinary-builtins"
+version = "0.10.0"
+dependencies = [
+ "askama",
+ "ordinary-build",
  "wasm-bindgen-cli",
 ]
 
@@ -5609,6 +5603,10 @@ dependencies = [
  "rgp",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "ordinary-proxy"
+version = "0.10.0"
 
 [[package]]
 name = "ordinary-storage"
@@ -6134,9 +6132,9 @@ checksum = "19f132c84eca552bf34cab8ec81f1c1dcc229b811638f9d283dceabe58c5569e"
 
 [[package]]
 name = "plist"
-version = "1.9.0"
+version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "092791278e026273c1b65bbdcfbba3a300f2994c896bd01ab01da613c29c46f1"
+checksum = "7da1d65da6dd5d1e44199ac0f58712d241c0f439f80adea8924d832384087f85"
 dependencies = [
  "base64 0.22.1",
  "indexmap 2.14.0",
@@ -6362,28 +6360,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "proc-macro-error-attr2"
-version = "2.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96de42df36bb9bba5542fe9f1a054b8cc87e172759a1868aa05c1f3acc89dfc5"
-dependencies = [
- "proc-macro2",
- "quote",
-]
-
-[[package]]
-name = "proc-macro-error2"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11ec05c52be0a07b08061f7dd003e7d7092e0472bc731b4af7bb1ef876109802"
-dependencies = [
- "proc-macro-error-attr2",
- "proc-macro2",
- "quote",
- "syn 2.0.118",
-]
-
-[[package]]
 name = "proc-macro2"
 version = "1.0.106"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6468,9 +6444,9 @@ checksum = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0"
 
 [[package]]
 name = "quick-xml"
-version = "0.39.4"
+version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cdcc8dd4e2f670d309a5f0e83fe36dfdc05af317008fea29144da1a2ac858e5e"
+checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
 dependencies = [
  "memchr",
 ]
@@ -8481,9 +8457,9 @@ dependencies = [
 
 [[package]]
 name = "swc_ecma_minifier"
-version = "56.0.2"
+version = "56.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73cbab77ffed5832f356d8fde8ec3b6c95252e0df1a209114aae9b3d9b37355c"
+checksum = "c3c396a223d3a7381b5e0772066f094a0078afa067a91cd5e91cbb7ac13595b7"
 dependencies = [
  "arrayvec",
  "bitflags 2.13.0",

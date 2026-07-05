@@ -55,7 +55,7 @@ use getrandom::SysRng;
 use hyper::header::{CACHE_CONTROL, CONTENT_ENCODING, LAST_MODIFIED};
 use hyper::{HeaderMap, header};
 use mime::Mime;
-use ordinary_assets::{APP_V1_JS, APP_V1_JS_PX, IMG_PX, V1_WASM};
+use ordinary_builtins::{APP_V1_JS, APP_V1_JS_PX, IMG_PX, V1_WASM};
 use ordinary_utils::compression::{get_compressed, get_compressed_all};
 use ordinary_utils::middleware::{
     ServiceKind, apply_common_middleware, check_if_none_match, get_etag_hash,

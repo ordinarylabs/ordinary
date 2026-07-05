@@ -18,13 +18,20 @@ readme = "README.md"
 categories = ["wasm", "web-programming", "template-engine"]
 
 [features]
+default = ["build", "config", "router", "runtime"]
+
+build = []
+config = []
+router = []
+runtime = []
+
 studio = []
 
 [dependencies]
 ordinary-types.workspace = true
 ordinary-storage.workspace = true
 ordinary-config.workspace = true
-ordinary-auth = { workspace = true, features = ["core"] }
+ordinary-auth = { workspace = true, features = ["server"] }
 ordinary-utils.workspace = true
 
 anyhow.workspace = true

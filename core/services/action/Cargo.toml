@@ -17,12 +17,20 @@ license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["wasm", "web-programming"]
 
+[features]
+default = ["build", "config", "router", "runtime"]
+
+build = []
+config = []
+router = []
+runtime = []
+
 [dependencies]
 ordinary-integration.workspace = true
 ordinary-types.workspace = true
 ordinary-config.workspace = true
 ordinary-storage.workspace = true
-ordinary-auth = { workspace = true, features = ["core"] }
+ordinary-auth = { workspace = true, features = ["server"] }
 ordinary-utils.workspace = true
 
 wasi-common.workspace = true

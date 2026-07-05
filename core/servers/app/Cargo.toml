@@ -21,7 +21,7 @@ include = ["/src", "LICENSE", "README.md", "SECURITY.md", "build.rs"]
 [features]
 default = ["server", "client"]
 client = ["ordinary-auth/client"]
-server = ["ordinary-auth/core"]
+server = ["ordinary-auth/server"]
 studio = ["ordinary-template/studio"]
 
 [dependencies]
@@ -31,7 +31,7 @@ ordinary-template.workspace = true
 ordinary-integration.workspace = true
 ordinary-auth.workspace = true
 ordinary-utils.workspace = true
-ordinary-assets.workspace = true
+ordinary-builtins.workspace = true
 
 anyhow.workspace = true
 async-compression.workspace = true

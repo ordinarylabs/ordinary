@@ -1,0 +1,25 @@
+[package]
+name = "ordinary-assets"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+edition.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+description = "Assets service for Ordinary"
+readme = "README.md"
+categories = []
+
+[features]
+default = ["build", "config", "router"]
+
+build = []
+config = []
+router = []
+
+[dependencies]
+
+[lints.clippy]
+unwrap_used = "deny"

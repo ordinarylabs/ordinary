@@ -31,7 +31,7 @@ ordinary-utils.workspace = true
 ordinary-app.workspace = true
 ordinary-config.workspace = true
 ordinary-storage.workspace = true
-ordinary-auth = { workspace = true, features = ["core", "client"] }
+ordinary-auth = { workspace = true, features = ["server", "client"] }
 ordinary-types.workspace = true
 ordinary-monitor.workspace = true
 

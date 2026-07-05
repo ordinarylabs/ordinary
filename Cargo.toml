@@ -26,29 +26,37 @@ rust-version = "1.96.0"
 
 [workspace.dependencies]
 # internal
-ordinary-types = { path = "core/shared/types", version = "0.10.0" }
-ordinary-config = { path = "core/shared/config", version = "0.10.0" }
 
-ordinary-app = { path = "core/servers/app", version = "0.10.0" }
-ordinary-api = { path = "core/servers/api", version = "0.10.0", default-features = false }
-
-ordinary-auth = { path = "core/services/auth", version = "0.10.0", default-features = false }
-ordinary-storage = { path = "core/services/storage", version = "0.10.0" }
-ordinary-action = { path = "core/services/action", version = "0.10.0" }
-ordinary-template = { path = "core/services/template", version = "0.10.0" }
-ordinary-integration = { path = "core/services/integration", version = "0.10.0" }
-ordinary-monitor = { path = "core/services/monitor", version = "0.10.0", default-features = false }
-
-ordinary-bindgen = { path = "core/tools/bindgen", version = "0.10.0" }
+## tools
 ordinary-test-utils = { path = "core/tools/test-utils", version = "0.10.0" }
 ordinary-build = { path = "core/tools/build", version = "0.10.0" }
 ordinary-doctor = { path = "core/tools/doctor", version = "0.10.0" }
 ordinary-download = { path = "core/tools/download", version = "0.10.0" }
 ordinary-modify = { path = "core/tools/modify", version = "0.10.0" }
 
+## shared
+ordinary-types = { path = "core/shared/types", version = "0.10.0" }
+ordinary-config = { path = "core/shared/config", version = "0.10.0" }
 ordinary-utils = { path = "core/shared/utils", version = "0.10.0" }
-ordinary-assets = { path = "core/shared/assets", version = "0.10.0" }
+ordinary-builtins = { path = "core/shared/builtins", version = "0.10.0" }
 
+## base
+ordinary-auth = { path = "core/base/auth", version = "0.10.0", default-features = false }
+ordinary-monitor = { path = "core/base/monitor", version = "0.10.0", default-features = false }
+ordinary-storage = { path = "core/base/storage", version = "0.10.0" }
+
+## services
+ordinary-action = { path = "core/services/action", version = "0.10.0" }
+ordinary-assets = { path = "core/services/assets", version = "0.10.0", default-features = false }
+ordinary-proxy = { path = "core/services/proxy", version = "0.10.0", default-features = false }
+ordinary-template = { path = "core/services/template", version = "0.10.0", default-features = false }
+ordinary-integration = { path = "core/services/integration", version = "0.10.0" }
+
+## servers
+ordinary-app = { path = "core/servers/app", version = "0.10.0" }
+ordinary-api = { path = "core/servers/api", version = "0.10.0", default-features = false }
+
+## apps
 ordinaryd = { path = "core/apps/daemon", version = "0.10.0" }
 
 # external
@@ -145,7 +153,7 @@ swc_html_minifier = "56.0.0"
 swc_html_parser = "23.0.0"
 swc_common = "23.0.2"
 swc_html_codegen = "24.0.0"
-swc_ecma_minifier = "56.0.2"
+swc_ecma_minifier = "56.0.3"
 swc = "69.0.0"
 swc_html_ast = "23.0.0"
 lightningcss = "1.0.0-alpha.71"

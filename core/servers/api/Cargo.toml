@@ -24,7 +24,7 @@ server = [
     "dep:ordinary-app",
     "dep:ordinary-storage",
     "dep:ordinary-utils",
-    "dep:ordinary-assets",
+    "dep:ordinary-builtins",
     "dep:axum-extra",
     "dep:tokio-util",
     "dep:tokio-rustls",
@@ -33,7 +33,7 @@ server = [
     "dep:utoipa",
     "dep:utoipa-swagger-ui",
     "dep:saferlmdb",
-    "ordinary-auth/core",
+    "ordinary-auth/server",
     "ordinary-action",
     "ordinary-monitor/service",
     "axum-extra/file-stream"
@@ -47,7 +47,7 @@ ordinary-storage = { workspace = true, optional = true }
 ordinary-utils = { workspace = true, optional = true }
 ordinary-action = { workspace = true, optional = true }
 ordinary-auth = { workspace = true }
-ordinary-assets = { workspace = true, optional = true }
+ordinary-builtins = { workspace = true, optional = true }
 ordinary-types.workspace = true
 axum-extra = { workspace = true, optional = true }
 tokio-util = { workspace = true, optional = true }

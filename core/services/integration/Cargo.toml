@@ -17,6 +17,12 @@ license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["web-programming::http-client"]
 
+[features]
+default = ["config", "router"]
+
+config = []
+router = []
+
 [dependencies]
 ordinary-storage.workspace = true
 ordinary-config.workspace = true
