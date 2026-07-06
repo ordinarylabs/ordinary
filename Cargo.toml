@@ -46,9 +46,9 @@ ordinary-monitor = { path = "core/base/monitor", version = "0.10.0", default-fea
 ordinary-storage = { path = "core/base/storage", version = "0.10.0" }
 
 ## services
-ordinary-action = { path = "core/services/action", version = "0.10.0" }
+ordinary-action = { path = "core/services/action", version = "0.10.0", default-features = false }
 ordinary-assets = { path = "core/services/assets", version = "0.10.0", default-features = false }
-ordinary-proxy = { path = "core/services/proxy", version = "0.10.0", default-features = false }
+ordinary-proxy = { path = "core/services/proxy", version = "0.10.0" }
 ordinary-template = { path = "core/services/template", version = "0.10.0", default-features = false }
 ordinary-integration = { path = "core/services/integration", version = "0.10.0" }
 

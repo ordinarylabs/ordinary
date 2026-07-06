@@ -18,10 +18,9 @@ readme = "README.md"
 categories = ["wasm", "web-programming"]
 
 [features]
-default = ["build", "config", "router", "runtime"]
+default = ["build", "router", "runtime"]
 
 build = []
-config = []
 router = []
 runtime = []
 

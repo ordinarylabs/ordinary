@@ -13,11 +13,8 @@ readme = "README.md"
 categories = []
 
 [features]
-default = ["build", "config", "router"]
-
+default = ["build"]
 build = []
-config = []
-router = []
 
 [dependencies]
 
