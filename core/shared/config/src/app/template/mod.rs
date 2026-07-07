@@ -201,6 +201,11 @@ pub struct TemplateConfig {
     /// Foreign function interface config
     pub ffi: TemplateFfi,
 
+    /// Refers to the template config in another location
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, rename = "ref")]
+    pub r#ref: Option<String>,
+
     /// Unique index for template.
     pub idx: u8,
     /// Template's name.

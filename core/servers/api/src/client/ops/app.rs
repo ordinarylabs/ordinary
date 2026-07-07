@@ -100,8 +100,10 @@ pub async fn deploy(
         .unwrap_or(Uuid::new_v4())
         .to_string();
 
-    let mut app_config = OrdinaryConfig::get(proj_path)?.for_send()?;
+    let mut app_config = OrdinaryConfig::get(proj_path)?;
+
     app_config.validate()?;
+    app_config = app_config.for_send()?;
 
     set_contacts(&mut app_config)?;
     check_limits(api_client, &correlation_id, &mut app_config).await?;

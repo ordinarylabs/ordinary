@@ -10,13 +10,13 @@ wit_bindgen::generate!({
 });
 
 use crate::exports::ordinary::host::run::Guest;
-use crate::ordinary::bindgen::input::{Input, get};
+use crate::ordinary::bindgen::input::{OInput, get};
 use askama::Template;
 
 #[derive(askama::Template)]
 #[template(path = "template.html")]
 struct OrdinaryTemplate {
-    template: Input,
+    template: OInput,
 }
 
 struct Component;

@@ -5,25 +5,25 @@ wit_bindgen::generate!({
     world: "bindgen"
 });
 
-use crate::exports::ordinary::bindgen::input::{Guest, Input};
+use crate::exports::ordinary::bindgen::input::{Guest, OInput};
 
 {% if has_content %}
-use crate::exports::ordinary::bindgen::input::Content;
+use crate::exports::ordinary::bindgen::input::OContent;
 {% endif %}
 {% if has_models %}
-use crate::exports::ordinary::bindgen::input::Models;
+use crate::exports::ordinary::bindgen::input::OModels;
 {% endif %}
 {% if has_fields %}
-use crate::exports::ordinary::bindgen::input::Fields;
+use crate::exports::ordinary::bindgen::input::OFields;
 {% endif %}
 {% if has_globals %}
-use crate::exports::ordinary::bindgen::input::Globals;
+use crate::exports::ordinary::bindgen::input::OGlobals;
 {% endif %}
 
 struct BindgenComponent;
 
 impl Guest for BindgenComponent {
-    fn get(input: Vec<u8>) -> Result<Input, String> {
+    fn get(input: Vec<u8>) -> Result<OInput, String> {
         flexbuffer_vector_to_input(&input).map_err(|e| e.to_string())
     }
 }
@@ -31,7 +31,7 @@ impl Guest for BindgenComponent {
 export!(BindgenComponent);
 
 #[inline]
-fn flexbuffer_vector_to_input(buffer: &[u8]) -> Result<Input, Box<dyn std::error::Error>> {
+fn flexbuffer_vector_to_input(buffer: &[u8]) -> Result<OInput, Box<dyn std::error::Error>> {
     {% let (structs, imports) = field_structs() %}
     {% for import in imports %}
     use crate::exports::ordinary::bindgen::input::{{ import }};
@@ -42,7 +42,7 @@ fn flexbuffer_vector_to_input(buffer: &[u8]) -> Result<Input, Box<dyn std::error
 
     {{ structs }}
 
-    Ok(Input {
+    Ok(OInput {
 {{ input_struct() }}
     })
 }

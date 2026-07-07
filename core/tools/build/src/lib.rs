@@ -10,6 +10,7 @@ pub use csp::for_html;
 
 use anyhow::bail;
 use fs_err::{DirEntry, File, create_dir_all};
+use hashbrown::HashMap;
 use std::env::home_dir;
 use std::fmt::{Display, Formatter};
 use std::{
@@ -41,7 +42,8 @@ use crate::compile::template::v1::CompileResult;
 use crate::csp::{CspValues, walk_document};
 use crate::generate::action;
 use ordinary_config::{
-    ActionFfiSerialization, ActionFfiVersion, ActionLang, OrdinaryConfig, TemplateFfiVersion,
+    ActionFfiSerialization, ActionFfiVersion, ActionLang, BindgenLang, OrdinaryConfig,
+    TemplateConfig, TemplateFfiVersion,
 };
 use parking_lot::Mutex;
 use swc_common::SourceFile;
@@ -178,18 +180,22 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
         }
     }
 
+    let mut content_map = HashMap::new();
     let mut content_def_map = BTreeMap::new();
 
     if let Some(content) = &config.content {
         for content_def in &content.definitions {
+            content_map.insert(content_def.name.clone(), content_def.clone());
             content_def_map.insert(content_def.name.clone(), content_def.clone());
         }
     }
 
+    let mut model_map = HashMap::new();
     let mut model_config_map = BTreeMap::new();
 
     if let Some(models) = &config.models {
         for model_config in models {
+            model_map.insert(model_config.name.clone(), model_config.clone());
             model_config_map.insert(model_config.name.clone(), model_config.clone());
         }
     }
@@ -405,14 +411,80 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                     }
                 }
                 TemplateFfiVersion::V2 => {
-                    if let Some(script) = &template_config.setup {
-                        OrdinaryConfig::exec_script(
-                            &project_dir,
-                            &None,
-                            "compile",
-                            "build",
-                            script,
-                        )?;
+                    if let Some(reference) = &template_config.r#ref {
+                        let Some(reference_dir) = Path::new(reference).parent() else {
+                            bail!("no parent dir for reference on template '{reference}'");
+                        };
+
+                        let mut json_bytes = fs_err::read(reference)?;
+                        let template_config: TemplateConfig =
+                            simd_json::from_slice(json_bytes.as_mut_slice())?;
+
+                        if let Some(bindgen_lang) = &template_config.bindgen {
+                            match bindgen_lang {
+                                BindgenLang::Rust => {
+                                    tracing::info!(
+                                        "running Rust bindgen in {}",
+                                        reference_dir.display()
+                                    );
+
+                                    let ordinary_dir = reference_dir.join(".ordinary");
+                                    create_dir_all(&ordinary_dir)?;
+
+                                    let bindgen_dir = ordinary_dir.join("bindgen");
+                                    create_dir_all(&bindgen_dir)?;
+
+                                    let (bindgen_rs, bindgen_wit) =
+                                        ordinary_template::build::v2::bindgen(
+                                            &template_config,
+                                            &content_map,
+                                            &model_map,
+                                            config.globals.as_ref(),
+                                            &None,
+                                            &None,
+                                        )?;
+
+                                    fs_err::write(
+                                        bindgen_dir.join("bindgen.rs"),
+                                        bindgen_rs.as_bytes(),
+                                    )?;
+                                    fs_err::write(
+                                        bindgen_dir.join("Cargo.toml"),
+                                        ordinary_template::build::v2::BINDGEN_CARGO_TOML.as_bytes(),
+                                    )?;
+
+                                    fs_err::write(
+                                        ordinary_dir.join("bindgen.wit"),
+                                        bindgen_wit.as_bytes(),
+                                    )?;
+                                    fs_err::write(
+                                        ordinary_dir.join("host.wit"),
+                                        ordinary_template::build::v2::HOST_WIT.as_bytes(),
+                                    )?;
+                                }
+                            }
+                        }
+
+                        if let Some(script) = &template_config.setup {
+                            OrdinaryConfig::exec_script(
+                                reference_dir,
+                                &None,
+                                "compile",
+                                "build",
+                                script,
+                            )?;
+                        }
+                    } else {
+                        //
+                        if let Some(script) = &template_config.setup {
+                            OrdinaryConfig::exec_script(
+                                &project_dir,
+                                &None,
+                                "compile",
+                                "build",
+                                script,
+                            )?;
+                        }
                     }
                 }
             }

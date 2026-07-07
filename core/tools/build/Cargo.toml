@@ -20,8 +20,10 @@ categories = []
 [dependencies]
 ordinary-types.workspace = true
 ordinary-config.workspace = true
+ordinary-template = { workspace = true, features = ["build"] }
 
 serde_json.workspace = true
+simd-json.workspace = true
 heck.workspace = true
 tracing.workspace = true
 parking_lot.workspace = true
@@ -36,6 +38,7 @@ swc_html_codegen.workspace = true
 swc_ecma_minifier.workspace = true
 swc.workspace = true
 swc_html_ast.workspace = true
+hashbrown.workspace = true
 
 wasm-bindgen-cli.workspace = true
 lightningcss.workspace = true

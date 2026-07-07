@@ -39,7 +39,7 @@ impl BindgenWitTemplate<'_> {
 
     fn visit_field(out: &mut String, field: &Field) {
         if let Kind::Object { name, fields } = &field.kind {
-            let record_name = name.to_kebab_case();
+            let record_name = format!("o-{}", name.to_kebab_case());
 
             let _ = writeln!(out, "    record {record_name} {{");
 
@@ -50,7 +50,7 @@ impl BindgenWitTemplate<'_> {
                     // object
                     let _ = writeln!(
                         out,
-                        "        {}: {},",
+                        "        {}: o-{},",
                         field.name.to_kebab_case(),
                         name.to_kebab_case()
                     );
@@ -63,7 +63,7 @@ impl BindgenWitTemplate<'_> {
                     if let Kind::Object { name, .. } = &**kind {
                         let _ = writeln!(
                             out,
-                            "        {}: list<{}>,",
+                            "        {}: list<o-{}>,",
                             field.name.to_kebab_case(),
                             name.to_kebab_case()
                         );
@@ -127,7 +127,7 @@ impl BindgenRsTemplate<'_> {
         struct_names: &mut Vec<String>,
     ) {
         if let Kind::Object { name, fields } = &field.kind {
-            let struct_name = name.to_pascal_case();
+            let struct_name = format!("O{}", name.to_pascal_case());
             struct_names.push(struct_name.clone());
 
             let _ = writeln!(parent, "{}: {{", field.name);
@@ -148,7 +148,7 @@ impl BindgenRsTemplate<'_> {
             let _ = writeln!(parent, "{substruct}}}\n    }},");
         } else if let Kind::List { kind } = &field.kind {
             if let Kind::Object { name, fields } = &**kind {
-                let struct_name = name.to_pascal_case();
+                let struct_name = format!("O{}", name.to_pascal_case());
                 struct_names.push(struct_name.clone());
 
                 let _ = writeln!(
@@ -199,7 +199,7 @@ impl BindgenRsTemplate<'_> {
 
                 let _ = writeln!(
                     out,
-                    "    let {} = {} {{",
+                    "    let {} = O{} {{",
                     field.name.to_snake_case(),
                     field.name.to_pascal_case()
                 );
@@ -402,21 +402,21 @@ wit_bindgen::generate!({
     world: "bindgen"
 });
 
-use crate::exports::ordinary::bindgen::input::{Guest, Input};
+use crate::exports::ordinary::bindgen::input::{Guest, OInput};
 
 
-use crate::exports::ordinary::bindgen::input::Content;
+use crate::exports::ordinary::bindgen::input::OContent;
 
 
 
-use crate::exports::ordinary::bindgen::input::Fields;
+use crate::exports::ordinary::bindgen::input::OFields;
 
 
 
 struct BindgenComponent;
 
 impl Guest for BindgenComponent {
-    fn get(input: Vec<u8>) -> Result<Input, String> {
+    fn get(input: Vec<u8>) -> Result<OInput, String> {
         flexbuffer_vector_to_input(&input).map_err(|e| e.to_string())
     }
 }
@@ -424,31 +424,31 @@ impl Guest for BindgenComponent {
 export!(BindgenComponent);
 
 #[inline]
-fn flexbuffer_vector_to_input(buffer: &[u8]) -> Result<Input, Box<dyn std::error::Error>> {
+fn flexbuffer_vector_to_input(buffer: &[u8]) -> Result<OInput, Box<dyn std::error::Error>> {
 
 
-    use crate::exports::ordinary::bindgen::input::First;
+    use crate::exports::ordinary::bindgen::input::OFirst;
 
-    use crate::exports::ordinary::bindgen::input::Two;
+    use crate::exports::ordinary::bindgen::input::OTwo;
 
 
     let root = flexbuffers::Reader::get_root(buffer)?;
     let root_vec = root.as_vector();
 
         let fields_vec = flexbuffers::Reader::get_root(root_vec.idx(4).as_blob().0)?.as_vector();
-    let fields = Fields {
+    let fields = OFields {
 test_str: fields_vec.idx(0).as_str().into(),
 test_list_str: fields_vec.idx(1).as_vector().iter().map(|n| n.as_str().into()).collect::<Vec<_>>(),
     };
     let content_vec = flexbuffers::Reader::get_root(root_vec.idx(5).as_blob().0)?.as_vector();
-    let content = Content {
+    let content = OContent {
 all_content: content_vec.idx(0).as_vector().iter().map(|n| {
 let n_vec = n.as_vector();
-First {
+OFirst {
 field_one: n_vec.idx(0).as_str().into(),
 field_two: {
 let n_vec = n_vec.idx(1).as_vector();
-Two {
+OTwo {
 inner_one: n_vec.idx(0).as_u8().into(),
 }
     },
@@ -457,7 +457,7 @@ inner_one: n_vec.idx(0).as_u8().into(),
     };
 
 
-    Ok(Input {
+    Ok(OInput {
         domain: root_vec.idx(0).as_str().into(),
         version: root_vec.idx(1).as_str().into(),
         canonical: root_vec.idx(2).as_str().into(),
@@ -471,30 +471,30 @@ inner_one: n_vec.idx(0).as_u8().into(),
     const GENERATED_BINDGEN_WIT: &str = r"package ordinary:bindgen@0.1.0;
 
 interface input {
-    record input {
+    record o-input {
         domain: string,
         version: string,
         canonical: string,
         host: string,
-        fields: fields,
-        content: content,
+        fields: o-fields,
+        content: o-content,
     }
-    record fields {
+    record o-fields {
         test-str: string,
         test-list-str: list<string>,
     }
-    record content {
-        all-content: list<first>,
+    record o-content {
+        all-content: list<o-first>,
     }
-    record first {
+    record o-first {
         field-one: string,
-        field-two: two,
+        field-two: o-two,
     }
-    record two {
+    record o-two {
         inner-one: u8,
     }
 
-    get: func(input: list<u8>) -> result<input, string>;
+    get: func(input: list<u8>) -> result<o-input, string>;
 }
 
 world bindgen {

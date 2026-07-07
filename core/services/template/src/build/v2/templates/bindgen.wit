@@ -2,7 +2,7 @@ package ordinary:bindgen@0.1.0;
 
 interface input {
 {{ record_defs() }}
-    get: func(input: list<u8>) -> result<input, string>;
+    get: func(input: list<u8>) -> result<o-input, string>;
 }
 
 world bindgen {

@@ -2150,9 +2150,29 @@ impl OrdinaryConfig {
             Err(err) => bail!("{}: {err}", path.display()),
         };
 
+        config.load_refs()?;
         config.load_internal();
 
         Ok(config)
+    }
+
+    fn load_refs(&mut self) -> anyhow::Result<()> {
+        if let Some(templates) = self.templates.as_mut() {
+            for template in templates {
+                if let Some(reference) = &template.r#ref {
+                    let mut json_bytes = fs_err::read(reference)?;
+                    let mut template_config: TemplateConfig =
+                        simd_json::from_slice(json_bytes.as_mut_slice())?;
+
+                    template_config.r#ref.clone_from(&template.r#ref);
+
+                    // todo: handle overrides
+                    *template = template_config;
+                }
+            }
+        }
+
+        Ok(())
     }
 
     pub fn load_internal(&mut self) {
@@ -2231,6 +2251,7 @@ impl OrdinaryConfig {
 
         if let Some(templates) = config.templates.as_mut() {
             for template in templates {
+                template.r#ref = None;
                 template.setup = None;
                 template.bin = None;
                 template.path = None;
