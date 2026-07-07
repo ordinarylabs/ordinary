@@ -215,10 +215,11 @@ pub struct TemplateConfig {
     #[serde(default)]
     pub minify: Option<bool>,
 
-    /// commands for building the WASM component
+    /// setup scripts for ensuring the WebAssembly components
+    /// are composed properly at build time.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub cmds: Option<Vec<Vec<String>>>,
+    pub setup: Option<Vec<Vec<String>>>,
 
     /// path to the WASM component binary
     #[serde(skip_serializing_if = "Option::is_none")]

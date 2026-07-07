@@ -5,7 +5,7 @@
   },
   "path": "template.html",
   "bindgen": "Rust",
-  "cmds": [
+  "setup": [
     [
       "sh",
       "-c",

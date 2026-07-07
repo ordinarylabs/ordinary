@@ -68,7 +68,7 @@ pub async fn test(
         &None,
         "template",
         "build",
-        config_v2.cmds.as_ref().expect("'cmds' is not defined"),
+        config_v2.setup.as_ref().expect("'cmds' is not defined"),
     )?;
 
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);

@@ -405,7 +405,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                     }
                 }
                 TemplateFfiVersion::V2 => {
-                    if let Some(script) = &template_config.cmds {
+                    if let Some(script) = &template_config.setup {
                         OrdinaryConfig::exec_script(
                             &project_dir,
                             &None,
