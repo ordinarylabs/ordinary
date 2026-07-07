@@ -104,6 +104,6 @@ pub async fn test(
         .render("example.com", "test".to_string(), None, None, None, &None)
         .await?;
 
-    assert_eq!(res, TemplateResult::Result(Bytes::from_static(b"{\"domain\":\"example.com\",\"version\":\"0.0.0\",\"canonical\":\"example.com\",\"globals\":{\"test_global\":\"hello!\"},\"fields\":{\"test_template_field\":\"hi!\"},\"host\":\"example.com\"}")));
+    assert_eq!(res, TemplateResult::Result(Bytes::from_static(b"<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <title>Title</title>\n</head>\n<body>\n<h1>{\"all_content\":[{\"field_one\":\"hello 3e9e50d7-69e0-4506-b916-7de94324d09b\"},{\"field_one\":\"hello a68c6ead-5dab-4ff8-9a2c-db5aaea0964e\"},{\"field_one\":\"hello e3e12f19-4316-4905-b6bb-d3c08062c7c2\"}]}</h1>\n</body>\n</html>")));
     Ok(())
 }
