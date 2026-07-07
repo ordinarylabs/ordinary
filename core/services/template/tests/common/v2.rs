@@ -24,7 +24,7 @@ pub async fn test(
     model_map: &mut HashMap<String, ModelConfig>,
     content_map: &mut HashMap<String, ContentDefinition>,
 ) -> Result<(), Box<dyn Error>> {
-    let mut config_v2_bytes = include_bytes!("../guest/template.json").to_vec();
+    let mut config_v2_bytes = include_bytes!("../template/template.json").to_vec();
     let config_v2: TemplateConfig = simd_json::from_slice(config_v2_bytes.as_mut_slice())?;
 
     let globals = vec![Global {
@@ -36,7 +36,7 @@ pub async fn test(
     if let Some(bindgen_lang) = &config_v2.bindgen {
         match bindgen_lang {
             BindgenLang::Rust => {
-                let ordinary_dir = Path::new("tests").join("guest").join(".ordinary");
+                let ordinary_dir = Path::new("tests").join("template").join(".ordinary");
                 fs_err::create_dir_all(&ordinary_dir)?;
 
                 let bindgen_dir = ordinary_dir.join("bindgen");
@@ -64,7 +64,7 @@ pub async fn test(
     }
 
     OrdinaryConfig::exec_script(
-        &Path::new("tests").join("guest"),
+        &Path::new("tests").join("template"),
         &None,
         "template",
         "build",
@@ -77,7 +77,7 @@ pub async fn test(
     builder_vec.push(flexbuffers::Blob(
         fs_err::read(
             Path::new("tests")
-                .join("guest")
+                .join("template")
                 .join(config_v2.bin.as_ref().expect("'bin' is not defined")),
         )?
         .as_slice(),

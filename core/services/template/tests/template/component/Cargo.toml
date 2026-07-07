@@ -1,7 +1,7 @@
 [workspace]
 
 [package]
-name = "guest"
+name = "component"
 version = "0.0.0"
 edition = "2024"
 publish = false
@@ -12,8 +12,6 @@ serde = { version = "1.0.228", features = ["serde_derive"] }
 askama = { version = "0.16.0", features = ["serde_json"] }
 
 [lib]
-path = "guest.rs"
-name = "guest"
 crate-type = ["cdylib"]
 
 [profile.release]

@@ -18,8 +18,9 @@ readme = "README.md"
 categories = ["wasm", "web-programming", "template-engine"]
 
 [features]
-default = ["build", "router", "runtime"]
+default = ["new", "build", "router", "runtime"]
 
+new = []
 build = ["dep:askama", "dep:heck"]
 router = ["runtime"]
 runtime = []
