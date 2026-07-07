@@ -226,7 +226,21 @@ pub struct TemplateConfig {
     pub bin: Option<String>,
 
     /// which language the input binding WebAssembly
-    /// Component should be compiled from
+    /// Component should be compiled _from_.
+    ///
+    /// Note: because the bindings are compiled _to_
+    /// a WebAssembly Component, with a companion WIT
+    /// file, the resulting bindings can be used by any
+    /// language that has WIT support.
+    ///
+    /// i.e. bindings compiled from Rust can be plugged
+    /// into a Golang WebAssembly component.
+    ///
+    /// **Important**: if your FFI serialization format
+    /// is JSON, or you are comfortable writing your own
+    /// `FlexBuffer` vector accessors it is not necessary
+    /// to generate the bindings (other than for reference
+    /// in the `FlexBuffer` vector accessing case).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub bindgen: Option<BindgenLang>,
