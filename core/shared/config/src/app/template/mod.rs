@@ -185,6 +185,14 @@ pub struct TemplateFfi {
     pub serialization: TemplateFfiSerialization,
 }
 
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
+pub enum BindgenLang {
+    #[default]
+    Rust,
+}
+
 /// Template configuration for Ordinary Applications.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
@@ -216,6 +224,12 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub bin: Option<String>,
+
+    /// which language the input binding WebAssembly
+    /// Component should be compiled from
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub bindgen: Option<BindgenLang>,
 
     /// Relative path to the template file
     #[serde(skip_serializing_if = "Option::is_none")]

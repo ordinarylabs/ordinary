@@ -9,6 +9,9 @@
 mod ffi;
 pub mod query;
 
+#[cfg(feature = "build")]
+pub mod build;
+
 use anyhow::bail;
 use bytes::Bytes;
 use flexbuffers::VectorReader;
@@ -182,7 +185,7 @@ impl OrdinaryTemplate {
         let (queries, input_kind) = query::structure::construct(
             globals_list.as_ref(),
             &config,
-            &auth,
+            &Some(auth.config.clone()),
             model_map,
             content_map,
         )?;

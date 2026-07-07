@@ -5,19 +5,22 @@
 use crate::query::{Include, Query, QueryKind};
 use anyhow::bail;
 use hashbrown::HashMap;
-use ordinary_auth::Auth;
 use ordinary_config::{
-    ContentDefinition, Global, ModelConfig, QueryExpression, TemplateConfig, TemplateRefFieldBind,
+    AuthConfig, ContentDefinition, Global, ModelConfig, QueryExpression, TemplateConfig,
+    TemplateRefFieldBind,
 };
 use ordinary_types::{Field, Kind};
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-#[allow(clippy::too_many_lines, clippy::type_complexity)]
+#[allow(
+    clippy::too_many_lines,
+    clippy::type_complexity,
+    clippy::cast_possible_truncation
+)]
 pub fn construct(
     globals_list: Option<&Vec<Global>>,
     config: &TemplateConfig,
-    auth: &Arc<Auth>,
+    auth_config: &Option<AuthConfig>,
     model_map: &HashMap<String, ModelConfig>,
     content_map: &HashMap<String, ContentDefinition>,
 ) -> anyhow::Result<(Vec<(Query, QueryKind, Vec<Include>)>, Kind)> {
@@ -30,7 +33,7 @@ pub fn construct(
         let mut content_refs = content_refs.clone();
         content_refs.sort_by_key(|f| f.idx);
 
-        for content_ref in &content_refs {
+        for (i, content_ref) in content_refs.iter().enumerate() {
             if let Some(content_def) = content_map.get(&content_ref.name) {
                 let mut def_fields_map = BTreeMap::new();
 
@@ -46,6 +49,7 @@ pub fn construct(
                 };
 
                 content_fields.push(Field {
+                    idx: i as u8,
                     name: content_ref.all.clone().unwrap_or(content_ref.name.clone()),
                     kind: if content_ref.all.is_some() {
                         Kind::List {
@@ -106,25 +110,29 @@ pub fn construct(
                             } => {
                                 let mut auth_field_idx = None;
 
-                                for auth_field in &auth.config.access_token.claims {
-                                    if &auth_field.name == field {
-                                        auth_field_idx = Some(auth_field.idx);
+                                if let Some(auth_config) = auth_config {
+                                    for auth_field in &auth_config.access_token.claims {
+                                        if &auth_field.name == field {
+                                            auth_field_idx = Some(auth_field.idx);
+                                        }
                                     }
-                                }
 
-                                if let Some(idx) = auth_field_idx {
-                                    queries.push((
-                                        content_ref.idx,
-                                        Query::Content(
-                                            content_def.idx,
-                                            def_field.idx,
-                                            def_field.kind.clone(),
-                                        ),
-                                        QueryKind::Token(idx),
-                                        include_fields.clone(),
-                                    ));
+                                    if let Some(idx) = auth_field_idx {
+                                        queries.push((
+                                            content_ref.idx,
+                                            Query::Content(
+                                                content_def.idx,
+                                                def_field.idx,
+                                                def_field.kind.clone(),
+                                            ),
+                                            QueryKind::Token(idx),
+                                            include_fields.clone(),
+                                        ));
+                                    } else {
+                                        bail!("auth field {field} does not exist");
+                                    }
                                 } else {
-                                    bail!("auth field {field} does not exist");
+                                    bail!("auth does not exist");
                                 }
                             }
                         }
@@ -138,7 +146,7 @@ pub fn construct(
         let mut model_refs = model_refs.clone();
         model_refs.sort_by_key(|f| f.idx);
 
-        for model_ref in &model_refs {
+        for (i, model_ref) in model_refs.iter().enumerate() {
             if let Some(model_config) = model_map.get(&model_ref.name) {
                 let mut model_config_fields_map = BTreeMap::new();
 
@@ -239,10 +247,14 @@ pub fn construct(
 
                                 let mut auth_field_idx = None;
 
-                                for auth_field in &auth.config.access_token.claims {
-                                    if &auth_field.name == field {
-                                        auth_field_idx = Some(auth_field.idx);
+                                if let Some(auth_config) = auth_config {
+                                    for auth_field in &auth_config.access_token.claims {
+                                        if &auth_field.name == field {
+                                            auth_field_idx = Some(auth_field.idx);
+                                        }
                                     }
+                                } else {
+                                    bail!("auth does not exist");
                                 }
 
                                 let exp = match expression {
@@ -296,6 +308,7 @@ pub fn construct(
                 };
 
                 model_fields.push(Field {
+                    idx: i as u8,
                     name: if is_many {
                         format!("{}s", model_ref.name)
                     } else {
@@ -326,33 +339,42 @@ pub fn construct(
         Field {
             name: "domain".into(),
             kind: Kind::String,
+            idx: 0,
             ..Default::default()
         },
         Field {
             name: "version".into(),
             kind: Kind::String,
+            idx: 1,
             ..Default::default()
         },
         Field {
             name: "canonical".into(),
             kind: Kind::String,
+            idx: 2,
             ..Default::default()
         },
         Field {
             name: "host".into(),
             kind: Kind::String,
+            idx: 3,
             ..Default::default()
         },
     ];
 
+    let mut idx = 4;
+
     if let Some(globals_list) = &globals_list {
         input_fields.push(Field {
             name: "globals".into(),
+            idx,
             kind: Kind::Object {
                 name: "globals".into(),
                 fields: globals_list
                     .iter()
-                    .map(|g| Field {
+                    .enumerate()
+                    .map(|(i, g)| Field {
+                        idx: i as u8,
                         name: g.name.clone(),
                         kind: g.kind.clone(),
                         ..Default::default()
@@ -361,16 +383,21 @@ pub fn construct(
             },
             ..Default::default()
         });
+
+        idx += 1;
     }
 
     if let Some(template_fields) = &config.fields {
         input_fields.push(Field {
             name: "fields".into(),
+            idx,
             kind: Kind::Object {
                 name: "fields".into(),
                 fields: template_fields
                     .iter()
-                    .map(|tf| Field {
+                    .enumerate()
+                    .map(|(i, tf)| Field {
+                        idx: i as u8,
                         name: tf.name.clone(),
                         kind: tf.kind.clone(),
                         ..Default::default()
@@ -379,22 +406,28 @@ pub fn construct(
             },
             ..Default::default()
         });
+
+        idx += 1;
     }
 
     if !content_fields.is_empty() {
         input_fields.push(Field {
             name: "content".into(),
+            idx,
             kind: Kind::Object {
                 name: "content".into(),
                 fields: content_fields,
             },
             ..Default::default()
         });
+
+        idx += 1;
     }
 
     if !model_fields.is_empty() {
         input_fields.push(Field {
             name: "models".into(),
+            idx,
             kind: Kind::Object {
                 name: "models".into(),
                 fields: model_fields,
@@ -411,23 +444,26 @@ pub fn construct(
     Ok((queries, input_kind))
 }
 
-fn build_fields_for_query(include_fields: &Vec<Include>) -> Vec<Field> {
+#[allow(clippy::cast_possible_truncation)]
+fn build_fields_for_query(include_fields: &[Include]) -> Vec<Field> {
     let mut query_fields = vec![];
 
-    for include_field in include_fields {
+    for (i, include_field) in include_fields.iter().enumerate() {
         match include_field {
             Include::Field(_idx, name, kind) => query_fields.push(Field {
+                idx: i as u8,
                 name: name.clone(),
                 kind: kind.clone(),
                 ..Default::default()
             }),
-            Include::Fields(_idx, name, include_fields, is_list) => {
+            Include::Fields(_idx, field_name, object_name, include_fields, is_list) => {
                 if *is_list {
                     query_fields.push(Field {
-                        name: name.clone(),
+                        idx: i as u8,
+                        name: field_name.clone(),
                         kind: Kind::List {
                             kind: Box::new(Kind::Object {
-                                name: name.clone(),
+                                name: object_name.clone(),
                                 fields: build_fields_for_query(include_fields),
                             }),
                         },
@@ -435,9 +471,10 @@ fn build_fields_for_query(include_fields: &Vec<Include>) -> Vec<Field> {
                     });
                 } else {
                     query_fields.push(Field {
-                        name: name.clone(),
+                        idx: i as u8,
+                        name: field_name.clone(),
                         kind: Kind::Object {
-                            name: name.clone(),
+                            name: object_name.clone(),
                             fields: build_fields_for_query(include_fields),
                         },
                         ..Default::default()

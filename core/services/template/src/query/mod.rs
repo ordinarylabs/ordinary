@@ -14,8 +14,10 @@ use ordinary_types::{Field, Kind};
 
 #[derive(Clone, Debug)]
 pub enum Include {
+    /// idx, `field_name`, kind
     Field(u8, String, Kind),
-    Fields(u8, String, Vec<Include>, bool),
+    /// idx, `field_name`, `object_name`, subfields, `is_list`
+    Fields(u8, String, String, Vec<Include>, bool),
 }
 
 impl Include {
@@ -30,6 +32,8 @@ impl Include {
 
         match &ref_field.fields {
             Some(nested_ref_fields) => {
+                let object_name: String;
+
                 let mut nested = vec![];
                 let mut is_list = false;
 
@@ -37,7 +41,9 @@ impl Include {
 
                 match &field.kind {
                     Kind::List { kind } => {
-                        if let Kind::Object { name: _, fields } = &**kind {
+                        if let Kind::Object { name, fields } = &**kind {
+                            object_name = name.clone();
+
                             for nested_field in fields {
                                 nested_field_map.insert(nested_field.name.clone(), nested_field);
                             }
@@ -47,7 +53,9 @@ impl Include {
                             bail!("cannot have nested fields on non object");
                         }
                     }
-                    Kind::Object { name: _, fields } => {
+                    Kind::Object { name, fields } => {
+                        object_name = name.clone();
+
                         for nested_field in fields {
                             nested_field_map.insert(nested_field.name.clone(), nested_field);
                         }
@@ -57,6 +65,8 @@ impl Include {
                         field: _,
                         many: _,
                     } => {
+                        object_name = model.clone();
+
                         if let Some(model) = model_map.get(model) {
                             for nested_field in &model.fields {
                                 nested_field_map.insert(nested_field.name.clone(), nested_field);
@@ -83,7 +93,13 @@ impl Include {
                 }
 
                 nested.shrink_to_fit();
-                Ok(Include::Fields(field_idx, field_name, nested, is_list))
+                Ok(Include::Fields(
+                    field_idx,
+                    field_name,
+                    object_name,
+                    nested,
+                    is_list,
+                ))
             }
             None => Ok(Include::Field(field_idx, field_name, field.kind.clone())),
         }
@@ -155,7 +171,7 @@ impl Include {
             Include::Field(idx, _name, kind) => {
                 kind.copy_to(&reader.idx(*idx as usize), builder, None)?;
             }
-            Include::Fields(idx, _name, fields, is_list) => {
+            Include::Fields(idx, _field_name, _object_name, fields, is_list) => {
                 let mut nested = builder.start_vector();
                 let reader = reader.idx(*idx as usize).as_vector();
 

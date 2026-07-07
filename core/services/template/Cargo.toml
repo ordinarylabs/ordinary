@@ -20,8 +20,8 @@ categories = ["wasm", "web-programming", "template-engine"]
 [features]
 default = ["build", "router", "runtime"]
 
-build = []
-router = []
+build = ["dep:askama", "dep:heck"]
+router = ["runtime"]
 runtime = []
 
 studio = []
@@ -48,6 +48,10 @@ rand.workspace = true
 http.workspace = true
 simd-json.workspace = true
 serde_json.workspace = true
+
+# build
+askama = { workspace = true, optional = true }
+heck = { workspace = true, optional = true }
 
 [dev-dependencies]
 ordinary-test-utils.workspace = true

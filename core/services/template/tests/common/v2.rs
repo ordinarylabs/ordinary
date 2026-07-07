@@ -5,8 +5,11 @@
 use bytes::Bytes;
 use hashbrown::HashMap;
 use ordinary_auth::Auth;
-use ordinary_config::{ContentDefinition, Global, ModelConfig, OrdinaryConfig, TemplateConfig};
+use ordinary_config::{
+    BindgenLang, ContentDefinition, Global, ModelConfig, OrdinaryConfig, TemplateConfig,
+};
 use ordinary_storage::Storage;
+use ordinary_template::build::v2::{BINDGEN_CARGO_TOML, HOST_WIT, bindgen};
 use ordinary_template::{OrdinaryTemplate, TemplateResult};
 use ordinary_types::Kind;
 use serde_json::Value;
@@ -21,11 +24,47 @@ pub async fn test(
     model_map: &mut HashMap<String, ModelConfig>,
     content_map: &mut HashMap<String, ContentDefinition>,
 ) -> Result<(), Box<dyn Error>> {
-    let mut config_v2_bytes = include_bytes!("../component/template.json").to_vec();
+    let mut config_v2_bytes = include_bytes!("../guest/template.json").to_vec();
     let config_v2: TemplateConfig = simd_json::from_slice(config_v2_bytes.as_mut_slice())?;
 
+    let globals = vec![Global {
+        name: "test_global".into(),
+        kind: Kind::String,
+        value: Value::String("hello!".into()),
+    }];
+
+    if let Some(bindgen_lang) = &config_v2.bindgen {
+        match bindgen_lang {
+            BindgenLang::Rust => {
+                let ordinary_dir = Path::new("tests").join("guest").join(".ordinary");
+                fs_err::create_dir_all(&ordinary_dir)?;
+
+                let bindgen_dir = ordinary_dir.join("bindgen");
+                fs_err::create_dir_all(&bindgen_dir)?;
+
+                let (bindgen_rs, bindgen_wit) = bindgen(
+                    &config_v2,
+                    content_map,
+                    model_map,
+                    Some(&globals),
+                    &None,
+                    &None,
+                )?;
+
+                fs_err::write(bindgen_dir.join("bindgen.rs"), bindgen_rs.as_bytes())?;
+                fs_err::write(
+                    bindgen_dir.join("Cargo.toml"),
+                    BINDGEN_CARGO_TOML.as_bytes(),
+                )?;
+
+                fs_err::write(ordinary_dir.join("bindgen.wit"), bindgen_wit.as_bytes())?;
+                fs_err::write(ordinary_dir.join("host.wit"), HOST_WIT.as_bytes())?;
+            }
+        };
+    }
+
     OrdinaryConfig::exec_script(
-        &Path::new("tests").join("component"),
+        &Path::new("tests").join("guest"),
         &None,
         "template",
         "build",
@@ -38,7 +77,7 @@ pub async fn test(
     builder_vec.push(flexbuffers::Blob(
         fs_err::read(
             Path::new("tests")
-                .join("component")
+                .join("guest")
                 .join(config_v2.bin.as_ref().expect("'bin' is not defined")),
         )?
         .as_slice(),
@@ -50,11 +89,7 @@ pub async fn test(
         "example.com",
         "0.0.0",
         "example.com",
-        Some(vec![Global {
-            name: "test_global".into(),
-            kind: Kind::String,
-            value: Value::String("hello!".into()),
-        }]),
+        Some(globals),
         false,
         Some(Bytes::copy_from_slice(builder.view())),
         config_v2,

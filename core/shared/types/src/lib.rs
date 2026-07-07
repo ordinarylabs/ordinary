@@ -253,6 +253,16 @@ pub enum Kind {
 }
 
 impl Kind {
+    #[must_use]
+    pub fn is_object(&self) -> bool {
+        matches!(self, Kind::Object { .. })
+    }
+
+    #[must_use]
+    pub fn is_list(&self) -> bool {
+        matches!(self, Kind::List { .. })
+    }
+
     #[allow(clippy::too_many_lines)]
     pub fn copy_to(
         &self,
@@ -590,6 +600,31 @@ impl Kind {
             Self::Uuid => Some(".as_blob().0.try_into().unwrap_or([0u8; 16])"),
             Self::Blob => Some(".as_blob().0"),
             Self::String | Self::Json | Self::Markdown | Self::Url => Some(".as_str()"),
+        }
+    }
+
+    /// based on <https://component-model.bytecodealliance.org/design/wit.html#primitive-types>
+    #[must_use]
+    pub fn to_wit_type(&self) -> Option<&'static str> {
+        match self {
+            Self::Ref { .. } | Self::Void | Self::List { .. } | Self::Object { .. } => None,
+            Self::Bool => Some("bool"),
+            Self::I8 => Some("s8"),
+            // todo: actually use the enum type?
+            Self::Enum { .. } | Self::U8 => Some("u8"),
+            Self::I16 => Some("s16"),
+            Self::U16 => Some("u16"),
+            Self::I32 => Some("s32"),
+            Self::U32 => Some("u32"),
+            Self::I64 => Some("s64"),
+            Self::U64 => Some("u64"),
+            Self::F32 => Some("f32"),
+            Self::F64 => Some("f64"),
+            Self::Timestamp { unit } => match unit {
+                TimeUnit::Seconds => Some("s64"),
+            },
+            Self::Uuid | Self::Blob => Some("list<u8>"),
+            Self::String | Self::Json | Self::Markdown | Self::Url => Some("string"),
         }
     }
 }
