@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::client::{OrdinaryApiClient, compress_zstd, ops};
+use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use fs_err::read_to_string;
-use ordinary_config::OrdinaryConfig;
+use ordinary_config::{OrdinaryConfig, TemplateConfig, TemplateFfiVersion};
 use std::path::Path;
 
 pub async fn upload(
@@ -39,48 +39,8 @@ pub async fn upload(
                 .get_access(None, Some(correlation_id.clone()))
                 .await?;
 
-            let bin_path = Path::new(proj_path)
-                .join(".ordinary/gen/server")
-                .join(&template_config.name)
-                .join("target/wasm32-wasip1/release/template.wasm");
-
-            let hash_path = Path::new(proj_path)
-                .join(".ordinary")
-                .join("gen")
-                .join("hashes")
-                .join(&template_config.name);
-
-            let style_path = hash_path.join("style-src.json");
-            let script_path = hash_path.join("script-src.json");
-
-            let mut query = vec![
-                ("d", config.domain.clone()),
-                ("i", template_config.idx.to_string()),
-            ];
-
-            if style_path.exists() {
-                let csp_style_hashes: Vec<String> =
-                    serde_json::from_str(&read_to_string(style_path)?)?;
-
-                if !csp_style_hashes.is_empty() {
-                    for hash in csp_style_hashes {
-                        query.push(("style_csp", hash));
-                    }
-                }
-            }
-
-            if script_path.exists() {
-                let csp_script_hashes: Vec<String> =
-                    serde_json::from_str(&read_to_string(script_path)?)?;
-
-                if !csp_script_hashes.is_empty() {
-                    for hash in csp_script_hashes {
-                        query.push(("script_csp", hash));
-                    }
-                }
-            }
-
-            let template_bytes = fs_err::read(bin_path)?;
+            let (query, template_bytes) =
+                get_template_bin_and_csp(proj_path, &config, &template_config)?;
 
             tracing::info!(
                 "uploading template '{}' to {} with idx {}...",
@@ -134,59 +94,19 @@ pub async fn upload_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> 
         )
         .await?;
 
-        for template in templates {
+        for template_config in templates {
             let access_token = api_client
                 .get_access(None, Some(correlation_id.clone()))
                 .await?;
 
-            let bin_path = Path::new(proj_path)
-                .join(".ordinary/gen/server")
-                .join(&template.name)
-                .join("target/wasm32-wasip1/release/template.wasm");
-
-            let hash_path = Path::new(proj_path)
-                .join(".ordinary")
-                .join("gen")
-                .join("hashes")
-                .join(&template.name);
-
-            let style_path = hash_path.join("style-src.json");
-            let script_path = hash_path.join("script-src.json");
-
-            let mut query = vec![
-                ("d", config.domain.clone()),
-                ("i", template.idx.to_string()),
-            ];
-
-            if style_path.exists() {
-                let csp_style_hashes: Vec<String> =
-                    serde_json::from_str(&read_to_string(style_path)?)?;
-
-                if !csp_style_hashes.is_empty() {
-                    for hash in csp_style_hashes {
-                        query.push(("style_csp", hash));
-                    }
-                }
-            }
-
-            if script_path.exists() {
-                let csp_script_hashes: Vec<String> =
-                    serde_json::from_str(&read_to_string(script_path)?)?;
-
-                if !csp_script_hashes.is_empty() {
-                    for hash in csp_script_hashes {
-                        query.push(("script_csp", hash));
-                    }
-                }
-            }
-
-            let template_bytes = fs_err::read(bin_path)?;
+            let (query, template_bytes) =
+                get_template_bin_and_csp(proj_path, &config, &template_config)?;
 
             tracing::info!(
                 "uploading template '{}' to {} with idx {}...",
-                template.name,
+                template_config.name,
                 config.domain,
-                template.idx
+                template_config.idx
             );
             api_client
                 .client
@@ -211,4 +131,85 @@ pub async fn upload_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> 
     }
 
     Ok(())
+}
+
+fn get_template_bin_and_csp(
+    proj_path: &str,
+    config: &OrdinaryConfig,
+    template_config: &&TemplateConfig,
+) -> anyhow::Result<(Vec<(String, String)>, Vec<u8>)> {
+    let (bin_path, style_path, script_path) = match template_config.ffi.version {
+        TemplateFfiVersion::V1 => {
+            let bin_path = Path::new(proj_path)
+                .join(".ordinary/gen/server")
+                .join(&template_config.name)
+                .join("target/wasm32-wasip1/release/template.wasm");
+
+            let hash_path = Path::new(proj_path)
+                .join(".ordinary")
+                .join("gen")
+                .join("hashes")
+                .join(&template_config.name);
+
+            let style_path = hash_path.join("style-src.json");
+            let script_path = hash_path.join("script-src.json");
+
+            (bin_path, style_path, script_path)
+        }
+        TemplateFfiVersion::V2 => {
+            let build_dir = if let Some(reference) = &template_config.r#ref {
+                let Some(reference_dir) = Path::new(reference).parent() else {
+                    bail!("no parent dir for reference on template '{reference}'");
+                };
+                reference_dir
+            } else {
+                Path::new(proj_path)
+            };
+
+            let ordinary_dir = build_dir.join(".ordinary");
+            let template_dir = ordinary_dir.join(&template_config.name);
+
+            let bin_path = build_dir.join(
+                template_config
+                    .bin
+                    .as_ref()
+                    .expect("missing 'bin' path. cannot upload"),
+            );
+
+            let style_path = template_dir.join("style-src.json");
+            let script_path = template_dir.join("script-src.json");
+
+            (bin_path, style_path, script_path)
+        }
+    };
+
+    let mut query = vec![
+        ("d".to_string(), config.domain.clone()),
+        ("i".to_string(), template_config.idx.to_string()),
+    ];
+
+    if style_path.exists() {
+        let csp_style_hashes: Vec<String> =
+            simd_json::from_slice(fs_err::read(style_path)?.as_mut_slice())?;
+
+        if !csp_style_hashes.is_empty() {
+            for hash in csp_style_hashes {
+                query.push(("style_csp".to_string(), hash));
+            }
+        }
+    }
+
+    if script_path.exists() {
+        let csp_script_hashes: Vec<String> =
+            simd_json::from_slice(fs_err::read(script_path)?.as_mut_slice())?;
+
+        if !csp_script_hashes.is_empty() {
+            for hash in csp_script_hashes {
+                query.push(("script_csp".to_string(), hash));
+            }
+        }
+    }
+
+    let template_bytes = fs_err::read(bin_path)?;
+    Ok((query, template_bytes))
 }
