@@ -9,7 +9,7 @@
     [
       "sh",
       "-c",
-      "cargo build --target wasm32-wasip2 --release --manifest-path .ordinary/bindgen/Cargo.toml"
+      "cargo build --target wasm32-wasip2 --release --manifest-path .ordinary/test/bindgen/Cargo.toml"
     ],
     [
       "sh",
@@ -21,12 +21,12 @@
       "plug",
       "component/target/wasm32-wasip2/release/component.wasm",
       "--plug",
-      ".ordinary/bindgen/target/wasm32-wasip2/release/bindgen.wasm",
+      ".ordinary/test/bindgen/target/wasm32-wasip2/release/bindgen.wasm",
       "-o",
-      ".ordinary/component.wasm"
+      ".ordinary/test/component.wasm"
     ]
   ],
-  "bin": ".ordinary/component.wasm",
+  "bin": ".ordinary/test/component.wasm",
   "idx": 0,
   "name": "test",
   "mime": "application/json",
