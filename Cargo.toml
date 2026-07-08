@@ -29,6 +29,7 @@ rust-version = "1.96.0"
 
 ## tools
 ordinary-test-utils = { path = "core/tools/test-utils", version = "0.10.0" }
+ordinary-build-utils = { path = "core/tools/build-utils", version = "0.10.0" }
 ordinary-build = { path = "core/tools/build", version = "0.10.0" }
 ordinary-doctor = { path = "core/tools/doctor", version = "0.10.0" }
 ordinary-download = { path = "core/tools/download", version = "0.10.0" }
@@ -62,7 +63,7 @@ ordinaryd = { path = "core/apps/daemon", version = "0.10.0" }
 # external
 base64 = "0.22.1"
 blake2 = "0.10.6"
-bytes = { version = "1.12.0", features = ["serde"] }
+bytes = { version = "1.12.1", features = ["serde"] }
 bytesize = "2.4.2"
 chacha20poly1305 = "0.11.0"
 saferlmdb = "0.9.35"
@@ -153,8 +154,8 @@ swc_html_minifier = "57.0.0"
 swc_html_parser = "23.0.0"
 swc_common = "23.0.2"
 swc_html_codegen = "24.0.0"
-swc_ecma_minifier = "57.0.0"
-swc = "70.0.0"
+swc_ecma_minifier = "57.0.1"
+swc = "71.0.0"
 swc_html_ast = "23.0.0"
 lightningcss = "1.0.0-alpha.71"
 anyhow = "1.0.103"

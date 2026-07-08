@@ -34,28 +34,28 @@ pub async fn upload(
         )
         .await?;
 
-        if let Some(template) = templates.iter().find(|t| t.name == template_name) {
+        if let Some(template_config) = templates.iter().find(|t| t.name == template_name) {
             let access_token = api_client
                 .get_access(None, Some(correlation_id.clone()))
                 .await?;
 
             let bin_path = Path::new(proj_path)
                 .join(".ordinary/gen/server")
-                .join(&template.name)
+                .join(&template_config.name)
                 .join("target/wasm32-wasip1/release/template.wasm");
 
             let hash_path = Path::new(proj_path)
                 .join(".ordinary")
                 .join("gen")
                 .join("hashes")
-                .join(&template.name);
+                .join(&template_config.name);
 
             let style_path = hash_path.join("style-src.json");
             let script_path = hash_path.join("script-src.json");
 
             let mut query = vec![
                 ("d", config.domain.clone()),
-                ("i", template.idx.to_string()),
+                ("i", template_config.idx.to_string()),
             ];
 
             if style_path.exists() {
@@ -84,9 +84,9 @@ pub async fn upload(
 
             tracing::info!(
                 "uploading template '{}' to {} with idx {}...",
-                template.name,
+                template_config.name,
                 config.domain,
-                template.idx
+                template_config.idx
             );
             api_client
                 .client
@@ -103,7 +103,7 @@ pub async fn upload(
                 .await?
                 .bytes()
                 .await?;
-            tracing::info!("successfully uploaded template '{}'.", template.name);
+            tracing::info!("successfully uploaded template '{}'.", template_config.name);
         }
     } else {
         tracing::warn!("no \"templates\" field in ordinary.json");

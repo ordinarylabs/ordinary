@@ -164,17 +164,17 @@ impl Utils {
             }
             Self::Html { html } => match html {
                 Html::Minify { path, in_place } => {
-                    minify(path, *in_place, ordinary_build::html::minify)?;
+                    minify(path, *in_place, ordinary_build_utils::html::minify)?;
                 }
             },
             Self::Css { css } => match css {
                 Css::Minify { path, in_place } => {
-                    minify(path, *in_place, ordinary_build::css::minify)?;
+                    minify(path, *in_place, ordinary_build_utils::css::minify)?;
                 }
             },
             Self::Js { js } => match js {
                 Js::Minify { path, in_place } => {
-                    minify(path, *in_place, ordinary_build::js::minify)?;
+                    minify(path, *in_place, ordinary_build_utils::js::minify)?;
                 }
             },
             Self::Markdown { markdown } => match markdown {

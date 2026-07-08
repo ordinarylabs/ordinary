@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
+use fs_err::create_dir_all;
 use sha2::{Digest, Sha256};
 use std::fmt::{Display, Formatter};
+use std::path::Path;
 use swc_common::{FileName, FilePathMapping, SourceMap};
 use swc_html_ast::Child;
 use swc_html_parser::parse_file_as_document;
@@ -36,7 +38,8 @@ impl CspValues {
         }
     }
 
-    pub(crate) fn has_any(&self) -> bool {
+    #[must_use]
+    pub fn has_any(&self) -> bool {
         if self.script_src_inline_hashes.is_empty() {
             !self.style_src_inline_hashes.is_empty()
         } else {
@@ -84,7 +87,7 @@ impl Display for CspValues {
 }
 
 #[allow(clippy::similar_names)]
-pub(crate) fn walk_document(children: Vec<Child>, hashes: &mut CspValues) {
+pub fn walk_document(children: Vec<Child>, hashes: &mut CspValues) {
     for child in children {
         if let Some(element) = child.element() {
             if element.tag_name == "script" {
@@ -137,4 +140,47 @@ pub fn for_html(html: &str, include_self: bool, has_wasm: bool) -> String {
     }
 
     format!("{csp_values}")
+}
+
+pub fn save_inline_hashes(template_string: String, dir: &Path, name: &str) -> CspValues {
+    let new_dir_path = dir.join(name);
+    if let Err(err) = create_dir_all(&new_dir_path) {
+        tracing::error!(%err, "failed to create dir");
+    }
+
+    swc_common::GLOBALS.set(&swc_common::Globals::new(), || {
+        let cm = SourceMap::new(FilePathMapping::empty());
+        let fm = cm.new_source_file(FileName::Anon.into(), template_string);
+
+        let mut errors = Vec::new();
+        let mut csp_values = CspValues::default();
+
+        if let Ok(document) = parse_file_as_document(&fm, ParserConfig::default(), &mut errors) {
+            walk_document(document.children.clone(), &mut csp_values);
+
+            if let Ok(script_src_json) = serde_json::to_string(&csp_values.script_src_inline_hashes)
+                && let Err(err) = fs_err::write(
+                    new_dir_path.join("script-src.json"),
+                    script_src_json.as_bytes(),
+                )
+            {
+                tracing::error!(%err, "failed to write file");
+            }
+
+            if let Ok(style_src_json) = serde_json::to_string(&csp_values.style_src_inline_hashes)
+                && let Err(err) = fs_err::write(
+                    new_dir_path.join("style-src.json"),
+                    style_src_json.as_bytes(),
+                )
+            {
+                tracing::error!(%err, "failed to write file");
+            }
+        }
+
+        for err in errors {
+            tracing::debug!(?err);
+        }
+
+        csp_values
+    })
 }

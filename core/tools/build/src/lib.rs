@@ -6,7 +6,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-pub use csp::for_html;
+pub use ordinary_build_utils::csp::for_html;
 
 use anyhow::bail;
 use fs_err::{DirEntry, File, create_dir_all};
@@ -30,26 +30,17 @@ impl Display for PercentageDisplay {
     }
 }
 
-pub mod css;
-pub mod html;
-pub mod js;
-
 mod compile;
-pub mod csp;
 mod generate;
 
 use crate::compile::template::v1::CompileResult;
-use crate::csp::{CspValues, walk_document};
 use crate::generate::action;
+use ordinary_build_utils::csp::save_inline_hashes;
+use ordinary_build_utils::{css, html, js};
 use ordinary_config::{
-    ActionFfiSerialization, ActionFfiVersion, ActionLang, BindgenLang, OrdinaryConfig,
-    TemplateConfig, TemplateFfiVersion,
+    ActionFfiSerialization, ActionFfiVersion, ActionLang, OrdinaryConfig, TemplateFfiVersion,
 };
 use parking_lot::Mutex;
-use swc_common::SourceFile;
-use swc_html_parser::error::Error;
-use swc_html_parser::parse_file_as_document;
-use swc_html_parser::parser::ParserConfig;
 use tracing::instrument;
 
 const BASE_CLIENT: &str = include_str!(concat!(
@@ -411,81 +402,13 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                     }
                 }
                 TemplateFfiVersion::V2 => {
-                    if let Some(reference) = &template_config.r#ref {
-                        let Some(reference_dir) = Path::new(reference).parent() else {
-                            bail!("no parent dir for reference on template '{reference}'");
-                        };
-
-                        let mut json_bytes = fs_err::read(reference)?;
-                        let template_config: TemplateConfig =
-                            simd_json::from_slice(json_bytes.as_mut_slice())?;
-
-                        if let Some(bindgen_lang) = &template_config.bindgen {
-                            match bindgen_lang {
-                                BindgenLang::Rust => {
-                                    tracing::info!(
-                                        "running Rust bindgen in {}",
-                                        reference_dir.display()
-                                    );
-
-                                    let ordinary_dir = reference_dir.join(".ordinary");
-                                    create_dir_all(&ordinary_dir)?;
-
-                                    let bindgen_dir = ordinary_dir.join("bindgen");
-                                    create_dir_all(&bindgen_dir)?;
-
-                                    let (bindgen_rs, bindgen_wit) =
-                                        ordinary_template::build::v2::bindgen(
-                                            &template_config,
-                                            &content_map,
-                                            &model_map,
-                                            config.globals.as_ref(),
-                                            &None,
-                                            &None,
-                                        )?;
-
-                                    fs_err::write(
-                                        bindgen_dir.join("bindgen.rs"),
-                                        bindgen_rs.as_bytes(),
-                                    )?;
-                                    fs_err::write(
-                                        bindgen_dir.join("Cargo.toml"),
-                                        ordinary_template::build::v2::BINDGEN_CARGO_TOML.as_bytes(),
-                                    )?;
-
-                                    fs_err::write(
-                                        ordinary_dir.join("bindgen.wit"),
-                                        bindgen_wit.as_bytes(),
-                                    )?;
-                                    fs_err::write(
-                                        ordinary_dir.join("host.wit"),
-                                        ordinary_template::build::v2::HOST_WIT.as_bytes(),
-                                    )?;
-                                }
-                            }
-                        }
-
-                        if let Some(script) = &template_config.setup {
-                            OrdinaryConfig::exec_script(
-                                reference_dir,
-                                &None,
-                                "compile",
-                                "build",
-                                script,
-                            )?;
-                        }
-                    } else {
-                        //
-                        if let Some(script) = &template_config.setup {
-                            OrdinaryConfig::exec_script(
-                                &project_dir,
-                                &None,
-                                "compile",
-                                "build",
-                                script,
-                            )?;
-                        }
-                    }
+                    ordinary_template::build::v2::build(
+                        template_config,
+                        &project_dir,
+                        config.globals.as_ref(),
+                        &content_map,
+                        &model_map,
+                    )?;
                 }
             }
         }
@@ -848,44 +771,6 @@ extensions = ["js", "json"]
     set_current_dir(start_dir)?;
 
     Ok(())
-}
-
-fn save_inline_hashes(
-    errors: &mut Vec<Error>,
-    fm: &Arc<SourceFile>,
-    dir: &Path,
-    name: &str,
-) -> CspValues {
-    let new_dir_path = dir.join(name);
-    if let Err(err) = create_dir_all(&new_dir_path) {
-        tracing::error!(%err, "failed to create dir");
-    }
-
-    let mut csp_values = CspValues::default();
-
-    if let Ok(document) = parse_file_as_document(fm, ParserConfig::default(), errors) {
-        walk_document(document.children.clone(), &mut csp_values);
-
-        if let Ok(script_src_json) = serde_json::to_string(&csp_values.script_src_inline_hashes)
-            && let Err(err) = fs_err::write(
-                new_dir_path.join("script-src.json"),
-                script_src_json.as_bytes(),
-            )
-        {
-            tracing::error!(%err, "failed to write file");
-        }
-
-        if let Ok(style_src_json) = serde_json::to_string(&csp_values.style_src_inline_hashes)
-            && let Err(err) = fs_err::write(
-                new_dir_path.join("style-src.json"),
-                style_src_json.as_bytes(),
-            )
-        {
-            tracing::error!(%err, "failed to write file");
-        }
-    }
-
-    csp_values
 }
 
 #[allow(clippy::type_complexity)]

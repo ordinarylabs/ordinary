@@ -25,7 +25,9 @@ categories = [
 ]
 
 [features]
-default = []
+default = ["mimalloc"]
+jemalloc = ["dep:tikv-jemallocator"]
+mimalloc = ["dep:mimalloc"]
 docs = ["dep:clap-markdown", "dep:clap_mangen"]
 
 [dependencies]
@@ -35,10 +37,14 @@ ordinary-download.workspace = true
 ordinary-modify.workspace = true
 ordinary-monitor.workspace = true
 ordinary-build.workspace = true
+ordinary-build-utils.workspace = true
 ordinary-api = { path = "../../servers/api", default-features = false, features = [
     "client",
 ], version = "0.10.0" }
 ordinary-config.workspace = true
+
+mimalloc = { workspace = true, optional = true }
+tikv-jemallocator = { workspace = true, optional = true }
 
 clio.workspace = true
 clap.workspace = true
@@ -65,6 +71,10 @@ pulldown-cmark.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.zip"

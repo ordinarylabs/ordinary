@@ -228,6 +228,10 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
         ("ordinary_modify", &log_level_str),      // modify
         ("ordinary_types", &log_level_str),       // types
         ("ordinary_build", &log_level_str),       // build
+        ("ordinary_build_utils", &log_level_str), // build_utils
+        ("ordinary_test_utils", &log_level_str),  // test_utils
+        ("ordinary_builtins", &log_level_str),    // builtins
+        ("ordinary_assets", &log_level_str),      // assets
         ("ordinary_doctor", &log_level_str),      // doctor
         ("ordinary_studio", &log_level_str),      // studio
         ("ordinary_utils", &log_level_str),       // utils

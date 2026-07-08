@@ -21,7 +21,7 @@ categories = ["wasm", "web-programming", "template-engine"]
 default = ["new", "build", "router", "runtime"]
 
 new = []
-build = ["dep:askama", "dep:heck"]
+build = ["dep:askama", "dep:heck", "dep:ordinary-build-utils", "dep:fs-err"]
 router = ["runtime"]
 runtime = []
 
@@ -53,6 +53,8 @@ serde_json.workspace = true
 # build
 askama = { workspace = true, optional = true }
 heck = { workspace = true, optional = true }
+ordinary-build-utils = { workspace = true, optional = true }
+fs-err = { workspace = true, optional = true }
 
 [dev-dependencies]
 ordinary-test-utils.workspace = true

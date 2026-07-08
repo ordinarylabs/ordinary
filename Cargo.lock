@@ -1040,9 +1040,9 @@ checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
 
 [[package]]
 name = "bytes"
-version = "1.12.0"
+version = "1.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ae3f5d315924270530207e2a68396c3cc547f6dca3fbdca317cfb1a51edb593"
+checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 dependencies = [
  "serde",
 ]
@@ -4635,9 +4635,9 @@ dependencies = [
 
 [[package]]
 name = "memchr"
-version = "2.8.2"
+version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88904434abc2901f197fe8cc55f0445e7ded921dba5911dad2e2b39b48e663c4"
+checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "memfd"
@@ -5310,8 +5310,10 @@ dependencies = [
  "comfy-table",
  "dotenv",
  "fs-err",
+ "mimalloc",
  "ordinary-api",
  "ordinary-build",
+ "ordinary-build-utils",
  "ordinary-config",
  "ordinary-doctor",
  "ordinary-download",
@@ -5321,6 +5323,7 @@ dependencies = [
  "pulldown-cmark",
  "qrcodegen",
  "serde_json",
+ "tikv-jemallocator",
  "time",
  "tokio",
  "tokio-rustls",
@@ -5504,19 +5507,32 @@ name = "ordinary-build"
 version = "0.10.0"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
  "bytesize",
  "fs-err",
  "hashbrown 0.17.1",
  "heck 0.5.0",
- "lightningcss",
+ "ordinary-build-utils",
  "ordinary-config",
  "ordinary-template",
  "ordinary-types",
  "parking_lot",
+ "simd-json",
+ "swc_common",
+ "swc_html_parser",
+ "tracing",
+ "wasm-bindgen-cli",
+]
+
+[[package]]
+name = "ordinary-build-utils"
+version = "0.10.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "fs-err",
+ "lightningcss",
  "serde_json",
  "sha2 0.11.0",
- "simd-json",
  "swc",
  "swc_common",
  "swc_ecma_minifier",
@@ -5525,7 +5541,6 @@ dependencies = [
  "swc_html_minifier",
  "swc_html_parser",
  "tracing",
- "wasm-bindgen-cli",
 ]
 
 [[package]]
@@ -5533,7 +5548,7 @@ name = "ordinary-builtins"
 version = "0.10.0"
 dependencies = [
  "askama",
- "ordinary-build",
+ "ordinary-build-utils",
  "wasm-bindgen-cli",
 ]
 
@@ -5722,6 +5737,7 @@ dependencies = [
  "heck 0.5.0",
  "http",
  "ordinary-auth",
+ "ordinary-build-utils",
  "ordinary-config",
  "ordinary-storage",
  "ordinary-test-utils",
@@ -6235,9 +6251,9 @@ dependencies = [
 
 [[package]]
 name = "poly1305"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a00baa632505d05512f48a963e16051c54fda9a95cc9acea1a4e3c90991c4a2e"
+checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
 dependencies = [
  "cpufeatures 0.3.0",
  "universal-hash",
@@ -6977,9 +6993,9 @@ dependencies = [
 
 [[package]]
 name = "rust-embed"
-version = "8.11.0"
+version = "8.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "04113cb9355a377d83f06ef1f0a45b8ab8cd7d8b1288160717d66df5c7988d27"
+checksum = "e9e7760e252aaba7b09f4be00e36476cf585bdb68a53552ac954cdf504ab4bc9"
 dependencies = [
  "rust-embed-impl",
  "rust-embed-utils",
@@ -6988,10 +7004,11 @@ dependencies = [
 
 [[package]]
 name = "rust-embed-impl"
-version = "8.11.0"
+version = "8.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "da0902e4c7c8e997159ab384e6d0fc91c221375f6894346ae107f47dd0f3ccaa"
+checksum = "3bcfc4d6f53af43755f7a723e4b6b8794fcce052a178dd8c6c1dadc5f5343097"
 dependencies = [
+ "mime_guess",
  "proc-macro2",
  "quote",
  "rust-embed-utils",
@@ -7001,11 +7018,11 @@ dependencies = [
 
 [[package]]
 name = "rust-embed-utils"
-version = "8.11.0"
+version = "8.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5bcdef0be6fe7f6fa333b1073c949729274b05f123a0ad7efcb8efd878e5c3b1"
+checksum = "42ffa149f6aa81b58a5b3011d01a857c4ed12c7a732d2c51947a4c7c692185f0"
 dependencies = [
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "walkdir",
 ]
 
@@ -7021,9 +7038,9 @@ dependencies = [
 
 [[package]]
 name = "rustc-demangle"
-version = "0.1.27"
+version = "0.1.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b50b8869d9fc858ce7266cce0194bd74df58b9d0e3f6df3a9fc8eb470d95c09d"
+checksum = "b74b56ffa8bb2830709a538c2cbcae9aa062db0d2a42563bfb09bdaae44020eb"
 
 [[package]]
 name = "rustc-hash"
@@ -7970,9 +7987,9 @@ checksum = "171758edb47aa306a78dfa4ab9aeb5167405bd4e3dc2b64e88f6a84bbe98bd63"
 
 [[package]]
 name = "swc"
-version = "70.0.0"
+version = "71.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a5d74164468c1bc8cc1ab46df40d9575396fbb94a8c39ee67ed2afad37b6485"
+checksum = "2f8a080d5ca03104a8beecb901ee7e1bfe3e511e4960acf8667664d45f973f7e"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -8517,9 +8534,9 @@ dependencies = [
 
 [[package]]
 name = "swc_ecma_minifier"
-version = "57.0.0"
+version = "57.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3e36813c68afd2fa6b921387e6e26327f6ce86063daff2014fd0edd6d52fbb4"
+checksum = "d3fe5390a3c4891658f8a76a19e4af1c797b559c28414e2da9f95b3429c6f71c"
 dependencies = [
  "arrayvec",
  "bitflags 2.13.0",
@@ -8572,9 +8589,9 @@ dependencies = [
 
 [[package]]
 name = "swc_ecma_preset_env"
-version = "58.0.0"
+version = "59.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7e28e11f6efa306ba0843c281815d81fc0a7c3a7a073e3c76dc4be2080e6451"
+checksum = "952e8170a41290d82e440ee893b6f486f51f9cad4781df49b94dc20de0947bfe"
 dependencies = [
  "anyhow",
  "foldhash 0.1.5",
@@ -8664,9 +8681,9 @@ dependencies = [
 
 [[package]]
 name = "swc_ecma_transforms"
-version = "57.0.0"
+version = "58.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8582ac0454abff7b50350341eb082d18abd048f60538946ee050f5a4c267bc30"
+checksum = "3d7f5d48ae85e24af2a95f57864b5ade0abc78dfbdfa6ee8cb115c727fe26960"
 dependencies = [
  "par-core",
  "swc_common",
@@ -8758,9 +8775,9 @@ dependencies = [
 
 [[package]]
 name = "swc_ecma_transforms_module"
-version = "50.0.0"
+version = "51.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56ef805d03fee6bd5c600128da304d7c4c32701c4faba6375970ef8105d4e2b2"
+checksum = "970cf9c87f2e42bf9726af04765a312104273c0eef04fc562974484d09f3c8e0"
 dependencies = [
  "Inflector",
  "anyhow",

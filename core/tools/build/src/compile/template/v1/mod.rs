@@ -2,9 +2,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{BASE_SERVER_TOML, PercentageDisplay, generate, html, save_inline_hashes};
+use crate::{BASE_SERVER_TOML, PercentageDisplay, generate, save_inline_hashes};
 use anyhow::bail;
 use fs_err::{File, create_dir_all};
+use ordinary_build_utils::html;
 use ordinary_config::{
     ContentDefinition, ModelConfig, OrdinaryConfig, TemplateConfig, TemplateFfiSerialization,
 };
@@ -13,7 +14,6 @@ use std::env::set_current_dir;
 use std::io::Write;
 use std::path::Path;
 use std::process::Command;
-use swc_common::{FileName, FilePathMapping, SourceMap};
 
 pub enum CompileResult {
     Continue,
@@ -56,14 +56,11 @@ pub fn run(
             {
                 let html_string = html::minify(&template_string)?;
 
-                let csp_hashes = swc_common::GLOBALS.set(&swc_common::Globals::new(), || {
-                    let mut errors = Vec::new();
-
-                    let cm = SourceMap::new(FilePathMapping::empty());
-                    let fm = cm.new_source_file(FileName::Anon.into(), html_string.clone());
-
-                    save_inline_hashes(&mut errors, &fm, hashes_dir_path, &template_config.name)
-                });
+                let csp_hashes = save_inline_hashes(
+                    template_string.clone(),
+                    hashes_dir_path,
+                    &template_config.name,
+                );
 
                 (
                     html_string.as_bytes().to_vec(),
@@ -76,13 +73,11 @@ pub fn run(
         } else if template_config.mime == "text/html"
             || template_config.mime == "text/html; charset=utf-8"
         {
-            let cm = SourceMap::new(FilePathMapping::empty());
-            let fm = cm.new_source_file(FileName::Anon.into(), template_string.clone());
-
-            let mut errors = Vec::new();
-
-            let csp_hashes =
-                save_inline_hashes(&mut errors, &fm, hashes_dir_path, &template_config.name);
+            let csp_hashes = save_inline_hashes(
+                template_string.clone(),
+                hashes_dir_path,
+                &template_config.name,
+            );
 
             (
                 template_string.as_bytes().to_vec(),

@@ -104,9 +104,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ] {
             let html_path = api_src_dir.join(html_file);
             let html_string = read_to_string(&html_path)?;
-            let minified = ordinary_build::html::minify(&html_string)?;
+            let minified = ordinary_build_utils::html::minify(&html_string)?;
 
-            let csp_hashes = ordinary_build::csp::for_html(&minified, true, true);
+            let csp_hashes = ordinary_build_utils::csp::for_html(&minified, true, true);
             let csp = if csp_hashes.is_empty() {
                 "default-src 'self'; upgrade-insecure-requests; report-to csp".to_string()
             } else {
@@ -121,7 +121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let api_css_path = api_src_dir.join("styles.css");
         let api_css_string = read_to_string(api_css_path)?;
-        let minified_css = ordinary_build::css::minify(&api_css_string)?;
+        let minified_css = ordinary_build_utils::css::minify(&api_css_string)?;
         fs::write(api_dest_dir.join("styles.css"), minified_css)?;
 
         fs::copy(
