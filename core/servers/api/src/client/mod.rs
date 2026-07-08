@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 use tracing::instrument;
 
 use crate::{ApiInfo, PortsResponse};
-use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
+use ed25519_dalek::{Signer, SigningKey};
 use ordinary_monitor::LogFileMetadata;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -558,7 +558,7 @@ impl<'a> OrdinaryApiClient<'a> {
 
         token.put_u64(client_exp);
 
-        let mut signing_key = if let Some(sk) = signing_key {
+        let signing_key = if let Some(sk) = signing_key {
             sk
         } else {
             let signing_key_bytes: [u8; 32] =

@@ -4,7 +4,7 @@
 
 use axum::Json;
 use ordinary_app::server::OrdinaryAppServer;
-use ordinary_auth::{Auth, OsRng};
+use ordinary_auth::Auth;
 use ordinary_config::{OrdinaryConfig, RuntimeMode};
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
@@ -35,7 +35,7 @@ use crate::server::ops::{
 };
 use crate::server::{Server, WrappedOrdinaryAppServer, WrappedOrdinaryProxyServer};
 use anyhow::{anyhow, bail};
-use getrandom::SysRng;
+use getrandom::{SysRng, rand_core::UnwrapErr};
 use hashbrown::HashMap;
 use ordinary_action::PrivilegedComponents;
 use ordinary_monitor::{LOG_FILE_FORMAT, LogFileMetadata, LogLine};
@@ -329,7 +329,8 @@ pub async fn deploy(
 
                 let cnames = app.config.cnames.clone();
 
-                let static_secret = StaticSecret::random_from_rng(OsRng);
+                let mut rng = UnwrapErr(SysRng);
+                let static_secret = StaticSecret::random_from_rng(&mut rng);
                 let public_key = PublicKey::from(&static_secret);
 
                 let app = Arc::new(WrappedOrdinaryAppServer {
@@ -673,7 +674,8 @@ pub async fn restart(
 
                     let cnames = app.config.cnames.clone();
 
-                    let static_secret = StaticSecret::random_from_rng(OsRng);
+                    let mut rng = UnwrapErr(SysRng);
+                    let static_secret = StaticSecret::random_from_rng(&mut rng);
                     let public_key = PublicKey::from(&static_secret);
 
                     let app = Arc::new(WrappedOrdinaryAppServer {

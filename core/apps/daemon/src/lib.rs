@@ -467,7 +467,7 @@ pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()
             project,
             domain_override,
         } => {
-            cmds::app::run(
+            Box::pin(cmds::app::run(
                 project,
                 domain_override,
                 &cli.global_args.data_dir,
@@ -480,7 +480,7 @@ pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()
                 app_api.redirect_port,
                 &app_api.provision,
                 app_api.danger_dns_no_verify,
-            )
+            ))
             .await?;
         }
         Commands::Init {

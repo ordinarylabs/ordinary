@@ -15,8 +15,9 @@ use axum::http::{StatusCode, Uri};
 use axum::response::IntoResponse;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{BufMut, BytesMut};
+use getrandom::{SysRng, rand_core::UnwrapErr};
 use hyper::HeaderMap;
-use ordinary_auth::{AuthClient, OsRng};
+use ordinary_auth::AuthClient;
 use ordinary_config::ClientPasswordHash;
 use ordinary_template::TemplateResult;
 use ordinary_utils::{get_bearer_token_as_bytes, get_host};
@@ -418,8 +419,9 @@ pub async fn hash_only(
                                                     use aes_gcm::aead::KeyInit;
 
                                                     let public_key = PublicKey::from(public_key);
+                                                    let mut rng = UnwrapErr(SysRng);
                                                     let ephemeral_secret =
-                                                        EphemeralSecret::random_from_rng(OsRng);
+                                                        EphemeralSecret::random_from_rng(&mut rng);
                                                     let ephemeral_public_key =
                                                         PublicKey::from(&ephemeral_secret);
 

@@ -939,11 +939,13 @@ pub fn run() {
             };
 
             rt.block_on(async {
-                if let Err(err) = ordinaryd::run(&ordinaryd_init_args, logger.clone()).await {
+                if let Err(err) =
+                    Box::pin(ordinaryd::run(&ordinaryd_init_args, logger.clone())).await
+                {
                     tracing::error!(%err, "ordinaryd");
                 }
 
-                if let Err(err) = ordinaryd::run(&ordinaryd_api_args, logger).await {
+                if let Err(err) = Box::pin(ordinaryd::run(&ordinaryd_api_args, logger)).await {
                     tracing::error!(%err, "ordinaryd");
                 }
             });

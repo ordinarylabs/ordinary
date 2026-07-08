@@ -149,7 +149,7 @@ pub fn verify_client_signature(token: &[u8], public_key: &[u8; 32]) -> anyhow::R
 mod test {
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
-    use ed25519_rand::rngs::OsRng;
+    use getrandom::{SysRng, rand_core::UnwrapErr};
 
     const HMAC_KEY: [u8; 32] = [0u8; 32];
 
@@ -165,7 +165,8 @@ mod test {
 
     #[test]
     fn signed() -> anyhow::Result<()> {
-        let signing_key: SigningKey = SigningKey::generate(&mut OsRng);
+        let mut rng = UnwrapErr(SysRng);
+        let signing_key: SigningKey = SigningKey::generate(&mut rng);
         let verifying_key = signing_key.verifying_key();
 
         let mut token: BytesMut = generate_hmac(b"test", 60 * 60 * 24, &HMAC_KEY)?.into();

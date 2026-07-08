@@ -90,7 +90,7 @@ tracing = { version = "0.1.44", features = ["valuable"] }
 tracing-subscriber = { version = "0.3.23", features = ["smallvec", "env-filter", "parking_lot", "json", "valuable", "time"] }
 valuable_crate = { package = "valuable", version = "0.1.0", default-features = false }
 valuable-serde = { version = "0.1.1", default-features = false }
-ed25519-dalek = { version = "2.2.0", features = ["rand_core"] }
+ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
 qrcodegen = "1.8.0"
 axum = { version = "0.8.9", features = ["macros", "ws", "http2"] }
 axum-extra = { version = "0.12.6", features = ["cookie", "query"] }
@@ -124,7 +124,7 @@ clap_complete = { version = "4.6.7", features = ["unstable-dynamic"] }
 clap_mangen = "0.3.0"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 zstd = "0.13.3"
-x25519-dalek = { version = "2.0.1", features = ["static_secrets", "getrandom"] }
+x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
 tokio-rustls = { version = "0.26.4", default-features = false, features = ["tls12", "ring"] }
 rustls-acme = { version = "0.15.3", default-features = false, features = ["tls12", "webpki-roots", "ring"] }
 tantivy = "0.26.1"
@@ -177,7 +177,7 @@ reqwest = { version = "0.13.4", default-features = false, features = [
     "stream",
     "hickory-dns"
 ] }
-rgp = { version = "0.6.0", default-features = false }
+rgp = { version = "0.6.1", default-features = false }
 rayon = "1.12.0"
 ref-cast = "1.0.25"
 regex = "1.12.4"

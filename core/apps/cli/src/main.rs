@@ -86,7 +86,7 @@ async fn main() -> anyhow::Result<()> {
             };
 
             let logger = ordinaryd::setup(&cli)?;
-            ordinaryd::run(&cli, logger).await?;
+            Box::pin(ordinaryd::run(&cli, logger)).await?;
         } else {
             setup(&cli)?;
             run(&cli).await?;

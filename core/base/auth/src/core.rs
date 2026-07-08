@@ -12,8 +12,8 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, Generate},
 };
-use ed25519_rand::rngs::OsRng;
 use flexbuffers::VectorReader;
+use opaque_rand::rngs::OsRng;
 use ordinary_config::{
     AccessTokenConfig, AuthConfig, ClientPasswordHash, InviteConfig, InviteMode, MfaConfig,
     PasswordConfig, PasswordProtocol, RefreshTokenConfig, TotpAlgorithm, TotpConfig,
@@ -373,6 +373,7 @@ impl Auth {
         existing_account: Option<&str>,
     ) -> anyhow::Result<(Bytes, Vec<u8>, Option<Bytes>)> {
         use chacha20poly1305::aead::KeyInit;
+        use getrandom::{SysRng, rand_core::UnwrapErr};
 
         if payload.len() < Self::MIN_REGISTRATION_FINISH_LEN {
             bail!("payload too small");
@@ -543,7 +544,9 @@ impl Auth {
 
         if existing_account.is_none() {
             let public_key = PublicKey::from(public_key);
-            let ephemeral_secret = EphemeralSecret::random_from_rng(OsRng);
+
+            let mut rng = UnwrapErr(SysRng);
+            let ephemeral_secret = EphemeralSecret::random_from_rng(&mut rng);
             let ephemeral_public_key = PublicKey::from(&ephemeral_secret);
 
             let shared_secret = ephemeral_secret.diffie_hellman(&public_key);

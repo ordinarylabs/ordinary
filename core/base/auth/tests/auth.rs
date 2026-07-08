@@ -9,9 +9,11 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use getrandom::{SysRng, rand_core::UnwrapErr};
+
 use bytes::{BufMut, BytesMut};
-use ed25519_dalek::{SigningKey, ed25519::signature::SignerMut};
-use ordinary_auth::{Auth, AuthClient, OsRng};
+use ed25519_dalek::{Signer, SigningKey};
+use ordinary_auth::{Auth, AuthClient};
 use ordinary_config::{AuthConfig, InviteConfig, InviteMode};
 use ordinary_test_utils::init_tracing_subscriber;
 use saferlmdb::EnvBuilder;
@@ -86,7 +88,8 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let res = auth.login_start(req)?;
 
     // client signing keys
-    let mut signing_key: SigningKey = SigningKey::generate(&mut OsRng);
+    let mut rng = UnwrapErr(SysRng);
+    let signing_key: SigningKey = SigningKey::generate(&mut rng);
     let verifying_key = signing_key.verifying_key();
 
     let mut mfa_input = b"example.com".to_vec();

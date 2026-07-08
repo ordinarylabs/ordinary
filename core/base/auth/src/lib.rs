@@ -31,9 +31,9 @@ pub static SUBDOMAIN_REGEX: std::sync::LazyLock<Regex> = std::sync::LazyLock::ne
 });
 
 use argon2::Argon2;
-pub use ed25519_rand::rngs::OsRng;
 pub use opaque_ke::ServerSetup;
 use opaque_ke::ciphersuite::CipherSuite;
+pub use opaque_rand::rngs::OsRng;
 
 pub(crate) const ZEROED_KEY: [u8; 32] = [0u8; 32];
 pub const EXP_LEN: usize = 8;

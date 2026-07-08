@@ -14,7 +14,6 @@ use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, KeyInit},
 };
-use ed25519_rand::rngs::OsRng;
 #[cfg(feature = "client")]
 use opaque_ke::{ClientLogin, ClientLoginFinishParameters, CredentialResponse};
 #[cfg(feature = "server")]
@@ -22,6 +21,7 @@ use opaque_ke::{
     CredentialFinalization, CredentialRequest, ServerLogin, ServerLoginParameters,
     ServerRegistration, ServerSetup,
 };
+use opaque_rand::rngs::OsRng;
 
 use crate::DefaultCipherSuite;
 

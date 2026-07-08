@@ -50,10 +50,11 @@ x25519-dalek.workspace = true
 totp-rs = { workspace = true, features = ["otpauth"] }
 opaque-ke.workspace = true
 regex.workspace = true
+getrandom.workspace = true
 
 # todo: old versions while we wait for the prefixed names packages to update
 opaque-sha2 = { package = "sha2", version = "0.10.9" }
-ed25519-rand = { package = "rand", version = "0.8" }
+opaque-rand = { package = "rand", version = "0.8" }
 
 # client only
 qrcodegen = { workspace = true, optional = true }
