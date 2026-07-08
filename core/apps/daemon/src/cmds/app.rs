@@ -310,19 +310,41 @@ pub async fn run(
                 }
                 TemplateFfiVersion::V2 => {
                     if let Some(bin) = template_config.bin {
-                        let template_bytes = if let Some(reference) = template_config.r#ref
+                        let (template_bytes, ordinary_dir) = if let Some(reference) =
+                            template_config.r#ref
                             && let Some(ref_dir) = Path::new(&reference).parent()
                         {
-                            std::fs::read(ref_dir.join(bin))?
+                            (std::fs::read(ref_dir.join(bin))?, ref_dir.join(".ordinary"))
                         } else {
-                            std::fs::read(bin)?
+                            (std::fs::read(bin)?, project_path.join(".ordinary"))
+                        };
+
+                        // todo: move to helper
+                        let template_dir = ordinary_dir.join(&template_config.name);
+
+                        let style_path = template_dir.join("style-src.json");
+                        let script_path = template_dir.join("script-src.json");
+
+                        let csp_style_hashes = if style_path.exists() {
+                            let csp_style_hashes: Vec<String> =
+                                serde_json::from_str(&std::fs::read_to_string(style_path)?)?;
+                            Some(csp_style_hashes)
+                        } else {
+                            None
+                        };
+                        let csp_script_hashes = if script_path.exists() {
+                            let csp_script_hashes: Vec<String> =
+                                serde_json::from_str(&std::fs::read_to_string(script_path)?)?;
+                            Some(csp_script_hashes)
+                        } else {
+                            None
                         };
 
                         app.set_template(
                             template_config.idx,
                             template_bytes.as_slice(),
-                            None, // todo: make not none
-                            None, // todo: make not none
+                            csp_style_hashes,
+                            csp_script_hashes,
                             !insecure,
                         )
                         .await?;

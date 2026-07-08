@@ -1,2 +1,2 @@
 [general]
-dirs = [".."]
+dirs = ["../.ordinary/test"]
