@@ -40,7 +40,7 @@ pub async fn upload(
                 .await?;
 
             let (query, template_bytes) =
-                get_template_bin_and_csp(proj_path, &config, &template_config)?;
+                get_template_bin_and_csp(proj_path, &config, template_config)?;
 
             tracing::info!(
                 "uploading template '{}' to {} with idx {}...",
@@ -100,7 +100,7 @@ pub async fn upload_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> 
                 .await?;
 
             let (query, template_bytes) =
-                get_template_bin_and_csp(proj_path, &config, &template_config)?;
+                get_template_bin_and_csp(proj_path, &config, template_config)?;
 
             tracing::info!(
                 "uploading template '{}' to {} with idx {}...",
@@ -133,10 +133,11 @@ pub async fn upload_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> 
     Ok(())
 }
 
+#[allow(clippy::type_complexity)]
 fn get_template_bin_and_csp(
     proj_path: &str,
     config: &OrdinaryConfig,
-    template_config: &&TemplateConfig,
+    template_config: &TemplateConfig,
 ) -> anyhow::Result<(Vec<(String, String)>, Vec<u8>)> {
     let (bin_path, style_path, script_path) = match template_config.ffi.version {
         TemplateFfiVersion::V1 => {
