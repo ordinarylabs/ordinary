@@ -68,12 +68,7 @@ pub async fn get(
 
     let uri = req.uri();
     let headers = req.headers();
-
-    // todo: normalize and join query for refs that are included in config.
-    //
-    // todo: including every permutation of the QueryString would lead to
-    // todo: unnecessary cache duplicates.
-    let path_and_query = req.uri().path();
+    let path = req.uri().path();
 
     async {
         let Some(host) = get_host(headers, uri) else {
@@ -146,12 +141,7 @@ pub async fn get(
                         state
                             .storage
                             .cache
-                            .check(
-                                &CacheRead::Template,
-                                &compression_opts,
-                                template.idx,
-                                path_and_query,
-                            )
+                            .check(&CacheRead::Template, &compression_opts, template.idx, path)
                             .await
                     }
                     .instrument(cache_span.clone())
@@ -180,14 +170,7 @@ pub async fn get(
 
                 {
                     match template
-                        .render(
-                            host.as_str(),
-                            path_and_query.into(),
-                            params.clone(),
-                            None,
-                            None,
-                            &claims,
-                        )
+                        .render(host.as_str(), path, params.clone(), None, None, &claims)
                         .await
                     {
                         Ok(res) => {
@@ -237,7 +220,7 @@ pub async fn get(
                                             cache_compression,
                                             template.idx,
                                             stored_cache,
-                                            path_and_query,
+                                            path,
                                             // todo: pass in `Model` dependency UUIDs
                                             if template.config.content.is_some() {
                                                 vec![CacheDependency::Content]
@@ -280,7 +263,7 @@ pub async fn get(
             match err_template
                 .render(
                     host.as_str(),
-                    "/error".into(),
+                    "/error",
                     params,
                     Some(("no template for this route".into(), 404)),
                     None,
@@ -493,7 +476,7 @@ pub async fn query(
 
             let params = query.map(ToString::to_string);
 
-            match template.query(host.as_str(), path, params, None, None, &claims) {
+            match template.query(host.as_str(), &path, params, None, None, &claims) {
                 Ok((res, additional_fields)) => {
                     let res = match template.serialize_fields(res, additional_fields) {
                         Ok(res) => res,

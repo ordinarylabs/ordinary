@@ -50,7 +50,7 @@ pub async fn test(
     .await?;
 
     let res = template_v1
-        .render("example.com", "test".to_string(), None, None, None, &None)
+        .render("example.com", "test", None, None, None, &None)
         .await?;
 
     assert_eq!(

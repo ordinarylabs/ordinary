@@ -4,7 +4,6 @@ use anyhow::bail;
 use bytes::Bytes;
 use flexbuffers::{VectorBuilder, VectorReader};
 use ordinary_types::Kind;
-use std::collections::BTreeMap;
 use std::str::FromStr;
 use tracing::info_span;
 
@@ -25,6 +24,9 @@ pub fn v1(
             };
 
             let indexed_val: Bytes = match query_kind {
+                QueryKind::Param(..) => {
+                    bail!("param queries are not supported for v1 templates");
+                }
                 QueryKind::Segment(pos, is_wildcard) => {
                     if pos <= &segments.len() {
                         let val = if *is_wildcard {
@@ -182,7 +184,7 @@ pub fn v1(
 pub fn v2(
     template: &OrdinaryTemplate,
     path: &str,
-    params: Option<String>,
+    params: Option<&String>,
     claims: Option<&VectorReader<&[u8]>>,
     vec_content_builder: &mut VectorBuilder,
     vec_model_builder: &mut VectorBuilder,
@@ -191,25 +193,40 @@ pub fn v2(
     let mut has_models = false;
 
     if let Some(queries) = &template.queries {
-        let segments: Vec<&str> = path.split('/').collect();
-
-        let _params_map = match params {
-            Some(_params) => {
-                let params_map: BTreeMap<String, String> = BTreeMap::new();
-                // todo: update params map
-                Some(params_map)
-            }
-            None => None,
-        };
-
         for (query, query_kind, includes) in queries {
             let kind = match query {
                 Query::Model(_, _, kind, _, _) | Query::Content(_, _, kind) => kind,
                 Query::ContentMulti(_) => &Kind::Void,
             };
 
-            let indexed_val: Bytes = match query_kind {
+            let predicate = match query_kind {
+                QueryKind::Param(key) => {
+                    let mut predicate = Bytes::new();
+
+                    if let Some(params) = &params {
+                        let params: Vec<(String, String)> = serde_urlencoded::from_str(params)?;
+
+                        for (k, v) in &params {
+                            if k == key {
+                                predicate = match kind {
+                                    Kind::Uuid => {
+                                        let uuid = uuid::Uuid::from_str(v)?;
+                                        Bytes::copy_from_slice(uuid.as_bytes())
+                                    }
+                                    // todo: handle all kinds
+                                    _ => Bytes::copy_from_slice(v.as_bytes()),
+                                };
+
+                                break;
+                            }
+                        }
+                    }
+
+                    predicate
+                }
                 QueryKind::Segment(pos, is_wildcard) => {
+                    let segments: Vec<&str> = path.split('/').collect();
+
                     if pos <= &segments.len() {
                         let val = if *is_wildcard {
                             let mut out = String::new();
@@ -232,6 +249,7 @@ pub fn v2(
                                 let uuid = uuid::Uuid::from_str(&val)?;
                                 Bytes::copy_from_slice(uuid.as_bytes())
                             }
+                            // todo: handle all kinds
                             _ => Bytes::copy_from_slice(val.as_bytes()),
                         }
                     } else {
@@ -245,6 +263,7 @@ pub fn v2(
                         match kind {
                             Kind::Uuid => Bytes::copy_from_slice(reader.as_blob().0),
                             Kind::String => Bytes::copy_from_slice(reader.as_str().as_bytes()),
+                            // todo: handle all kinds
                             _ => Bytes::new(),
                         }
                     } else {
@@ -265,7 +284,7 @@ pub fn v2(
                             template
                                 .storage
                                 .content
-                                .get(*def_idx, *field_idx, &indexed_val)
+                                .get(*def_idx, *field_idx, &predicate)
                         })
                     })?;
 
@@ -315,7 +334,7 @@ pub fn v2(
                                 *model_kind,
                                 *field_idx,
                                 exp.as_byte(),
-                                &indexed_val,
+                                &predicate,
                                 ref_depth,
                                 None,
                             )
@@ -342,7 +361,7 @@ pub fn v2(
                             template.storage.model.get_model(
                                 *model_kind,
                                 *field_idx,
-                                &indexed_val,
+                                &predicate,
                                 ref_depth,
                                 None,
                             )

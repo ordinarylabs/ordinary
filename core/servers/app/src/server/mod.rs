@@ -793,7 +793,7 @@ impl OrdinaryAppServer {
                             match err_template
                                 .render(
                                     host.as_str(),
-                                    "/404".into(),
+                                    "/404",
                                     None,
                                     Some(("Not found".into(), 404)),
                                     None,

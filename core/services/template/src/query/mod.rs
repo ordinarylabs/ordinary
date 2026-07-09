@@ -201,6 +201,8 @@ impl Include {
 
 #[derive(Clone, Debug)]
 pub enum QueryKind {
+    /// name of query string key
+    Param(String),
     /// path position, whether it's a wildcard
     Segment(usize, bool),
     /// token field idx

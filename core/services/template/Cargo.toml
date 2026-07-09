@@ -49,6 +49,7 @@ rand.workspace = true
 http.workspace = true
 simd-json.workspace = true
 serde_json.workspace = true
+serde_urlencoded.workspace = true
 
 # build
 askama = { workspace = true, optional = true }

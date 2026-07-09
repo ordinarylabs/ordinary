@@ -78,6 +78,18 @@ pub fn construct(
                         && let Some(binding) = &ref_field.bind
                     {
                         match binding {
+                            TemplateRefFieldBind::Param { key, expression: _ } => {
+                                queries.push((
+                                    content_ref.idx,
+                                    Query::Content(
+                                        content_def.idx,
+                                        def_field.idx,
+                                        def_field.kind.clone(),
+                                    ),
+                                    QueryKind::Param(key.to_owned()),
+                                    include_fields.clone(),
+                                ));
+                            }
                             TemplateRefFieldBind::Segment {
                                 name,
                                 expression: _,
@@ -187,6 +199,26 @@ pub fn construct(
                         && let Some(binding) = &ref_field.bind
                     {
                         match binding {
+                            TemplateRefFieldBind::Param { key, expression } => {
+                                if !is_many {
+                                    is_many = expression.is_some();
+                                }
+
+                                let exp = map_expressions(expression.as_ref());
+
+                                queries.push((
+                                    model_ref.idx,
+                                    Query::Model(
+                                        model_config.idx,
+                                        config_field.idx,
+                                        config_field.kind.clone(),
+                                        ref_depth.clone(),
+                                        exp,
+                                    ),
+                                    QueryKind::Param(key.to_owned()),
+                                    include_fields.clone(),
+                                ));
+                            }
                             TemplateRefFieldBind::Segment { name, expression } => {
                                 if !is_many {
                                     is_many = expression.is_some();
@@ -200,29 +232,7 @@ pub fn construct(
                                     }
                                 }
 
-                                let exp = match expression {
-                                    Some(exp) => match exp {
-                                        QueryExpression::Gte => {
-                                            Some(ordinary_storage::QueryExpression::Gte)
-                                        }
-                                        QueryExpression::Lte => {
-                                            Some(ordinary_storage::QueryExpression::Lte)
-                                        }
-                                        QueryExpression::Gt => {
-                                            Some(ordinary_storage::QueryExpression::Gt)
-                                        }
-                                        QueryExpression::Lt => {
-                                            Some(ordinary_storage::QueryExpression::Lt)
-                                        }
-                                        QueryExpression::Eq => {
-                                            Some(ordinary_storage::QueryExpression::Eq)
-                                        }
-                                        QueryExpression::BeginsWith => {
-                                            Some(ordinary_storage::QueryExpression::BeginsWith)
-                                        }
-                                    },
-                                    None => None,
-                                };
+                                let exp = map_expressions(expression.as_ref());
 
                                 if let Some((path_pos, is_wildcard)) = path_pos {
                                     queries.push((
@@ -260,29 +270,7 @@ pub fn construct(
                                     bail!("auth does not exist");
                                 }
 
-                                let exp = match expression {
-                                    Some(exp) => match exp {
-                                        QueryExpression::Gte => {
-                                            Some(ordinary_storage::QueryExpression::Gte)
-                                        }
-                                        QueryExpression::Lte => {
-                                            Some(ordinary_storage::QueryExpression::Lte)
-                                        }
-                                        QueryExpression::Gt => {
-                                            Some(ordinary_storage::QueryExpression::Gt)
-                                        }
-                                        QueryExpression::Lt => {
-                                            Some(ordinary_storage::QueryExpression::Lt)
-                                        }
-                                        QueryExpression::Eq => {
-                                            Some(ordinary_storage::QueryExpression::Eq)
-                                        }
-                                        QueryExpression::BeginsWith => {
-                                            Some(ordinary_storage::QueryExpression::BeginsWith)
-                                        }
-                                    },
-                                    None => None,
-                                };
+                                let exp = map_expressions(expression.as_ref());
 
                                 if let Some(idx) = auth_field_idx {
                                     queries.push((
@@ -445,6 +433,22 @@ pub fn construct(
     };
 
     Ok((queries, input_kind))
+}
+
+fn map_expressions(
+    expression: Option<&QueryExpression>,
+) -> Option<ordinary_storage::QueryExpression> {
+    match expression {
+        Some(exp) => match exp {
+            QueryExpression::Gte => Some(ordinary_storage::QueryExpression::Gte),
+            QueryExpression::Lte => Some(ordinary_storage::QueryExpression::Lte),
+            QueryExpression::Gt => Some(ordinary_storage::QueryExpression::Gt),
+            QueryExpression::Lt => Some(ordinary_storage::QueryExpression::Lt),
+            QueryExpression::Eq => Some(ordinary_storage::QueryExpression::Eq),
+            QueryExpression::BeginsWith => Some(ordinary_storage::QueryExpression::BeginsWith),
+        },
+        None => None,
+    }
 }
 
 #[allow(clippy::cast_possible_truncation)]

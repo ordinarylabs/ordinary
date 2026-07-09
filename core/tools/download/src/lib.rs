@@ -108,12 +108,14 @@ pub async fn download(project_dir: &str, url: &str, dest: &str) -> anyhow::Resul
                                         }
                                     }
                                 }
-                                TemplateRefFieldBind::Token {
-                                    field: _,
-                                    expression: _,
-                                } => {
+                                TemplateRefFieldBind::Token { .. } => {
                                     tracing::warn!(
                                         "cannot generate for templates whose content binds to token fields"
+                                    );
+                                }
+                                TemplateRefFieldBind::Param { .. } => {
+                                    tracing::warn!(
+                                        "cannot generate for templates whose content binds to params fields"
                                     );
                                 }
                             }

@@ -37,14 +37,16 @@ pub enum QueryExpression {
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TemplateRefFieldBind {
-    /// Bind this property to a token field.
+    /// Bind this property to a token claim field.
     Token {
-        /// Name of the field that this property should bind to.
+        /// Name of the token claims field that this model/content
+        /// property should bind to.
+        ///
         /// (i.e "account" if you'd like to have an "/account" route
         /// that interprets the request based on the logged-in user's
         /// token claims/fields).
         field: String,
-        /// Include if the parent field is queryable.
+        /// Include if this property is queryable.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[serde(default)]
         expression: Option<QueryExpression>,
@@ -53,7 +55,16 @@ pub enum TemplateRefFieldBind {
     Segment {
         /// Specifies the name of the route segment that this property is binding to.
         name: String,
-        /// Include if the parent field is queryable.
+        /// Include if this property is queryable.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
+        expression: Option<QueryExpression>,
+    },
+    /// Bind this property to a route segment (i.e /{something})
+    Param {
+        /// Specifies the key of the query string param that this property is binding to.
+        key: String,
+        /// Include if this property is queryable.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[serde(default)]
         expression: Option<QueryExpression>,
@@ -118,23 +129,6 @@ pub struct TemplateFlagRef {
     pub idx: u8,
     /// Name of the flag.
     pub name: String,
-}
-
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct TemplateParamRef {
-    /// Specifies the index position for the referenced
-    /// query string param.
-    pub idx: u8,
-    /// Name of the param.
-    pub name: String,
-    /// Specifies the type that the query string param will
-    /// be parsed into.
-    ///
-    /// **Important**: only primitive types are supported;
-    /// `List` and `Object` `Kind`s will not be parsed.
-    pub kind: Kind,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -309,10 +303,6 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub flags: Option<Vec<TemplateFlagRef>>,
-    /// List of params to be referenced by the template.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub params: Option<Vec<TemplateParamRef>>,
     /// List of models and what fields the template needs from the models.
     /// This is effectively a query definition.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -403,49 +403,6 @@ pub fn generate_template_renderers(
     let template_name = template_config.name_validated();
     let template_pascal_name = template_name.to_pascal_case();
 
-    if let Some(params) = &template_config.params {
-        let struct_name = format!("{template_pascal_name}TemplateParams");
-        let mut base_struct_def = format!(
-            r"#[derive(Serialize, Clone)]
-struct {struct_name}<'a> {{"
-        );
-
-        let mut ref_instantiations = String::new();
-
-        for param_ref in params {
-            special_param_idx += 1;
-
-            if idx_set.contains(&param_ref.idx) {
-                tracing::warn!(
-                    "duplicate index '{}'. will cause errors at runtime",
-                    param_ref.idx
-                );
-            }
-            idx_set.insert(param_ref.idx);
-
-            // ?? params are always passed in as strings
-            let base_access = format!("root.as_vector().idx({}).as_str()", param_ref.idx);
-
-            base_struct_def = format!("{}\n{}: &'a str,", base_struct_def, param_ref.name);
-            ref_instantiations = format!(
-                "{}\n{}: {},",
-                ref_instantiations, param_ref.name, base_access
-            );
-        }
-
-        base_struct_def = format!("{base_struct_def}\n}}");
-
-        structs.push(base_struct_def);
-
-        filled_structs.push(format!(
-            r"let params = {struct_name} {{
-    {ref_instantiations}
-}};"
-        ));
-
-        top_level_fields.push(("params".into(), format!("{struct_name}<'a>")));
-    }
-
     if let Some(flags) = &template_config.flags {
         let struct_name = format!("{template_pascal_name}TemplateFlags");
         let mut base_struct_def = format!(
@@ -584,7 +541,8 @@ struct {struct_name}<'a> {{"
                         | TemplateRefFieldBind::Segment {
                             name: _,
                             expression,
-                        } => expression,
+                        }
+                        | TemplateRefFieldBind::Param { key: _, expression } => expression,
                     };
 
                     if exp.is_some() {

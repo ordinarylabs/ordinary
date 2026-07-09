@@ -245,7 +245,7 @@ pub async fn form(
                                                 Ok(account) => {
                                                     match template.render(
                                                         host.as_str(),
-                                                        "/totp".into(),
+                                                        "/totp",
                                                         None,
                                                         None,
                                                         Some((

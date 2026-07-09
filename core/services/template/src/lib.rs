@@ -434,7 +434,7 @@ impl OrdinaryTemplate {
     pub async fn render(
         &self,
         host: &str,
-        path: String,
+        path: &str,
         params: Option<String>,
         // message and code
         error: Option<(String, u16)>,
@@ -482,7 +482,7 @@ impl OrdinaryTemplate {
     pub fn query(
         &self,
         host: &str,
-        path: String,
+        path: &str,
         params: Option<String>,
         // message and code
         error: Option<(String, u16)>,
@@ -497,7 +497,7 @@ impl OrdinaryTemplate {
 
         match &self.config.ffi.version {
             TemplateFfiVersion::V1 => {
-                exec::v1(self, &path, claims.as_ref(), &mut vec_builder)?;
+                exec::v1(self, path, claims.as_ref(), &mut vec_builder)?;
 
                 if let Some(error) = error {
                     let mut error_builder = vec_builder.start_vector();
@@ -569,8 +569,8 @@ impl OrdinaryTemplate {
 
                 let (has_content, has_models) = exec::v2(
                     self,
-                    &path,
-                    params,
+                    path,
+                    params.as_ref(),
                     claims.as_ref(),
                     &mut vec_content_builder,
                     &mut vec_model_builder,

@@ -117,7 +117,10 @@ struct BindgenRsTemplate<'a> {
 
 impl BindgenRsTemplate<'_> {
     fn passed_as_blob(field_name: &str) -> bool {
-        matches!(field_name, "globals" | "fields" | "content" | "models")
+        matches!(
+            field_name,
+            "globals" | "fields" | "content" | "models" | "params"
+        )
     }
 
     fn traverse_field(
