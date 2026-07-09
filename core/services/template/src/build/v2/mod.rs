@@ -55,8 +55,10 @@ pub fn build(
             )
         };
 
+    let template_name = template_config.name_validated();
+
     let ordinary_dir = build_dir.join(".ordinary");
-    let template_dir = ordinary_dir.join(&template_config.name);
+    let template_dir = ordinary_dir.join(template_name);
     create_dir_all(&ordinary_dir)?;
 
     if let Some(bindgen_lang) = &template_config.bindgen {
@@ -88,13 +90,20 @@ pub fn build(
         }
     }
 
-    let template_file_string = fs_err::read_to_string(&template_path)?;
+    let mut template_string = fs_err::read_to_string(&template_path)?;
 
-    let template_string = if template_config.minify == Some(true) {
-        html::minify(&template_file_string)?
-    } else {
-        template_file_string
-    };
+    if let Some(vars) = &template_config.variables {
+        for var in vars {
+            let env_var = std::env::var(var)?;
+
+            // todo: switch to a regex that accommodates lack of or inconsistent spacing between braces and var name
+            template_string = template_string.replace(&format!("{{{{ {var} }}}}"), &env_var);
+        }
+    }
+
+    if template_config.minify == Some(true) {
+        template_string = html::minify(&template_string)?;
+    }
 
     let Some(template_file_name) = template_path.file_name() else {
         bail!("template does not have a file name");
@@ -105,9 +114,9 @@ pub fn build(
         template_string.as_bytes(),
     )?;
 
-    save_inline_hashes(template_string, &ordinary_dir, &template_config.name);
+    save_inline_hashes(template_string, &ordinary_dir, template_name);
 
-    if let Some(script) = &template_config.setup {
+    if let Some(script) = &template_config.build {
         OrdinaryConfig::exec_script(build_dir, &None, "compile", "build", script)?;
     }
 

@@ -265,13 +265,15 @@ pub async fn run(
         }
 
         for template_config in templates {
+            let template_name = template_config.name_validated();
+
             match template_config.ffi.version {
                 TemplateFfiVersion::V1 => {
                     let path = project_path
                         .join(".ordinary")
                         .join("gen")
                         .join("server")
-                        .join(&template_config.name)
+                        .join(template_name)
                         .join("target/wasm32-wasip1/release/template.wasm");
                     let template_bytes = std::fs::read(path)?;
 
@@ -279,7 +281,7 @@ pub async fn run(
                         .join(".ordinary")
                         .join("gen")
                         .join("hashes")
-                        .join(&template_config.name);
+                        .join(template_name);
 
                     let style_path = path.join("style-src.json");
                     let script_path = path.join("script-src.json");
@@ -300,7 +302,7 @@ pub async fn run(
                     };
 
                     app.set_template(
-                        template_config.idx,
+                        template_config.idx_validated(),
                         template_bytes.as_slice(),
                         csp_style_hashes,
                         csp_script_hashes,
@@ -309,9 +311,9 @@ pub async fn run(
                     .await?;
                 }
                 TemplateFfiVersion::V2 => {
-                    if let Some(bin) = template_config.bin {
+                    if let Some(bin) = &template_config.bin {
                         let (template_bytes, ordinary_dir) = if let Some(reference) =
-                            template_config.r#ref
+                            &template_config.r#ref
                             && let Some(ref_dir) = Path::new(&reference).parent()
                         {
                             (std::fs::read(ref_dir.join(bin))?, ref_dir.join(".ordinary"))
@@ -320,7 +322,7 @@ pub async fn run(
                         };
 
                         // todo: move to helper
-                        let template_dir = ordinary_dir.join(&template_config.name);
+                        let template_dir = ordinary_dir.join(template_name);
 
                         let style_path = template_dir.join("style-src.json");
                         let script_path = template_dir.join("script-src.json");
@@ -341,7 +343,7 @@ pub async fn run(
                         };
 
                         app.set_template(
-                            template_config.idx,
+                            template_config.idx_validated(),
                             template_bytes.as_slice(),
                             csp_style_hashes,
                             csp_script_hashes,

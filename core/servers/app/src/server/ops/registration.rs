@@ -263,8 +263,7 @@ pub async fn form(
                                                                         CONTENT_TYPE,
                                                                         template
                                                                             .config
-                                                                            .mime
-                                                                            .clone(),
+                                                                            .mime_validated(),
                                                                     )],
                                                                     bytes,
                                                                 )

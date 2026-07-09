@@ -15,7 +15,8 @@ use std::collections::BTreeMap;
 #[allow(
     clippy::too_many_lines,
     clippy::type_complexity,
-    clippy::cast_possible_truncation
+    clippy::cast_possible_truncation,
+    clippy::missing_panics_doc
 )]
 pub fn construct(
     globals_list: Option<&Vec<Global>>,
@@ -24,6 +25,8 @@ pub fn construct(
     model_map: &HashMap<String, ModelConfig>,
     content_map: &HashMap<String, ContentDefinition>,
 ) -> anyhow::Result<(Vec<(Query, QueryKind, Vec<Include>)>, Kind)> {
+    let template_route = config.route_validated();
+
     let mut queries = vec![];
 
     let mut content_fields = vec![];
@@ -81,7 +84,7 @@ pub fn construct(
                             } => {
                                 let mut path_pos = None;
 
-                                for (i, segment) in config.route.split('/').enumerate() {
+                                for (i, segment) in template_route.split('/').enumerate() {
                                     if segment == format!("{{{name}}}") {
                                         path_pos = Some((i, name.starts_with('*')));
                                     }
@@ -191,7 +194,7 @@ pub fn construct(
 
                                 let mut path_pos = None;
 
-                                for (i, segment) in config.route.split('/').enumerate() {
+                                for (i, segment) in template_route.split('/').enumerate() {
                                     if segment == format!("{{{name}}}") {
                                         path_pos = Some((i, name.starts_with('*')));
                                     }

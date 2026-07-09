@@ -61,10 +61,21 @@ pub async fn download(project_dir: &str, url: &str, dest: &str) -> anyhow::Resul
         let client = reqwest::Client::new();
 
         for template_config in templates {
+            let Some(template_name) = &template_config.name else {
+                bail!("template must have name");
+            };
+
+            let Some(template_route) = &template_config.route else {
+                bail!("template '{template_name}' must have route");
+            };
+
+            let Some(template_mime) = &template_config.mime else {
+                bail!("template '{template_name}' must have mime");
+            };
+
             if template_config.models.is_some() {
                 tracing::info!(
-                    "skipping template {} because models cannot be statically generated.",
-                    template_config.name
+                    "skipping template {template_name} because models cannot be statically generated.",
                 );
                 continue;
             }
@@ -90,8 +101,7 @@ pub async fn download(project_dir: &str, url: &str, dest: &str) -> anyhow::Resul
                                                 && let Some(val) = val.as_str()
                                             {
                                                 request_routes.push(
-                                                    template_config
-                                                        .route
+                                                    template_route
                                                         .replace(&format!("{{{name}}}"), val),
                                                 );
                                             }
@@ -112,11 +122,11 @@ pub async fn download(project_dir: &str, url: &str, dest: &str) -> anyhow::Resul
                 }
 
                 if !has_bindings {
-                    request_routes.push(template_config.route);
+                    request_routes.push(template_route.clone());
                 }
             }
 
-            tracing::info!("generating files for template \"{}\"", template_config.name);
+            tracing::info!("generating files for template '{template_name}'");
 
             // for request_route in &request_routes {
             // todo: create the matrix of route permutations for multi-slug
@@ -139,7 +149,7 @@ pub async fn download(project_dir: &str, url: &str, dest: &str) -> anyhow::Resul
                 let file_path = if request_route.ends_with('/') {
                     std::fs::create_dir_all(&path)?;
 
-                    match template_config.mime.as_str() {
+                    match template_mime.as_str() {
                         "text/html" => path.join("index.html"),
                         "text/xml" => path.join("index.xml"),
                         "application/rss+xml" => path.join("feed.xml"),
@@ -152,7 +162,7 @@ pub async fn download(project_dir: &str, url: &str, dest: &str) -> anyhow::Resul
                 {
                     std::fs::create_dir_all(path)?;
 
-                    match template_config.mime.as_str() {
+                    match template_mime.as_str() {
                         "text/html" => path.join(format!("{file_name}.html")),
                         "text/xml" | "application/rss+xml" => path.join(format!("{file_name}.xml")),
                         "text/plain" => path.join(format!("{file_name}.txt")),

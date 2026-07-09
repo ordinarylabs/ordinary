@@ -36,6 +36,9 @@ pub fn run(
 ) -> anyhow::Result<CompileResult> {
     let mut client_file = String::new();
 
+    let template_mime = template_config.mime_validated();
+    let template_name = template_config.name_validated();
+
     if let Some(template_path) = &template_config.path {
         let path = project_dir.join(template_path);
 
@@ -51,16 +54,11 @@ pub fn run(
         }
 
         let (template_final, csp_hashes) = if template_config.minify == Some(true) {
-            if template_config.mime == "text/html"
-                || template_config.mime == "text/html; charset=utf-8"
-            {
+            if template_mime == "text/html" || template_mime == "text/html; charset=utf-8" {
                 let html_string = html::minify(&template_string)?;
 
-                let csp_hashes = save_inline_hashes(
-                    template_string.clone(),
-                    hashes_dir_path,
-                    &template_config.name,
-                );
+                let csp_hashes =
+                    save_inline_hashes(template_string.clone(), hashes_dir_path, template_name);
 
                 (
                     html_string.as_bytes().to_vec(),
@@ -70,14 +68,9 @@ pub fn run(
                 // todo: support minification for additional MIME types
                 (template_string.as_bytes().to_vec(), None)
             }
-        } else if template_config.mime == "text/html"
-            || template_config.mime == "text/html; charset=utf-8"
-        {
-            let csp_hashes = save_inline_hashes(
-                template_string.clone(),
-                hashes_dir_path,
-                &template_config.name,
-            );
+        } else if template_mime == "text/html" || template_mime == "text/html; charset=utf-8" {
+            let csp_hashes =
+                save_inline_hashes(template_string.clone(), hashes_dir_path, template_name);
 
             (
                 template_string.as_bytes().to_vec(),
@@ -89,10 +82,10 @@ pub fn run(
 
         let file_name = match path.extension() {
             Some(ext) => match ext.to_str() {
-                Some(ext) => &format!("{}.{}", template_config.name, ext),
-                None => &template_config.name,
+                Some(ext) => &format!("{template_name}.{ext}"),
+                None => template_name,
             },
-            None => &template_config.name,
+            None => template_name,
         };
 
         let mut global_vars = BTreeMap::new();
@@ -119,7 +112,7 @@ pub fn run(
                     ),
                     generator,
                     file_name,
-                    template_config.clone(),
+                    template_config,
                     content_def_map,
                     model_config_map,
                     &global_vars,
@@ -150,26 +143,22 @@ pub fn run(
         file.write_all(&template_final)?;
         file.flush()?;
 
-        create_dir_all(server_dir_path.join(&template_config.name).join("src"))?;
+        create_dir_all(server_dir_path.join(template_name).join("src"))?;
 
         let server_main_rs = server_dir_path
-            .join(&template_config.name)
+            .join(template_name)
             .join("src")
             .join("main.rs");
         let mut server_main_rs_file = File::create(server_main_rs)?;
         server_main_rs_file.write_all(server.as_bytes())?;
         server_main_rs_file.flush()?;
 
-        let server_cargo = server_dir_path
-            .join(&template_config.name)
-            .join("Cargo.toml");
+        let server_cargo = server_dir_path.join(template_name).join("Cargo.toml");
         let mut server_cargo_file = File::create(server_cargo)?;
         server_cargo_file.write_all(BASE_SERVER_TOML.as_bytes())?;
         server_cargo_file.flush()?;
 
-        let server_askama = server_dir_path
-            .join(&template_config.name)
-            .join("askama.toml");
+        let server_askama = server_dir_path.join(template_name).join("askama.toml");
         let mut server_askama_file = File::create(server_askama)?;
         server_askama_file.write_all(
             r#"# generated
@@ -184,7 +173,7 @@ extensions = ["js", "json"]
         )?;
         server_askama_file.flush()?;
 
-        let path = server_dir_path.join(&template_config.name);
+        let path = server_dir_path.join(template_name);
         set_current_dir(path)?;
 
         Command::new("cargo").args(["fmt"]).output()?;

@@ -330,10 +330,10 @@ mod tests {
                 version: TemplateFfiVersion::V2,
                 serialization: TemplateFfiSerialization::FlexBufferVector,
             },
-            idx: 0,
-            name: "test".into(),
-            mime: "text/html".into(),
-            route: "/test".into(),
+            idx: Some(0),
+            name: Some("test".into()),
+            mime: Some("text/html".into()),
+            route: Some("/test".into()),
             fields: Some(vec![
                 TemplateField {
                     name: "test_str".into(),

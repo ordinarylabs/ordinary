@@ -104,14 +104,14 @@ impl OrdinaryTemplate {
         storage: Arc<Storage>,
     ) -> anyhow::Result<OrdinaryTemplate> {
         tracing::Span::current().record("i", config.idx);
-        tracing::Span::current().record("nm", tracing::field::display(&config.name));
+        tracing::Span::current().record("nm", tracing::field::display(config.name_validated()));
 
         let (module, host_v2, csp) = if let Some(src) = src {
             let root = flexbuffers::Reader::get_root(src.as_ref())?;
             let root_vec = root.as_vector();
 
             let csp = if matches!(
-                config.mime.as_str(),
+                config.mime_validated(),
                 "text/html" | "text/html; charset=utf-8" | "text/xml"
             ) {
                 Some(HeaderValue::from_str(root_vec.idx(0).as_str())?)
@@ -216,8 +216,8 @@ impl OrdinaryTemplate {
             version: version.to_string(),
             canonical: canonical.to_string(),
 
-            idx: config.idx,
-            mime: HeaderValue::from_str(config.mime.as_str())?,
+            idx: config.idx_validated(),
+            mime: HeaderValue::from_str(config.mime_validated())?,
             reporting_endpoints: (
                 REPORTING_ENDPOINTS,
                 HeaderValue::from_str(reporting_endpoints.as_str())?,
@@ -258,9 +258,9 @@ impl OrdinaryTemplate {
             let storage_clone = self.storage.clone();
 
             let cache_config_clone = stored_cache.clone();
-            let idx = self.config.idx;
+            let idx = self.config.idx_validated();
 
-            let template_span = info_span!("tmp", i = &self.config.idx, nm = %self.config.name);
+            let template_span = info_span!("tmp", i = idx, nm = %self.config.name_validated());
 
             let cache_span = template_span.in_scope(|| info_span!("cache"));
 
@@ -451,7 +451,7 @@ impl OrdinaryTemplate {
 
         #[cfg(feature = "studio")]
         {
-            if self.config.mime.contains("html") {
+            if self.config.mime_validated().contains("html") {
                 let res = res?;
 
                 return match res {

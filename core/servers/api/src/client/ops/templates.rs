@@ -34,7 +34,10 @@ pub async fn upload(
         )
         .await?;
 
-        if let Some(template_config) = templates.iter().find(|t| t.name == template_name) {
+        if let Some(template_config) = templates
+            .iter()
+            .find(|t| t.name_validated() == template_name)
+        {
             let access_token = api_client
                 .get_access(None, Some(correlation_id.clone()))
                 .await?;
@@ -42,11 +45,14 @@ pub async fn upload(
             let (query, template_bytes) =
                 get_template_bin_and_csp(proj_path, &config, template_config)?;
 
+            let template_idx = template_config.idx_validated();
+            let template_name = template_config.name_validated();
+
             tracing::info!(
                 "uploading template '{}' to {} with idx {}...",
-                template_config.name,
+                template_name,
                 config.domain,
-                template_config.idx
+                template_idx
             );
             api_client
                 .client
@@ -63,7 +69,7 @@ pub async fn upload(
                 .await?
                 .bytes()
                 .await?;
-            tracing::info!("successfully uploaded template '{}'.", template_config.name);
+            tracing::info!("successfully uploaded template '{}'.", template_name);
         }
     } else {
         tracing::warn!("no \"templates\" field in ordinary.json");
@@ -102,11 +108,14 @@ pub async fn upload_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> 
             let (query, template_bytes) =
                 get_template_bin_and_csp(proj_path, &config, template_config)?;
 
+            let template_idx = template_config.idx_validated();
+            let template_name = template_config.name_validated();
+
             tracing::info!(
                 "uploading template '{}' to {} with idx {}...",
-                template_config.name,
+                template_name,
                 config.domain,
-                template_config.idx
+                template_idx
             );
             api_client
                 .client
@@ -139,18 +148,21 @@ fn get_template_bin_and_csp(
     config: &OrdinaryConfig,
     template_config: &TemplateConfig,
 ) -> anyhow::Result<(Vec<(String, String)>, Vec<u8>)> {
+    let template_idx = template_config.idx_validated();
+    let template_name = template_config.name_validated();
+
     let (bin_path, style_path, script_path) = match template_config.ffi.version {
         TemplateFfiVersion::V1 => {
             let bin_path = Path::new(proj_path)
                 .join(".ordinary/gen/server")
-                .join(&template_config.name)
+                .join(template_name)
                 .join("target/wasm32-wasip1/release/template.wasm");
 
             let hash_path = Path::new(proj_path)
                 .join(".ordinary")
                 .join("gen")
                 .join("hashes")
-                .join(&template_config.name);
+                .join(template_name);
 
             let style_path = hash_path.join("style-src.json");
             let script_path = hash_path.join("script-src.json");
@@ -168,7 +180,7 @@ fn get_template_bin_and_csp(
             };
 
             let ordinary_dir = build_dir.join(".ordinary");
-            let template_dir = ordinary_dir.join(&template_config.name);
+            let template_dir = ordinary_dir.join(template_name);
 
             let bin_path = build_dir.join(
                 template_config
@@ -186,7 +198,7 @@ fn get_template_bin_and_csp(
 
     let mut query = vec![
         ("d".to_string(), config.domain.clone()),
-        ("i".to_string(), template_config.idx.to_string()),
+        ("i".to_string(), template_idx.to_string()),
     ];
 
     if style_path.exists() {

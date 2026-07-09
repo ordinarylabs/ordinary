@@ -318,24 +318,46 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
 
         let name_idx_fields_pairs = templates
             .iter()
-            .map(|cd| (cd.name.clone(), cd.idx, None))
+            .filter_map(|cd| {
+                if let Some(name) = cd.name.clone()
+                    && let Some(idx) = cd.idx
+                {
+                    Some((name, idx, None))
+                } else {
+                    None
+                }
+            })
             .collect::<Vec<(String, u8, Option<Vec<Field>>)>>();
 
         check_defs("template", &span, &name_idx_fields_pairs)?;
 
         for template in templates {
-            let span = tracing::debug_span!("template", name = %template.name, idx = template.idx);
+            let Some(template_idx) = template.idx else {
+                bail!("template must have an idx");
+            };
+
+            let Some(template_name) = &template.name else {
+                bail!("template '{template_idx}' must have a name");
+            };
+
+            let span = tracing::debug_span!("template", name = %template_name, idx = template_idx);
 
             span.in_scope(|| {
-                if !template.route.starts_with('/') {
-                    tracing::error!(route = %template.route, "route must start with a leading forward slash");
-                    bail!("template: {} ({}) -- route '{}' must start with a leading forward slash", template.name, template.idx, template.route)
+                let Some(template_route) = &template.route else {
+                    tracing::error!("route must be present");
+                    bail!("template: {template_name} ({template_idx}) -- route must be present");
+                };
+
+
+                if !template_route.starts_with('/') {
+                    tracing::error!(route = %template_route, "route must start with a leading forward slash");
+                    bail!("template: {template_name} ({template_idx}) -- route '{template_route}' must start with a leading forward slash")
                 }
 
                 if let Some(template_globals) = &template.globals {
                     if template_globals.is_empty() {
                         tracing::error!("empty 'globals' serves no purpose");
-                        bail!("template: {} ({}) -- empty 'globals' serves no purpose", template.name, template.idx);
+                        bail!("template: {template_name} ({template_idx}) -- empty 'globals' serves no purpose");
                     }
 
                     if let Some(top_globals) = &config.globals {
@@ -347,19 +369,19 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                         for template_global in template_globals {
                             if !top_globals_set.contains(template_global) {
                                 tracing::error!(global = template_global, options = ?top_globals_set, "does not exist");
-                                bail!("template: {} ({}) -- global '{template_global}' is not defined on the ordinary.json. valid options are: {top_globals_set:?}", template.name, template.idx);
+                                bail!("template: {template_name} ({template_idx}) -- global '{template_global}' is not defined on the ordinary.json. valid options are: {top_globals_set:?}");
                             }
                         }
                     } else {
                         tracing::error!("no globals defined in the ordinary.json");
-                        bail!("template: {} ({}) -- no globals defined in the ordinary.json", template.name, template.idx);
+                        bail!("template: {template_name} ({template_idx}) -- no globals defined in the ordinary.json");
                     }
                 }
 
                 if let Some(template_fields) = &template.fields {
                     if template_fields.is_empty() {
                         tracing::error!("empty 'fields' serves no purpose");
-                        bail!("template: {} ({}) -- empty 'fields' serves no purpose", template.name, template.idx);
+                        bail!("template: {template_name} ({template_idx}) -- empty 'fields' serves no purpose");
                     }
 
                     let mut set = HashSet::new();
@@ -371,8 +393,8 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                         match field.kind {
                             Kind::List { .. } | Kind::Object { .. } => {
                                 tracing::error!(name = %field.name, "cannot include nested structures in template field");
-                                bail!("template: {} ({}) -- cannot include nested structures in template field '{}'", template.name, template.idx, field.name);
-                            },
+                                bail!("template: {} ({}) -- cannot include nested structures in template field '{}'", template_name, template_idx, field.name);
+                            }
                             _ => ()
                         }
 
@@ -380,7 +402,7 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
 
                         if set.contains(&field.name) {
                             tracing::error!(name = %field.name, "fields cannot have duplicated names");
-                            bail!("template: {} ({}) -- fields cannot have duplicated names '{}'", template.name, template.idx, field.name);
+                            bail!("template: {} ({}) -- fields cannot have duplicated names '{}'", template_name, template_idx, field.name);
                         }
                         set.insert(field.name.clone());
                     }
@@ -389,7 +411,7 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                 if let Some(template_content) = &template.content {
                     if template_content.is_empty() {
                         tracing::error!("empty 'content' serves no purpose");
-                        bail!("template: {} ({}) -- empty 'content' serves no purpose", template.name, template.idx);
+                        bail!("template: {template_name} ({template_idx}) -- empty 'content' serves no purpose");
                     }
 
                     let name_idx_fields_pairs = template_content
@@ -397,7 +419,7 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                         .map(|cd| (cd.name.clone(), cd.idx, cd.fields.clone()))
                         .collect::<Vec<(String, u8, Vec<TemplateRefField>)>>();
 
-                    check_refs(&format!("'{}' template content", template.name), &span, &name_idx_fields_pairs)?;
+                    check_refs(&format!("'{template_name}' template content"), &span, &name_idx_fields_pairs)?;
 
                     if let Some(content) = &config.content {
                         let mut content_map: HashMap<String, NestedFields> = HashMap::new();
@@ -412,19 +434,19 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                                 template_ref_field_checker(content_fields, &template_ref.fields, template_ref, template, &[])?;
                             } else {
                                 tracing::error!(content_def = %template_ref.name, options = ?content_map.keys(), "does not exist");
-                                bail!("template: {} ({}) -- content_def '{}' is not defined on the ordinary.json. valid options are: {:?}", template.name, template.idx, template_ref.name, content_map.keys());
+                                bail!("template: {} ({}) -- content_def '{}' is not defined on the ordinary.json. valid options are: {:?}", template_name, template_idx, template_ref.name, content_map.keys());
                             }
                         }
                     } else {
                         tracing::error!("no content defined in the ordinary.json");
-                        bail!("template: {} ({}) -- no content defined in the ordinary.json", template.name, template.idx);
+                        bail!("template: {template_name} ({template_idx}) -- no content defined in the ordinary.json");
                     }
                 }
 
                 if let Some(middlewares) = &template.middlewares {
                     for middleware in middlewares {
                         if !middlewares_set.contains(middleware) {
-                            bail!("middleware '{middleware}' does not exist (for template {}, {})", template.name, template.idx);
+                            bail!("middleware '{middleware}' does not exist (for template {template_name}, {template_idx})");
                         }
                     }
                 }
@@ -636,12 +658,20 @@ fn template_ref_field_checker(
     template: &TemplateConfig,
     field_chain: &[String],
 ) -> anyhow::Result<()> {
+    let Some(template_idx) = template.idx else {
+        bail!("template must have an idx");
+    };
+
+    let Some(template_name) = &template.name else {
+        bail!("template '{template_idx}' must have a name");
+    };
+
     if template_fields.is_empty() {
         tracing::error!(field = %field_chain.join("."), content_def = %template_ref.name, "empty 'fields' serves no purpose");
         bail!(
             "template: {} ({}) -- empty 'fields' serves no purpose on {}",
-            template.name,
-            template.idx,
+            template_name,
+            template_idx,
             template_ref.name
         );
     }
@@ -664,8 +694,8 @@ fn template_ref_field_checker(
                     tracing::error!(field = %field_chain.join("."), content_def = %template_ref.name, options = ?nested_fields.0.keys(), "no nested fields provided");
                     bail!(
                         "template: {} ({}) -- field '{}' does not list any nested fields '{}'. include some of the following: {:?}",
-                        template.name,
-                        template.idx,
+                        template_name,
+                        template_idx,
                         field_chain.join("."),
                         template_ref.name,
                         nested_fields.0.keys()
@@ -675,8 +705,8 @@ fn template_ref_field_checker(
                 tracing::error!(field = %field_chain.join("."), content_def = %template_ref.name, options = ?content_fields.0.keys(), "does not exist");
                 bail!(
                     "template: {} ({}) -- field '{}' is not defined on the content_def '{}'. valid options are: {:?}",
-                    template.name,
-                    template.idx,
+                    template_name,
+                    template_idx,
                     field_chain.join("."),
                     template_ref.name,
                     content_fields.0.keys()
@@ -686,8 +716,8 @@ fn template_ref_field_checker(
             tracing::error!(field = %field_chain.join("."), content_def = %template_ref.name, options = ?content_fields.0.keys(), "does not exist");
             bail!(
                 "template: {} ({}) -- field '{}' is not defined on the content_def '{}'. valid options are: {:?}",
-                template.name,
-                template.idx,
+                template_name,
+                template_idx,
                 field_chain.join("."),
                 template_ref.name,
                 content_fields.0.keys()

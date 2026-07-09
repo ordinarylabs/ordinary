@@ -1222,14 +1222,16 @@ impl OrdinaryAppServer {
 
         async {
             if let Some(template) = self.state.templates.get(pos as usize) {
-                span.record("nm", tracing::field::display(&template.config.name));
-                span.record("i", template.config.idx);
+                let template_name = template.config.name_validated().to_string();
+
+                span.record("nm", tracing::field::display(&template_name));
+                span.record("i", template.config.idx_validated());
 
                 template
                     .set_wasm(bin, &self.config, csp_style, csp_script, secure)
                     .await?;
 
-                Ok(template.config.name.clone())
+                Ok(template_name)
             } else {
                 bail!("no template with idx: {pos}")
             }

@@ -246,8 +246,8 @@ impl App {
                 if let Some(templates) = config.templates {
                     println!("templates:");
 
-                    for template in templates {
-                        println!("- GET {}", template.route);
+                    for template_config in templates {
+                        println!("- GET {}", template_config.route_validated());
                     }
 
                     println!();

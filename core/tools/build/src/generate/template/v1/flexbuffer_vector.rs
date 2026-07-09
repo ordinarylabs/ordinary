@@ -385,7 +385,7 @@ pub fn generate_template_renderers(
     canonical: &str,
     generator: &str,
     file_name: &str,
-    template_config: TemplateConfig,
+    template_config: &TemplateConfig,
     content_def_map: &BTreeMap<String, ContentDefinition>,
     model_config_map: &BTreeMap<String, ModelConfig>,
     global_vars: &BTreeMap<String, Global>,
@@ -400,8 +400,11 @@ pub fn generate_template_renderers(
 
     let mut special_param_idx = 0;
 
+    let template_name = template_config.name_validated();
+    let template_pascal_name = template_name.to_pascal_case();
+
     if let Some(params) = &template_config.params {
-        let struct_name = format!("{}TemplateParams", template_config.name.to_pascal_case());
+        let struct_name = format!("{template_pascal_name}TemplateParams");
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
@@ -444,7 +447,7 @@ struct {struct_name}<'a> {{"
     }
 
     if let Some(flags) = &template_config.flags {
-        let struct_name = format!("{}TemplateFlags", template_config.name.to_pascal_case());
+        let struct_name = format!("{template_pascal_name}TemplateFlags");
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
@@ -488,7 +491,7 @@ struct {struct_name}<'a> {{"
     }
 
     if let Some(content_refs) = &template_config.content {
-        let struct_name = format!("{}TemplateContent", template_config.name.to_pascal_case());
+        let struct_name = format!("{template_pascal_name}TemplateContent");
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
@@ -513,7 +516,7 @@ struct {struct_name}<'a> {{"
             if let Some(content_def) = content_def_map.get(&content_ref.name) {
                 let (struct_name, str_struct_defs, struct_instantiation) =
                     build_content_struct_for_ref(
-                        &template_config.name,
+                        template_name,
                         content_ref,
                         content_def,
                         &idx_chain,
@@ -550,7 +553,7 @@ struct {struct_name}<'a> {{"
     }
 
     if let Some(model_refs) = &template_config.models {
-        let struct_name = format!("{}TemplateModels", template_config.name.to_pascal_case());
+        let struct_name = format!("{template_pascal_name}TemplateModels");
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
@@ -596,7 +599,7 @@ struct {struct_name}<'a> {{"
             if let Some(model_def) = model_config_map.get(&model_ref.name) {
                 let (struct_name, str_struct_defs, struct_instantiation) =
                     build_model_struct_for_ref(
-                        &template_config.name,
+                        template_name,
                         model_ref,
                         model_def,
                         model_config_map,
@@ -638,10 +641,10 @@ struct {struct_name}<'a> {{"
     }
 
     if let Some(error_config) = error_config
-        && let Some(template_name) = &error_config.template
-        && &template_config.name == template_name
+        && let Some(error_template_name) = &error_config.template
+        && template_name == error_template_name
     {
-        let struct_name = format!("{}TemplateError", template_name.to_pascal_case());
+        let struct_name = format!("{}TemplateError", error_template_name.to_pascal_case());
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
@@ -683,9 +686,9 @@ struct {struct_name}<'a> {{"
 
     if let Some(auth_config) = auth_config
         && let Some(totp_template) = &auth_config.mfa.totp.template
-        && totp_template == &template_config.name
+        && totp_template == template_name
     {
-        let struct_name = format!("{}TemplateTotp", template_config.name.to_pascal_case());
+        let struct_name = format!("{template_pascal_name}TemplateTotp");
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
@@ -748,8 +751,8 @@ struct {struct_name}<'a> {{"
         "    domain: \"{domain}\",\n   version: \"{version}\",\n   canonical: \"{canonical}\",\n   generator: \"{generator}\",\n   host: {host_access},"
     );
 
-    if let Some(globals) = template_config.globals {
-        let prefix = format!("{}TemplateGlobals", template_config.name.to_pascal_case());
+    if let Some(globals) = &template_config.globals {
+        let prefix = format!("{template_pascal_name}TemplateGlobals");
 
         top_level_fields.push(("globals".to_string(), format!("{prefix}<'a>")));
 
@@ -786,8 +789,8 @@ let globals = {prefix} {{"
         filled_structs.push(str_struct_fill);
     }
 
-    if let Some(fields) = template_config.fields {
-        let prefix = format!("{}TemplateFields", template_config.name.to_pascal_case());
+    if let Some(fields) = &template_config.fields {
+        let prefix = format!("{template_pascal_name}TemplateFields");
 
         top_level_fields.push(("template".to_string(), format!("{prefix}<'a>")));
 
@@ -838,36 +841,28 @@ let template = {prefix} {{"
     }
 
     let server = format!(
-        r#"{}
-{}
+        r#"{BASE_SERVER}
+{str_structs}
 
 #[derive(Template)]
-#[template(path = "{}")]
-struct {}Template<'a> {{{}}}
+#[template(path = "{file_name}")]
+struct {template_pascal_name}Template<'a> {{{top_level_interior}}}
 
 fn main() -> Result<(), Box<dyn Error>> {{
     let args = recv_in()?;
     let root = flexbuffers::Reader::get_root(args.unwrap_or(EMPTY))?;
 
-    {}
+    {str_filled_structs}
 
     let mut rendered = Vec::new();
 
-    {}Template {{
-{}
+    {template_pascal_name}Template {{
+{guts}
     }}.write_into(&mut rendered)?;
 
     send_out(Some(rendered))
 }}
 "#,
-        BASE_SERVER,
-        str_structs,
-        file_name,
-        template_config.name.to_pascal_case(),
-        top_level_interior,
-        str_filled_structs,
-        template_config.name.to_pascal_case(),
-        guts,
     );
 
     let client = format!(
@@ -904,11 +899,11 @@ pub fn render_{}(args: Option<Vec<u8>>) -> Result<String, String> {{
 "#,
         str_structs,
         file_name,
-        template_config.name.to_pascal_case(),
+        template_pascal_name,
         top_level_interior,
-        template_config.name.to_snake_case(),
+        template_name.to_snake_case(),
         str_filled_structs,
-        template_config.name.to_pascal_case(),
+        template_pascal_name,
         guts,
     );
 

@@ -125,11 +125,16 @@ pub struct TemplateFlagRef {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct TemplateParamRef {
     /// Specifies the index position for the referenced
-    /// data. Index must be unique across flags, data models, params, and
-    /// content definitions.
+    /// query string param.
     pub idx: u8,
     /// Name of the param.
     pub name: String,
+    /// Specifies the type that the query string param will
+    /// be parsed into.
+    ///
+    /// **Important**: only primitive types are supported;
+    /// `List` and `Object` `Kind`s will not be parsed.
+    pub kind: Kind,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -145,33 +150,21 @@ pub struct TemplateCache {
     pub http: Option<HttpCache>,
 }
 
-#[allow(clippy::derivable_impls)]
-impl Default for TemplateFfiVersion {
-    fn default() -> Self {
-        Self::V1
-    }
-}
-
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub enum TemplateFfiVersion {
     V1,
+    #[default]
     V2,
-}
-
-#[allow(clippy::derivable_impls)]
-impl Default for TemplateFfiSerialization {
-    fn default() -> Self {
-        Self::FlexBufferVector
-    }
 }
 
 /// Input serialization format. Output is always an array of bytes.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub enum TemplateFfiSerialization {
+    #[default]
     FlexBufferVector,
     /// only supported for V2 and up
     Json,
@@ -199,6 +192,7 @@ pub enum BindgenLang {
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct TemplateConfig {
     /// Foreign function interface config
+    #[serde(default)]
     pub ffi: TemplateFfi,
 
     /// Refers to the template config in another location
@@ -207,24 +201,30 @@ pub struct TemplateConfig {
     pub r#ref: Option<String>,
 
     /// Unique index for template.
-    pub idx: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub idx: Option<u8>,
     /// Template's name.
-    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub name: Option<String>,
     /// Used as the `content-type` header for HTTP responses.
     /// Validated against file extension (if `path` is present).
     // todo: switch this to an enum of mime types
-    pub mime: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub mime: Option<String>,
     /// Specifies whether the content in the file should
     /// be "minified"/have whitespace removed.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub minify: Option<bool>,
 
-    /// setup scripts for ensuring the WebAssembly components
+    /// build scripts for ensuring the WebAssembly components
     /// are composed properly at build time.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub setup: Option<Vec<Vec<String>>>,
+    pub build: Option<Vec<Vec<String>>>,
 
     /// path to the WASM component binary
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -257,7 +257,9 @@ pub struct TemplateConfig {
     pub path: Option<String>,
     /// The route used in the HTTP server to serve this template.
     /// Can use segments to bind to properties on models or content
-    pub route: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub route: Option<String>,
     /// What to check the token fields against. If left blank, route is considered public.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -322,18 +324,20 @@ pub struct TemplateConfig {
     #[serde(default)]
     pub content: Option<Vec<TemplateRef>>,
 
-    /// Specifies which actions this template triggers, and adds
-    /// this template's route pattern to the action's list of valid
-    /// origins.
+    /// Specifies which actions this template is intended to trigger.
+    ///
+    /// Has no effect at runtime, is only useful for tooling.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub actions: Option<Vec<String>>,
 
+    /// only supported for wasip1 and V1 templates.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub wasm_opt: Option<WasmOpt>,
 
-    /// List of build time environment variables.
+    /// List of build time environment variables to be
+    /// replaced directly in the template string.
     ///
     /// format in template: `{{ YOUR_VAR }}`
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -344,4 +348,44 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub middlewares: Option<Vec<String>>,
+}
+
+impl TemplateConfig {
+    /// ## Panics
+    ///
+    /// This method panics if the `idx` field has not been validated to be present
+    #[must_use]
+    pub fn idx_validated(&self) -> u8 {
+        self.idx.expect("idx should not be 'None' after validation")
+    }
+
+    /// ## Panics
+    ///
+    /// This method panics if the `name` field has not been validated to be present
+    #[must_use]
+    pub fn name_validated(&self) -> &str {
+        self.name
+            .as_ref()
+            .expect("name should not be 'None' after validation")
+    }
+
+    /// ## Panics
+    ///
+    /// This method panics if the `name` field has not been validated to be present
+    #[must_use]
+    pub fn route_validated(&self) -> &str {
+        self.route
+            .as_ref()
+            .expect("route should not be 'None' after validation")
+    }
+
+    /// ## Panics
+    ///
+    /// This method panics if the `name` field has not been validated to be present
+    #[must_use]
+    pub fn mime_validated(&self) -> &str {
+        self.mime
+            .as_ref()
+            .expect("route should not be 'None' after validation")
+    }
 }

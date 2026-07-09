@@ -2158,16 +2158,43 @@ impl OrdinaryConfig {
 
     fn load_refs(&mut self) -> anyhow::Result<()> {
         if let Some(templates) = self.templates.as_mut() {
-            for template in templates {
-                if let Some(reference) = &template.r#ref {
+            for base_template in templates {
+                if let Some(reference) = &base_template.r#ref {
                     let mut json_bytes = fs_err::read(reference)?;
-                    let mut template_config: TemplateConfig =
+                    let mut ref_template: TemplateConfig =
                         simd_json::from_slice(json_bytes.as_mut_slice())?;
 
-                    template_config.r#ref.clone_from(&template.r#ref);
+                    ref_template.r#ref.clone_from(&base_template.r#ref);
 
-                    // todo: handle overrides
-                    *template = template_config;
+                    if let Some(idx) = base_template.idx {
+                        ref_template.idx = Some(idx);
+                    }
+
+                    if let Some(name) = &base_template.name {
+                        ref_template.name = Some(name.clone());
+                    }
+
+                    if let Some(route) = &base_template.route {
+                        ref_template.route = Some(route.clone());
+                    }
+
+                    if let Some(minify) = base_template.minify {
+                        ref_template.minify = Some(minify);
+                    }
+
+                    if let Some(cache) = &base_template.cache {
+                        ref_template.cache = Some(cache.clone());
+                    }
+
+                    if let Some(cors) = &base_template.cors {
+                        ref_template.cors = Some(cors.clone());
+                    }
+
+                    if let Some(timeout) = base_template.timeout {
+                        ref_template.timeout = Some(timeout);
+                    }
+
+                    *base_template = ref_template;
                 }
             }
         }
@@ -2252,7 +2279,7 @@ impl OrdinaryConfig {
         if let Some(templates) = config.templates.as_mut() {
             for template in templates {
                 template.r#ref = None;
-                template.setup = None;
+                template.build = None;
                 template.bin = None;
                 template.path = None;
                 template.wasm_opt = None;

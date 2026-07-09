@@ -269,12 +269,12 @@ pub fn add_template(
                 version: TemplateFfiVersion::V1,
                 serialization: TemplateFfiSerialization::FlexBufferVector,
             },
-            idx: u8::try_from(next_idx)?,
-            name: name.to_string(),
+            idx: Some(u8::try_from(next_idx)?),
+            name: Some(name.to_string()),
             // todo: verify that route begins with "/" and is valid HTTP route
-            route: route.to_string(),
+            route: Some(route.to_string()),
             // todo: check against valid mime types
-            mime: mime.to_string(),
+            mime: Some(mime.to_string()),
             cache,
             path: Some(format!("./templates/{file_name}")),
             globals,

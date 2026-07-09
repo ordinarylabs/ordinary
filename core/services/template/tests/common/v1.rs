@@ -26,10 +26,10 @@ pub async fn test(
             version: TemplateFfiVersion::V1,
             serialization: TemplateFfiSerialization::FlexBufferVector,
         },
-        idx: 0,
-        name: "test".into(),
-        mime: "text/html".into(),
-        route: "/test".into(),
+        idx: Some(0),
+        name: Some("test".into()),
+        mime: Some("text/html".into()),
+        route: Some("/test".into()),
         ..Default::default()
     };
 

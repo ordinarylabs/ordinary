@@ -61,7 +61,9 @@ pub(crate) async fn setup(
         template_configs.sort_by_key(|a| a.idx);
 
         for (i, template_config) in template_configs.iter().enumerate() {
-            if i != template_config.idx as usize {
+            let template_idx = template_config.idx_validated();
+
+            if i != template_idx as usize {
                 tracing::error!("gap in or duplicate template indexes");
             }
 
@@ -73,7 +75,7 @@ pub(crate) async fn setup(
                     TemplateFfiVersion::V2 => ArtifactKind::TemplateWasiP2,
                 };
 
-                match storage.artifact.get(template_config.idx, artifact_kind) {
+                match storage.artifact.get(template_idx, artifact_kind) {
                     Ok(val) => Some(val),
                     Err(err) => {
                         tracing::warn!(
@@ -129,21 +131,24 @@ pub(crate) async fn setup(
         }
 
         for template in &templates {
+            let template_name = template.config.name_validated();
+            let template_route = template.config.route_validated().to_string();
+
             if let Some(auth) = &config.auth
                 && let Some(totp_template) = &auth.mfa.totp.template
-                && &template.config.name == totp_template
+                && template_name == totp_template
             {
                 mfa_totp_template_idx = Some(template.idx);
             }
 
             if let Some(error) = &config.error
-                && let Some(template_name) = &error.template
-                && &template.config.name == template_name
+                && let Some(error_template_name) = &error.template
+                && template_name == error_template_name
             {
                 error_template_idx = Some(template.idx);
             }
 
-            template_route_map.insert(template.config.route.clone(), template.idx as usize);
+            template_route_map.insert(template_route.clone(), template.idx as usize);
 
             template.start_tasks();
         }
@@ -216,7 +221,7 @@ pub(crate) fn setup_router(
             }
 
             route = cors::apply_to_route(&config.cors, &config.cors, route);
-            router = router.route(&template_config.route, route);
+            router = router.route(template_config.route_validated(), route);
         }
 
         return Some(router);
