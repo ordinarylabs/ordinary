@@ -6,7 +6,6 @@ use crate::server::middleware::apply_custom_to_method_router;
 use crate::server::{OrdinaryAppRouter, OrdinaryAppServerState, cors, ops};
 use axum::Router;
 use axum::http::StatusCode;
-use axum::http::header::ETAG;
 use axum::routing::get;
 use hashbrown::HashMap;
 use ordinary_action::Engine;
@@ -14,11 +13,10 @@ use ordinary_auth::Auth;
 use ordinary_config::{ContentDefinition, ModelConfig, OrdinaryConfig, TemplateFfiVersion};
 use ordinary_storage::{ArtifactKind, Storage};
 use ordinary_template::OrdinaryTemplate;
-use ordinary_utils::middleware::{modify_etag_for_encoding, x_via};
+use ordinary_utils::middleware::x_via;
 use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceBuilder;
-use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 
 #[allow(clippy::too_many_lines, clippy::type_complexity)]
@@ -173,18 +171,7 @@ pub(crate) fn setup_router(
     if let Some(template_configs) = &config.templates
         && !template_configs.is_empty()
     {
-        // todo: handle timeouts
-        let mut router = Router::new().route(
-            "/.ordinary/v1/templates/query/{idx}/{*path}",
-            get(ops::templates::query).route_layer(
-                ServiceBuilder::new()
-                    .layer(SetResponseHeaderLayer::overriding(
-                        ETAG,
-                        modify_etag_for_encoding,
-                    ))
-                    .layer(axum::middleware::from_fn(x_via)),
-            ),
-        );
+        let mut router = Router::new();
 
         for template_config in template_configs {
             // todo: default for default should come from Ordinary API
@@ -199,10 +186,6 @@ pub(crate) fn setup_router(
                     .layer(TimeoutLayer::with_status_code(
                         StatusCode::REQUEST_TIMEOUT,
                         Duration::from_secs(timeout_s),
-                    ))
-                    .layer(SetResponseHeaderLayer::overriding(
-                        ETAG,
-                        modify_etag_for_encoding,
                     ))
                     .layer(axum::middleware::from_fn(x_via)),
             );

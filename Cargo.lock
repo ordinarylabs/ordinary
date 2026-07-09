@@ -5792,6 +5792,7 @@ dependencies = [
  "blake2",
  "blake3",
  "bytes",
+ "foldhash 0.2.0",
  "futures-util",
  "hashbrown 0.17.1",
  "hickory-resolver",

@@ -309,6 +309,23 @@ impl CacheStore {
             &DatabaseOptions::new(lmdb::db::Flags::CREATE),
         )?);
 
+        // let txn = WriteTransaction::new(env.clone())?;
+        //
+        // {
+        //     let mut access = txn.access();
+        //     let mut cursor = txn.cursor(cache_db.clone())?;
+        //
+        //     let mut keys = vec![];
+        //
+        //     while let Ok((key, val)) = cursor.next::<[u8], [u8]>(&access) {
+        //         keys.push(key.to_vec());
+        //     }
+        //
+        //     for key in keys {
+        //         access.del_key(&cache_db, key.as_slice())?;
+        //     }
+        // }
+
         let txn = ReadTransaction::new(env.clone())?;
         let access = txn.access();
 

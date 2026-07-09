@@ -18,8 +18,8 @@ use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b6
 use hyper::HeaderMap;
 use hyper::header::LAST_MODIFIED;
 use ordinary_config::{HttpCache, HttpEtagAlgorithm, XXH3Variation};
-use std::hash::Hasher;
-use std::sync::Arc;
+use std::hash::{BuildHasher, Hasher};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use time::UtcDateTime;
 use tower::ServiceBuilder;
@@ -350,6 +350,8 @@ pub async fn http_cache_middleware(
     (parts, body_bytes).into_response()
 }
 
+static FOLDHASH: OnceLock<foldhash::fast::FixedState> = OnceLock::new();
+
 #[must_use]
 pub fn get_etag_hash(content: &[u8], http_cache: Option<&HttpCache>) -> String {
     if let Some(http_cache) = http_cache
@@ -357,6 +359,11 @@ pub fn get_etag_hash(content: &[u8], http_cache: Option<&HttpCache>) -> String {
         && let Some(etag_alg) = &etag_config.alg
     {
         return match etag_alg {
+            HttpEtagAlgorithm::Foldhash => {
+                let hasher = FOLDHASH.get_or_init(foldhash::fast::FixedState::default);
+                let result = hasher.hash_one(content);
+                b64.encode(result.to_be_bytes())
+            }
             HttpEtagAlgorithm::AHash => {
                 let mut hasher = AHasher::default();
                 hasher.write(content);
@@ -424,7 +431,7 @@ pub fn modify_etag_for_encoding(res: &Response) -> Option<HeaderValue> {
                 Err(err) => tracing::error!(%err),
             }
         } else {
-            return Some(curr_etag.clone());
+            return Some(curr_etag.to_owned());
         }
     }
 

@@ -503,6 +503,7 @@ pub enum HttpEtagAlgorithm {
     XXH3(XXH3Variation),
     Rustc,
     Blake3,
+    Foldhash,
 }
 
 /// HTTP Cache-Control.

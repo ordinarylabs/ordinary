@@ -43,6 +43,7 @@ wasmtime.workspace = true
 wasmtime-wasi.workspace = true
 
 ahash.workspace = true
+foldhash.workspace = true
 rustc-hash.workspace = true
 xxhash-rust.workspace = true
 blake2.workspace = true

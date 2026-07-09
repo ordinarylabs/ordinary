@@ -6,7 +6,7 @@ use crate::server::ops::assets::get_asset_to_res;
 use arrayvec::ArrayVec;
 use async_compression::Level;
 use axum::body::Bytes;
-use axum::extract::{MatchedPath, Path, Request, State};
+use axum::extract::{MatchedPath, Request, State};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
@@ -135,7 +135,12 @@ pub async fn get(
                 if let Some(cache) = &template.config.cache
                     && let Some(stored_cache) = &cache.stored
                 {
-                    set_compression_opts(headers, &mut compression_opts, &cache_span, stored_cache);
+                    set_compression_opts(
+                        headers,
+                        &mut compression_opts,
+                        &cache_span,
+                        Some(stored_cache),
+                    );
 
                     if let Ok(Some((hit, compression))) = async {
                         state
@@ -166,6 +171,8 @@ pub async fn get(
                         )
                         .into_response());
                     }
+                } else {
+                    set_compression_opts(headers, &mut compression_opts, &cache_span, None);
                 }
 
                 {
@@ -197,17 +204,17 @@ pub async fn get(
 
                             let mut cache_compression = None;
 
+                            if let Some(compression) = compression_opts.first() {
+                                res = get_compressed_res(&res, compression).await;
+
+                                cache_compression = Some(compression);
+                                etag.push(compression.as_char());
+                            }
+
                             if let Some(cache) = &template.config.cache
                                 && let Some(stored_cache) = &cache.stored
                             {
                                 async {
-                                    if let Some(compression) = compression_opts.first() {
-                                        res = get_compressed_res(&res, compression).await;
-
-                                        cache_compression = Some(compression);
-                                        etag.push(compression.as_char());
-                                    }
-
                                     if let Err(err) = state
                                         .storage
                                         .cache
@@ -368,39 +375,68 @@ fn set_compression_opts(
     headers: &HeaderMap,
     compression_opts: &mut ArrayVec<CacheCompression, 4>,
     cache_span: &Span,
-    stored_cache: &StoredCache,
+    stored_cache: Option<&StoredCache>,
 ) {
     cache_span.in_scope(|| {
-        if let Some(compression) = &stored_cache.internal_compression
-            && let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
-            && let Ok(compressions_str) = compressions.to_str()
-        {
-            for compression in compression {
-                match compression {
-                    CompressionAlgorithm::Brotli => {
-                        if compressions_str.contains("br") {
-                            compression_opts.push(CacheCompression::Brotli);
+        if let Some(stored_cache) = stored_cache {
+            if let Some(compression) = &stored_cache.internal_compression
+                && let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
+                && let Ok(compressions_str) = compressions.to_str()
+            {
+                let split_compression = compressions_str.split(", ").collect::<ArrayVec<_, 4>>();
+
+                for compression in compression {
+                    match compression {
+                        CompressionAlgorithm::Brotli => {
+                            if split_compression.contains(&"br") {
+                                compression_opts.push(CacheCompression::Brotli);
+                            }
                         }
-                    }
-                    CompressionAlgorithm::Deflate => {
-                        if compressions_str.contains("deflate") {
-                            compression_opts.push(CacheCompression::Deflate);
+                        CompressionAlgorithm::Deflate => {
+                            if split_compression.contains(&"deflate") {
+                                compression_opts.push(CacheCompression::Deflate);
+                            }
                         }
-                    }
-                    CompressionAlgorithm::Zstd { level } => {
-                        if compressions_str.contains("zstd") {
-                            compression_opts.push(CacheCompression::Zstd { level: *level });
+                        CompressionAlgorithm::Zstd { level } => {
+                            if split_compression.contains(&"zstd") {
+                                compression_opts.push(CacheCompression::Zstd { level: *level });
+                            }
                         }
-                    }
-                    CompressionAlgorithm::Gzip => {
-                        if compressions_str.contains("gzip") {
-                            compression_opts.push(CacheCompression::Gzip);
+                        CompressionAlgorithm::Gzip => {
+                            if split_compression.contains(&"gzip") {
+                                compression_opts.push(CacheCompression::Gzip);
+                            }
                         }
-                    }
-                    CompressionAlgorithm::All => {
-                        tracing::error!("should not be able to hit 'CompressionAlgorithm::All'");
+                        CompressionAlgorithm::All => {
+                            tracing::error!(
+                                "should not be able to hit 'CompressionAlgorithm::All'"
+                            );
+                        }
                     }
                 }
+            }
+        } else if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
+            && let Ok(compressions_str) = compressions.to_str()
+        {
+            let split_compression = compressions_str.split(", ").collect::<ArrayVec<_, 4>>();
+
+            if split_compression.contains(&"deflate") {
+                compression_opts.push(CacheCompression::Deflate);
+                return;
+            }
+
+            if split_compression.contains(&"zstd") {
+                compression_opts.push(CacheCompression::Zstd { level: 4 });
+                return;
+            }
+
+            if split_compression.contains(&"gzip") {
+                compression_opts.push(CacheCompression::Gzip);
+                return;
+            }
+
+            if split_compression.contains(&"br") {
+                compression_opts.push(CacheCompression::Brotli);
             }
         }
     });
@@ -422,123 +458,4 @@ fn insert_base_headers(template: &OrdinaryTemplate, header_map: &mut HeaderMap) 
         header::VARY,
         HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
     );
-}
-
-pub async fn query(
-    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
-    Path((idx, path)): Path<(u8, String)>,
-    req: Request,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("tmp", i = tracing::field::Empty, nm = tracing::field::Empty,);
-
-    let uri = req.uri();
-    let headers = req.headers();
-    let query = req.uri().query();
-
-    async {
-        let Some(host) = get_host(headers, uri) else {
-            tracing::error!("no host");
-            return StatusCode::BAD_REQUEST.into_response();
-        };
-
-        let token: Vec<u8>;
-        let mut claims = None;
-
-        if let Some(template) = state.templates.get(idx as usize) {
-            span.record("i", template.idx);
-            span.record(
-                "nm",
-                tracing::field::display(template.config.name_validated()),
-            );
-
-            if let Some(_check) = &template.config.protected
-                && let Some(val) = headers.get("authorization")
-                && let Ok(str_val) = val.to_str()
-                && let Some(b64_token) = str_val.strip_prefix("Bearer ")
-                && let Ok(t) = b64.decode(b64_token)
-            {
-                token = t;
-                match state.auth.verify_access_token(&token) {
-                    Ok((_account, real_claims)) => {
-                        // todo: validate claims against the `_check`
-                        claims = Some(real_claims);
-                    }
-                    Err(err) => {
-                        tracing::error!("{err}");
-                        return (
-                            StatusCode::UNAUTHORIZED,
-                            Bytes::copy_from_slice(b"unauthorized"),
-                        )
-                            .into_response();
-                    }
-                }
-            }
-
-            let params = query.map(ToString::to_string);
-
-            match template.query(host.as_str(), &path, params, None, None, &claims) {
-                Ok((res, additional_fields)) => {
-                    let res = match template.serialize_fields(res, additional_fields) {
-                        Ok(res) => res,
-                        Err(err) => {
-                            tracing::error!(%err);
-                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                        }
-                    };
-
-                    let mut header_map = HeaderMap::with_capacity(11);
-
-                    {
-                        let csp_lock = template.csp.read();
-                        if let Some(csp) = csp_lock.as_ref() {
-                            header_map.insert(
-                                template.reporting_endpoints.0.clone(),
-                                template.reporting_endpoints.1.clone(),
-                            );
-                            header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
-                        }
-                    }
-
-                    header_map.insert(
-                        header::VARY,
-                        HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
-                    );
-
-                    let etag = if let Some(config) = &template.config.cache
-                        && let Some(http_cache) = &config.http
-                    {
-                        get_etag_hash(res.as_ref(), Some(http_cache))
-                    } else {
-                        get_etag_hash(res.as_ref(), None)
-                    };
-
-                    let etag_str = etag.as_str();
-
-                    let Ok(last_modified) = UtcDateTime::now().format(&GMT_FORMAT) else {
-                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                    };
-
-                    insert_headers(template, &mut header_map, etag_str, last_modified.as_str());
-
-                    return if let Some(etag) = check_if_none_match(headers, etag_str)
-                        && let Ok(etag_header) = HeaderValue::from_str(etag)
-                    {
-                        header_map.insert(header::ETAG, etag_header);
-
-                        (StatusCode::NOT_MODIFIED, header_map).into_response()
-                    } else {
-                        (StatusCode::OK, header_map, res).into_response()
-                    };
-                }
-                Err(err) => {
-                    tracing::error!("{err}");
-                }
-            }
-        } else {
-            tracing::warn!("no template for index '{idx}'");
-        }
-        (StatusCode::NOT_FOUND, Bytes::copy_from_slice(b"not found")).into_response()
-    }
-    .instrument(span.clone())
-    .await
 }
