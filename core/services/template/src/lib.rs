@@ -30,7 +30,7 @@ use std::time::Duration;
 use tracing::{Instrument, info_span, instrument};
 use wasmtime::component::Component;
 
-use wasmtime::Module;
+use wasmtime::{Module, Store};
 
 use crate::query::exec;
 use crate::query::{Include, Query, QueryKind};
@@ -45,6 +45,8 @@ pub enum TemplateResult {
     Result(Bytes),
     StatusCode(StatusCode),
 }
+
+type HostV2 = Arc<tokio::sync::Mutex<Option<(Store<ffi::v2::ComponentRunStates>, ffi::v2::Host_)>>>;
 
 #[derive(Clone)]
 pub struct OrdinaryTemplate {
@@ -65,7 +67,7 @@ pub struct OrdinaryTemplate {
 
     engine: Engine,
     module: Arc<RwLock<Option<Module>>>,
-    component: Arc<tokio::sync::RwLock<Option<Component>>>,
+    host_v2: HostV2,
 
     input_kind: Kind,
 
@@ -82,7 +84,7 @@ impl OrdinaryTemplate {
         fields(i, nm),
         err
     )]
-    pub fn new(
+    pub async fn new(
         domain: &str,
         version: &str,
         canonical: &str,
@@ -104,7 +106,7 @@ impl OrdinaryTemplate {
         tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", tracing::field::display(&config.name));
 
-        let (module, component, csp) = if let Some(src) = src {
+        let (module, host_v2, csp) = if let Some(src) = src {
             let root = flexbuffers::Reader::get_root(src.as_ref())?;
             let root_vec = root.as_vector();
 
@@ -125,22 +127,24 @@ impl OrdinaryTemplate {
                         &engine,
                         root_vec.idx(1).as_blob().0,
                     )?))),
-                    Arc::new(tokio::sync::RwLock::new(None)),
+                    Arc::new(tokio::sync::Mutex::new(None)),
                     csp,
                 ),
-                TemplateFfiVersion::V2 => (
-                    Arc::new(RwLock::new(None)),
-                    Arc::new(tokio::sync::RwLock::new(Some(Component::from_binary(
-                        &engine,
-                        root_vec.idx(1).as_blob().0,
-                    )?))),
-                    csp,
-                ),
+                TemplateFfiVersion::V2 => {
+                    let component = Component::from_binary(&engine, root_vec.idx(1).as_blob().0)?;
+
+                    let (store, host) = ffi::v2::instantiate(&engine, &component).await?;
+                    (
+                        Arc::new(RwLock::new(None)),
+                        Arc::new(tokio::sync::Mutex::new(Some((store, host)))),
+                        csp,
+                    )
+                }
             }
         } else {
             (
                 Arc::new(RwLock::new(None)),
-                Arc::new(tokio::sync::RwLock::new(None)),
+                Arc::new(tokio::sync::Mutex::new(None)),
                 Arc::new(RwLock::new(None)),
             )
         };
@@ -231,7 +235,6 @@ impl OrdinaryTemplate {
 
             engine,
             module,
-            component,
             storage,
 
             input_kind,
@@ -243,6 +246,8 @@ impl OrdinaryTemplate {
             } else {
                 Some(queries)
             },
+
+            host_v2,
         })
     }
 
@@ -345,16 +350,17 @@ impl OrdinaryTemplate {
         {
             match &self.config.ffi.version {
                 TemplateFfiVersion::V1 => {
-                    let mut lock = self.module.write();
                     let module = Module::new(&self.engine, src)?;
+                    let mut lock = self.module.write();
 
                     *lock = Some(module);
                 }
                 TemplateFfiVersion::V2 => {
-                    let mut lock = self.component.write().await;
                     let component = Component::new(&self.engine, src)?;
+                    let (store, host) = ffi::v2::instantiate(&self.engine, &component).await?;
 
-                    *lock = Some(component);
+                    let mut lock = self.host_v2.lock().await;
+                    *lock = Some((store, host));
                 }
             }
         }

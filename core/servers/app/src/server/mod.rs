@@ -403,7 +403,8 @@ impl OrdinaryAppServer {
                     &engine,
                     &mut model_map,
                     &mut content_map,
-                );
+                )
+                .await;
 
             let html_asset_csp =
                 config

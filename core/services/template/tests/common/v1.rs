@@ -46,7 +46,8 @@ pub async fn test(
         content_map,
         Engine::default(),
         storage.clone(),
-    )?;
+    )
+    .await?;
 
     let res = template_v1
         .render("example.com", "test".to_string(), None, None, None, &None)

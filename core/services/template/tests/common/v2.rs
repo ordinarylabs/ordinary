@@ -32,7 +32,7 @@ pub async fn test(
 
     ordinary_template::build::v2::build(
         &config_v2,
-        &Path::new("tests/test"),
+        Path::new("tests/test"),
         Some(&globals),
         content_map,
         model_map,
@@ -65,7 +65,8 @@ pub async fn test(
         content_map,
         Engine::default(),
         storage,
-    )?;
+    )
+    .await?;
 
     let res = template_v2
         .render("example.com", "test".to_string(), None, None, None, &None)

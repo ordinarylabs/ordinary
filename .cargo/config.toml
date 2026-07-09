@@ -3,4 +3,4 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 [build]
-rustflags = ["--cfg", "tracing_unstable"]
+rustflags = ["--cfg", "tracing_unstable", "-C", "target-cpu=native"]

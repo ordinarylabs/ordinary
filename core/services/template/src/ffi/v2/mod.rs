@@ -7,13 +7,13 @@ use bytes::Bytes;
 use http::StatusCode;
 use ordinary_types::Field;
 use wasmtime::{
-    Store,
+    Engine, Store,
     component::{Linker, ResourceTable},
 };
 use wasmtime_wasi::p2::add_to_linker_async;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
-use wasmtime::component::bindgen;
+use wasmtime::component::{Component, bindgen};
 
 bindgen!({
     path: "./src/ffi/v2/host.wit",
@@ -42,7 +42,34 @@ pub async fn call(
 ) -> anyhow::Result<TemplateResult> {
     let args = template.serialize_fields(args, additional_fields)?;
 
-    let mut linker = Linker::new(&template.engine);
+    let mut lock = template.host_v2.lock().await;
+
+    {
+        let Some((store, host)) = lock.as_mut() else {
+            return Ok(TemplateResult::StatusCode(StatusCode::SERVICE_UNAVAILABLE));
+        };
+
+        let result = host.interface0.call_run(store, &args).await?;
+
+        match result {
+            Ok(res) => Ok(TemplateResult::Result(Bytes::copy_from_slice(
+                res.as_slice(),
+            ))),
+            Err(err) => {
+                tracing::error!(%err);
+                Ok(TemplateResult::StatusCode(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                ))
+            }
+        }
+    }
+}
+
+pub async fn instantiate(
+    engine: &Engine,
+    component: &Component,
+) -> anyhow::Result<(Store<ComponentRunStates>, Host_)> {
+    let mut linker = Linker::new(engine);
     add_to_linker_async(&mut linker)?;
 
     let wasi = WasiCtx::builder().build();
@@ -50,26 +77,9 @@ pub async fn call(
         wasi_ctx: wasi,
         resource_table: ResourceTable::new(),
     };
-    let mut store = Store::new(&template.engine, state);
-
-    let lock = template.component.read().await;
-
-    let Some(component) = &*lock else {
-        return Ok(TemplateResult::StatusCode(StatusCode::SERVICE_UNAVAILABLE));
-    };
+    let mut store = Store::new(engine, state);
 
     let host = Host_::instantiate_async(&mut store, component, &linker).await?;
-    let result = host.interface0.call_run(&mut store, &args).await?;
 
-    match result {
-        Ok(res) => Ok(TemplateResult::Result(Bytes::copy_from_slice(
-            res.as_slice(),
-        ))),
-        Err(err) => {
-            tracing::error!(%err);
-            Ok(TemplateResult::StatusCode(
-                StatusCode::INTERNAL_SERVER_ERROR,
-            ))
-        }
-    }
+    Ok((store, host))
 }

@@ -181,7 +181,7 @@ reqwest = { version = "0.13.4", default-features = false, features = [
 rgp = { version = "0.6.1", default-features = false }
 rayon = "1.12.0"
 ref-cast = "1.0.25"
-regex = "1.12.4"
+regex = "1.13.0"
 comfy-table = "7.2.2"
 fs-err = "3.3.1"
 dotenv = "0.15.0"
@@ -196,7 +196,7 @@ simd-json = "0.17.2"
 mimalloc = "0.1.52"
 tikv-jemallocator = "0.7.0"
 
-sysinfo = "0.39.5"
+sysinfo = "0.39.6"
 num_threads = "0.1.7"
 sync_wrapper = "1.0.2"
 async-recursion = "1.1.1"
@@ -211,9 +211,9 @@ tauri-plugin-dialog = "2.7.1"
 
 tauri-build = "2.6.3"
 
-
 [profile.dev]
 incremental = true
+debug = "line-tables-only" # disable when using step-through debugger
 
 [profile.test]
 incremental = true
@@ -222,5 +222,4 @@ incremental = true
 codegen-units = 1
 lto = "fat"
 strip = "symbols"
-opt-level = "z"
-#debug = "line-tables-only"
+opt-level = "s"

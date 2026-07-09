@@ -22,7 +22,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 
 #[allow(clippy::too_many_lines, clippy::type_complexity)]
-pub(crate) fn setup(
+pub(crate) async fn setup(
     config: &mut OrdinaryConfig,
     auth: &Arc<Auth>,
     storage: &Arc<Storage>,
@@ -60,74 +60,73 @@ pub(crate) fn setup(
     {
         template_configs.sort_by_key(|a| a.idx);
 
-        templates = template_configs
-            .iter()
-            .enumerate()
-            .filter_map(|(i, template_config)| {
-                if i != template_config.idx as usize {
-                    tracing::error!("gap in or duplicate template indexes");
-                }
+        for (i, template_config) in template_configs.iter().enumerate() {
+            if i != template_config.idx as usize {
+                tracing::error!("gap in or duplicate template indexes");
+            }
 
-                let artifact_span = tracing::info_span!("artifact");
+            let artifact_span = tracing::info_span!("artifact");
 
-                let src = artifact_span.in_scope(|| {
-                    let artifact_kind = match template_config.ffi.version {
-                        TemplateFfiVersion::V1 => ArtifactKind::TemplateWasiP1,
-                        TemplateFfiVersion::V2 => ArtifactKind::TemplateWasiP2,
-                    };
+            let src = artifact_span.in_scope(|| {
+                let artifact_kind = match template_config.ffi.version {
+                    TemplateFfiVersion::V1 => ArtifactKind::TemplateWasiP1,
+                    TemplateFfiVersion::V2 => ArtifactKind::TemplateWasiP2,
+                };
 
-                    match storage.artifact.get(template_config.idx, artifact_kind) {
-                        Ok(val) => Some(val),
-                        Err(err) => {
-                            tracing::warn!(
-                                name = template_config.name,
-                                %err,
-                                "template not stored",
-                            );
-                            None
-                        }
-                    }
-                });
-
-                let mut globals_list = vec![];
-
-                if let Some(template_globals) = &template_config.globals {
-                    for template_global in template_globals {
-                        if let Some(global) = globals_map.get(template_global) {
-                            globals_list.push(global.clone());
-                        }
-                    }
-                }
-
-                OrdinaryTemplate::new(
-                    &config.domain,
-                    &config.version,
-                    &config.canonical.clone().unwrap_or(
-                        config
-                            .cnames
-                            .clone()
-                            .unwrap_or(vec![config.domain.clone()])
-                            .first()
-                            .unwrap_or(&config.domain)
-                            .clone(),
-                    ),
-                    if globals_list.is_empty() {
+                match storage.artifact.get(template_config.idx, artifact_kind) {
+                    Ok(val) => Some(val),
+                    Err(err) => {
+                        tracing::warn!(
+                            name = template_config.name,
+                            %err,
+                            "template not stored",
+                        );
                         None
-                    } else {
-                        Some(globals_list)
-                    },
-                    secure,
-                    src,
-                    template_config.clone(),
-                    auth.clone(),
-                    model_map,
-                    content_map,
-                    engine.clone(),
-                    storage.clone(),
-                )
-                .ok()
-            })
-            .collect::<Vec<OrdinaryTemplate>>();
+                    }
+                }
+            });
+
+            let mut globals_list = vec![];
+
+            if let Some(template_globals) = &template_config.globals {
+                for template_global in template_globals {
+                    if let Some(global) = globals_map.get(template_global) {
+                        globals_list.push(global.clone());
+                    }
+                }
+            }
+
+            if let Ok(template) = OrdinaryTemplate::new(
+                &config.domain,
+                &config.version,
+                &config.canonical.clone().unwrap_or(
+                    config
+                        .cnames
+                        .clone()
+                        .unwrap_or(vec![config.domain.clone()])
+                        .first()
+                        .unwrap_or(&config.domain)
+                        .clone(),
+                ),
+                if globals_list.is_empty() {
+                    None
+                } else {
+                    Some(globals_list)
+                },
+                secure,
+                src,
+                template_config.clone(),
+                auth.clone(),
+                model_map,
+                content_map,
+                engine.clone(),
+                storage.clone(),
+            )
+            .await
+            {
+                templates.push(template);
+            }
+        }
 
         for template in &templates {
             if let Some(auth) = &config.auth

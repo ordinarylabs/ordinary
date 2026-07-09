@@ -22,6 +22,7 @@ set -x
 
 # publish
 cargo publish -p ordinary-test-utils --allow-dirty --no-verify
+cargo publish -p ordinary-build-utils --allow-dirty --no-verify
 
 cargo publish -p ordinary-types --allow-dirty
 cargo publish -p ordinary-config --allow-dirty
