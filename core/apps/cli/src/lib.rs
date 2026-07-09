@@ -247,7 +247,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
         ("tower_http", &log_level_str),           // http
     ];
 
-    let mut directives_string = format!("ordinary={}", &log_level_str);
+    let mut directives_string = format!("ordinary={log_level_str}");
 
     for (lib, lvl) in directives {
         directives_string = format!("{directives_string},{lib}={lvl}");

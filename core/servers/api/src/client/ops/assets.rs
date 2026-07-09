@@ -299,7 +299,7 @@ pub async fn write_frontend(
             .put(format!("{}/v1/assets", api_client.addr))
             .query(&[
                 ("d", config.domain.clone()),
-                ("p", format!("{}/js/core.js", &config.version)),
+                ("p", format!("{}/js/core.js", config.version)),
             ])
             .body(compress_zstd(&core_js[..])?)
             .header("x-correlation-id", correlation_id)
@@ -329,7 +329,7 @@ pub async fn write_frontend(
             .put(format!("{}/v1/assets", api_client.addr))
             .query(&[
                 ("d", config.domain.clone()),
-                ("p", format!("{}/js/client.js", &config.version)),
+                ("p", format!("{}/js/client.js", config.version)),
             ])
             .body(compress_zstd(&js_client_js[..])?)
             .header("x-correlation-id", correlation_id)
@@ -368,7 +368,7 @@ pub async fn write_frontend(
             .put(format!("{}/v1/assets", api_client.addr))
             .query(&[
                 ("d", config.domain.clone()),
-                ("p", format!("{}/wasm/client.js", &config.version)),
+                ("p", format!("{}/wasm/client.js", config.version)),
             ])
             .body(compress_zstd(&client_js[..])?)
             .header("x-correlation-id", correlation_id)
@@ -392,7 +392,7 @@ pub async fn write_frontend(
             .put(format!("{}/v1/assets", api_client.addr))
             .query(&[
                 ("d", config.domain.clone()),
-                ("p", format!("{}/wasm/client_bg.wasm", &config.version)),
+                ("p", format!("{}/wasm/client_bg.wasm", config.version)),
             ])
             .body(compress_zstd(&client_wasm[..])?)
             .header("x-correlation-id", correlation_id)

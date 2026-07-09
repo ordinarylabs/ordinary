@@ -38,7 +38,7 @@ pub fn init_tracing_subscriber(name: &str) {
 
     directives.push((name, &log_level_str));
 
-    let mut directives_string = format!("ordinary={}", &log_level_str);
+    let mut directives_string = format!("ordinary={log_level_str}");
 
     for (lib, lvl) in &directives {
         directives_string = format!("{directives_string},{lib}={lvl}");

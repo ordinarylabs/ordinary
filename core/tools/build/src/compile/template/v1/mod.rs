@@ -89,7 +89,7 @@ pub fn run(
 
         let file_name = match path.extension() {
             Some(ext) => match ext.to_str() {
-                Some(ext) => &format!("{}.{}", &template_config.name, ext),
+                Some(ext) => &format!("{}.{}", template_config.name, ext),
                 None => &template_config.name,
             },
             None => &template_config.name,

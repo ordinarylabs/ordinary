@@ -54,7 +54,7 @@ fn build_ref_fields(
                                     sub_fields,
                                     fields,
                                     &[],
-                                    &format!("{}.as_vector()", &name),
+                                    &format!("{name}.as_vector()"),
                                     model_map,
                                 );
 
@@ -245,7 +245,7 @@ fn build_content_struct_for_ref(
                 &template_ref.fields,
                 &content_def.fields,
                 idx_chain,
-                &format!("{}.as_vector()", &template_ref.name),
+                &format!("{}.as_vector()", template_ref.name),
                 &BTreeMap::new(),
             ),
             None => build_ref_fields(
@@ -274,7 +274,7 @@ struct {struct_name}<'a> {{{struct_def_fields}
 }}).collect(),",
             name,
             base_access,
-            &template_ref.name,
+            template_ref.name,
             struct_name.to_pascal_case(),
             struct_instance_fields
         ),
@@ -329,7 +329,7 @@ fn build_model_struct_for_ref(
             &template_ref.fields,
             &model_fields,
             idx_chain,
-            &format!("{}.as_vector()", &template_ref.name),
+            &format!("{}.as_vector()", template_ref.name),
             model_config_map,
         )
     } else {
@@ -357,9 +357,9 @@ struct {struct_name}<'a> {{{struct_def_fields}
         format!(
             r" {}s: {}.iter().map(|{}| {} {{{}
     }}).collect(),",
-            &template_ref.name,
+            template_ref.name,
             base_access,
-            &template_ref.name,
+            template_ref.name,
             struct_name.to_pascal_case(),
             struct_instance_fields,
         )
@@ -755,15 +755,13 @@ struct {struct_name}<'a> {{"
 
         let mut str_struct_def = format!(
             r"#[derive(Serialize, Clone)]
-struct {}<'a> {{",
-            &prefix
+struct {prefix}<'a> {{"
         );
         let mut str_struct_fill = format!(
             r"
 let globals_bytes = root.as_vector().idx({special_param_idx}).as_blob().0;
 let globals_vec = flexbuffers::Reader::get_root(globals_bytes).unwrap().as_vector();
-let globals = {} {{",
-            &prefix
+let globals = {prefix} {{"
         );
         special_param_idx += 1;
 
@@ -795,15 +793,13 @@ let globals = {} {{",
 
         let mut str_struct_def = format!(
             r"#[derive(Serialize, Clone)]
-struct {}<'a> {{",
-            &prefix
+struct {prefix}<'a> {{"
         );
         let mut str_struct_fill = format!(
             r"
 let template_bytes = root.as_vector().idx({special_param_idx}).as_blob().0;
 let template_vec = flexbuffers::Reader::get_root(template_bytes).unwrap().as_vector();
-let template = {} {{",
-            &prefix
+let template = {prefix} {{"
         );
 
         for (i, field) in fields.iter().enumerate() {
@@ -867,11 +863,11 @@ fn main() -> Result<(), Box<dyn Error>> {{
         BASE_SERVER,
         str_structs,
         file_name,
-        &template_config.name.to_pascal_case(),
-        &top_level_interior,
-        &str_filled_structs,
-        &template_config.name.to_pascal_case(),
-        &guts,
+        template_config.name.to_pascal_case(),
+        top_level_interior,
+        str_filled_structs,
+        template_config.name.to_pascal_case(),
+        guts,
     );
 
     let client = format!(
@@ -908,12 +904,12 @@ pub fn render_{}(args: Option<Vec<u8>>) -> Result<String, String> {{
 "#,
         str_structs,
         file_name,
-        &template_config.name.to_pascal_case(),
-        &top_level_interior,
-        &template_config.name.to_snake_case(),
-        &str_filled_structs,
-        &template_config.name.to_pascal_case(),
-        &guts,
+        template_config.name.to_pascal_case(),
+        top_level_interior,
+        template_config.name.to_snake_case(),
+        str_filled_structs,
+        template_config.name.to_pascal_case(),
+        guts,
     );
 
     (server, client)

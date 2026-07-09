@@ -401,7 +401,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
         ("axum::serve", &log_level_str),          // http
     ];
 
-    let mut directives_string = format!("ordinaryd={}", &log_level_str);
+    let mut directives_string = format!("ordinaryd={log_level_str}");
 
     for (lib, lvl) in directives {
         directives_string = format!("{directives_string},{lib}={lvl}");
