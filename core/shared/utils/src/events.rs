@@ -51,12 +51,11 @@ pub struct ClientEvent {
 }
 
 #[must_use]
-#[allow(clippy::ref_option)]
-pub fn setup_routes<S>(client_events: &Option<bool>) -> Option<Router<S>>
+pub fn setup_routes<S>(client_events: Option<&bool>) -> Option<Router<S>>
 where
     S: Clone + Send + Sync + 'static,
 {
-    if client_events == &Some(true) {
+    if client_events == Some(&true) {
         let router = Router::new().route(
             "/.ordinary/v1/events",
             post(|body: Bytes| async move {

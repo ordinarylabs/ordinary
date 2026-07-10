@@ -424,7 +424,7 @@ pub fn acme_task(
 
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 pub fn redirect_service<H, T, S>(
-    span_clone: Span,
+    span_clone: &Span,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     log_ips: bool,
     log_headers: bool,

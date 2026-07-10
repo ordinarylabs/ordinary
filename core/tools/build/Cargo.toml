@@ -37,5 +37,5 @@ wasm-bindgen-cli.workspace = true
 anyhow.workspace = true
 fs-err = { workspace = true }
 
-[lints.clippy]
-unwrap_used = "deny"
+[lints]
+workspace = true

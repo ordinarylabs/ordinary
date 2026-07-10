@@ -378,7 +378,7 @@ struct {struct_name}<'a> {{{struct_def_fields}
     (struct_name, str_struct_defs, struct_instantiation)
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines, clippy::ref_option)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn generate_template_renderers(
     domain: &str,
     version: &str,
@@ -389,8 +389,8 @@ pub fn generate_template_renderers(
     content_def_map: &BTreeMap<String, ContentDefinition>,
     model_config_map: &BTreeMap<String, ModelConfig>,
     global_vars: &BTreeMap<String, Global>,
-    error_config: &Option<ErrorConfig>,
-    auth_config: &Option<AuthConfig>,
+    error_config: Option<&ErrorConfig>,
+    auth_config: Option<&AuthConfig>,
 ) -> (String, String) {
     let mut structs = vec![];
     let mut top_level_fields = vec![];

@@ -18,5 +18,5 @@ build = []
 
 [dependencies]
 
-[lints.clippy]
-unwrap_used = "deny"
+[lints]
+workspace = true

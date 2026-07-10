@@ -291,7 +291,7 @@ impl OrdinaryMonitorClient {
         &self,
         conn: &Connection,
         name: &str,
-        cursor: &Option<u64>,
+        cursor: Option<u64>,
         force: bool,
     ) -> anyhow::Result<()> {
         sqlite::index(self, conn, name, cursor, force)
@@ -306,12 +306,11 @@ impl OrdinaryMonitorClient {
         sqlite::query(self, query, json_columns)
     }
 
-    #[allow(clippy::ref_option)]
     #[instrument(name = "search:index", skip_all, err)]
     pub fn tantivy_index(
         &self,
         name: &str,
-        cursor: &Option<u64>,
+        cursor: Option<u64>,
         force: bool,
     ) -> anyhow::Result<()> {
         if cursor.is_some() && force {
@@ -325,7 +324,7 @@ impl OrdinaryMonitorClient {
             let mut reader = BufReader::new(file);
 
             if let Some(c) = cursor {
-                reader.seek(SeekFrom::Start(*c))?;
+                reader.seek(SeekFrom::Start(c))?;
             }
 
             let lines = reader.lines();
@@ -373,7 +372,6 @@ impl OrdinaryMonitorClient {
         Ok(())
     }
 
-    #[allow(clippy::ref_option)]
     #[instrument(name = "search:all", skip_all, err)]
     pub fn tantivy_search_all(&self, query: &str) -> anyhow::Result<String> {
         if let Some(tantivy) = &self.tantivy {
@@ -400,7 +398,6 @@ impl OrdinaryMonitorClient {
         bail!("failed to search")
     }
 
-    #[allow(clippy::ref_option)]
     #[instrument(name = "search:count", skip_all, err)]
     pub fn tantivy_search_count(&self, query: &str) -> anyhow::Result<usize> {
         if let Some(tantivy) = &self.tantivy {
@@ -413,19 +410,18 @@ impl OrdinaryMonitorClient {
         bail!("failed to search")
     }
 
-    #[allow(clippy::ref_option)]
     #[instrument(name = "search:top", skip_all, err)]
-    pub fn tantivy_search_top(&self, query: &str, limit: &Option<usize>) -> anyhow::Result<String> {
+    pub fn tantivy_search_top(&self, query: &str, limit: Option<usize>) -> anyhow::Result<String> {
         if let Some(tantivy) = &self.tantivy {
             let query = tantivy.parser.parse_query(query)?;
             let searcher = tantivy.reader.searcher();
 
             if let Some(limit) = limit
-                && limit > &0
+                && limit > 0
             {
                 let docs = searcher.search(
                     &*query,
-                    &tantivy::collector::TopDocs::with_limit(*limit).order_by_score(),
+                    &tantivy::collector::TopDocs::with_limit(limit).order_by_score(),
                 )?;
                 tracing::info!(count = docs.len());
 

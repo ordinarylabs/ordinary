@@ -387,7 +387,7 @@ impl OrdinaryAppServer {
                 &mut config,
                 &auth,
                 &storage,
-                &privileged_components,
+                privileged_components.as_ref(),
                 &integrations,
                 &engine,
                 &mut model_map,
@@ -481,7 +481,7 @@ impl OrdinaryAppServer {
             let reports_router = reports::setup_routes("/.ordinary/reports/csp");
             router = router.merge(reports_router);
 
-            if let Some(events_router) = events::setup_routes(&config.client_events) {
+            if let Some(events_router) = events::setup_routes(config.client_events.as_ref()) {
                 router = router.merge(events_router);
             }
 
@@ -734,11 +734,11 @@ impl OrdinaryAppServer {
                 secure,
                 log_headers,
                 log_ips,
-                &server_span,
+                server_span.as_ref(),
                 &redacted_hash,
                 &config,
                 &state,
-                &api_domain,
+                api_domain.as_deref(),
             )?;
             router = router.merge(proxy_router);
 
@@ -748,7 +748,7 @@ impl OrdinaryAppServer {
             if let Some(actions_router) = actions::setup_router(
                 &config,
                 &state,
-                &api_domain,
+                api_domain.as_deref(),
                 &forwarded_by,
                 &forwarded_proto,
             ) {
@@ -758,7 +758,7 @@ impl OrdinaryAppServer {
             if let Some(templates_router) = templates::setup_router(
                 &config,
                 &state,
-                &api_domain,
+                api_domain.as_deref(),
                 &forwarded_by,
                 &forwarded_proto,
             ) {
@@ -768,7 +768,7 @@ impl OrdinaryAppServer {
             if let Some(assets_router) = assets::setup_router(
                 &config,
                 &state,
-                &api_domain,
+                api_domain.as_deref(),
                 &forwarded_by,
                 &forwarded_proto,
             ) {
@@ -836,7 +836,7 @@ impl OrdinaryAppServer {
             let mut service = apply_common_middleware(
                 router,
                 &state,
-                server_span,
+                server_span.as_ref(),
                 domain_clone.clone(),
                 log_headers,
                 log_ips,

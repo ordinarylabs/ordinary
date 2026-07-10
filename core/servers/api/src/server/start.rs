@@ -417,7 +417,7 @@ where
     let mut service = apply_common_middleware(
         service,
         &state,
-        Some(server_span_clone),
+        Some(&server_span_clone),
         api_domain_clone,
         log_headers,
         log_ips,
@@ -492,7 +492,7 @@ where
             };
 
             let service = redirect_service(
-                span,
+                &span,
                 redacted_hash_clone1,
                 log_ips,
                 log_headers,

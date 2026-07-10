@@ -150,8 +150,7 @@ impl OrdinaryWorker {
         })
     }
 
-    #[allow(clippy::ref_option)]
-    fn write_to_route(&mut self, route: &Option<String>, msg: &Bytes) -> io::Result<()> {
+    fn write_to_route(&mut self, route: Option<&String>, msg: &Bytes) -> io::Result<()> {
         if let Some(route) = route
             && let Some(idx) = self.router.get(route)
             && let Some(file) = self.writers.get_mut(*idx)
@@ -227,7 +226,7 @@ impl OrdinaryWorker {
         match result {
             Ok(Msg::Line(route, msg)) => {
                 if self.stored {
-                    self.write_to_route(route, msg)?;
+                    self.write_to_route(route.as_ref(), msg)?;
                 }
                 if self.stdio {
                     self.write_to_stdio(msg)?;
@@ -255,7 +254,7 @@ impl OrdinaryWorker {
         match result {
             Ok(Msg::Line(route, msg)) => {
                 if self.stored {
-                    self.write_to_route(route, msg)?;
+                    self.write_to_route(route.as_ref(), msg)?;
                 }
                 if self.stdio {
                     self.write_to_stdio(msg)?;

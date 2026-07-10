@@ -48,12 +48,11 @@ pub fn connect(logs_dir: &Path) -> anyhow::Result<Connection> {
     Ok(conn)
 }
 
-#[allow(clippy::ref_option)]
 pub fn index(
     client: &OrdinaryMonitorClient,
     conn: &Connection,
     name: &str,
-    cursor: &Option<u64>,
+    cursor: Option<u64>,
     force: bool,
 ) -> anyhow::Result<()> {
     if cursor.is_some() && force {
@@ -66,7 +65,7 @@ pub fn index(
     let mut reader = BufReader::new(file);
 
     if let Some(c) = cursor {
-        reader.seek(SeekFrom::Start(*c))?;
+        reader.seek(SeekFrom::Start(c))?;
     }
 
     let lines = reader.lines();

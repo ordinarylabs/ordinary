@@ -116,8 +116,8 @@ pub fn run(
                     content_def_map,
                     model_config_map,
                     &global_vars,
-                    &config.error,
-                    &config.auth,
+                    config.error.as_ref(),
+                    config.auth.as_ref(),
                 )
             }
             TemplateFfiSerialization::Json => {

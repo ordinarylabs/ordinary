@@ -28,6 +28,7 @@ bytes.workspace = true
 flexbuffers.workspace = true
 parking_lot.workspace = true
 saferlmdb.workspace = true
+quick_cache.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 tracing.workspace = true
@@ -42,5 +43,5 @@ rustc-hash.workspace = true
 [dev-dependencies]
 ordinary-test-utils.workspace = true
 
-[lints.clippy]
-unwrap_used = "deny"
+[lints]
+workspace = true

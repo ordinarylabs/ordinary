@@ -90,7 +90,7 @@ impl Action {
         model_map: &HashMap<String, ModelConfig>,
         content_map: &HashMap<String, ContentDefinition>,
         action_configs: &Option<Vec<ActionConfig>>,
-        privileged_components: Option<PrivilegedComponents>,
+        privileged_components: Option<&PrivilegedComponents>,
     ) -> anyhow::Result<Self> {
         tracing::Span::current().record("i", config.idx);
         tracing::Span::current().record("nm", tracing::field::display(&config.name));
@@ -232,7 +232,7 @@ impl Action {
             can_model_query,
             can_model_search,
 
-            privileged_components,
+            privileged_components: privileged_components.map(ToOwned::to_owned),
         })
     }
 

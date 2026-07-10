@@ -42,13 +42,12 @@ impl OrdinaryMonitorService {
         self.logger.list_files(domain).await
     }
 
-    #[allow(clippy::ref_option)]
     #[instrument(name = "files", skip_all, err)]
     pub async fn file(
         &self,
         domain: &str,
         file_name: &str,
-        cursor: &Option<usize>,
+        cursor: Option<usize>,
     ) -> anyhow::Result<FileResult> {
         let (file, compressed) = self.logger.get_file(domain, file_name).await?;
 
@@ -60,17 +59,17 @@ impl OrdinaryMonitorService {
                 buf.read_to_end(&mut res).await?;
                 buf.shutdown().await?;
 
-                if res.len() <= *cursor {
+                if res.len() <= cursor {
                     bail!(
                         "cursor {cursor} out of range for file with len {}",
                         res.len()
                     )
                 }
 
-                res = res[*cursor..].to_vec();
+                res = res[cursor..].to_vec();
             } else {
                 let mut buf = tokio::io::BufReader::new(file);
-                buf.seek(SeekFrom::Start(*cursor as u64)).await?;
+                buf.seek(SeekFrom::Start(cursor as u64)).await?;
                 buf.read_to_end(&mut res).await?;
             }
 

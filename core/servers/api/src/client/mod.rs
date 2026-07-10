@@ -391,7 +391,7 @@ impl<'a> OrdinaryApiClient<'a> {
         &self,
         query: &str,
         format: &str,
-        limit: &Option<usize>,
+        limit: Option<usize>,
     ) -> anyhow::Result<String> {
         ops::logs::logs_search("root", query, format, limit)
     }
@@ -458,7 +458,7 @@ impl<'a> OrdinaryApiClient<'a> {
         proj_path: &str,
         query: &str,
         format: &str,
-        limit: &Option<usize>,
+        limit: Option<usize>,
     ) -> anyhow::Result<String> {
         ops::logs::logs_search(proj_path, query, format, limit)
     }

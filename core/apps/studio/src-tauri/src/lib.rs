@@ -685,7 +685,7 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
         return Err(());
     };
 
-    match client.app_logs_search(proj_path, query, "all", &None) {
+    match client.app_logs_search(proj_path, query, "all", None) {
         Ok(res) => {
             tracing::info!("logs retrieved");
             Ok(res)

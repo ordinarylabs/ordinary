@@ -13,11 +13,10 @@ use std::sync::Arc;
 use tower::ServiceBuilder;
 use tower_http::set_header::SetResponseHeaderLayer;
 
-#[allow(clippy::ref_option)]
 pub(crate) fn setup_router(
     config: &Arc<OrdinaryConfig>,
     state: &Arc<OrdinaryAppServerState>,
-    api_domain: &Option<String>,
+    api_domain: Option<&str>,
     forwarded_by: &str,
     forwarded_proto: &str,
 ) -> Option<OrdinaryAppRouter> {
@@ -54,7 +53,7 @@ pub(crate) fn setup_router(
                 config.domain.clone(),
                 forwarded_by.to_string(),
                 forwarded_proto.to_string(),
-                api_domain.clone(),
+                api_domain,
             );
         }
 

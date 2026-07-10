@@ -57,8 +57,8 @@ page_size.workspace = true
 fs-err = { workspace = true }
 hashbrown.workspace = true
 
-[lints.clippy]
-unwrap_used = "deny"
+[lints]
+workspace = true
 
 [package.metadata.docs.rs]
 all-features = true

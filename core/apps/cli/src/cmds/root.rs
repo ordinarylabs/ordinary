@@ -86,7 +86,7 @@ impl Root {
                         client.root_logs_sync(None, None).await?;
                     }
 
-                    let res = client.root_logs_search(query, format.as_str(), limit)?;
+                    let res = client.root_logs_search(query, format.as_str(), *limit)?;
 
                     print!("{res}");
                 }

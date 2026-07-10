@@ -84,7 +84,7 @@ pub enum ServiceKind {
 pub fn apply_common_middleware<T>(
     router: Router<T>,
     state: &T,
-    server_span: Option<Span>,
+    server_span: Option<&Span>,
     domain: String,
     log_headers: bool,
     log_ips: bool,
@@ -95,6 +95,7 @@ pub fn apply_common_middleware<T>(
 where
     T: Clone + Send + Sync + 'static,
 {
+    let server_span = server_span.map(ToOwned::to_owned);
     let redacted_hash_clone = redacted_hash.clone();
 
     router

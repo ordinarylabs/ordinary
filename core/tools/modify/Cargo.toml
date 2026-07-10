@@ -30,5 +30,5 @@ heck.workspace = true
 fs-err = { workspace = true }
 uuid.workspace = true
 
-[lints.clippy]
-unwrap_used = "deny"
+[lints]
+workspace = true

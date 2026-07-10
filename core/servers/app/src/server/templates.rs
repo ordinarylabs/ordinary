@@ -160,11 +160,10 @@ pub(crate) async fn setup(
     )
 }
 
-#[allow(clippy::ref_option)]
 pub(crate) fn setup_router(
     config: &Arc<OrdinaryConfig>,
     state: &Arc<OrdinaryAppServerState>,
-    api_domain: &Option<String>,
+    api_domain: Option<&str>,
     forwarded_by: &str,
     forwarded_proto: &str,
 ) -> Option<OrdinaryAppRouter> {
@@ -199,11 +198,11 @@ pub(crate) fn setup_router(
                     config.domain.clone(),
                     forwarded_by.to_string(),
                     forwarded_proto.to_string(),
-                    api_domain.clone(),
+                    api_domain,
                 );
             }
 
-            route = cors::apply_to_route(&config.cors, &config.cors, route);
+            route = cors::apply_to_route(config.cors.as_ref(), config.cors.as_ref(), route);
             router = router.route(template_config.route_validated(), route);
         }
 

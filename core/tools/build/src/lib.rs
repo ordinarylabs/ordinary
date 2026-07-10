@@ -267,7 +267,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                                     &model_config_map,
                                     &content_def_map,
                                     &integration_config_map,
-                                    &config.auth,
+                                    config.auth.as_ref(),
                                     &config.domain,
                                 )?;
 

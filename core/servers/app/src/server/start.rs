@@ -96,7 +96,7 @@ where
                 };
 
             let service = redirect_service(
-                span_clone,
+                &span_clone,
                 redacted_hash,
                 log_ips,
                 log_headers,

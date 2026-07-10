@@ -61,5 +61,5 @@ tracing.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true
 
-[lints.clippy]
-unwrap_used = "deny"
+[lints]
+workspace = true

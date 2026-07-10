@@ -31,11 +31,13 @@ pub(crate) fn apply_custom_to_router<T>(
     forwarding_domain: String,
     forwarded_by: String,
     forwarded_proto: String,
-    api_domain: Option<String>,
+    api_domain: Option<&str>,
 ) -> Router<T>
 where
     T: Clone + Send + Sync + 'static,
 {
+    let api_domain = api_domain.map(ToOwned::to_owned);
+
     let middleware = if let Some(middlewares) = config.get_middlewares(names) {
         let middlewares = Arc::new(middlewares);
 
@@ -72,11 +74,13 @@ pub(crate) fn apply_custom_to_method_router<T>(
     forwarding_domain: String,
     forwarded_by: String,
     forwarded_proto: String,
-    api_domain: Option<String>,
+    api_domain: Option<&str>,
 ) -> MethodRouter<T>
 where
     T: Clone + Send + Sync + 'static,
 {
+    let api_domain = api_domain.map(ToOwned::to_owned);
+
     let middleware = if let Some(middlewares) = config.get_middlewares(names) {
         let middlewares = Arc::new(middlewares);
 

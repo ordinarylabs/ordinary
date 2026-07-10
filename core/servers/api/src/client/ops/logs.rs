@@ -123,7 +123,7 @@ pub async fn logs_remote_metadata(
     .await
 }
 
-#[allow(clippy::missing_panics_doc, clippy::ref_option)]
+#[allow(clippy::missing_panics_doc)]
 pub async fn logs_sync(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: &str,
@@ -166,8 +166,8 @@ pub async fn logs_sync(
             .await?;
 
             monitor_client.store(name, file_bytes.as_ref(), true)?;
-            monitor_client.sqlite_index(&sqlite_conn, name, &None, true)?;
-            monitor_client.tantivy_index(name, &None, true)?;
+            monitor_client.sqlite_index(&sqlite_conn, name, None, true)?;
+            monitor_client.tantivy_index(name, None, true)?;
 
             anyhow::Ok(())
         }
@@ -218,12 +218,12 @@ pub async fn logs_sync(
 
             if force {
                 monitor_client.store(&name, file_bytes.as_ref(), true)?;
-                monitor_client.sqlite_index(&sqlite_conn, &name, &None, true)?;
-                monitor_client.tantivy_index(&name, &None, true)?;
+                monitor_client.sqlite_index(&sqlite_conn, &name, None, true)?;
+                monitor_client.tantivy_index(&name, None, true)?;
             } else {
                 monitor_client.store(&name, file_bytes.as_ref(), false)?;
-                monitor_client.sqlite_index(&sqlite_conn, &name, &cursor, false)?;
-                monitor_client.tantivy_index(&name, &cursor, false)?;
+                monitor_client.sqlite_index(&sqlite_conn, &name, cursor, false)?;
+                monitor_client.tantivy_index(&name, cursor, false)?;
             }
 
             anyhow::Ok(())
@@ -250,12 +250,12 @@ pub fn logs_query(
     monitor_client.sqlite_query(query, json_columns)
 }
 
-#[allow(clippy::missing_panics_doc, clippy::ref_option)]
+#[allow(clippy::missing_panics_doc)]
 pub fn logs_search(
     proj_path: &str,
     query: &str,
     format: &str,
-    limit: &Option<usize>,
+    limit: Option<usize>,
 ) -> anyhow::Result<String> {
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?

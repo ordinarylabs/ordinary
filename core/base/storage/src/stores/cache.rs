@@ -20,6 +20,9 @@ use std::time::{Duration, SystemTime};
 use tokio::io::AsyncWriteExt;
 use tracing::instrument;
 
+// use quick_cache::sync::Cache;
+// use uuid::Uuid;
+
 pub enum CacheRead {
     Template,
     Action,
@@ -276,10 +279,20 @@ type EvictionQueue = Arc<Mutex<BinaryHeap<FRsEvictionCandidate>>>;
 type DependencyMap = Arc<Mutex<HashMap<CacheDependency, BTreeSet<(u8, u8, String, u8)>>>>;
 
 pub struct CacheStore {
+    /// `(service_kind, service_idx, key_bytes) -> uuid_v7`
+    ///
+    /// in the case of templates the `key_bytes` will likely
+    /// be `[host, segments, params, compression]`.
+    // quick_cache: Arc<Cache<(u8, u8, Bytes), Uuid>>,
     pub limits: CacheLimits,
     env: Arc<Environment>,
 
-    /// stores cached results
+    /// `uuid_v7 -> [key_bytes, val_bytes]`
+    ///
+    /// in the case of templates the `val_bytes` will likely be a flexbuffer
+    /// with an `etag`, `last-modified` and `response-body`.
+    ///
+    /// and the `key_bytes` will be `[host, segments, params, compression]`.
     cache_db: Arc<Database<'static>>,
 
     log_size: bool,
@@ -299,6 +312,8 @@ impl CacheStore {
     ) -> anyhow::Result<Self> {
         // todo: get from `cache_db` on startup
         let eviction_queue = BinaryHeap::new();
+
+        // let quick_cache = Arc::new(Cache::new(5000));
 
         let mut addresses_map = HashMap::new();
         let mut dependency_map = HashMap::new();
@@ -460,6 +475,7 @@ impl CacheStore {
         }
 
         Ok(Self {
+            // quick_cache,
             limits,
             env: env.clone(),
             cache_db,

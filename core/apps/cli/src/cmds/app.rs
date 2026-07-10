@@ -178,7 +178,7 @@ impl App {
                         client.app_logs_sync(project, None, None).await?;
                     }
 
-                    let res = client.app_logs_search(project, query, format.as_str(), limit)?;
+                    let res = client.app_logs_search(project, query, format.as_str(), *limit)?;
 
                     print!("{res}");
                 }
