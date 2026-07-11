@@ -196,9 +196,9 @@ pub async fn get(
                     {
                         let root_vec = root.as_vector();
 
-                        let etag = root_vec.idx(1).as_str();
-                        let last_modified = root_vec.idx(2).as_str();
-                        let res = root_vec.idx(3).as_blob().0;
+                        let etag = root_vec.idx(0).as_str();
+                        let last_modified = root_vec.idx(1).as_str();
+                        let res = root_vec.idx(2).as_blob().0;
 
                         return Ok(process_response(
                             true,
@@ -271,7 +271,7 @@ pub async fn get(
 
                                 builder_vec.push(etag.as_str());
                                 builder_vec.push(last_modified_str);
-                                builder_vec.push(res.as_ref());
+                                builder_vec.push(flexbuffers::Blob(res.as_ref()));
 
                                 builder_vec.end_vector();
 
