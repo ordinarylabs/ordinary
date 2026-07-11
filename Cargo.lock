@@ -5749,6 +5749,7 @@ dependencies = [
  "serde_json",
  "serde_urlencoded",
  "simd-json",
+ "smallvec",
  "tokio",
  "tracing",
  "uuid",

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+pub mod cache;
 pub mod exec;
 pub mod structure;
 

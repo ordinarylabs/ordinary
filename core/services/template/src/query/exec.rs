@@ -1,9 +1,15 @@
+// Copyright (C) 2026 Ordinary Labs, LLC.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
 use crate::OrdinaryTemplate;
 use crate::query::{Query, QueryKind};
 use anyhow::bail;
 use bytes::Bytes;
 use flexbuffers::{VectorBuilder, VectorReader};
+use hashbrown::HashMap;
 use ordinary_types::Kind;
+use smallvec::SmallVec;
 use std::str::FromStr;
 use tracing::info_span;
 
@@ -180,11 +186,12 @@ pub fn v1(
     Ok(())
 }
 
+/// returns `(has_content, has_models, option<cache_key>)`
 #[allow(clippy::too_many_lines)]
 pub fn v2(
     template: &OrdinaryTemplate,
-    path: &str,
-    params: Option<&String>,
+    segments: Option<&SmallVec<[String; 9]>>,
+    params: Option<&HashMap<String, String>>,
     claims: Option<&VectorReader<&[u8]>>,
     vec_content_builder: &mut VectorBuilder,
     vec_model_builder: &mut VectorBuilder,
@@ -201,33 +208,25 @@ pub fn v2(
 
             let predicate = match query_kind {
                 QueryKind::Param(key) => {
-                    let mut predicate = Bytes::new();
-
-                    if let Some(params) = &params {
-                        let params: Vec<(String, String)> = serde_urlencoded::from_str(params)?;
-
-                        for (k, v) in &params {
-                            if k == key {
-                                predicate = match kind {
-                                    Kind::Uuid => {
-                                        let uuid = uuid::Uuid::from_str(v)?;
-                                        Bytes::copy_from_slice(uuid.as_bytes())
-                                    }
-                                    // todo: handle all kinds
-                                    _ => Bytes::copy_from_slice(v.as_bytes()),
-                                };
-
-                                break;
+                    if let Some(params) = &params
+                        && let Some(val) = params.get(key)
+                    {
+                        match kind {
+                            Kind::Uuid => {
+                                let uuid = uuid::Uuid::from_str(val)?;
+                                Bytes::copy_from_slice(uuid.as_bytes())
                             }
+                            // todo: handle all kinds
+                            _ => Bytes::copy_from_slice(val.as_bytes()),
                         }
+                    } else {
+                        bail!("param is not present");
                     }
-
-                    predicate
                 }
                 QueryKind::Segment(pos, is_wildcard) => {
-                    let segments: Vec<&str> = path.split('/').collect();
-
-                    if pos <= &segments.len() {
+                    if let Some(segments) = segments
+                        && pos <= &segments.len()
+                    {
                         let val = if *is_wildcard {
                             let mut out = String::new();
 
@@ -241,7 +240,7 @@ pub fn v2(
 
                             out
                         } else {
-                            segments[*pos].to_string()
+                            segments[*pos].clone()
                         };
 
                         match kind {
@@ -382,5 +381,6 @@ pub fn v2(
             }
         }
     }
+
     Ok((has_content, has_models))
 }

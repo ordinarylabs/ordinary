@@ -140,9 +140,11 @@ pub async fn get_asset_to_res(
                     host.as_str(),
                     "/404",
                     None,
+                    None,
+                    None,
                     Some(("Not found".into(), 404)),
                     None,
-                    &None,
+                    None,
                 )
                 .await
             {

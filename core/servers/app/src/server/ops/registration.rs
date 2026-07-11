@@ -248,12 +248,14 @@ pub async fn form(
                                                         "/totp",
                                                         None,
                                                         None,
+                                                        None,
+                                                        None,
                                                         Some((
                                                             qr_code.clone(),
                                                             account.to_string(),
                                                             recovery_codes,
                                                         )),
-                                                        &None,
+                                                        None,
                                                     ).await {
                                                         Ok(res) => {
                                                             return match res {

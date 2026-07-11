@@ -19,14 +19,14 @@ use hashbrown::HashMap;
 use http::{HeaderName, HeaderValue, StatusCode};
 use ordinary_auth::Auth;
 use ordinary_config::{
-    ContentDefinition, Global, ModelConfig, OrdinaryConfig, StoredCachePolicy, TemplateConfig,
+    ContentDefinition, Global, ModelConfig, OrdinaryConfig, TemplateConfig,
     TemplateFfiSerialization, TemplateFfiVersion,
 };
-use ordinary_storage::{ArtifactKind, CacheRead, Storage};
+use ordinary_storage::{ArtifactKind, CacheKind, Storage};
 use ordinary_types::{Field, Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use parking_lot::RwLock;
+use smallvec::SmallVec;
 use std::sync::Arc;
-use std::time::Duration;
 use tracing::{Instrument, info_span, instrument};
 use wasmtime::component::Component;
 
@@ -74,6 +74,8 @@ pub struct OrdinaryTemplate {
     storage: Arc<Storage>,
 
     queries: Option<Vec<(Query, QueryKind, Vec<Include>)>>,
+
+    stored_cache: bool,
 }
 
 impl OrdinaryTemplate {
@@ -223,6 +225,8 @@ impl OrdinaryTemplate {
                 HeaderValue::from_str(reporting_endpoints.as_str())?,
             ),
 
+            stored_cache: config.cache.as_ref().is_some_and(|c| c.stored.is_some()),
+
             config,
 
             cache_control: if cache_control.is_empty() {
@@ -249,54 +253,6 @@ impl OrdinaryTemplate {
 
             host_v2,
         })
-    }
-
-    pub fn start_tasks(&self) {
-        if let Some(cache_config) = &self.config.cache
-            && let Some(stored_cache) = &cache_config.stored
-        {
-            let storage_clone = self.storage.clone();
-
-            let cache_config_clone = stored_cache.clone();
-            let idx = self.config.idx_validated();
-
-            let template_span = info_span!("tmp", i = idx, nm = %self.config.name_validated());
-
-            let cache_span = template_span.in_scope(|| info_span!("cache"));
-
-            if let StoredCachePolicy::Permanent = stored_cache.policy {
-                // don't start the cache_clean task
-            } else {
-                // todo: pass this default and a range check from Ordinary API
-                let (mut clean_min, mut clean_max) =
-                    cache_config_clone.clean_interval.unwrap_or((60, 60 * 3));
-
-                clean_min *= 1000;
-                clean_max *= 1000;
-
-                tokio::spawn(async move {
-                    loop {
-                        // todo: break on app kill
-
-                        let cache_clean_interval_ms = rand::random_range(clean_min..clean_max);
-
-                        tokio::time::sleep(Duration::from_millis(cache_clean_interval_ms)).await;
-
-                        async {
-                            if let Err(err) = storage_clone
-                                .cache
-                                .clean_cache(&CacheRead::Template, &cache_config_clone, idx)
-                                .await
-                            {
-                                tracing::error!(%err, "failed to clean cache");
-                            }
-                        }
-                        .instrument(cache_span.clone())
-                        .await;
-                    }
-                });
-            }
-        }
     }
 
     #[instrument(skip_all, err)]
@@ -374,16 +330,19 @@ impl OrdinaryTemplate {
             drop(lock);
         }
 
-        let span = storage_span.in_scope(|| info_span!("cache"));
-
-        async {
-            self.storage
-                .cache
-                .artifact_evict(CacheRead::Template, self.idx)
-                .await
+        if let Some(cache) = &self.config.cache
+            && let Some(stored_cache_config) = &cache.stored
+        {
+            let span = storage_span.in_scope(|| info_span!("cache"));
+            async {
+                self.storage
+                    .cache
+                    .artifact_evict(stored_cache_config, CacheKind::Template, self.idx)
+                    .await
+            }
+            .instrument(span)
+            .await?;
         }
-        .instrument(span)
-        .await?;
 
         Ok(())
     }
@@ -431,18 +390,30 @@ impl OrdinaryTemplate {
     }
 
     #[instrument(skip_all, err)]
+    #[allow(clippy::too_many_arguments)]
     pub async fn render(
         &self,
         host: &str,
         path: &str,
-        params: Option<String>,
+        route_segments: Option<SmallVec<[String; 9]>>,
+        params: Option<&String>,
+        qs_params: Option<HashMap<String, String>>,
         // message and code
         error: Option<(String, u16)>,
         // svg qr_code, account and recovery_codes
         totp: Option<(String, String, String)>,
-        claims: &Option<VectorReader<&[u8]>>,
+        claims: Option<&VectorReader<&[u8]>>,
     ) -> anyhow::Result<TemplateResult> {
-        let (args, additional_fields) = self.query(host, path, params, error, totp, claims)?;
+        let (args, additional_fields) = self.query(
+            host,
+            path,
+            route_segments,
+            params,
+            qs_params,
+            error,
+            totp,
+            claims,
+        )?;
 
         let res = match &self.config.ffi.version {
             TemplateFfiVersion::V1 => ffi::v1::call(self, args),
@@ -476,19 +447,21 @@ impl OrdinaryTemplate {
         res
     }
 
-    // accepts token + bound arguments and then uses config to go request all the stuff
-    #[allow(clippy::too_many_lines)]
+    /// returns `(response_bytes, option<additional_fields>)`
+    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     #[instrument(skip_all, err)]
     pub fn query(
         &self,
         host: &str,
         path: &str,
-        params: Option<String>,
+        route_segments: Option<SmallVec<[String; 9]>>,
+        _params: Option<&String>,
+        qs_params: Option<HashMap<String, String>>,
         // message and code
         error: Option<(String, u16)>,
         // svg qr_code, account and recovery_codes
         totp: Option<(String, String, String)>,
-        claims: &Option<VectorReader<&[u8]>>,
+        claims: Option<&VectorReader<&[u8]>>,
     ) -> anyhow::Result<(Bytes, Option<Vec<Field>>)> {
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
@@ -497,7 +470,7 @@ impl OrdinaryTemplate {
 
         match &self.config.ffi.version {
             TemplateFfiVersion::V1 => {
-                exec::v1(self, path, claims.as_ref(), &mut vec_builder)?;
+                exec::v1(self, path, claims, &mut vec_builder)?;
 
                 if let Some(error) = error {
                     let mut error_builder = vec_builder.start_vector();
@@ -569,9 +542,9 @@ impl OrdinaryTemplate {
 
                 let (has_content, has_models) = exec::v2(
                     self,
-                    path,
-                    params.as_ref(),
-                    claims.as_ref(),
+                    route_segments.as_ref(),
+                    qs_params.as_ref(),
+                    claims,
                     &mut vec_content_builder,
                     &mut vec_model_builder,
                 )?;

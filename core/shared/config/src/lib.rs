@@ -410,10 +410,8 @@ pub enum StoredCachePolicy {
     /// (if set). Will only be evicted if dependencies change and `evict_on_dependency_change`
     /// is set.
     Permanent,
-    /// Prioritize the most Frequently accessed, Recently accessed and smallest Sized items
-    ///
-    /// (`frequency_equality_threshold` (hit count), `recency_equality_threshold` (seconds))
-    FRs(u64, u64),
+    /// uses the [`quick_cache`](https://crates.io/crates/quick_cache) library
+    QuickCache,
 }
 
 /// Render caching policy.

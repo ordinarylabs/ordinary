@@ -147,8 +147,6 @@ pub(crate) async fn setup(
             }
 
             template_route_map.insert(template_route.clone(), template.idx as usize);
-
-            template.start_tasks();
         }
     }
 

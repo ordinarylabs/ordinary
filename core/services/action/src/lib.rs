@@ -17,12 +17,12 @@ use ordinary_config::{
     ActionFfiVersion, ContentDefinition, ModelConfig,
 };
 use ordinary_integration::Integration;
-use ordinary_storage::{ArtifactKind, CacheRead, Storage};
+use ordinary_storage::{ArtifactKind, Storage};
 use ordinary_types::{Field, Kind};
 use parking_lot::RwLock;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tracing::{Instrument, instrument};
+use tracing::instrument;
 
 pub use wasmtime::Engine;
 use wasmtime::Module;
@@ -253,17 +253,6 @@ impl Action {
 
             *lock = Some(module);
         }
-
-        let span = storage_span.in_scope(|| tracing::info_span!("cache"));
-
-        async {
-            self.storage
-                .cache
-                .artifact_evict(CacheRead::Action, self.idx)
-                .await
-        }
-        .instrument(span)
-        .await?;
 
         Ok(())
     }

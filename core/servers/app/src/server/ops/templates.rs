@@ -12,9 +12,11 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use bytes::{BufMut, BytesMut};
 use hyper::HeaderMap;
 use ordinary_config::{CompressionAlgorithm, StoredCache};
-use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
+use ordinary_storage::{CacheDependency, CacheKind};
+use ordinary_template::query::cache::get_cache_key;
 use ordinary_template::{OrdinaryTemplate, TemplateResult};
 use ordinary_utils::compression::get_compressed;
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash};
@@ -125,29 +127,68 @@ pub async fn get(
                     }
                 }
 
-                let mut compression_opts = ArrayVec::<CacheCompression, 4>::new();
+                let mut compression_opts = ArrayVec::<CompressionAlgorithm, 4>::new();
                 let mut header_map = HeaderMap::with_capacity(11);
+
+                let mut cache_key = String::new();
+                let mut route_segments = None;
+                let mut qs_params = None;
 
                 insert_base_headers(template, &mut header_map);
 
                 let cache_span = tracing::info_span!("cache");
 
                 if let Some(cache) = &template.config.cache
-                    && let Some(stored_cache) = &cache.stored
+                    && let Some(stored_cache_config) = &cache.stored
                 {
+                    let (ck, rs, qsp) =
+                        match get_cache_key(template, &host, path, params.as_deref()) {
+                            Ok(val) => val,
+                            Err(err) => {
+                                tracing::error!(%err);
+                                return Ok(StatusCode::BAD_REQUEST.into_response());
+                            }
+                        };
+
+                    cache_key = ck;
+                    route_segments = rs;
+                    qs_params = qsp;
+
                     set_compression_opts(
                         headers,
                         &mut compression_opts,
                         &cache_span,
-                        Some(stored_cache),
+                        Some(stored_cache_config),
                     );
 
-                    if let Ok(Some((hit, compression))) = async {
-                        state
-                            .storage
-                            .cache
-                            .check(&CacheRead::Template, &compression_opts, template.idx, path)
-                            .await
+                    let mut compression = None;
+
+                    if let Some(hit) = async {
+                        let mut hit = None;
+
+                        for comp in &compression_opts {
+                            let mut cache_key = BytesMut::from(cache_key.as_bytes());
+                            cache_key.put_u8(comp.as_u8());
+
+                            if let Ok(res) = state
+                                .storage
+                                .cache
+                                .check(
+                                    stored_cache_config,
+                                    &CacheKind::Template,
+                                    template.idx,
+                                    cache_key.into(),
+                                )
+                                .await
+                                && res.is_some()
+                            {
+                                hit = res;
+                                compression = Some(comp);
+                                break;
+                            }
+                        }
+
+                        hit
                     }
                     .instrument(cache_span.clone())
                     .await
@@ -177,7 +218,16 @@ pub async fn get(
 
                 {
                     match template
-                        .render(host.as_str(), path, params.clone(), None, None, &claims)
+                        .render(
+                            host.as_str(),
+                            path,
+                            route_segments,
+                            params.as_ref(),
+                            qs_params,
+                            None,
+                            None,
+                            claims.as_ref(),
+                        )
                         .await
                     {
                         Ok(res) => {
@@ -202,32 +252,44 @@ pub async fn get(
 
                             let last_modified_str = last_modified.as_str();
 
-                            let mut cache_compression = None;
+                            let mut compression = None;
 
-                            if let Some(compression) = compression_opts.first() {
-                                res = get_compressed_res(&res, compression).await;
+                            if let Some(comp) = compression_opts.first() {
+                                res = get_compressed_res(&res, comp).await;
 
-                                cache_compression = Some(compression);
-                                etag.push(compression.as_char());
+                                compression = Some(comp);
+                                etag.push(comp.as_char());
                             }
 
                             if let Some(cache) = &template.config.cache
-                                && let Some(stored_cache) = &cache.stored
+                                && let Some(stored_cache_config) = &cache.stored
                             {
+                                let mut builder = flexbuffers::Builder::new(
+                                    &flexbuffers::BuilderOptions::SHARE_NONE,
+                                );
+                                let mut builder_vec = builder.start_vector();
+
+                                builder_vec.push(etag.as_str());
+                                builder_vec.push(last_modified_str);
+                                builder_vec.push(res.as_ref());
+
+                                builder_vec.end_vector();
+
+                                let mut cache_key = BytesMut::from(cache_key.as_bytes());
+                                if let Some(comp) = compression {
+                                    cache_key.put_u8(comp.as_u8());
+                                }
+
                                 async {
                                     if let Err(err) = state
                                         .storage
                                         .cache
                                         .write(
-                                            CacheWrite::Template(
-                                                etag.as_str(),
-                                                last_modified_str,
-                                                &res,
-                                            ),
-                                            cache_compression,
+                                            stored_cache_config,
+                                            CacheKind::Template,
                                             template.idx,
-                                            stored_cache,
-                                            path,
+                                            cache_key.into(),
+                                            builder.view(),
                                             // todo: pass in `Model` dependency UUIDs
                                             if template.config.content.is_some() {
                                                 vec![CacheDependency::Content]
@@ -249,7 +311,7 @@ pub async fn get(
                                 headers,
                                 template,
                                 header_map,
-                                cache_compression,
+                                compression,
                                 etag.as_str(),
                                 last_modified_str,
                                 res.as_ref(),
@@ -271,10 +333,12 @@ pub async fn get(
                 .render(
                     host.as_str(),
                     "/error",
-                    params,
+                    None,
+                    params.as_ref(),
+                    None,
                     Some(("no template for this route".into(), 404)),
                     None,
-                    &claims,
+                    claims.as_ref(),
                 )
                 .await
             {
@@ -316,9 +380,9 @@ pub async fn get(
     .await
 }
 
-async fn get_compressed_res(res: &Bytes, compression: &CacheCompression) -> Bytes {
+async fn get_compressed_res(res: &Bytes, compression: &CompressionAlgorithm) -> Bytes {
     match compression {
-        CacheCompression::Zstd { level } => {
+        CompressionAlgorithm::Zstd { level } => {
             get_compressed(
                 res.as_ref(),
                 compression.as_str(),
@@ -336,7 +400,7 @@ fn process_response(
     headers: &HeaderMap,
     template: &OrdinaryTemplate,
     mut header_map: HeaderMap,
-    compression: Option<&CacheCompression>,
+    compression: Option<&CompressionAlgorithm>,
     etag: &str,
     last_modified: &str,
     res: &[u8],
@@ -373,7 +437,7 @@ fn process_response(
 
 fn set_compression_opts(
     headers: &HeaderMap,
-    compression_opts: &mut ArrayVec<CacheCompression, 4>,
+    compression_opts: &mut ArrayVec<CompressionAlgorithm, 4>,
     cache_span: &Span,
     stored_cache: Option<&StoredCache>,
 ) {
@@ -389,22 +453,22 @@ fn set_compression_opts(
                     match compression {
                         CompressionAlgorithm::Brotli => {
                             if split_compression.contains(&"br") {
-                                compression_opts.push(CacheCompression::Brotli);
+                                compression_opts.push(compression.to_owned());
                             }
                         }
                         CompressionAlgorithm::Deflate => {
                             if split_compression.contains(&"deflate") {
-                                compression_opts.push(CacheCompression::Deflate);
+                                compression_opts.push(compression.to_owned());
                             }
                         }
-                        CompressionAlgorithm::Zstd { level } => {
+                        CompressionAlgorithm::Zstd { level: _ } => {
                             if split_compression.contains(&"zstd") {
-                                compression_opts.push(CacheCompression::Zstd { level: *level });
+                                compression_opts.push(compression.to_owned());
                             }
                         }
                         CompressionAlgorithm::Gzip => {
                             if split_compression.contains(&"gzip") {
-                                compression_opts.push(CacheCompression::Gzip);
+                                compression_opts.push(compression.to_owned());
                             }
                         }
                         CompressionAlgorithm::All => {
@@ -421,22 +485,22 @@ fn set_compression_opts(
             let split_compression = compressions_str.split(", ").collect::<ArrayVec<_, 4>>();
 
             if split_compression.contains(&"deflate") {
-                compression_opts.push(CacheCompression::Deflate);
+                compression_opts.push(CompressionAlgorithm::Deflate);
                 return;
             }
 
             if split_compression.contains(&"zstd") {
-                compression_opts.push(CacheCompression::Zstd { level: 4 });
+                compression_opts.push(CompressionAlgorithm::Zstd { level: 4 });
                 return;
             }
 
             if split_compression.contains(&"gzip") {
-                compression_opts.push(CacheCompression::Gzip);
+                compression_opts.push(CompressionAlgorithm::Gzip);
                 return;
             }
 
             if split_compression.contains(&"br") {
-                compression_opts.push(CacheCompression::Brotli);
+                compression_opts.push(CompressionAlgorithm::Brotli);
             }
         }
     });
