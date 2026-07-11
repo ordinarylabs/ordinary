@@ -153,8 +153,8 @@ where
                     &mut b
                 };
 
-                let unix_ts = now.unix_timestamp();
-                buf.put_i64(unix_ts);
+                let unix_ts_nanos = now.unix_timestamp_nanos();
+                buf.put_i128(unix_ts_nanos);
 
                 let mut visitor = JsonVisitor::new();
                 event.record(&mut visitor);
@@ -163,7 +163,7 @@ where
                     let event_id = if let Ok(uuid_ctx) = uuid_ctx.try_borrow() {
                         Uuid::new_v7(timestamp::Timestamp::from_unix(
                             &*uuid_ctx,
-                            unix_ts.cast_unsigned(),
+                            now.unix_timestamp().cast_unsigned(),
                             now.nanosecond(),
                         ))
                     } else {

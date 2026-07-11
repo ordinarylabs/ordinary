@@ -116,26 +116,26 @@ impl CacheStore {
             },
         ));
 
-        // !! clean out the whole lmdb cache
-        // let txn = WriteTransaction::new(env.clone())?;
-        //
-        // {
-        //     let mut access = txn.access();
-        //     let mut cursor = txn.cursor(cache_db.clone())?;
-        //
-        //     let mut keys = vec![];
-        //
-        //     while let Ok((key, val)) = cursor.next::<[u8], [u8]>(&access) {
-        //         keys.push(key.to_vec());
-        //     }
-        //
-        //     for key in keys {
-        //         access.del_key(&cache_db, key.as_slice())?;
-        //     }
-        // }
-        //
-        // txn.commit()?;
-        // !! end clean out the whole lmdb cache
+        // !! [start] clean out the whole lmdb cache
+        let txn = WriteTransaction::new(env.clone())?;
+
+        {
+            let mut access = txn.access();
+            let mut cursor = txn.cursor(cache_db.clone())?;
+
+            let mut keys = vec![];
+
+            while let Ok((key, _val)) = cursor.next::<[u8], [u8]>(&access) {
+                keys.push(key.to_vec());
+            }
+
+            for key in keys {
+                access.del_key(&cache_db, key.as_slice())?;
+            }
+        }
+
+        txn.commit()?;
+        // !! [end] clean out the whole lmdb cache
 
         Ok(Self {
             quick_cache,
@@ -272,10 +272,11 @@ impl CacheStore {
         let val = builder.view();
         let size = val.len() + cache_key.len();
 
+        // todo: track and check against total size of stored items
         if let Some(max_size) = config.max_size
             && size > usize::try_from(max_size)?
         {
-            tracing::warn!("exceeds 'max_size' for entire cache");
+            tracing::warn!("item exceeds 'max_size' for entire cache");
             return Ok(());
         }
 

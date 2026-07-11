@@ -17,7 +17,7 @@ pub struct OrdinaryWriter {
 
     file: File,
     size: usize,
-    cutoff: i64,
+    cutoff: i128,
     dir: PathBuf,
     path: PathBuf,
 }
@@ -67,7 +67,6 @@ impl OrdinaryWriter {
                 path.clone(),
             )
         } else {
-            let now = now.truncate_to_second();
             let path = dir.join(now.format(date_format)?);
             let file = File::create(&path)?;
 
@@ -89,7 +88,7 @@ impl OrdinaryWriter {
 
             file,
             size,
-            cutoff: cutoff.unix_timestamp(),
+            cutoff: cutoff.unix_timestamp_nanos(),
             dir: dir.clone(),
             path,
         };
@@ -150,17 +149,17 @@ impl io::Write for OrdinaryWriter {
         let rotation_file_size = self.rotation_file_size;
         let date_format = self.date_format;
 
-        let unix_ts = if let Ok(bytes) = (&buf[..8]).try_into() {
-            i64::from_be_bytes(bytes)
+        let unix_ts_nanos = if let Ok(bytes) = (&buf[..16]).try_into() {
+            i128::from_be_bytes(bytes)
         } else {
             let now = UtcDateTime::now();
-            now.unix_timestamp()
+            now.unix_timestamp_nanos()
         };
 
-        buf = &buf[8..];
+        buf = &buf[16..];
 
-        if unix_ts > self.cutoff || self.size + buf.len() > rotation_file_size {
-            let now = UtcDateTime::from_unix_timestamp(unix_ts);
+        if unix_ts_nanos > self.cutoff || self.size + buf.len() > rotation_file_size {
+            let now = UtcDateTime::from_unix_timestamp_nanos(unix_ts_nanos);
 
             if let Ok(now) = now
                 && let Ok(new_date) = now.format(date_format)
@@ -183,7 +182,8 @@ impl io::Write for OrdinaryWriter {
 
                 self.file = File::create(&new_path)?;
                 self.size = 0;
-                self.cutoff = (now + Duration::minutes(i64::from(rotation_mins))).unix_timestamp();
+                self.cutoff =
+                    (now + Duration::minutes(i64::from(rotation_mins))).unix_timestamp_nanos();
                 self.path = new_path;
 
                 std::fs::remove_file(&old_path)?;

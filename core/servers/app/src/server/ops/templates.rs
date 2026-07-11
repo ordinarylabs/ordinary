@@ -163,35 +163,55 @@ pub async fn get(
 
                     let mut compression = None;
 
-                    if let Some(hit) = async {
+                    let cache_res = async {
                         let mut hit = None;
 
-                        for comp in &compression_opts {
-                            let mut cache_key = BytesMut::from(cache_key.as_bytes());
-                            cache_key.put_u8(comp.as_u8());
-
-                            if let Ok(res) = state
-                                .storage
-                                .cache
-                                .check(
-                                    stored_cache_config,
-                                    &CacheKind::Template,
-                                    template.idx,
-                                    cache_key.into(),
-                                )
-                                .await
+                        if compression_opts.is_empty() {
+                            if hit.is_none()
+                                && let Ok(res) = state
+                                    .storage
+                                    .cache
+                                    .check(
+                                        stored_cache_config,
+                                        &CacheKind::Template,
+                                        template.idx,
+                                        Bytes::copy_from_slice(cache_key.as_bytes()),
+                                    )
+                                    .await
                                 && res.is_some()
                             {
                                 hit = res;
-                                compression = Some(comp);
-                                break;
+                            }
+                        } else {
+                            for comp in &compression_opts {
+                                let mut cache_key = BytesMut::from(cache_key.as_bytes());
+                                cache_key.put_u8(comp.as_u8());
+
+                                if let Ok(res) = state
+                                    .storage
+                                    .cache
+                                    .check(
+                                        stored_cache_config,
+                                        &CacheKind::Template,
+                                        template.idx,
+                                        cache_key.into(),
+                                    )
+                                    .await
+                                    && res.is_some()
+                                {
+                                    hit = res;
+                                    compression = Some(comp);
+                                    break;
+                                }
                             }
                         }
 
                         hit
                     }
                     .instrument(cache_span.clone())
-                    .await
+                    .await;
+
+                    if let Some(hit) = cache_res
                         && let Ok(root) = flexbuffers::Reader::get_root(hit.as_ref())
                     {
                         let root_vec = root.as_vector();
