@@ -15,6 +15,7 @@ use saferlmdb::{
 };
 use std::sync::Arc;
 use tracing::instrument;
+use uuid::Uuid;
 
 #[derive(Clone)]
 struct EvictionHandler {
@@ -97,8 +98,6 @@ impl CacheStore {
         env: &Arc<Environment>,
         log_size: bool,
     ) -> anyhow::Result<Self> {
-        let dependency_map = HashMap::new();
-
         let cache_db = Arc::new(Database::open(
             env.clone(),
             Some("cache"),
@@ -125,6 +124,10 @@ impl CacheStore {
 
             let mut keys = vec![];
 
+            if let Ok((key, _val)) = cursor.first::<[u8], [u8]>(&access) {
+                keys.push(key.to_vec());
+            }
+
             while let Ok((key, _val)) = cursor.next::<[u8], [u8]>(&access) {
                 keys.push(key.to_vec());
             }
@@ -137,14 +140,74 @@ impl CacheStore {
         txn.commit()?;
         // !! [end] clean out the whole lmdb cache
 
+        let mut dep_map: HashMap<CacheDependency, HashSet<Bytes>> = HashMap::new();
+
+        let txn = ReadTransaction::new(env.clone())?;
+
+        let access = txn.access();
+        let mut cursor = txn.cursor(cache_db.clone())?;
+
+        if let Ok((key, val)) = cursor.first::<[u8], [u8]>(&access) {
+            Self::init_for_lmdb_entry(&quick_cache, &mut dep_map, key, val)?;
+        }
+
+        while let Ok((key, val)) = cursor.next::<[u8], [u8]>(&access) {
+            Self::init_for_lmdb_entry(&quick_cache, &mut dep_map, key, val)?;
+        }
+
         Ok(Self {
             quick_cache,
             limits,
             env: env.clone(),
             cache_db,
             log_size,
-            dependency_map: Arc::new(Mutex::new(dependency_map)),
+            dependency_map: Arc::new(Mutex::new(dep_map)),
         })
+    }
+
+    #[allow(clippy::similar_names)]
+    fn init_for_lmdb_entry(
+        quick_cache: &Arc<Cache<Bytes, (), UnitWeighter, DefaultHashBuilder, EvictionHandler>>,
+        dependency_map: &mut HashMap<CacheDependency, HashSet<Bytes>>,
+        key: &[u8],
+        val: &[u8],
+    ) -> anyhow::Result<()> {
+        let root = flexbuffers::Reader::get_root(val)?;
+
+        let internal = root.as_vector().idx(0).as_vector();
+
+        let deps_vec = internal.idx(0).as_vector();
+
+        for dep in &deps_vec {
+            let dep_vec = dep.as_vector();
+
+            let dep_kind = dep_vec.idx(0).as_u8();
+
+            let dep = if dep_kind == 0 {
+                CacheDependency::Content
+            } else if dep_kind == 1 {
+                let uuid = Uuid::from_slice(dep_vec.idx(1).as_blob().0)?;
+                CacheDependency::Model(*uuid.as_bytes())
+            } else {
+                continue;
+            };
+
+            if let Some(inverse_set) = dependency_map.get_mut(&dep) {
+                inverse_set.insert(Bytes::copy_from_slice(key));
+            } else {
+                let mut inverse_set = HashSet::new();
+                inverse_set.insert(Bytes::copy_from_slice(key));
+
+                dependency_map.insert(dep, inverse_set);
+            }
+        }
+
+        let is_quick_cache = internal.idx(1).as_bool();
+
+        if is_quick_cache {
+            quick_cache.insert(Bytes::copy_from_slice(key), ());
+        }
+        Ok(())
     }
 
     /// Check the `cache_db` for a hit; returns `Ok(None)` if not.
@@ -196,9 +259,10 @@ impl CacheStore {
     /// LMDB format (`cache_db`)
     /// ```
     /// uuid_v7 ->
-    /// - internal (vector)
-    ///   - deps (vector)
-    /// - value (blob)
+    /// - internal 0 (vector)
+    ///   - deps 0 (vector)
+    ///   - quick_cache 1 (bool)
+    /// - value 1 (blob)
     /// ```
     #[allow(
         clippy::too_many_lines,
@@ -236,34 +300,43 @@ impl CacheStore {
 
         let mut deps_vec = internal_vec.start_vector();
 
-        let mut dep_lock = self.dependency_map.lock();
+        {
+            let mut dep_lock = self.dependency_map.lock();
 
-        for dep in dependencies {
-            let mut dep_vec = deps_vec.start_vector();
+            for dep in dependencies {
+                let mut dep_vec = deps_vec.start_vector();
 
-            match dep {
-                CacheDependency::Content => {
-                    dep_vec.push(0);
+                match dep {
+                    CacheDependency::Content => {
+                        dep_vec.push(0u8);
+                    }
+                    CacheDependency::Model(uuid) => {
+                        dep_vec.push(1u8);
+                        dep_vec.push(flexbuffers::Blob(uuid.as_ref()));
+                    }
                 }
-                CacheDependency::Model(uuid) => {
-                    dep_vec.push(1);
-                    dep_vec.push(flexbuffers::Blob(uuid.as_ref()));
+
+                dep_vec.end_vector();
+
+                if let Some(inverse_set) = dep_lock.get_mut(&dep) {
+                    inverse_set.insert(cache_key.clone());
+                } else {
+                    let mut inverse_set = HashSet::new();
+                    inverse_set.insert(cache_key.clone());
+
+                    (*dep_lock).insert(dep, inverse_set);
                 }
-            }
-
-            dep_vec.end_vector();
-
-            if let Some(inverse_set) = dep_lock.get_mut(&dep) {
-                inverse_set.insert(cache_key.clone());
-            } else {
-                let mut inverse_set = HashSet::new();
-                inverse_set.insert(cache_key.clone());
-
-                (*dep_lock).insert(dep, inverse_set);
             }
         }
 
         deps_vec.end_vector();
+
+        if let StoredCachePolicy::QuickCache = config.policy {
+            internal_vec.push(true);
+        } else {
+            internal_vec.push(false);
+        }
+
         internal_vec.end_vector();
 
         builder_vec.push(flexbuffers::Blob(cache_val));
