@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use serde::ser::SerializeMap;
-use std::collections::BTreeMap;
+use smallvec::SmallVec;
 use std::fmt;
 use std::fmt::Debug;
 use tracing_core::Field;
@@ -60,14 +60,14 @@ impl Visit for SniVisitor {
 #[derive(Clone)]
 pub struct JsonVisitor<'a> {
     i: Option<usize>,
-    values: BTreeMap<&'a str, serde_json::Value>,
+    values: SmallVec<[(&'a str, serde_json::Value); 8]>,
 }
 
 impl JsonVisitor<'_> {
     pub fn new() -> Self {
         Self {
             i: None,
-            values: BTreeMap::new(),
+            values: SmallVec::new(),
         }
     }
 
@@ -118,48 +118,48 @@ impl Visit for JsonVisitor<'_> {
             return;
         };
 
-        self.values.insert(field.name(), value);
+        self.values.push((field.name(), value));
     }
 
     fn record_f64(&mut self, field: &Field, value: f64) {
         self.values
-            .insert(field.name(), serde_json::Value::from(value));
+            .push((field.name(), serde_json::Value::from(value)));
     }
 
     fn record_i64(&mut self, field: &Field, value: i64) {
         self.values
-            .insert(field.name(), serde_json::Value::from(value));
+            .push((field.name(), serde_json::Value::from(value)));
     }
 
     fn record_u64(&mut self, field: &Field, value: u64) {
         self.values
-            .insert(field.name(), serde_json::Value::from(value));
+            .push((field.name(), serde_json::Value::from(value)));
     }
 
     fn record_bool(&mut self, field: &Field, value: bool) {
         self.values
-            .insert(field.name(), serde_json::Value::from(value));
+            .push((field.name(), serde_json::Value::from(value)));
     }
 
     fn record_str(&mut self, field: &Field, value: &str) {
         self.values
-            .insert(field.name(), serde_json::Value::from(value));
+            .push((field.name(), serde_json::Value::from(value)));
     }
 
     fn record_bytes(&mut self, field: &Field, value: &[u8]) {
         self.values
-            .insert(field.name(), serde_json::Value::from(value));
+            .push((field.name(), serde_json::Value::from(value)));
     }
 
     fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
         match field.name() {
             name if name.starts_with("r#") => {
                 self.values
-                    .insert(&name[2..], serde_json::Value::from(format!("{value:?}")));
+                    .push((&name[2..], serde_json::Value::from(format!("{value:?}"))));
             }
             name => {
                 self.values
-                    .insert(name, serde_json::Value::from(format!("{value:?}")));
+                    .push((name, serde_json::Value::from(format!("{value:?}"))));
             }
         }
     }

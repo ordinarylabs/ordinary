@@ -6,9 +6,10 @@ use crate::tracing::visitor::{DomainVisitor, HostVisitor, JsonVisitor, SniVisito
 pub(crate) use crate::tracing::worker::{Msg, OrdinaryWorker, OrdinaryWorkerGuard, Route};
 use bytes::{BufMut, Bytes};
 use crossbeam_channel::Sender;
-use serde::Serialize;
+use serde::Serializer;
+use serde::ser::SerializeMap;
+use smallvec::SmallVec;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::path::Path;
 use time::UtcDateTime;
 use time::format_description::BorrowedFormatItem;
@@ -93,15 +94,66 @@ impl OrdinaryLayer {
     }
 }
 
-#[derive(Serialize)]
+struct OrdinarySpans<'a> {
+    internal: SmallVec<[(&'a str, JsonVisitor<'a>); 8]>,
+}
+
+impl<'a> OrdinarySpans<'a> {
+    fn new() -> Self {
+        Self {
+            internal: SmallVec::new(),
+        }
+    }
+
+    fn insert(&mut self, key: &'a str, val: JsonVisitor<'a>) {
+        self.internal.push((key, val));
+    }
+}
+
+impl serde::Serialize for OrdinarySpans<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut serializer = serializer.serialize_map(Some(self.internal.len()))?;
+
+        for (key, val) in &self.internal {
+            serializer.serialize_entry(key, val)?;
+        }
+
+        serializer.end()
+    }
+}
+
 struct OrdinaryEvent<'a> {
     lvl: SerializeLevel<'a>,
     ts: String,
     id: Uuid,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    spn: Option<BTreeMap<&'a str, JsonVisitor<'a>>>,
+    spn: Option<OrdinarySpans<'a>>,
     fld: JsonVisitor<'a>,
+}
+
+impl serde::Serialize for OrdinaryEvent<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let size = if self.spn.is_some() { 5 } else { 4 };
+
+        let mut serializer = serializer.serialize_map(Some(size))?;
+
+        serializer.serialize_entry("id", &self.id)?;
+        serializer.serialize_entry("ts", &self.ts)?;
+        serializer.serialize_entry("lvl", &self.lvl)?;
+
+        if let Some(spn) = &self.spn {
+            serializer.serialize_entry("spn", &spn)?;
+        }
+
+        serializer.serialize_entry("fld", &self.fld)?;
+
+        serializer.end()
+    }
 }
 
 impl<S> Layer<S> for OrdinaryLayer
@@ -195,7 +247,7 @@ where
                                 if let Some(spn) = evt.spn.as_mut() {
                                     spn.insert(span.metadata().name(), span_visitor.clone());
                                 } else {
-                                    let mut spn = BTreeMap::new();
+                                    let mut spn = OrdinarySpans::new();
                                     spn.insert(span.metadata().name(), span_visitor.clone());
                                     evt.spn = Some(spn);
                                 }

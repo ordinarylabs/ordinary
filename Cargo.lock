@@ -5644,6 +5644,7 @@ dependencies = [
  "serde",
  "serde_json",
  "simd-json",
+ "smallvec",
  "tantivy",
  "time",
  "tokio",

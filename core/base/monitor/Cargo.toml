@@ -49,6 +49,7 @@ valuable-serde.workspace = true
 valuable_crate.workspace = true
 simd-json.workspace = true
 hashbrown.workspace = true
+smallvec.workspace = true
 
 crossbeam-channel.workspace = true
 uuid.workspace = true

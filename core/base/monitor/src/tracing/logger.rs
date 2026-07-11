@@ -8,6 +8,7 @@ use anyhow::bail;
 use fs_err::create_dir_all;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use time::UtcDateTime;
 use time::format_description::BorrowedFormatItem;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::format::FmtSpan;
@@ -19,6 +20,7 @@ pub struct OrdinaryLogger {
     logs_dir: PathBuf,
     pub log_size: bool,
     guard: Arc<Option<OrdinaryWorkerGuard>>,
+    date_format: &'static [BorrowedFormatItem<'static>],
 }
 
 impl OrdinaryLogger {
@@ -103,6 +105,7 @@ impl OrdinaryLogger {
             logs_dir: logs_dir.to_path_buf(),
             guard: Arc::new(guard),
             log_size,
+            date_format,
         };
 
         Ok(logger)
@@ -151,8 +154,12 @@ impl OrdinaryLogger {
         domain: &str,
         file_name: &str,
     ) -> anyhow::Result<(tokio::fs::File, bool)> {
-        if let Some(file_name) = Path::new(file_name).file_name() {
-            let mut file_path = self.logs_dir.join(domain).join(file_name);
+        if let Some(file_name) = Path::new(file_name).file_name()
+            && let Some(file_name_str) = file_name.to_str()
+        {
+            UtcDateTime::parse(file_name_str, self.date_format)?;
+
+            let mut file_path = self.logs_dir.join(domain).join(file_name_str);
 
             if file_path.exists() {
                 let file = tokio::fs::File::open(&file_path).await?;
