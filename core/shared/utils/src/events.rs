@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::json::JsonValuable;
 use async_compression::tokio::write::ZlibDecoder;
 use axum::Router;
 use axum::http::StatusCode;
@@ -11,6 +10,7 @@ use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tokio::io::AsyncWriteExt;
+use valuable::{Mappable, Valuable, Value, Visit};
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct ClientEvent {
@@ -48,6 +48,43 @@ pub struct ClientEvent {
     #[serde(skip_serializing)]
     /// message
     pub msg: String,
+}
+
+#[cfg(tracing_unstable)]
+impl Mappable for ClientEvent {
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (6, Some(9))
+    }
+}
+
+#[cfg(tracing_unstable)]
+impl Valuable for ClientEvent {
+    fn as_value(&self) -> Value<'_> {
+        Value::Mappable(self)
+    }
+
+    fn visit(&self, visit: &mut dyn Visit) {
+        visit.visit_entry("ts".as_value(), self.ts.as_value());
+        visit.visit_entry("tz".as_value(), self.tz.as_value());
+
+        visit.visit_entry("v".as_value(), self.v.as_value());
+        visit.visit_entry("mid".as_value(), self.mid.as_value());
+        visit.visit_entry("cid".as_value(), self.cid.as_value());
+
+        visit.visit_entry("p".as_value(), self.p.as_value());
+        if let Some(q) = &self.q {
+            visit.visit_entry("q".as_value(), q.as_value());
+        }
+        if let Some(q) = &self.f {
+            visit.visit_entry("f".as_value(), q.as_value());
+        }
+        if let Some(q) = &self.flg {
+            visit.visit_entry("flg".as_value(), q.as_value());
+        }
+        if let Some(q) = &self.fld {
+            visit.visit_entry("fld".as_value(), q.as_value());
+        }
+    }
 }
 
 #[must_use]
@@ -88,35 +125,31 @@ where
                             let level = event.lvl.as_str();
                             let message = event.msg.as_str();
 
-                            if let Ok(value) = serde_json::to_value(&event) {
-                                let event = JsonValuable(value);
-
-                                match level {
-                                    "TRACE" => tracing::trace!(
+                            match level {
+                                "TRACE" => tracing::trace!(
+                                    evt = tracing::field::valuable(&event),
+                                    "{message}"
+                                ),
+                                "DEBUG" => tracing::debug!(
+                                    evt = tracing::field::valuable(&event),
+                                    "{message}"
+                                ),
+                                "INFO" => {
+                                    tracing::info!(
                                         evt = tracing::field::valuable(&event),
                                         "{message}"
-                                    ),
-                                    "DEBUG" => tracing::debug!(
-                                        evt = tracing::field::valuable(&event),
-                                        "{message}"
-                                    ),
-                                    "INFO" => {
-                                        tracing::info!(
-                                            evt = tracing::field::valuable(&event),
-                                            "{message}"
-                                        );
-                                    }
-                                    "WARN" => {
-                                        tracing::warn!(
-                                            evt = tracing::field::valuable(&event),
-                                            "{message}"
-                                        );
-                                    }
-                                    _ => tracing::error!(
-                                        evt = tracing::field::valuable(&event),
-                                        "{message}"
-                                    ),
+                                    );
                                 }
+                                "WARN" => {
+                                    tracing::warn!(
+                                        evt = tracing::field::valuable(&event),
+                                        "{message}"
+                                    );
+                                }
+                                _ => tracing::error!(
+                                    evt = tracing::field::valuable(&event),
+                                    "{message}"
+                                ),
                             }
                         }
 
