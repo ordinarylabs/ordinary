@@ -38,7 +38,10 @@ fn integration() -> Result<(), Box<dyn Error>> {
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             auth_dir.to_str().expect("store dir is not str"),
-            &saferlmdb::open::Flags::empty(),
+            // &(saferlmdb::open::Flags::NORDAHEAD
+            //                | saferlmdb::open::Flags::WRITEMAP
+            //                | saferlmdb::open::Flags::MAPASYNC),
+            &saferlmdb::open::Flags::NORDAHEAD,
             0o600,
         )?
     });
@@ -396,7 +399,10 @@ fn integration() -> Result<(), Box<dyn Error>> {
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             invite_dir.to_str().expect("store dir is not str"),
-            &saferlmdb::open::Flags::empty(),
+            // &(saferlmdb::open::Flags::NORDAHEAD
+            //                | saferlmdb::open::Flags::WRITEMAP
+            //                | saferlmdb::open::Flags::MAPASYNC),
+            &saferlmdb::open::Flags::NORDAHEAD,
             0o600,
         )?
     });

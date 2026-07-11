@@ -83,7 +83,11 @@ pub async fn run(
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             store_path.to_str().expect("store_path not a str"),
-            &saferlmdb::open::Flags::empty(),
+            // todo: flags should be configurable
+            // &(saferlmdb::open::Flags::NORDAHEAD
+            //                | saferlmdb::open::Flags::WRITEMAP
+            //                | saferlmdb::open::Flags::MAPASYNC),
+            &saferlmdb::open::Flags::NORDAHEAD,
             0o600,
         )?
     });

@@ -247,7 +247,9 @@ impl OrdinaryApiServer {
                         Some(v) => v,
                         None => bail!("data_path not a str"),
                     },
-                    &saferlmdb::open::Flags::empty(),
+                    &(saferlmdb::open::Flags::NORDAHEAD
+                        | saferlmdb::open::Flags::WRITEMAP
+                        | saferlmdb::open::Flags::MAPASYNC),
                     0o600,
                 )?
             });

@@ -952,7 +952,10 @@ async fn inner_dbs(
                 Some(v) => v,
                 None => bail!("data_dir not a str"),
             },
-            &saferlmdb::open::Flags::empty(),
+            // &(saferlmdb::open::Flags::NORDAHEAD
+            //                | saferlmdb::open::Flags::WRITEMAP
+            //                | saferlmdb::open::Flags::MAPASYNC),
+            &saferlmdb::open::Flags::NORDAHEAD,
             0o600,
         )?
     });

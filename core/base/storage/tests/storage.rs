@@ -29,7 +29,10 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             store_dir.to_str().expect("store dir to str"),
-            &saferlmdb::open::Flags::empty(),
+            // &(saferlmdb::open::Flags::NORDAHEAD
+            //                | saferlmdb::open::Flags::WRITEMAP
+            //                | saferlmdb::open::Flags::MAPASYNC),
+            &saferlmdb::open::Flags::NORDAHEAD,
             0o600,
         )?
     });

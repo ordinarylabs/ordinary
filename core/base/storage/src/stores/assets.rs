@@ -27,7 +27,7 @@ pub struct AssetStore {
     env: Arc<Environment>,
 
     /// stores static assets to be served by web server
-    asset_db: Arc<Database<'static>>,
+    assets_db: Arc<Database<'static>>,
 
     log_size: bool,
 
@@ -66,7 +66,7 @@ impl AssetStore {
         Ok(Self {
             limits,
             env: env.clone(),
-            asset_db,
+            assets_db: asset_db,
             log_size,
             // todo: read in on start up
             store_size: Arc::new(Mutex::new(store_size)),
@@ -106,11 +106,11 @@ impl AssetStore {
 
         {
             let mut access = txn.access();
-            if let Ok(result) = access.get::<[u8], [u8]>(&self.asset_db, key.as_ref()) {
+            if let Ok(result) = access.get::<[u8], [u8]>(&self.assets_db, key.as_ref()) {
                 overwrite_size = (key.len() + result.len()) as u64;
             }
 
-            access.put(&self.asset_db, key.as_ref(), asset, &put::Flags::empty())?;
+            access.put(&self.assets_db, key.as_ref(), asset, &put::Flags::empty())?;
         }
 
         txn.commit()?;
@@ -181,7 +181,7 @@ impl AssetStore {
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let access = txn.access();
-        let result = access.get(&self.asset_db, key.as_ref())?;
+        let result = access.get(&self.assets_db, key.as_ref())?;
 
         Ok(Bytes::copy_from_slice(result))
     }
@@ -211,14 +211,14 @@ impl AssetStore {
 
         {
             let mut access = txn.access();
-            let result = access.get::<[u8], [u8]>(&self.asset_db, key.as_ref())?;
+            let result = access.get::<[u8], [u8]>(&self.assets_db, key.as_ref())?;
 
             let mut store_size = self.store_size.lock();
             *store_size -= (result.len() + key.len()) as u64;
 
             drop(store_size);
 
-            access.del_key(&self.asset_db, key.as_ref())?;
+            access.del_key(&self.assets_db, key.as_ref())?;
         }
 
         txn.commit()?;
