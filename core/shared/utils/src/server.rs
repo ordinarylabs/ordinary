@@ -12,7 +12,7 @@ use tower::ServiceBuilder;
 use tower_http::timeout::TimeoutLayer;
 use tracing::{Instrument, Span};
 
-use crate::middleware::{ServiceKind, apply_common_middleware, x_via};
+use crate::middleware::{ServiceKind, apply_common_middleware};
 use anyhow::anyhow;
 use axum::Router;
 use axum::body::Body;
@@ -45,7 +45,6 @@ use tokio_rustls::{
 use tracing::field::DisplayValue;
 use valuable::{Mappable, Valuable, Value, Visit};
 
-pub const X_VIA: HeaderName = HeaderName::from_static("x-via");
 pub const X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 pub const X_CORRELATION_ID: HeaderName = HeaderName::from_static("x-correlation-id");
 pub const REPORTING_ENDPOINTS: HeaderName = HeaderName::from_static("reporting-endpoints");
@@ -452,12 +451,8 @@ where
         ServiceKind::Redirect,
         Some(api_domain.unwrap_or("redirect".to_owned())),
     )
-    .layer(
-        ServiceBuilder::new()
-            .layer(TimeoutLayer::with_status_code(
-                StatusCode::REQUEST_TIMEOUT,
-                Duration::from_secs(5),
-            ))
-            .layer(axum::middleware::from_fn(x_via)),
-    )
+    .layer(ServiceBuilder::new().layer(TimeoutLayer::with_status_code(
+        StatusCode::REQUEST_TIMEOUT,
+        Duration::from_secs(5),
+    )))
 }

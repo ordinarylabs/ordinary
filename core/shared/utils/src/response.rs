@@ -7,11 +7,16 @@ use axum::body::Body;
 use axum::http::{HeaderValue, header};
 use axum::response::IntoResponse;
 
+#[derive(Clone)]
+pub struct IsProxy(pub bool);
+
 pub fn get_response_for_forwarded(via_domain: &str, res: reqwest::Response) -> impl IntoResponse {
     let version = res.version();
 
     let out_res = axum::http::Response::from(res);
     let mut out_res = out_res.map(Body::new);
+
+    out_res.extensions_mut().insert(IsProxy(true));
 
     let headers = out_res.headers_mut();
     let res_version = get_http_version_str(version);

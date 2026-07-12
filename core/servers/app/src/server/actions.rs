@@ -13,7 +13,6 @@ use ordinary_auth::Auth;
 use ordinary_config::{ActionTrigger, ContentDefinition, HttpMethod, ModelConfig, OrdinaryConfig};
 use ordinary_integration::Integration;
 use ordinary_storage::{ArtifactKind, Storage};
-use ordinary_utils::middleware::x_via;
 use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceBuilder;
@@ -176,11 +175,7 @@ pub(crate) fn setup_router(
                     );
                 }
 
-                mr = mr.route_layer(
-                    ServiceBuilder::new()
-                        .layer(timeout_layer)
-                        .layer(axum::middleware::from_fn(x_via)),
-                );
+                mr = mr.route_layer(ServiceBuilder::new().layer(timeout_layer));
                 mr = cors::apply_to_route(config.cors.as_ref(), config.cors.as_ref(), mr);
 
                 router = router.route(route, mr);

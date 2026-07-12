@@ -13,7 +13,6 @@ use ordinary_auth::Auth;
 use ordinary_config::{ContentDefinition, ModelConfig, OrdinaryConfig, TemplateFfiVersion};
 use ordinary_storage::{ArtifactKind, Storage};
 use ordinary_template::OrdinaryTemplate;
-use ordinary_utils::middleware::x_via;
 use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceBuilder;
@@ -178,14 +177,12 @@ pub(crate) fn setup_router(
                     .unwrap_or(config.default_timeout.unwrap_or(10)),
             );
 
-            let mut route = get(ops::templates::get).route_layer(
-                ServiceBuilder::new()
-                    .layer(TimeoutLayer::with_status_code(
-                        StatusCode::REQUEST_TIMEOUT,
-                        Duration::from_secs(timeout_s),
-                    ))
-                    .layer(axum::middleware::from_fn(x_via)),
-            );
+            let mut route = get(ops::templates::get).route_layer(ServiceBuilder::new().layer(
+                TimeoutLayer::with_status_code(
+                    StatusCode::REQUEST_TIMEOUT,
+                    Duration::from_secs(timeout_s),
+                ),
+            ));
 
             if let Some(names) = &template_config.middlewares {
                 route = apply_custom_to_method_router(

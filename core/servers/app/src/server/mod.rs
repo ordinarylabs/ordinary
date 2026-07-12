@@ -59,7 +59,6 @@ use ordinary_builtins::{APP_V1_JS, APP_V1_JS_PX, IMG_PX, V1_WASM};
 use ordinary_utils::compression::{get_compressed, get_compressed_all};
 use ordinary_utils::middleware::{
     ServiceKind, apply_common_middleware, check_if_none_match, get_etag_hash,
-    modify_etag_for_encoding, x_via,
 };
 use ordinary_utils::{
     GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events, get_host,
@@ -191,15 +190,7 @@ fn get_precompressed_router(
             }
 
             (StatusCode::OK, header_map, body).into_response()
-        })
-        .route_layer(
-            ServiceBuilder::new()
-                .layer(SetResponseHeaderLayer::overriding(
-                    ETAG,
-                    modify_etag_for_encoding,
-                ))
-                .layer(axum::middleware::from_fn(x_via)),
-        ),
+        }),
     ))
 }
 

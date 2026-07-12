@@ -4,7 +4,7 @@
 
 use crate::{
     HeadersDebug, LatencyDisplay, WrappedRedactedHashingAlg, X_FORWARDED_FOR, X_FORWARDED_HOST,
-    X_FORWARDED_PROTO, X_VIA, get_host, get_http_version_str, get_mapped_ip_for_addr,
+    X_FORWARDED_PROTO, get_host, get_http_version_str, get_mapped_ip_for_addr,
 };
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{HeaderMap, HeaderValue, header};
@@ -134,6 +134,5 @@ pub fn get_request_headers_for_forward(
         headers.insert(header::FORWARDED, forwarded);
     }
 
-    headers.remove(X_VIA);
     headers
 }

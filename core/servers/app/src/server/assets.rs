@@ -5,13 +5,9 @@
 use crate::server::middleware::apply_custom_to_router;
 use crate::server::{OrdinaryAppRouter, OrdinaryAppServerState, ops};
 use axum::Router;
-use axum::http::header::ETAG;
 use axum::routing::get;
 use ordinary_config::OrdinaryConfig;
-use ordinary_utils::middleware::{modify_etag_for_encoding, x_via};
 use std::sync::Arc;
-use tower::ServiceBuilder;
-use tower_http::set_header::SetResponseHeaderLayer;
 
 pub(crate) fn setup_router(
     config: &Arc<OrdinaryConfig>,
@@ -56,15 +52,6 @@ pub(crate) fn setup_router(
                 api_domain,
             );
         }
-
-        router = router.route_layer(
-            ServiceBuilder::new()
-                .layer(SetResponseHeaderLayer::overriding(
-                    ETAG,
-                    modify_etag_for_encoding,
-                ))
-                .layer(axum::middleware::from_fn(x_via)),
-        );
 
         Some(router)
     } else {

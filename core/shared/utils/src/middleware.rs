@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::json::JsonValuable;
+use crate::response::IsProxy;
 use crate::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, SERVER, WrappedRedactedHashingAlg, X_CORRELATION_ID,
-    X_REQUEST_ID, X_VIA, get_host, get_http_version_str, response_for_panic,
+    X_REQUEST_ID, get_host, get_http_version_str, response_for_panic,
 };
 use ahash::AHasher;
 use axum::Router;
@@ -30,10 +31,13 @@ use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::request_id::{
     MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer,
 };
-use tower_http::set_header::{SetRequestHeaderLayer, SetResponseHeaderLayer};
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 use uuid::Uuid;
+
+#[derive(Clone, Debug)]
+pub struct ViaHeader(pub String);
 
 pub enum QueryFmt {
     String(String),
@@ -293,11 +297,23 @@ where
                     header::SERVER,
                     HeaderValue::from_static(SERVER),
                 ))
+                .layer(SetResponseHeaderLayer::overriding(
+                    header::ETAG,
+                    modify_etag_for_encoding,
+                ))
                 .option_layer(via_domain.map(|domain| {
-                    SetRequestHeaderLayer::overriding(X_VIA, move |req: &axum::http::Request<_>| {
-                        let req_version = get_http_version_str(req.version());
-                        HeaderValue::from_str(&format!("{req_version} {domain} (ordinaryd)")).ok()
-                    })
+                    ServiceBuilder::new()
+                        .layer(axum::middleware::from_fn(
+                            move |mut req: axum::http::Request<_>, next: Next| {
+                                let req_version = get_http_version_str(req.version());
+                                req.extensions_mut().insert(ViaHeader(format!(
+                                    "{req_version} {domain} (ordinaryd)",
+                                )));
+
+                                next.run(req)
+                            },
+                        ))
+                        .layer(axum::middleware::from_fn(propagate_via))
                 })),
         )
 }
@@ -393,13 +409,25 @@ pub fn get_etag_hash(content: &[u8], http_cache: Option<&HttpCache>) -> String {
     b64.encode(hasher.finish().to_be_bytes())
 }
 
-// todo: switch to using request extensions
 #[must_use]
-pub async fn x_via(headers: HeaderMap, request: Request, next: Next) -> Response {
+pub async fn propagate_via(request: Request, next: Next) -> Response {
+    let via_ext = request
+        .extensions()
+        .get::<ViaHeader>()
+        .map(ToOwned::to_owned);
+
     let mut response = next.run(request).await;
 
-    if let Some(x_via) = headers.get(X_VIA) {
-        response.headers_mut().insert(header::VIA, x_via.to_owned());
+    if let Some(is_proxy) = response.extensions().get::<IsProxy>()
+        && is_proxy.0
+    {
+        return response;
+    }
+
+    if let Some(via_ext) = via_ext
+        && let Ok(header_value) = HeaderValue::from_str(&via_ext.0)
+    {
+        response.headers_mut().insert(header::VIA, header_value);
     }
 
     response
@@ -407,6 +435,12 @@ pub async fn x_via(headers: HeaderMap, request: Request, next: Next) -> Response
 
 pub fn modify_etag_for_encoding(res: &Response) -> Option<HeaderValue> {
     let headers = res.headers();
+
+    if let Some(is_proxy) = res.extensions().get::<IsProxy>()
+        && is_proxy.0
+    {
+        return headers.get(header::ETAG).map(ToOwned::to_owned);
+    }
 
     if let Some(curr_etag) = headers.get(header::ETAG)
         && let Ok(curr_etag_str) = curr_etag.to_str()

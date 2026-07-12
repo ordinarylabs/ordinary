@@ -14,9 +14,7 @@ use hashbrown::{HashMap, HashSet};
 use hyper::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use hyper_util::rt::TokioIo;
 use ordinary_config::RedactedHashAlg;
-use ordinary_utils::middleware::{
-    ServiceKind, apply_common_middleware, modify_etag_for_encoding, x_via,
-};
+use ordinary_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_utils::tcp::{handle_handshake, handle_stream};
 use ordinary_utils::{
     GMT_FORMAT, REPORTING_ENDPOINTS, SERVER, SecurityMode, WrappedRedactedHashingAlg, get_host,
@@ -425,18 +423,10 @@ where
         ServiceKind::Api,
         Some(api_domain_clone2),
     )
-    .layer(
-        ServiceBuilder::new()
-            .layer(TimeoutLayer::with_status_code(
-                StatusCode::REQUEST_TIMEOUT,
-                Duration::from_secs(10),
-            ))
-            .layer(axum::middleware::from_fn(x_via))
-            .layer(SetResponseHeaderLayer::overriding(
-                header::ETAG,
-                modify_etag_for_encoding,
-            )),
-    );
+    .layer(ServiceBuilder::new().layer(TimeoutLayer::with_status_code(
+        StatusCode::REQUEST_TIMEOUT,
+        Duration::from_secs(10),
+    )));
 
     if state.secure {
         service = service.layer(SetResponseHeaderLayer::if_not_present(
