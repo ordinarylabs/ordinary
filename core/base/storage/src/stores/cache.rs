@@ -86,7 +86,7 @@ pub struct CacheStore {
     /// and the `key_bytes` will be `[host, segments, params, compression]`.
     cache_db: Arc<Database<'static>>,
 
-    log_size: bool,
+    log_sizes: bool,
 
     dependency_map: DependencyMap,
 }
@@ -96,7 +96,7 @@ impl CacheStore {
     pub fn new(
         limits: CacheLimits,
         env: &Arc<Environment>,
-        log_size: bool,
+        log_sizes: bool,
     ) -> anyhow::Result<Self> {
         let cache_db = Arc::new(Database::open(
             env.clone(),
@@ -160,7 +160,7 @@ impl CacheStore {
             limits,
             env: env.clone(),
             cache_db,
-            log_size,
+            log_sizes,
             dependency_map: Arc::new(Mutex::new(dep_map)),
         })
     }
@@ -371,14 +371,12 @@ impl CacheStore {
 
         txn.commit()?;
 
-        if self.log_size {
-            tracing::info!(
-                size = %bytesize::ByteSize(size as u64).display().si_short(),
-                "stored"
-            );
-        } else {
-            tracing::info!("stored");
-        }
+        tracing::info!(
+            size = self.log_sizes.then_some(display(
+                bytesize::ByteSize(size as u64).display().si_short()
+            )),
+            "stored"
+        );
 
         Ok(())
     }

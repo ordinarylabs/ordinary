@@ -18,7 +18,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 #[derive(Clone)]
 pub struct OrdinaryLogger {
     logs_dir: PathBuf,
-    pub log_size: bool,
+    pub log_sizes: bool,
     guard: Arc<Option<OrdinaryWorkerGuard>>,
     date_format: &'static [BorrowedFormatItem<'static>],
 }
@@ -37,7 +37,7 @@ impl OrdinaryLogger {
         rotation_mins: u16,
         rotation_file_size: usize,
         date_format: &'static [BorrowedFormatItem<'static>],
-        log_size: bool,
+        log_sizes: bool,
         stdio_logs_timing: bool,
     ) -> anyhow::Result<OrdinaryLogger> {
         create_dir_all(logs_dir)?;
@@ -104,7 +104,7 @@ impl OrdinaryLogger {
         let logger = Self {
             logs_dir: logs_dir.to_path_buf(),
             guard: Arc::new(guard),
-            log_size,
+            log_sizes,
             date_format,
         };
 

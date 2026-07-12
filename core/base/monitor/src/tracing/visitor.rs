@@ -60,7 +60,7 @@ impl Visit for SniVisitor {
 #[derive(Clone)]
 pub struct JsonVisitor<'a> {
     i: Option<usize>,
-    values: SmallVec<[(&'a str, serde_json::Value); 8]>,
+    values: SmallVec<[(&'a str, serde_json::Value); 9]>,
 }
 
 impl JsonVisitor<'_> {

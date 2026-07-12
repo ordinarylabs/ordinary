@@ -60,7 +60,7 @@ pub struct ModelStore {
 
     model_search_indexes: Vec<Option<(Schema, Index, tantivy::IndexReader)>>,
 
-    log_size: bool,
+    log_sizes: bool,
 }
 
 impl ModelStore {
@@ -71,7 +71,7 @@ impl ModelStore {
         encryption_key: [u8; 32],
         env: &Arc<Environment>,
         search_dir: impl AsRef<Path>,
-        log_size: bool,
+        log_sizes: bool,
     ) -> anyhow::Result<Self> {
         let item_db = Arc::new(Database::open(
             env.clone(),
@@ -242,7 +242,7 @@ impl ModelStore {
 
             model_search_indexes,
 
-            log_size,
+            log_sizes,
         })
     }
 
@@ -739,19 +739,19 @@ impl ModelStore {
 
             txn.commit()?;
 
-            if self.log_size {
-                if size > 0 {
-                    tracing::info!(inserts, size = %bytesize::ByteSize(size as u64).display().si_short());
-                } else {
-                    tracing::info!(
-                        inserts,
-                        size =
-                            format!("-{}", bytesize::ByteSize(-size as u64).display().si_short())
-                    );
-                }
+            let tracing_size = self.log_sizes.then_some(if size > 0 {
+                tracing::field::display(format!(
+                    "{}",
+                    bytesize::ByteSize(size as u64).display().si_short()
+                ))
             } else {
-                tracing::info!(inserts);
-            }
+                tracing::field::display(format!(
+                    "-{}",
+                    bytesize::ByteSize(-size as u64).display().si_short()
+                ))
+            });
+
+            tracing::info!(inserts, size = tracing_size);
 
             if let Some((doc, _schema, index)) = search {
                 // todo: see if this is reusable so it doesn't have to be allocated on every write

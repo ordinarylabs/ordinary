@@ -29,7 +29,7 @@ pub struct AssetStore {
     /// stores static assets to be served by web server
     assets_db: Arc<Database<'static>>,
 
-    log_size: bool,
+    log_sizes: bool,
 
     store_size: Arc<Mutex<u64>>,
 }
@@ -38,7 +38,7 @@ impl AssetStore {
     pub fn new(
         limits: AssetsLimits,
         env: &Arc<Environment>,
-        log_size: bool,
+        log_sizes: bool,
     ) -> anyhow::Result<Self> {
         let asset_db = Arc::new(Database::open(
             env.clone(),
@@ -67,7 +67,7 @@ impl AssetStore {
             limits,
             env: env.clone(),
             assets_db: asset_db,
-            log_size,
+            log_sizes,
             // todo: read in on start up
             store_size: Arc::new(Mutex::new(store_size)),
         })
@@ -118,7 +118,7 @@ impl AssetStore {
         *store_size -= overwrite_size;
         *store_size += size;
 
-        if self.log_size {
+        if self.log_sizes {
             let (reduction, source_size) = if let Some((_, pre_compression_size)) = compression {
                 (
                     Some(tracing::field::display(PercentageDisplay(

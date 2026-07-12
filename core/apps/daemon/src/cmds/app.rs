@@ -31,7 +31,7 @@ pub async fn run(
     project_dir: &str,
     domain_override: &Option<String>,
     data_dir: &str,
-    log_size: bool,
+    log_sizes: bool,
     insecure: bool,
     insecure_cookies: bool,
     log_headers: bool,
@@ -170,7 +170,7 @@ pub async fn run(
         storage_key,
         &env,
         store_path.join("search"),
-        log_size,
+        log_sizes,
     )?);
 
     tracing::debug!("instantiating app...");

@@ -407,7 +407,7 @@ impl Storage {
         encryption_key: [u8; 32],
         env: &Arc<Environment>,
         search_dir: impl AsRef<Path>,
-        log_size: bool,
+        log_sizes: bool,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             env: env.clone(),
@@ -418,12 +418,12 @@ impl Storage {
                 encryption_key,
                 env,
                 &search_dir,
-                log_size,
+                log_sizes,
             )?,
-            content: ContentStore::new(limits.content, content_defs, env, &search_dir, log_size)?,
-            artifact: ArtifactStore::new(limits.artifact, env, log_size)?,
-            asset: AssetStore::new(limits.assets, env, log_size)?,
-            cache: CacheStore::new(limits.cache, env, log_size)?,
+            content: ContentStore::new(limits.content, content_defs, env, &search_dir, log_sizes)?,
+            artifact: ArtifactStore::new(limits.artifact, env, log_sizes)?,
+            asset: AssetStore::new(limits.assets, env, log_sizes)?,
+            cache: CacheStore::new(limits.cache, env, log_sizes)?,
             secrets: SecretsStore::new(env, encryption_key)?,
         })
     }

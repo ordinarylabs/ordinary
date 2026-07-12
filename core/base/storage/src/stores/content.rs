@@ -39,7 +39,7 @@ pub struct ContentStore {
 
     content_search_indexes: Vec<Option<(Schema, Index, tantivy::IndexReader)>>,
 
-    log_size: bool,
+    log_sizes: bool,
 }
 
 impl ContentStore {
@@ -48,7 +48,7 @@ impl ContentStore {
         mut content_defs: Vec<ContentDefinition>,
         env: &Arc<Environment>,
         search_dir: impl AsRef<Path>,
-        log_size: bool,
+        log_sizes: bool,
     ) -> anyhow::Result<Self> {
         let content_db = Arc::new(Database::open(
             env.clone(),
@@ -106,7 +106,7 @@ impl ContentStore {
 
             content_search_indexes,
 
-            log_size,
+            log_sizes,
         })
     }
 
@@ -335,7 +335,7 @@ impl ContentStore {
 
                         inserts += 1;
 
-                        if self.log_size {
+                        if self.log_sizes {
                             size += object_size;
                         }
                     }
@@ -349,11 +349,12 @@ impl ContentStore {
             }
         }
 
-        if self.log_size {
-            tracing::info!(inserts, size = %bytesize::ByteSize(size).display().si_short());
-        } else {
-            tracing::info!(inserts);
-        }
+        tracing::info!(
+            inserts,
+            size = self
+                .log_sizes
+                .then_some(display(bytesize::ByteSize(size).display().si_short()))
+        );
 
         txn.commit()?;
 

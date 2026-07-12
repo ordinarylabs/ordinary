@@ -37,7 +37,7 @@ pub struct ArtifactStore {
     /// stores artifacts to be executed by plugin and template tasks
     artifact_db: Arc<Database<'static>>,
 
-    log_size: bool,
+    log_sizes: bool,
 
     store_size: Arc<Mutex<u64>>,
 }
@@ -46,7 +46,7 @@ impl ArtifactStore {
     pub fn new(
         limits: ArtifactLimits,
         env: &Arc<Environment>,
-        log_size: bool,
+        log_sizes: bool,
     ) -> anyhow::Result<Self> {
         let artifact_db = Arc::new(Database::open(
             env.clone(),
@@ -75,7 +75,7 @@ impl ArtifactStore {
             limits,
             env: env.clone(),
             artifact_db,
-            log_size,
+            log_sizes,
             store_size: Arc::new(Mutex::new(store_size)),
         })
     }
@@ -115,7 +115,7 @@ impl ArtifactStore {
         *store_size -= overwrite_size;
         *store_size += size;
 
-        if self.log_size {
+        if self.log_sizes {
             tracing::info!(
                 size.source = %bytesize::ByteSize((key.len() + content.len()) as u64).display().si_short(),
                 size.compressed = %bytesize::ByteSize((key.len() + compressed.len()) as u64).display().si_short(),

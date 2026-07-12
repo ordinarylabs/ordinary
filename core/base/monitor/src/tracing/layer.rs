@@ -95,7 +95,7 @@ impl OrdinaryLayer {
 }
 
 struct OrdinarySpans<'a> {
-    internal: SmallVec<[(&'a str, JsonVisitor<'a>); 8]>,
+    internal: SmallVec<[(&'a str, JsonVisitor<'a>); 6]>,
 }
 
 impl<'a> OrdinarySpans<'a> {

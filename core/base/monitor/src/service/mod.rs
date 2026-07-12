@@ -73,7 +73,7 @@ impl OrdinaryMonitorService {
                 buf.read_to_end(&mut res).await?;
             }
 
-            if self.logger.log_size {
+            if self.logger.log_sizes {
                 tracing::info!(size = %bytesize::ByteSize(res.len() as u64).display().si_short());
             }
 

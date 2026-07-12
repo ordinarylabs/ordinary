@@ -1025,7 +1025,7 @@ async fn inner_dbs(
         storage_key,
         &env,
         data_dir.join("search"),
-        state.log_size,
+        state.log_sizes,
     )?);
 
     let storage_clone = storage.clone();
