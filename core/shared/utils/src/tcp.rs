@@ -18,11 +18,16 @@ use tokio::net::TcpStream;
 use tokio::sync::watch::{Receiver, Sender};
 use tokio_rustls::StartHandshake;
 use tokio_rustls::server::TlsStream;
-use tower::{Layer, Service};
+use tower::{Layer, Service, ServiceBuilder};
 use tracing::{Instrument, Span};
 
+#[derive(Clone)]
+pub struct Sni(pub String);
+
+#[allow(clippy::too_many_arguments)]
 pub async fn handle_stream(
     span: &Span,
+    sni: Option<String>,
     tower_service: Router,
     addr: SocketAddr,
     stream: TokioIo<TlsStream<TcpStream>>,
@@ -31,7 +36,10 @@ pub async fn handle_stream(
     terminate_rx: Option<&mut Receiver<bool>>,
 ) {
     let hyper_service = hyper::service::service_fn(move |request: Request<Incoming>| {
-        let mut tower_service = Extension(ConnectInfo(addr)).layer(tower_service.clone());
+        let mut tower_service =
+            Extension(ConnectInfo(addr)).layer(tower_service.clone().layer(
+                ServiceBuilder::new().option_layer(sni.clone().map(|sni| Extension(Sni(sni)))),
+            ));
         tower_service.call(request)
     });
 
@@ -91,6 +99,7 @@ pub async fn handle_stream(
 pub async fn handle_handshake(
     tls_span: &Span,
     acme_span: &Span,
+    sni: String,
     start_handshake: StartHandshake<TcpStream>,
     tower_service: Router,
     addr: SocketAddr,
@@ -119,6 +128,7 @@ pub async fn handle_handshake(
 
         handle_stream(
             tls_span,
+            Some(sni),
             tower_service,
             addr,
             stream,

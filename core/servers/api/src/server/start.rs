@@ -17,7 +17,7 @@ use ordinary_config::RedactedHashAlg;
 use ordinary_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_utils::tcp::{handle_handshake, handle_stream};
 use ordinary_utils::{
-    GMT_FORMAT, REPORTING_ENDPOINTS, SERVER, SecurityMode, WrappedRedactedHashingAlg, get_host,
+    GMT_FORMAT, REPORTING_ENDPOINTS, SERVER, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd,
     redirect_service, reports, rustls_server_config, shutdown_signal,
 };
 use parking_lot::{Mutex, RwLock};
@@ -456,7 +456,7 @@ where
                         -> Result<Redirect, StatusCode> {
                 // todo: handle localhost redirecting
 
-                if let Some(host) = get_host(&headers, &uri) {
+                if let Some(host) = get_host_fwd(&headers, &uri, None) {
                     if host == api_domain
                         && let Some(path_and_query) = uri.path_and_query()
                     {
@@ -626,6 +626,7 @@ where
 
                                     handle_stream(
                                         &span,
+                                        None,
                                         tower_service,
                                         addr,
                                         stream,
@@ -795,6 +796,7 @@ where
                                             if let Err(err) = handle_handshake(
                                                 &tls_span,
                                                 &acme_span,
+                                                sni.to_owned(),
                                                 start_handshake,
                                                 tower_service,
                                                 addr,
@@ -816,9 +818,12 @@ where
                                             if let Some(server) = servers.get(sni) {
                                                 match server {
                                                     Server::App(app) => {
+                                                        let sni = sni.to_owned();
+
                                                         if let Err(err) = app.stream_tx.send((
                                                             start_handshake,
                                                             addr,
+                                                            sni,
                                                             tls_span.clone(),
                                                         )) {
                                                             tls_span.in_scope(
@@ -852,6 +857,7 @@ where
                                                         if let Err(err) = handle_handshake(
                                                             &tls_span,
                                                             &acme_span,
+                                                            sni.to_owned(),
                                                             start_handshake,
                                                             proxy.service.clone(),
                                                             addr,

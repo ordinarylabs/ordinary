@@ -20,7 +20,8 @@ use ordinary_template::query::cache::get_cache_key;
 use ordinary_template::{OrdinaryTemplate, TemplateResult};
 use ordinary_utils::compression::get_compressed;
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash};
-use ordinary_utils::{GMT_FORMAT, get_host};
+use ordinary_utils::tcp::Sni;
+use ordinary_utils::{GMT_FORMAT, get_host_fwd};
 use std::sync::Arc;
 use time::{Duration, UtcDateTime};
 use tracing::{Instrument, Span};
@@ -71,9 +72,10 @@ pub async fn get(
     let uri = req.uri();
     let headers = req.headers();
     let path = req.uri().path();
+    let sni = req.extensions().get::<Sni>();
 
     async {
-        let Some(host) = get_host(headers, uri) else {
+        let Some(host) = get_host_fwd(headers, uri, sni) else {
             tracing::error!("no host");
             return Ok(StatusCode::BAD_REQUEST.into_response());
         };
@@ -381,8 +383,9 @@ pub async fn get(
             return Ok(get_asset_to_res(
                 state.clone(),
                 Some(asset_name.clone()),
-                uri.clone(),
-                headers.clone(),
+                uri,
+                headers,
+                sni,
                 true,
             )
             .await

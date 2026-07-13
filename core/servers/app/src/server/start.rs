@@ -9,7 +9,7 @@ use hashbrown::{HashMap, HashSet};
 use hyper_util::rt::TokioIo;
 use ordinary_utils::tcp::{handle_handshake, handle_stream};
 use ordinary_utils::{
-    ProvisionMode, SecurityMode, WrappedRedactedHashingAlg, get_host, get_mapped_ip_for_addr,
+    ProvisionMode, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd, get_mapped_ip_for_addr,
     redirect_service, rustls_server_config,
 };
 use rustls_acme::AcmeConfig;
@@ -82,7 +82,7 @@ where
             let handler =
                 async move |uri: Uri, headers: HeaderMap| -> anyhow::Result<Redirect, StatusCode> {
                     // todo: handle localhost redirecting
-                    if let Some(host) = get_host(&headers, &uri)
+                    if let Some(host) = get_host_fwd(&headers, &uri, None)
                         && (host == domain || cnames_clone.contains(&host))
                         && let Some(path_and_query) = uri.path_and_query()
                     {
@@ -260,6 +260,7 @@ where
 
                                                         handle_stream(
                                                             &span,
+                                                            None,
                                                             tower_service,
                                                             addr,
                                                             stream,
@@ -339,6 +340,7 @@ where
 
                                     handle_stream(
                                         &span,
+                                        None,
                                         tower_service,
                                         addr,
                                         stream,
@@ -533,6 +535,7 @@ where
                                             if let Err(err) = handle_handshake(
                                                 &tls_span,
                                                 &acme_span,
+                                                sni.to_owned(),
                                                 start_handshake,
                                                 tower_service,
                                                 addr,
@@ -554,6 +557,7 @@ where
                                             if let Err(err) = handle_handshake(
                                                 &tls_span,
                                                 &acme_span,
+                                                sni.to_owned(),
                                                 start_handshake,
                                                 proxy_service,
                                                 addr,

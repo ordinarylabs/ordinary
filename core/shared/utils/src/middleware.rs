@@ -4,9 +4,10 @@
 
 use crate::json::JsonValuable;
 use crate::response::IsProxy;
+use crate::tcp::Sni;
 use crate::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, SERVER, WrappedRedactedHashingAlg, X_CORRELATION_ID,
-    X_REQUEST_ID, get_host, get_http_version_str, response_for_panic,
+    X_REQUEST_ID, get_http_version_str, response_for_panic,
 };
 use ahash::AHasher;
 use axum::Router;
@@ -70,9 +71,7 @@ struct MakeRequestUuidV7;
 impl MakeRequestId for MakeRequestUuidV7 {
     fn make_request_id<B>(&mut self, _: &Request<B>) -> Option<RequestId> {
         let uuid = Uuid::now_v7().to_string();
-        Some(RequestId::new(
-            uuid.parse().expect("failed to parse uuid for request"),
-        ))
+        uuid.parse().ok().map(RequestId::new)
     }
 }
 
@@ -116,10 +115,10 @@ where
                 .layer(
                     TraceLayer::new_for_http()
                         .make_span_with(move |req: &axum::http::Request<_>| {
-                            let request_id = req.headers().get(X_REQUEST_ID).and_then(|rid| {
-                                rid.to_str()
+                            let request_id = req.extensions().get::<RequestId>().and_then(|rid| {
+                                rid.header_value()
+                                    .to_str()
                                     .ok()
-                                    .and_then(|rid| Uuid::parse_str(rid).ok())
                                     .map(tracing::field::display)
                             });
 
@@ -133,7 +132,17 @@ where
 
                             let uri = req.uri();
 
-                            let host = get_host(req.headers(), uri).map(tracing::field::display);
+                            let host = {
+                                if let Some(sni) = req.extensions().get::<Sni>() {
+                                    Some(tracing::field::display(sni.0.as_str()))
+                                } else {
+                                    req.headers()
+                                        .get(header::HOST)
+                                        .and_then(|host| host.to_str().ok())
+                                        .map(tracing::field::display)
+                                }
+                            };
+
                             let ip = crate::get_display_ip(log_ips, req);
                             let query = uri.query().map(tracing::field::display);
 

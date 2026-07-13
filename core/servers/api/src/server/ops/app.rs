@@ -1056,7 +1056,7 @@ pub async fn start(
         Arc<OrdinaryAppServer>,
         tokio::sync::watch::Sender<bool>,
         tokio::sync::watch::Receiver<bool>,
-        tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
+        tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, String, Span)>,
         Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
     ),
     &'static str,
@@ -1149,6 +1149,7 @@ pub async fn start(
             let (stream_tx, mut stream_rx) = tokio::sync::mpsc::unbounded_channel::<(
                 StartHandshake<TcpStream>,
                 SocketAddr,
+                String,
                 Span,
             )>();
 
@@ -1244,7 +1245,7 @@ pub async fn start(
                         && let Some(signal_tx) = &signal_tx
                         && let Some(close_rx) = &close_rx
                     {
-                        while let Some((start_handshake, addr, tls_span)) = tokio::select! {
+                        while let Some((start_handshake, addr, sni, tls_span)) = tokio::select! {
                             message = stream_rx.recv() => {
                                 message
                             }
@@ -1284,6 +1285,7 @@ pub async fn start(
                                 if let Err(err) = handle_handshake(
                                     &tls_span,
                                     &acme_span,
+                                    sni,
                                     start_handshake,
                                     app_service,
                                     addr,
@@ -1302,7 +1304,7 @@ pub async fn start(
                             });
                         }
                     } else {
-                        while let Some((_, _, _)) = stream_rx.recv().await {
+                        while let Some((..)) = stream_rx.recv().await {
                             // todo: implement
                         }
                     }

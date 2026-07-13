@@ -8,6 +8,7 @@ use aes_gcm::{
     Aes256Gcm, Key, Nonce,
     aead::{Aead, Generate},
 };
+use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::{Form, State};
 use axum::http::header::CONTENT_TYPE;
@@ -20,7 +21,8 @@ use hyper::HeaderMap;
 use ordinary_auth::AuthClient;
 use ordinary_config::ClientPasswordHash;
 use ordinary_template::TemplateResult;
-use ordinary_utils::{get_bearer_token_as_bytes, get_host};
+use ordinary_utils::tcp::Sni;
+use ordinary_utils::{get_bearer_token_as_bytes, get_host_fwd};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tracing::Instrument;
@@ -119,13 +121,14 @@ pub struct RegisterForm {
 pub async fn form(
     uri: Uri,
     headers: HeaderMap,
+    sni: Option<Extension<Sni>>,
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     Form(register_form): Form<RegisterForm>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"noscript");
 
     async {
-        let Some(host) = get_host(&headers, &uri) else {
+        let Some(host) = get_host_fwd(&headers, &uri, sni.map(|e| e.0).as_ref()) else {
             tracing::error!("no host");
             return StatusCode::BAD_REQUEST.into_response();
         };

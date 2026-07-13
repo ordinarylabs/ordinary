@@ -59,7 +59,8 @@ pub struct WrappedOrdinaryAppServer {
     port: u16,
     app: Arc<OrdinaryAppServer>,
     terminate_tx: Sender<bool>,
-    stream_tx: tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
+    stream_tx:
+        tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, String, Span)>,
     dh_keypair: (StaticSecret, PublicKey),
 }
 

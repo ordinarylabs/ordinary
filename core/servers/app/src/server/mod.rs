@@ -60,8 +60,9 @@ use ordinary_utils::compression::{get_compressed, get_compressed_all};
 use ordinary_utils::middleware::{
     ServiceKind, apply_common_middleware, check_if_none_match, get_etag_hash,
 };
+use ordinary_utils::tcp::Sni;
 use ordinary_utils::{
-    GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events, get_host,
+    GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events, get_host_fwd,
     reports,
 };
 use ordinary_utils::{SERVER, dns};
@@ -766,63 +767,65 @@ impl OrdinaryAppServer {
                 router = router.merge(assets_router);
             }
 
-            router =
-                router.fallback(
-                    |State(state): State<Arc<OrdinaryAppServerState>>,
-                     uri: Uri,
-                     headers: HeaderMap| async move {
-                        if let Some(idx) = state.error_template_idx
-                            && let Some(err_template) = &state.templates.get(idx as usize)
-                        {
-                            // todo: base this on accept header
+            router = router.fallback(
+                |State(state): State<Arc<OrdinaryAppServerState>>, req: Request<_>| async move {
+                    let headers = req.headers();
+                    let uri = req.uri();
+                    let sni = req.extensions().get::<Sni>();
 
-                            let Some(host) = get_host(&headers, &uri) else {
-                                tracing::error!("no host");
-                                return StatusCode::BAD_REQUEST.into_response();
-                            };
+                    if let Some(idx) = state.error_template_idx
+                        && let Some(err_template) = &state.templates.get(idx as usize)
+                    {
+                        // todo: base this on accept header
 
-                            match err_template
-                                .render(
-                                    host.as_str(),
-                                    "/404",
-                                    None,
-                                    None,
-                                    None,
-                                    Some(("Not found".into(), 404)),
-                                    None,
-                                    None,
-                                )
-                                .await
-                            {
-                                Ok(res) => {
-                                    if let TemplateResult::Result(bytes) = res {
-                                        return (
-                                            StatusCode::NOT_FOUND,
-                                            [(CONTENT_TYPE, err_template.mime.clone())],
-                                            bytes,
-                                        )
-                                            .into_response();
-                                    }
-                                }
-                                Err(err) => tracing::warn!("{err}"),
-                            }
-                        } else if let Some(error_config) = &state.config.error
-                            && let Some(asset_name) = &error_config.asset
-                        {
-                            return get_asset_to_res(
-                                state.clone(),
-                                Some(asset_name.clone()),
-                                uri,
-                                headers,
-                                true,
+                        let Some(host) = get_host_fwd(headers, uri, sni) else {
+                            tracing::error!("no host");
+                            return StatusCode::BAD_REQUEST.into_response();
+                        };
+
+                        match err_template
+                            .render(
+                                host.as_str(),
+                                "/404",
+                                None,
+                                None,
+                                None,
+                                Some(("Not found".into(), 404)),
+                                None,
+                                None,
                             )
                             .await
-                            .into_response();
+                        {
+                            Ok(res) => {
+                                if let TemplateResult::Result(bytes) = res {
+                                    return (
+                                        StatusCode::NOT_FOUND,
+                                        [(CONTENT_TYPE, err_template.mime.clone())],
+                                        bytes,
+                                    )
+                                        .into_response();
+                                }
+                            }
+                            Err(err) => tracing::warn!("{err}"),
                         }
+                    } else if let Some(error_config) = &state.config.error
+                        && let Some(asset_name) = &error_config.asset
+                    {
+                        return get_asset_to_res(
+                            state.clone(),
+                            Some(asset_name.clone()),
+                            uri,
+                            headers,
+                            sni,
+                            true,
+                        )
+                        .await
+                        .into_response();
+                    }
 
-                        StatusCode::NOT_FOUND.into_response()
-                    },
-                );
+                    StatusCode::NOT_FOUND.into_response()
+                },
+            );
 
             let domain_clone = config.domain.clone();
 
@@ -855,10 +858,11 @@ impl OrdinaryAppServer {
 
                 service = service.layer(ServiceBuilder::new().layer(
                     ValidateRequestHeaderLayer::custom(
-                        move |request: &mut Request<_>| -> Result<(), Response<_>> {
-                            let uri = request.uri();
+                        move |req: &mut Request<_>| -> Result<(), Response<_>> {
+                            let uri = req.uri();
+                            let sni = req.extensions().get::<Sni>();
 
-                            if let Some(host) = get_host(request.headers(), uri) {
+                            if let Some(host) = get_host_fwd(req.headers(), uri, sni) {
                                 return match redirect_map_clone.get(&host) {
                                     Some((to, method)) => {
                                         if let Ok(location) = Uri::builder()

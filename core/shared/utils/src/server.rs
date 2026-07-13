@@ -13,6 +13,7 @@ use tower_http::timeout::TimeoutLayer;
 use tracing::{Instrument, Span};
 
 use crate::middleware::{ServiceKind, apply_common_middleware};
+use crate::tcp::Sni;
 use anyhow::anyhow;
 use axum::Router;
 use axum::body::Body;
@@ -216,7 +217,7 @@ pub fn get_bearer_token_as_bytes(headers: &HeaderMap) -> anyhow::Result<Vec<u8>>
     }
 }
 
-pub fn get_host(headers: &HeaderMap, uri: &Uri) -> Option<String> {
+pub fn get_host_fwd(headers: &HeaderMap, uri: &Uri, sni: Option<&Sni>) -> Option<String> {
     if let Some(forwarded_values) = headers.get(header::FORWARDED)
         && let Ok(forwarded_values_str) = forwarded_values.to_str()
         && let Some(first_value) = forwarded_values_str.split(',').next()
@@ -242,6 +243,10 @@ pub fn get_host(headers: &HeaderMap, uri: &Uri) -> Option<String> {
         .and_then(|host| host.to_str().ok())
     {
         return Some(host.to_owned());
+    }
+
+    if let Some(sni) = sni {
+        return Some(sni.0.clone());
     }
 
     if let Some(authority) = uri.authority() {
