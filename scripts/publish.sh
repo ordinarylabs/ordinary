@@ -37,6 +37,7 @@ cargo publish -p ordinary-builtins --allow-dirty
 cargo publish -p ordinary-monitor --allow-dirty --no-verify
 cargo publish -p ordinary-utils --allow-dirty
 
+cargo publish -p ordinary-middleware --allow-dirty --no-verify
 cargo publish -p ordinary-auth --allow-dirty --no-verify
 cargo publish -p ordinary-storage --allow-dirty --no-verify
 cargo publish -p ordinary-integration --allow-dirty --no-verify
