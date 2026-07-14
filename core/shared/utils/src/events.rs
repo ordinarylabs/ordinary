@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::json::JsonValuable;
 use async_compression::tokio::write::ZlibDecoder;
 use axum::Router;
 use axum::http::StatusCode;
@@ -44,7 +45,7 @@ pub struct ClientEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     /// fields
-    pub fld: Option<BTreeMap<String, String>>,
+    pub fld: Option<BTreeMap<String, serde_json::Value>>,
     #[serde(skip_serializing)]
     /// message
     pub msg: String,
@@ -75,14 +76,16 @@ impl Valuable for ClientEvent {
         if let Some(q) = &self.q {
             visit.visit_entry("q".as_value(), q.as_value());
         }
-        if let Some(q) = &self.f {
-            visit.visit_entry("f".as_value(), q.as_value());
+        if let Some(f) = &self.f {
+            visit.visit_entry("f".as_value(), f.as_value());
         }
-        if let Some(q) = &self.flg {
-            visit.visit_entry("flg".as_value(), q.as_value());
+        if let Some(flg) = &self.flg {
+            visit.visit_entry("flg".as_value(), flg.as_value());
         }
-        if let Some(q) = &self.fld {
-            visit.visit_entry("fld".as_value(), q.as_value());
+        if let Some(fld) = &self.fld {
+            for (fld_nm, fld_v) in fld {
+                visit.visit_entry(fld_nm.as_value(), JsonValuable(fld_v.to_owned()).as_value());
+            }
         }
     }
 }
