@@ -130,27 +130,27 @@ where
 
                             match level {
                                 "TRACE" => tracing::trace!(
-                                    evt = tracing::field::valuable(&event),
+                                    _f = tracing::field::valuable(&event),
                                     "{message}"
                                 ),
                                 "DEBUG" => tracing::debug!(
-                                    evt = tracing::field::valuable(&event),
+                                    _f = tracing::field::valuable(&event),
                                     "{message}"
                                 ),
                                 "INFO" => {
                                     tracing::info!(
-                                        evt = tracing::field::valuable(&event),
+                                        _f = tracing::field::valuable(&event),
                                         "{message}"
                                     );
                                 }
                                 "WARN" => {
                                     tracing::warn!(
-                                        evt = tracing::field::valuable(&event),
+                                        _f = tracing::field::valuable(&event),
                                         "{message}"
                                     );
                                 }
                                 _ => tracing::error!(
-                                    evt = tracing::field::valuable(&event),
+                                    _f = tracing::field::valuable(&event),
                                     "{message}"
                                 ),
                             }

@@ -57,10 +57,25 @@ impl Visit for SniVisitor {
     }
 }
 
+#[derive(Clone, Debug)]
+pub enum StrString<'a> {
+    Str(&'a str),
+    String(String),
+}
+
+impl StrString<'_> {
+    fn as_str(&self) -> &str {
+        match self {
+            Self::Str(s) => s,
+            StrString::String(s) => s.as_str(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct JsonVisitor<'a> {
     i: Option<usize>,
-    values: SmallVec<[(&'a str, serde_json::Value); 9]>,
+    values: SmallVec<[(StrString<'a>, serde_json::Value); 9]>,
 }
 
 impl JsonVisitor<'_> {
@@ -88,15 +103,15 @@ impl serde::Serialize for JsonVisitor<'_> {
             serializer.serialize_entry("_", i)?;
 
             for (key, value) in &self.values {
-                serializer.serialize_entry(key, value)?;
+                serializer.serialize_entry(key.as_str(), value)?;
             }
         } else {
             // if event
             for (key, value) in &self.values {
-                if key == &"message" {
+                if key.as_str() == "message" {
                     serializer.serialize_entry("msg", value)?;
                 } else {
-                    serializer.serialize_entry(key, value)?;
+                    serializer.serialize_entry(key.as_str(), value)?;
                 }
             }
         }
@@ -114,52 +129,66 @@ impl fmt::Debug for JsonVisitor<'_> {
 impl Visit for JsonVisitor<'_> {
     #[cfg(tracing_unstable)]
     fn record_value(&mut self, field: &Field, value: valuable_crate::Value<'_>) {
+        let name = field.name();
+
         let Ok(value) = serde_json::to_value(valuable_serde::Serializable::new(value)) else {
             return;
         };
 
-        self.values.push((field.name(), value));
+        if name == "_f"
+            && let serde_json::Value::Object(map) = value
+        {
+            for (name, value) in map {
+                self.values.push((StrString::String(name), value));
+            }
+        } else {
+            self.values.push((StrString::Str(name), value));
+        }
     }
 
     fn record_f64(&mut self, field: &Field, value: f64) {
         self.values
-            .push((field.name(), serde_json::Value::from(value)));
+            .push((StrString::Str(field.name()), serde_json::Value::from(value)));
     }
 
     fn record_i64(&mut self, field: &Field, value: i64) {
         self.values
-            .push((field.name(), serde_json::Value::from(value)));
+            .push((StrString::Str(field.name()), serde_json::Value::from(value)));
     }
 
     fn record_u64(&mut self, field: &Field, value: u64) {
         self.values
-            .push((field.name(), serde_json::Value::from(value)));
+            .push((StrString::Str(field.name()), serde_json::Value::from(value)));
     }
 
     fn record_bool(&mut self, field: &Field, value: bool) {
         self.values
-            .push((field.name(), serde_json::Value::from(value)));
+            .push((StrString::Str(field.name()), serde_json::Value::from(value)));
     }
 
     fn record_str(&mut self, field: &Field, value: &str) {
         self.values
-            .push((field.name(), serde_json::Value::from(value)));
+            .push((StrString::Str(field.name()), serde_json::Value::from(value)));
     }
 
     fn record_bytes(&mut self, field: &Field, value: &[u8]) {
         self.values
-            .push((field.name(), serde_json::Value::from(value)));
+            .push((StrString::Str(field.name()), serde_json::Value::from(value)));
     }
 
     fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
         match field.name() {
             name if name.starts_with("r#") => {
-                self.values
-                    .push((&name[2..], serde_json::Value::from(format!("{value:?}"))));
+                self.values.push((
+                    StrString::Str(&name[2..]),
+                    serde_json::Value::from(format!("{value:?}")),
+                ));
             }
             name => {
-                self.values
-                    .push((name, serde_json::Value::from(format!("{value:?}"))));
+                self.values.push((
+                    StrString::Str(name),
+                    serde_json::Value::from(format!("{value:?}")),
+                ));
             }
         }
     }
