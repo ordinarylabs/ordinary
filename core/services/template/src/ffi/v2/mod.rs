@@ -82,28 +82,48 @@ fn host_args_to_span(
     if let Some(fields) = fields {
         match level {
             Level::Trace => {
-                tracing::trace_span!("_n", _n = %name, _f = tracing::field::valuable(&GuestFields(fields)))
+                tracing::trace_span!(
+                    "_n",
+                    _n = name,
+                    _f = tracing::field::valuable(&GuestFields(fields))
+                )
             }
             Level::Debug => {
-                tracing::debug_span!("_n", _n = %name, _f = tracing::field::valuable(&GuestFields(fields)))
+                tracing::debug_span!(
+                    "_n",
+                    _n = name,
+                    _f = tracing::field::valuable(&GuestFields(fields))
+                )
             }
             Level::Info => {
-                tracing::info_span!("_n", _n = %name, _f = tracing::field::valuable(&GuestFields(fields)))
+                tracing::info_span!(
+                    "_n",
+                    _n = name,
+                    _f = tracing::field::valuable(&GuestFields(fields))
+                )
             }
             Level::Warn => {
-                tracing::warn_span!("_n", _n = %name, _f = tracing::field::valuable(&GuestFields(fields)))
+                tracing::warn_span!(
+                    "_n",
+                    _n = name,
+                    _f = tracing::field::valuable(&GuestFields(fields))
+                )
             }
             Level::Error => {
-                tracing::error_span!("_n", _n = %name, _f = tracing::field::valuable(&GuestFields(fields)))
+                tracing::error_span!(
+                    "_n",
+                    _n = name,
+                    _f = tracing::field::valuable(&GuestFields(fields))
+                )
             }
         }
     } else {
         match level {
-            Level::Trace => tracing::trace_span!("_n", _n = %name),
-            Level::Debug => tracing::debug_span!("_n", _n = %name),
-            Level::Info => tracing::info_span!("_n", _n = %name),
-            Level::Warn => tracing::warn_span!("_n", _n = %name),
-            Level::Error => tracing::error_span!("_n", _n = %name),
+            Level::Trace => tracing::trace_span!("_n", _n = name),
+            Level::Debug => tracing::debug_span!("_n", _n = name),
+            Level::Info => tracing::info_span!("_n", _n = name),
+            Level::Warn => tracing::warn_span!("_n", _n = name),
+            Level::Error => tracing::error_span!("_n", _n = name),
         }
     }
 }

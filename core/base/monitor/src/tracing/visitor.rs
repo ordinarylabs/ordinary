@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::tracing::StrString;
 use serde::ser::SerializeMap;
 use smallvec::SmallVec;
 use std::fmt;
@@ -57,24 +58,10 @@ impl Visit for SniVisitor {
     }
 }
 
-#[derive(Clone, Debug)]
-pub enum StrString<'a> {
-    Str(&'a str),
-    String(String),
-}
-
-impl StrString<'_> {
-    fn as_str(&self) -> &str {
-        match self {
-            Self::Str(s) => s,
-            StrString::String(s) => s.as_str(),
-        }
-    }
-}
-
 #[derive(Clone)]
 pub struct JsonVisitor<'a> {
     i: Option<usize>,
+    pub name: Option<String>,
     values: SmallVec<[(StrString<'a>, serde_json::Value); 9]>,
 }
 
@@ -82,12 +69,17 @@ impl JsonVisitor<'_> {
     pub fn new() -> Self {
         Self {
             i: None,
+            name: None,
             values: SmallVec::new(),
         }
     }
 
     pub fn set_i(&mut self, i: usize) {
         self.i = Some(i);
+    }
+
+    pub fn set_name(&mut self, name: String) {
+        self.name = Some(name);
     }
 }
 
@@ -167,8 +159,12 @@ impl Visit for JsonVisitor<'_> {
     }
 
     fn record_str(&mut self, field: &Field, value: &str) {
-        self.values
-            .push((StrString::Str(field.name()), serde_json::Value::from(value)));
+        if field.name() == "_n" {
+            self.set_name(value.to_string());
+        } else {
+            self.values
+                .push((StrString::Str(field.name()), serde_json::Value::from(value)));
+        }
     }
 
     fn record_bytes(&mut self, field: &Field, value: &[u8]) {

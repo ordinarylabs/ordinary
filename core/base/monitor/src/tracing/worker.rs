@@ -163,7 +163,7 @@ impl OrdinaryWorker {
     }
 
     fn write_to_stdio(&mut self, msg: &Bytes) -> io::Result<()> {
-        self.stdio_writer.write_all(&msg.as_ref()[8..])
+        self.stdio_writer.write_all(&msg.as_ref()[16..])
     }
 
     fn flush_all(&mut self) -> io::Result<()> {

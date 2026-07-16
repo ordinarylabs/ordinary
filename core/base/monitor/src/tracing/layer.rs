@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::tracing::StrString;
 use crate::tracing::visitor::{DomainVisitor, HostVisitor, JsonVisitor, SniVisitor};
 pub(crate) use crate::tracing::worker::{Msg, OrdinaryWorker, OrdinaryWorkerGuard, Route};
 use bytes::{BufMut, Bytes};
@@ -95,7 +96,7 @@ impl OrdinaryLayer {
 }
 
 struct OrdinarySpans<'a> {
-    internal: SmallVec<[(&'a str, JsonVisitor<'a>); 6]>,
+    internal: SmallVec<[(StrString<'a>, JsonVisitor<'a>); 6]>,
 }
 
 impl<'a> OrdinarySpans<'a> {
@@ -105,7 +106,7 @@ impl<'a> OrdinarySpans<'a> {
         }
     }
 
-    fn insert(&mut self, key: &'a str, val: JsonVisitor<'a>) {
+    fn insert(&mut self, key: StrString<'a>, val: JsonVisitor<'a>) {
         self.internal.push((key, val));
     }
 }
@@ -118,7 +119,7 @@ impl serde::Serialize for OrdinarySpans<'_> {
         let mut serializer = serializer.serialize_map(Some(self.internal.len()))?;
 
         for (key, val) in &self.internal {
-            serializer.serialize_entry(key, val)?;
+            serializer.serialize_entry(key.as_str(), val)?;
         }
 
         serializer.end()
@@ -243,12 +244,17 @@ where
 
                             if let Some(span_visitor) = ext.get_mut::<JsonVisitor>() {
                                 span_visitor.set_i(i);
+                                let span_name = if let Some(name) = &span_visitor.name {
+                                    StrString::String(name.to_owned())
+                                } else {
+                                    StrString::Str(span.metadata().name())
+                                };
 
                                 if let Some(spn) = evt.spn.as_mut() {
-                                    spn.insert(span.metadata().name(), span_visitor.clone());
+                                    spn.insert(span_name, span_visitor.clone());
                                 } else {
                                     let mut spn = OrdinarySpans::new();
-                                    spn.insert(span.metadata().name(), span_visitor.clone());
+                                    spn.insert(span_name, span_visitor.clone());
                                     evt.spn = Some(spn);
                                 }
                             }
