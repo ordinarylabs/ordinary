@@ -11,6 +11,8 @@ wit_bindgen::generate!({
 
 use crate::exports::ordinary::host::run::Guest;
 use crate::ordinary::bindgen::input::{OInput, get};
+use crate::ordinary::host::events::event;
+use crate::ordinary::host::events::{Level, Span};
 use askama::Template;
 
 #[derive(askama::Template)]
@@ -23,6 +25,18 @@ struct Component;
 
 impl Guest for Component {
     fn run(input: Vec<u8>) -> Result<Vec<u8>, String> {
+        event(
+            Level::Info,
+            "standalone_event",
+            &[("a_field".into(), "hello world".into())],
+        );
+
+        Span::new(Level::Info, "my_span", true, &[]).event(
+            Level::Info,
+            "started",
+            &[("my_field".into(), "\"10\"".into())],
+        );
+
         let input = get(&input)?;
 
         let mut rendered = Vec::new();

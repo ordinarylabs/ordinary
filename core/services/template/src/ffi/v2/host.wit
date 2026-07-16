@@ -10,14 +10,14 @@ interface events {
     }
 
     resource span {
-        constructor(level: level, name: string, with-timing: bool, fields: option<list<tuple<string, string>>>);
-        nest: func(level: level, name: string, with-timing: bool, fields: option<list<tuple<string, string>>>) -> span;
+        constructor(level: level, name: string, with-timing: bool, fields: list<tuple<string, string>>);
+        nest: func(level: level, name: string, with-timing: bool, fields: list<tuple<string, string>>) -> span;
 
-        event: func(level: level, message: option<string>, fields: option<list<tuple<string, string>>>);
+        event: func(level: level, message: string, fields: list<tuple<string, string>>);
         close: func();
     }
 
-    event: func(level: level, message: option<string>, fields: option<list<tuple<string, string>>>);
+    event: func(level: level, message: string, fields: list<tuple<string, string>>);
 }
 
 interface run {

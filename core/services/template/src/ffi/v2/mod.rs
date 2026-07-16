@@ -58,6 +58,7 @@ impl Mappable for GuestFields {
     }
 }
 
+#[cfg(tracing_unstable)]
 impl Valuable for GuestFields {
     fn as_value(&self) -> Value<'_> {
         Value::Mappable(self)
@@ -65,21 +66,27 @@ impl Valuable for GuestFields {
 
     fn visit(&self, visit: &mut dyn Visit) {
         for (name, value) in &self.0 {
-            let mut value = value.as_bytes().to_vec();
+            let mut value_bytes = value.as_bytes().to_vec();
 
-            if let Ok(parsed) = simd_json::from_slice::<serde_json::Value>(&mut value) {
+            if let Ok(parsed) = simd_json::from_slice::<serde_json::Value>(&mut value_bytes) {
                 visit.visit_entry(name.as_value(), JsonValuable(parsed).as_value());
+            } else {
+                visit.visit_entry(name.as_value(), value.as_value());
             }
         }
     }
 }
 
-fn host_args_to_span(
-    level: Level,
-    name: &str,
-    fields: Option<Vec<(String, String)>>,
-) -> tracing::Span {
-    if let Some(fields) = fields {
+fn host_args_to_span(level: Level, name: &str, fields: Vec<(String, String)>) -> tracing::Span {
+    if fields.is_empty() {
+        match level {
+            Level::Trace => tracing::trace_span!("_n", _n = name),
+            Level::Debug => tracing::debug_span!("_n", _n = name),
+            Level::Info => tracing::info_span!("_n", _n = name),
+            Level::Warn => tracing::warn_span!("_n", _n = name),
+            Level::Error => tracing::error_span!("_n", _n = name),
+        }
+    } else {
         match level {
             Level::Trace => {
                 tracing::trace_span!(
@@ -117,58 +124,40 @@ fn host_args_to_span(
                 )
             }
         }
-    } else {
-        match level {
-            Level::Trace => tracing::trace_span!("_n", _n = name),
-            Level::Debug => tracing::debug_span!("_n", _n = name),
-            Level::Info => tracing::info_span!("_n", _n = name),
-            Level::Warn => tracing::warn_span!("_n", _n = name),
-            Level::Error => tracing::error_span!("_n", _n = name),
-        }
     }
 }
 
-fn host_args_to_event(level: Level, message: Option<&str>, fields: Option<Vec<(String, String)>>) {
-    if let Some(message) = &message {
-        if let Some(fields) = fields {
-            match level {
-                Level::Trace => tracing::trace!(
-                    _f = tracing::field::valuable(&GuestFields(fields)),
-                    "{message}"
-                ),
-                Level::Debug => tracing::debug!(
-                    _f = tracing::field::valuable(&GuestFields(fields)),
-                    "{message}"
-                ),
-                Level::Info => tracing::info!(
-                    _f = tracing::field::valuable(&GuestFields(fields)),
-                    "{message}"
-                ),
-                Level::Warn => tracing::warn!(
-                    _f = tracing::field::valuable(&GuestFields(fields)),
-                    "{message}"
-                ),
-                Level::Error => tracing::error!(
-                    _f = tracing::field::valuable(&GuestFields(fields)),
-                    "{message}"
-                ),
-            }
-        } else {
-            match level {
-                Level::Trace => tracing::trace!("{message}"),
-                Level::Debug => tracing::debug!("{message}"),
-                Level::Info => tracing::info!("{message}"),
-                Level::Warn => tracing::warn!("{message}"),
-                Level::Error => tracing::error!("{message}"),
-            }
-        }
-    } else if let Some(fields) = fields {
+fn host_args_to_event(level: Level, message: &str, fields: Vec<(String, String)>) {
+    if fields.is_empty() {
         match level {
-            Level::Trace => tracing::trace!(_f = tracing::field::valuable(&GuestFields(fields))),
-            Level::Debug => tracing::debug!(_f = tracing::field::valuable(&GuestFields(fields))),
-            Level::Info => tracing::info!(_f = tracing::field::valuable(&GuestFields(fields))),
-            Level::Warn => tracing::warn!(_f = tracing::field::valuable(&GuestFields(fields))),
-            Level::Error => tracing::error!(_f = tracing::field::valuable(&GuestFields(fields))),
+            Level::Trace => tracing::trace!("{message}"),
+            Level::Debug => tracing::debug!("{message}"),
+            Level::Info => tracing::info!("{message}"),
+            Level::Warn => tracing::warn!("{message}"),
+            Level::Error => tracing::error!("{message}"),
+        }
+    } else {
+        match level {
+            Level::Trace => tracing::trace!(
+                _f = tracing::field::valuable(&GuestFields(fields)),
+                "{message}"
+            ),
+            Level::Debug => tracing::debug!(
+                _f = tracing::field::valuable(&GuestFields(fields)),
+                "{message}"
+            ),
+            Level::Info => tracing::info!(
+                _f = tracing::field::valuable(&GuestFields(fields)),
+                "{message}"
+            ),
+            Level::Warn => tracing::warn!(
+                _f = tracing::field::valuable(&GuestFields(fields)),
+                "{message}"
+            ),
+            Level::Error => tracing::error!(
+                _f = tracing::field::valuable(&GuestFields(fields)),
+                "{message}"
+            ),
         }
     }
 }
@@ -177,15 +166,10 @@ impl Host for ComponentRunStates {
     async fn event(
         &mut self,
         level: Level,
-        message: Option<String>,
-        fields: Option<Vec<(String, String)>>,
+        message: String,
+        fields: Vec<(String, String)>,
     ) -> wasmtime::Result<()> {
-        if message.is_none() && fields.is_none() {
-            wasmtime::bail!("'message' or 'fields' must be set");
-        }
-
-        host_args_to_event(level, message.as_deref(), fields);
-
+        host_args_to_event(level, &message, fields);
         Ok(())
     }
 }
@@ -196,7 +180,7 @@ impl HostSpan for ComponentRunStates {
         level: Level,
         name: String,
         with_timing: bool,
-        fields: Option<Vec<(String, String)>>,
+        fields: Vec<(String, String)>,
     ) -> wasmtime::Result<Resource<WrappedSpan>> {
         Ok(self.resource_table.push(WrappedSpan {
             start: with_timing.then_some(Instant::now()),
@@ -210,7 +194,7 @@ impl HostSpan for ComponentRunStates {
         level: Level,
         name: String,
         with_timing: bool,
-        fields: Option<Vec<(String, String)>>,
+        fields: Vec<(String, String)>,
     ) -> wasmtime::Result<Resource<WrappedSpan>> {
         let curr_span = self.resource_table.get(&rep)?;
         Ok(self.resource_table.push(WrappedSpan {
@@ -225,17 +209,13 @@ impl HostSpan for ComponentRunStates {
         &mut self,
         rep: Resource<WrappedSpan>,
         level: Level,
-        message: Option<String>,
-        fields: Option<Vec<(String, String)>>,
+        message: String,
+        fields: Vec<(String, String)>,
     ) -> wasmtime::Result<()> {
-        if message.is_none() && fields.is_none() {
-            wasmtime::bail!("'message' or 'fields' must be set");
-        }
-
         let curr_span = self.resource_table.get(&rep)?;
 
         curr_span.span.in_scope(|| {
-            host_args_to_event(level, message.as_deref(), fields);
+            host_args_to_event(level, &message, fields);
         });
 
         Ok(())

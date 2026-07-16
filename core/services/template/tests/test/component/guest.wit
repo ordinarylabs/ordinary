@@ -2,5 +2,6 @@ package ordinary:guest@0.1.0;
 
 world guest {
     export ordinary:host/run@0.1.0;
+    import ordinary:host/events@0.1.0;
     import ordinary:bindgen/input@0.1.0;
 }
