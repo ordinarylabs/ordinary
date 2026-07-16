@@ -227,7 +227,10 @@ impl HostSpan for ComponentRunStates {
             let curr_span = self.resource_table.get(&rep)?;
             if let Some(start) = curr_span.start {
                 let time = start.elapsed();
-                tracing::info!(time = %LatencyDisplay(time.as_nanos() as f64), "close");
+
+                curr_span.span.in_scope(|| {
+                    tracing::info!(time = %LatencyDisplay(time.as_nanos() as f64), "close");
+                });
             }
         }
 
@@ -236,13 +239,24 @@ impl HostSpan for ComponentRunStates {
         Ok(())
     }
 
+    #[allow(clippy::cast_precision_loss)]
     async fn drop(&mut self, rep: Resource<WrappedSpan>) -> wasmtime::Result<()> {
         let mut should_delete = false;
         {
             let res = self.resource_table.get(&rep);
 
             match res {
-                Ok(_) => should_delete = true,
+                Ok(curr_span) => {
+                    should_delete = true;
+
+                    if let Some(start) = curr_span.start {
+                        let time = start.elapsed();
+
+                        curr_span.span.in_scope(|| {
+                            tracing::info!(time = %LatencyDisplay(time.as_nanos() as f64), "drop");
+                        });
+                    }
+                }
                 Err(ResourceTableError::NotPresent) => (),
                 Err(err) => wasmtime::bail!(err),
             }
