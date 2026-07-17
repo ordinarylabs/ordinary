@@ -12,6 +12,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
+include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/docs"]
 description = "Template engine and bindings for Ordinary"
 license = "AGPL-3.0-only"
 readme = "README.md"
