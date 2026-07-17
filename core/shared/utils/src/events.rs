@@ -84,7 +84,9 @@ impl Valuable for ClientEvent {
         }
         if let Some(fld) = &self.fld {
             for (fld_nm, fld_v) in fld {
-                visit.visit_entry(fld_nm.as_value(), JsonValuable(fld_v.to_owned()).as_value());
+                if !fld_v.is_null() {
+                    visit.visit_entry(fld_nm.as_value(), JsonValuable(fld_v.to_owned()).as_value());
+                }
             }
         }
     }

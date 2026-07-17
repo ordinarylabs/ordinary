@@ -273,6 +273,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                         },
                     ]),
                     all: Some("posts".to_string()),
+                    ..Default::default()
                 }]),
                 ..Default::default()
             },
@@ -316,7 +317,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                             ..Default::default()
                         },
                     ]),
-                    all: None,
+                    ..Default::default()
                 }]),
                 ..Default::default()
             },
@@ -456,6 +457,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                     },
                 ]),
                 all: Some("posts".to_string()),
+                ..Default::default()
             }]),
         )?;
 
@@ -511,6 +513,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                     },
                 ]),
                 all: Some("posts".to_string()),
+                ..Default::default()
             }]),
         )?;
 

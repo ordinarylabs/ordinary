@@ -422,9 +422,36 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                     check_refs(&format!("'{template_name}' template content"), &span, &name_idx_fields_pairs)?;
 
                     if let Some(content) = &config.content {
+                        let mut template_predicate_map: HashMap<String, Vec<String>> = HashMap::new();
+
+                        for template_ref in template_content {
+                            if let Some(p) = &template_ref.predicate {
+                                let mut predicates = vec![];
+
+                                for p in p {
+                                    predicates.push(p.0.clone());
+                                }
+
+                                template_predicate_map.insert(template_ref.name.clone(), predicates);
+                            }
+                        }
+
                         let mut content_map: HashMap<String, NestedFields> = HashMap::new();
 
                         for content_def in &content.definitions {
+                            let mut field_map = HashMap::new();
+                            for field in &content_def.fields {
+                                field_map.insert(field.name.clone(), field.clone());
+                            }
+
+                            if let Some(predicates) = template_predicate_map.get(&content_def.name) {
+                                for predicate in predicates {
+                                    if let Some(field) = field_map.get(predicate) && field.indexed != Some(true) {
+                                        bail!("template: {template_name} ({template_idx}) -- 'predicate' cannot be used with content field '{}.{}' that is not \"indexed\": true", content_def.name, field.name);
+                                    }
+                                }
+                            }
+
                             let fields = content_def_field_builder(&content_def.fields);
                             content_map.insert(content_def.name.clone(), fields);
                         }
@@ -587,6 +614,10 @@ fn check_refs(
                     let span = tracing::debug_span!("field", name = %field.name, idx = field.idx);
 
                     span.in_scope(|| {
+                        if field.bind.is_some() {
+                            tracing::warn!(template.name = name, template.idx = idx, field.name = %field.name, field.idx = field.idx, "the 'TemplateRefField::bind' field is being deprecated. the 'TemplateRef::predicate' field should be used instead.");
+                        }
+
                         if let Some(collision_idx) = field_names.get(&field.name) {
                             tracing::error!(
                                     collision = collision_idx,

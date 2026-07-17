@@ -84,6 +84,10 @@ pub struct TemplateRefField {
     pub name: String,
     /// Option to bind this field's value to a route
     /// segment, querystring parameter or token field.
+    ///
+    /// **IMPORTANT:** this property is being deprecated.
+    /// Switch to using the `TemplateRef::predicate` config
+    /// field, instead.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub bind: Option<TemplateRefFieldBind>,
@@ -99,7 +103,7 @@ pub struct TemplateRefField {
 /// wants to include.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct TemplateRef {
     /// Specifies the index position for the referenced
     /// data. Index must be unique across flags, params, data models and
@@ -107,16 +111,32 @@ pub struct TemplateRef {
     pub idx: u8,
     /// Name of the model or content definition.
     pub name: String,
-    /// Which fields to include.
-    ///
-    /// *Note:* If not specified will request all fields.
-    pub fields: Option<Vec<TemplateRefField>>,
-    /// for requesting multiple top-level items
+    /// for requesting all top-level content items
     ///
     /// note: only supported for content. models use relationships.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub all: Option<String>,
+    /// Wires up the request parts (token claims, path segments, query string params)
+    /// to the content or model that is being referenced.
+    ///
+    /// ```jsonc
+    /// {
+    ///     // route segment
+    ///     "predicate": [["content_field_name", { "Segment": { "name": "route_segment" } }]]
+    /// }
+    /// ```
+    ///
+    /// Is ignored when `all` is set for content.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub predicate: Option<Vec<(String, TemplateRefFieldBind)>>,
+    /// Which fields to include.
+    ///
+    /// *Note:* If not specified will request all fields.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub fields: Option<Vec<TemplateRefField>>,
 }
 
 /// Server flags can only be used in templates whose cache is

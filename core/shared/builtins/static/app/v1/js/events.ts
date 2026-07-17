@@ -35,7 +35,7 @@ function getTimezone() {
 type Level = 'TRACE' | 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
 
 export const events: {
-    [key: string]: (msg: string, fields?: any) => Promise<void>
+    [key: string]: (msg: string, fields?: Record<string, any>) => Promise<void>
 } = {
     trace: (msg, fields) => recordEvent('TRACE', msg, fields),
     debug: (msg, fields) => recordEvent('DEBUG', msg, fields),
@@ -48,7 +48,7 @@ export const events: {
 export async function px() {
     await events.info("px", {
         ua: navigator.userAgent,
-        ref: document.referrer,
+        ref: document.referrer ? document.referrer : null,
     });
 }
 
@@ -62,7 +62,7 @@ interface ClientEvent {
     p: string,
     q: string | null,
     f: string | null,
-    fld: string | null,
+    fld: Record<string, any> | null,
     flg: Record<string, string> | null,
     msg: string,
 }
@@ -70,7 +70,7 @@ interface ClientEvent {
 const EVENTS = "events";
 const LEVEL = "lvl";
 
-async function recordEvent(level: Level, message: string, fields: any) {
+async function recordEvent(level: Level, message: string, fields?: Record<string, any>) {
     let config = (await getSchema());
     const version = config?.version ?? await getVersion();
 

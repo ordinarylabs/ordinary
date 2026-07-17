@@ -372,6 +372,7 @@ mod tests {
                     },
                 ]),
                 all: Some("all_content".into()),
+                ..Default::default()
             }]),
             ..Default::default()
         };

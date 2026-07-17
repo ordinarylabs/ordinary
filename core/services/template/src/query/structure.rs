@@ -7,7 +7,7 @@ use anyhow::bail;
 use hashbrown::HashMap;
 use ordinary_config::{
     AuthConfig, ContentDefinition, Global, ModelConfig, QueryExpression, TemplateConfig,
-    TemplateRefFieldBind,
+    TemplateRefField, TemplateRefFieldBind,
 };
 use ordinary_types::{Field, Kind};
 use std::collections::BTreeMap;
@@ -71,38 +71,25 @@ pub fn construct(
                         QueryKind::None,
                         include_fields.clone(),
                     ));
-                }
+                } else {
+                    let mut ref_fields = content_ref.fields.clone().unwrap_or(vec![]);
 
-                for ref_field in content_ref.fields.as_ref().unwrap_or(&vec![]) {
-                    if let Some(def_field) = def_fields_map.get(&ref_field.name)
-                        && let Some(binding) = &ref_field.bind
-                    {
-                        match binding {
-                            TemplateRefFieldBind::Param { key, expression: _ } => {
-                                queries.push((
-                                    content_ref.idx,
-                                    Query::Content(
-                                        content_def.idx,
-                                        def_field.idx,
-                                        def_field.kind.clone(),
-                                    ),
-                                    QueryKind::Param(key.to_owned()),
-                                    include_fields.clone(),
-                                ));
-                            }
-                            TemplateRefFieldBind::Segment {
-                                name,
-                                expression: _,
-                            } => {
-                                let mut path_pos = None;
+                    if let Some(predicate) = &content_ref.predicate {
+                        for (name, bind) in predicate {
+                            ref_fields.push(TemplateRefField {
+                                name: name.to_owned(),
+                                bind: Some(bind.to_owned()),
+                                ..Default::default()
+                            });
+                        }
+                    }
 
-                                for (i, segment) in template_route.split('/').enumerate() {
-                                    if segment == format!("{{{name}}}") {
-                                        path_pos = Some((i, name.starts_with('*')));
-                                    }
-                                }
-
-                                if let Some((path_pos, is_wildcard)) = path_pos {
+                    for ref_field in &ref_fields {
+                        if let Some(binding) = &ref_field.bind
+                            && let Some(def_field) = def_fields_map.get(&ref_field.name)
+                        {
+                            match binding {
+                                TemplateRefFieldBind::Param { key, expression: _ } => {
                                     queries.push((
                                         content_ref.idx,
                                         Query::Content(
@@ -110,29 +97,23 @@ pub fn construct(
                                             def_field.idx,
                                             def_field.kind.clone(),
                                         ),
-                                        QueryKind::Segment(path_pos, is_wildcard),
+                                        QueryKind::Param(key.to_owned()),
                                         include_fields.clone(),
                                     ));
-                                } else {
-                                    bail!(
-                                        "cannot bind to segment {{{name}}} as it is not present in the route"
-                                    );
                                 }
-                            }
-                            TemplateRefFieldBind::Token {
-                                field,
-                                expression: _,
-                            } => {
-                                let mut auth_field_idx = None;
+                                TemplateRefFieldBind::Segment {
+                                    name,
+                                    expression: _,
+                                } => {
+                                    let mut path_pos = None;
 
-                                if let Some(auth_config) = auth_config {
-                                    for auth_field in &auth_config.access_token.claims {
-                                        if &auth_field.name == field {
-                                            auth_field_idx = Some(auth_field.idx);
+                                    for (i, segment) in template_route.split('/').enumerate() {
+                                        if segment == format!("{{{name}}}") {
+                                            path_pos = Some((i, name.starts_with('*')));
                                         }
                                     }
 
-                                    if let Some(idx) = auth_field_idx {
+                                    if let Some((path_pos, is_wildcard)) = path_pos {
                                         queries.push((
                                             content_ref.idx,
                                             Query::Content(
@@ -140,14 +121,45 @@ pub fn construct(
                                                 def_field.idx,
                                                 def_field.kind.clone(),
                                             ),
-                                            QueryKind::Token(idx),
+                                            QueryKind::Segment(path_pos, is_wildcard),
                                             include_fields.clone(),
                                         ));
                                     } else {
-                                        bail!("auth field {field} does not exist");
+                                        bail!(
+                                            "cannot bind to segment {{{name}}} as it is not present in the route"
+                                        );
                                     }
-                                } else {
-                                    bail!("auth does not exist");
+                                }
+                                TemplateRefFieldBind::Token {
+                                    field,
+                                    expression: _,
+                                } => {
+                                    let mut auth_field_idx = None;
+
+                                    if let Some(auth_config) = auth_config {
+                                        for auth_field in &auth_config.access_token.claims {
+                                            if &auth_field.name == field {
+                                                auth_field_idx = Some(auth_field.idx);
+                                            }
+                                        }
+
+                                        if let Some(idx) = auth_field_idx {
+                                            queries.push((
+                                                content_ref.idx,
+                                                Query::Content(
+                                                    content_def.idx,
+                                                    def_field.idx,
+                                                    def_field.kind.clone(),
+                                                ),
+                                                QueryKind::Token(idx),
+                                                include_fields.clone(),
+                                            ));
+                                        } else {
+                                            bail!("auth field {field} does not exist");
+                                        }
+                                    } else {
+                                        bail!("auth does not exist");
+                                    }
                                 }
                             }
                         }
@@ -194,7 +206,19 @@ pub fn construct(
 
                 let mut is_many = false;
 
-                for ref_field in model_ref.fields.as_ref().unwrap_or(&vec![]) {
+                let mut ref_fields = model_ref.fields.clone().unwrap_or(vec![]);
+
+                if let Some(predicate) = &model_ref.predicate {
+                    for (name, bind) in predicate {
+                        ref_fields.push(TemplateRefField {
+                            name: name.to_owned(),
+                            bind: Some(bind.to_owned()),
+                            ..Default::default()
+                        });
+                    }
+                }
+
+                for ref_field in ref_fields {
                     if let Some(config_field) = model_config_fields_map.get(&ref_field.name)
                         && let Some(binding) = &ref_field.bind
                     {

@@ -106,6 +106,26 @@ impl Include {
         }
     }
 
+    fn traverse_nested_fields(kind: &Kind) -> Option<Vec<TemplateRefField>> {
+        if let Kind::Object { fields, .. } = kind {
+            Some(
+                fields
+                    .iter()
+                    .map(|f| TemplateRefField {
+                        idx: f.idx,
+                        name: f.name.clone(),
+                        fields: Self::traverse_nested_fields(&f.kind),
+                        ..Default::default()
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        } else if let Kind::List { kind } = kind {
+            Self::traverse_nested_fields(kind)
+        } else {
+            None
+        }
+    }
+
     pub fn build_for_content(
         content_def: &ContentDefinition,
         template_ref: &TemplateRef,
@@ -118,14 +138,11 @@ impl Include {
             content_def
                 .fields
                 .iter()
-                .map(|f| {
-                    TemplateRefField {
-                        idx: f.idx,
-                        name: f.name.clone(),
-                        bind: None,
-                        // todo: handle objects and arrays of objects
-                        fields: None,
-                    }
+                .map(|f| TemplateRefField {
+                    idx: f.idx,
+                    name: f.name.clone(),
+                    fields: Self::traverse_nested_fields(&f.kind),
+                    ..Default::default()
                 })
                 .collect::<Vec<_>>()
         };
@@ -166,14 +183,11 @@ impl Include {
             model_config
                 .fields
                 .iter()
-                .map(|f| {
-                    TemplateRefField {
-                        idx: f.idx,
-                        name: f.name.clone(),
-                        bind: None,
-                        // todo: handle objects and arrays of objects
-                        fields: None,
-                    }
+                .map(|f| TemplateRefField {
+                    idx: f.idx,
+                    name: f.name.clone(),
+                    fields: Self::traverse_nested_fields(&f.kind),
+                    ..Default::default()
                 })
                 .collect::<Vec<_>>()
         };

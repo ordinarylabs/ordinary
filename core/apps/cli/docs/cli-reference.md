@@ -59,7 +59,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app kill`↴](#ordinary-app-kill)
 * [`ordinary app restart`↴](#ordinary-app-restart)
 * [`ordinary app erase`↴](#ordinary-app-erase)
-* [`ordinary app download`↴](#ordinary-app-download)
 * [`ordinary app logs`↴](#ordinary-app-logs)
 * [`ordinary app logs sync`↴](#ordinary-app-logs-sync)
 * [`ordinary app logs sync info`↴](#ordinary-app-logs-sync-info)
@@ -913,7 +912,6 @@ manage applications running on `ordinaryd`
 * `kill` — kill a running instance of the application
 * `restart` — restart a running instance of the application
 * `erase` — fully erase all content of the application from the host
-* `download` — download an application as static files
 * `logs` — query application logs
 * `accounts` — manage application accounts
 * `routes` — list all HTTP routes
@@ -981,21 +979,6 @@ restart a running instance of the application
 fully erase all content of the application from the host
 
 **Usage:** `ordinary app erase`
-
-
-
-## `ordinary app download`
-
-download an application as static files
-
-**Usage:** `ordinary app download [OPTIONS]`
-
-###### **Options:**
-
-* `-u`, `--url <URL>` — url override. will use project domain by default
-* `-o`, `--out <OUT>` — where to store downloaded files
-
-  Default value: `out`
 
 
 

@@ -3218,52 +3218,33 @@ content definitions.
 
 Name of the model or content definition.
 
-### `fields`
-
-
-
-> array<[TemplateRefField](#templatereffield)>
-
-Which fields to include.
-
 ### `all`
 
 
 
 > string | null
 
-for requesting multiple top-level items
+for requesting all top-level content items
 
 note: only supported for content. models use relationships.
 
-## `TemplateRefField`
-
-Declaration for which fields from a content definition
-or data model to include.
-
-### `idx`
+### `predicate`
 
 
 
-> integer
+> array<array> | null
 
-Specifies index for reference field. Index
-must be unique across fields for a given reference.
+Wires up the request parts (token claims, path segments, query string params)
+to the content or model that is being referenced.
 
-### `name`
+```jsonc
+{
+    // route segment
+    "predicate": [["content_field_name", { "Segment": { "name": "route_segment" } }]]
+}
+```
 
-
-
-> string
-
-Name of field to be included.
-
-### `bind`
-
-> (any of) [TemplateRefFieldBind](#templatereffieldbind) | null
-
-Option to bind this field's value to a route
-segment, querystring parameter or token field.
+Is ignored when `all` is set for content.
 
 ### `fields`
 
@@ -3271,7 +3252,9 @@ segment, querystring parameter or token field.
 
 > array<[TemplateRefField](#templatereffield)> | null
 
-List of any nested subfields to include for this field.
+Which fields to include.
+
+*Note:* If not specified will request all fields.
 
 ## `TemplateRefFieldBind`
 
@@ -3377,6 +3360,47 @@ Binding options for template field refs.
 > (enum) Gte | Gt | Lte | Lt | Eq | BeginsWith
 
 Query expression to be used in template bindings.
+
+## `TemplateRefField`
+
+Declaration for which fields from a content definition
+or data model to include.
+
+### `idx`
+
+
+
+> integer
+
+Specifies index for reference field. Index
+must be unique across fields for a given reference.
+
+### `name`
+
+
+
+> string
+
+Name of field to be included.
+
+### `bind`
+
+> (any of) [TemplateRefFieldBind](#templatereffieldbind) | null
+
+Option to bind this field's value to a route
+segment, querystring parameter or token field.
+
+**IMPORTANT:** this property is being deprecated.
+Switch to using the `TemplateRef::predicate` config
+field, instead.
+
+### `fields`
+
+
+
+> array<[TemplateRefField](#templatereffield)> | null
+
+List of any nested subfields to include for this field.
 
 <hr/>
 
