@@ -19,6 +19,7 @@ categories = ["wasm", "web-programming", "template-engine"]
 
 [features]
 default = ["new", "build", "router", "runtime"]
+docs = ["ordinary-config/docs"]
 
 new = []
 build = ["dep:askama", "dep:heck", "dep:ordinary-build-utils", "dep:fs-err"]

@@ -23,8 +23,8 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary content object edit`↴](#ordinary-content-object-edit)
 * [`ordinary content object delete`↴](#ordinary-content-object-delete)
 * [`ordinary content update`↴](#ordinary-content-update)
-* [`ordinary assets`↴](#ordinary-builtins)
-* [`ordinary assets write`↴](#ordinary-builtins-write)
+* [`ordinary assets`↴](#ordinary-assets)
+* [`ordinary assets write`↴](#ordinary-assets-write)
 * [`ordinary models`↴](#ordinary-models)
 * [`ordinary models add`↴](#ordinary-models-add)
 * [`ordinary models items`↴](#ordinary-models-items)
@@ -1092,9 +1092,11 @@ read one or all files to stdout
 
 query logs with SQL
 
-stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqlite`
+stored in a `SQLite` file located at `~/.ordinary/logs/<your-domain>/events.sqlite`.
 
-**Usage:** `ordinary app logs query <QUERY>`
+results are logged to stdout as JSON lines.
+
+**Usage:** `ordinary app logs query [OPTIONS] <QUERY>`
 
 ###### **Arguments:**
 
@@ -1107,6 +1109,18 @@ stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqli
    query:
 
    ```sql SELECT file, id, ts, lvl, json(spn), json(fld) FROM events; ```
+
+###### **Options:**
+
+* `-j`, `--json-columns <JSON_COLUMNS>` — which columns should be nested as JSON
+
+   i.e.
+
+   ```sh ordinary app logs query \ 'SELECT file, id, ts, lvl, json(spn) as spn, json(fld) as fld FROM events'  \ --json-columns spn,fld ```
+* `-s`, `--sync <SYNC>` — whether to sync from remote
+
+  Possible values: `true`, `false`
+
 
 
 
@@ -1316,9 +1330,11 @@ read one or all files to stdout
 
 query logs with SQL
 
-stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqlite`
+stored in a `SQLite` file located at `~/.ordinary/logs/<your-domain>/events.sqlite`.
 
-**Usage:** `ordinary root logs query <QUERY>`
+results are logged to stdout as JSON lines.
+
+**Usage:** `ordinary root logs query [OPTIONS] <QUERY>`
 
 ###### **Arguments:**
 
@@ -1331,6 +1347,18 @@ stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqli
    query:
 
    ```sql SELECT file, id, ts, lvl, json(spn), json(fld) FROM events; ```
+
+###### **Options:**
+
+* `-j`, `--json-columns <JSON_COLUMNS>` — which columns should be nested as JSON
+
+   i.e.
+
+   ```sh ordinary app logs query \ 'SELECT file, id, ts, lvl, json(spn) as spn, json(fld) as fld FROM events'  \ --json-columns spn,fld ```
+* `-s`, `--sync <SYNC>` — whether to sync from remote
+
+  Possible values: `true`, `false`
+
 
 
 

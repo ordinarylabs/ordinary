@@ -84,6 +84,20 @@ fn get_type_as_string(map: &Map<String, Value>) -> anyhow::Result<String> {
         match t {
             Value::String(t) => {
                 out.push_str(&format!("> {}\n\n", get_type(map, t)));
+
+                if let Some(e) = map.get("enum")
+                    && let Value::Array(e) = e
+                {
+                    out.push_str("> (enum) ");
+
+                    for (i, member) in e.iter().enumerate() {
+                        if let Value::String(member) = member {
+                            out.push_str(&format!("{}{member}", if i == 0 { "" } else { " | " }))
+                        }
+                    }
+
+                    out.push_str("\n\n");
+                }
             }
             Value::Array(arr) => {
                 if !arr.is_empty() {
@@ -157,6 +171,11 @@ fn get_type_as_string(map: &Map<String, Value>) -> anyhow::Result<String> {
                 }
             }
         }
+    } else if let Some(r) = map.get("$ref")
+        && let Some(r) = r.as_str()
+        && let Some(r) = r.strip_prefix("#/$defs/")
+    {
+        out.push_str(&format!("> [{r}](#{})\n\n", r.to_lowercase()))
     } else {
         out.push_str("\n\n");
     }

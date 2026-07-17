@@ -376,7 +376,7 @@ to host name
 
 ### `method`
 
-
+> [RedirectMethod](#redirectmethod)
 
 redirect method
 
@@ -413,7 +413,7 @@ where `rule.0` is body of `Regex::new()` and `rule.1` is second param of `re.rep
 
 ### `method`
 
-
+> [RedirectMethod](#redirectmethod)
 
 redirect method
 
@@ -499,13 +499,13 @@ on other resources
 
 ### `operation`
 
-
+> [MiddlewareOperation](#middlewareoperation)
 
 the operation the middleware will perform
 
 ### `mechanism`
 
-
+> [MiddlewareMechanism](#middlewaremechanism)
 
 how the middleware operation will be performed
 
@@ -523,7 +523,7 @@ how the middleware operation will be performed
 
 ### `rule`
 
-
+> [MiddlewareValidationRule](#middlewarevalidationrule)
 
 ### `components`
 
@@ -569,7 +569,7 @@ if the rule is not true then it is valid.
 
 ### `Not`
 
-
+> [MiddlewareValidationRule](#middlewarevalidationrule)
 
 
 
@@ -900,6 +900,8 @@ sets the max number of events in a given request.
 
 > string
 
+> (enum) Blake2 | Blake3
+
 ## `ErrorConfig`
 
 ### `template`
@@ -928,25 +930,25 @@ Auth configuration.
 
 ### `password`
 
-
+> [PasswordConfig](#passwordconfig)
 
 Configuration for passwords.
 
 ### `mfa`
 
-
+> [MfaConfig](#mfaconfig)
 
 MFA configuration for auth.
 
 ### `refresh_token`
 
-
+> [RefreshTokenConfig](#refreshtokenconfig)
 
 Configuration for refresh tokens.
 
 ### `access_token`
 
-
+> [AccessTokenConfig](#accesstokenconfig)
 
 Configuration for access tokens.
 
@@ -969,7 +971,7 @@ necessarily be disabled, also.
 
 ### `client_hash`
 
-
+> [ClientPasswordHash](#clientpasswordhash)
 
 what algorithm is used to hash passwords and MFA codes
 
@@ -985,7 +987,7 @@ Configuration for passwords.
 
 ### `protocol`
 
-
+> [PasswordProtocol](#passwordprotocol)
 
 ## `PasswordProtocol`
 
@@ -1009,7 +1011,7 @@ Configuration for password protocol.
 
 ### `totp`
 
-
+> [TotpConfig](#totpconfig)
 
 ## `TotpConfig`
 
@@ -1024,7 +1026,7 @@ Will just return a QR code SVG if not set.
 
 ### `algorithm`
 
-
+> [TotpAlgorithm](#totpalgorithm)
 
 ## `TotpAlgorithm`
 
@@ -1042,7 +1044,7 @@ Configuration for refresh tokens.
 
 ### `algorithm`
 
-
+> [TokenAlgorithm](#tokenalgorithm)
 
 Algorithm used for verifying the token.
 
@@ -1068,13 +1070,15 @@ how frequently the key should be rotated
 
 > string
 
+> (enum) HmacBlake2b256
+
 ## `AccessTokenConfig`
 
 Configuration for access tokens.
 
 ### `algorithm`
 
-
+> [TokenAlgorithm](#tokenalgorithm)
 
 Algorithm used for verifying the token.
 
@@ -1132,7 +1136,7 @@ and will be the name that is used in the JSON serialized format.
 
 ### `kind`
 
-
+> [Kind](#kind)
 
 the "kind" represents the type of the value that will
 be stored or sent.
@@ -1337,7 +1341,7 @@ unix timestamp
 
 ### `unit`
 
-
+> [TimeUnit](#timeunit)
 
 
 
@@ -1371,7 +1375,7 @@ array of values.
 
 ### `kind`
 
-
+> [Kind](#kind)
 
 the type for the values stored in the list.
 
@@ -1443,6 +1447,8 @@ Defines the types recognized by this framework.
 
 > string
 
+> (enum) Seconds
+
 ## `EnumOpt`
 
 ### `idx`
@@ -1479,7 +1485,7 @@ if Opaque is selected for the `PasswordProtocol`).
 
 ### `mode`
 
-
+> [InviteMode](#invitemode)
 
 ### `lifetime`
 
@@ -1550,7 +1556,7 @@ Name of the global constant.
 
 ### `kind`
 
-
+> [Kind](#kind)
 
 Type definition for the global variable.
 
@@ -1574,13 +1580,13 @@ Name of the secret.
 
 ### `source`
 
-
+> [SecretSource](#secretsource)
 
 Where to retrieve the secret from.
 
 ### `visibility`
 
-
+> [SecretVisibility](#secretvisibility)
 
 Where the secret is to be used.
 
@@ -1848,6 +1854,8 @@ be ordered by time, V7 is recommended.
 
 > string
 
+> (enum) V4 | V7
+
 ## `IntegrationConfig`
 
 The mechanism for reverse proxying and calling
@@ -1871,7 +1879,7 @@ Name of the integration.
 
 ### `protocol`
 
-
+> [IntegrationProtocol](#integrationprotocol)
 
 Protocol used for communicating with the external service.
 
@@ -1885,7 +1893,7 @@ Endpoint that the external service lives at.
 
 ### `send`
 
-
+> [Kind](#kind)
 
 Definition for the parameters of the receiving service.
 
@@ -1893,7 +1901,7 @@ Definition for the parameters of the receiving service.
 
 ### `recv`
 
-
+> [Kind](#kind)
 
 Definition for the returned value of the external service.
 
@@ -1949,13 +1957,13 @@ static http headers
 
 ### `send_encoding`
 
-
+> [IntegrationProtocolHttpEncoding](#integrationprotocolhttpencoding)
 
 how to encode the value passed from the action
 
 ### `recv_encoding`
 
-
+> [IntegrationProtocolHttpEncoding](#integrationprotocolhttpencoding)
 
 how to decode the value passed back to the action
 
@@ -1971,13 +1979,15 @@ The protocol for the integration.
 
 > string
 
+> (enum) Json | Text | None
+
 ## `ActionConfig`
 
 Configuration parameters for Ordinary Actions.
 
 ### `ffi`
 
-
+> [ActionFfi](#actionffi)
 
 Foreign function interface config
 
@@ -1999,7 +2009,7 @@ Action name. Must be unique.
 
 ### `lang`
 
-
+> [ActionLang](#actionlang)
 
 The source language the action is written in.
 
@@ -2037,13 +2047,13 @@ Which Ordinary Application resources the action has access to.
 
 ### `accepts`
 
-
+> [Kind](#kind)
 
 Input definition for the action.
 
 ### `returns`
 
-
+> [Kind](#kind)
 
 Output definition for the action.
 
@@ -2107,11 +2117,11 @@ list of names of middleware to include for this action
 
 ### `version`
 
-
+> [ActionFfiVersion](#actionffiversion)
 
 ### `serialization`
 
-
+> [ActionFfiSerialization](#actionffiserialization)
 
 ## `ActionFfiVersion`
 
@@ -2119,11 +2129,15 @@ list of names of middleware to include for this action
 
 > string
 
+> (enum) V1
+
 ## `ActionFfiSerialization`
 
 
 
 > string
+
+> (enum) FlexBufferVector
 
 Input/output serialization for module and host functions.
 
@@ -2350,7 +2364,7 @@ API rout
 
 ### `method`
 
-
+> [HttpMethod](#httpmethod)
 
 HTTP method
 
@@ -2378,7 +2392,7 @@ endpoint the form should point at
 
 ### `method`
 
-
+> [HttpMethod](#httpmethod)
 
 method for the form to use
 
@@ -2433,11 +2447,15 @@ Action trigger options.
 
 > string
 
+> (enum) PUT | POST | GET | DELETE
+
 ## `WasmOpt`
 
 
 
 > string
+
+> (enum) Size | SizeAggressive | Level0 | Level1 | Level2 | Level3 | Level4
 
 Corresponds to <https://docs.rs/wasm-opt/latest/wasm_opt/struct.OptimizationOptions.html#impl-OptimizationOptions>.
 
@@ -2689,13 +2707,13 @@ See: <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-
 
 > (one of)
 
-> (enum) AHash | Rustc | Blake3
+> (enum) AHash | Rustc | Blake3 | Foldhash
 
 > object
 
 ### `XXH3`
 
-
+> [XXH3Variation](#xxh3variation)
 
 
 
@@ -2708,6 +2726,8 @@ Hashing algorithm options for generating etags.
 
 
 > string
+
+> (enum) Bit64 | Bit128
 
 ## `CompressionAlgorithms`
 
@@ -2757,15 +2777,23 @@ Template configuration for Ordinary Applications.
 
 ### `ffi`
 
-
+> [TemplateFfi](#templateffi)
 
 Foreign function interface config
+
+### `ref`
+
+
+
+> string | null
+
+Refers to the template config in another location
 
 ### `idx`
 
 
 
-> integer
+> integer | null
 
 Unique index for template.
 
@@ -2773,7 +2801,7 @@ Unique index for template.
 
 
 
-> string
+> string | null
 
 Template's name.
 
@@ -2781,7 +2809,7 @@ Template's name.
 
 
 
-> string
+> string | null
 
 Used as the `content-type` header for HTTP responses.
 Validated against file extension (if `path` is present).
@@ -2795,6 +2823,44 @@ Validated against file extension (if `path` is present).
 Specifies whether the content in the file should
 be "minified"/have whitespace removed.
 
+### `build`
+
+
+
+> array<array> | null
+
+build scripts for ensuring the WebAssembly components
+are composed properly at build time.
+
+### `bin`
+
+
+
+> string | null
+
+path to the WASM component binary
+
+### `bindgen`
+
+> (any of) [BindgenLang](#bindgenlang) | null
+
+which language the input binding WebAssembly
+Component should be compiled _from_.
+
+Note: because the bindings are compiled _to_
+a WebAssembly Component, with a companion WIT
+file, the resulting bindings can be used by any
+language that has WIT support.
+
+i.e. bindings compiled from Rust can be plugged
+into a Golang WebAssembly component.
+
+**Important**: if your FFI serialization format
+is JSON, or you are comfortable writing your own
+`FlexBuffer` vector accessors it is not necessary
+to generate the bindings (other than for reference
+in the `FlexBuffer` vector accessing case).
+
 ### `path`
 
 
@@ -2807,7 +2873,7 @@ Relative path to the template file
 
 
 
-> string
+> string | null
 
 The route used in the HTTP server to serve this template.
 Can use segments to bind to properties on models or content
@@ -2880,14 +2946,6 @@ listed in the globals to be accessed from the template.
 
 List of flags to be referenced by the template.
 
-### `params`
-
-
-
-> array<[TemplateParamRef](#templateparamref)> | null
-
-List of params to be referenced by the template.
-
 ### `models`
 
 
@@ -2912,13 +2970,15 @@ that this template will use.
 
 > array<string> | null
 
-Specifies which actions this template triggers, and adds
-this template's route pattern to the action's list of valid
-origins.
+Specifies which actions this template is intended to trigger.
+
+Has no effect at runtime, is only useful for tooling.
 
 ### `wasm_opt`
 
 > (any of) [WasmOpt](#wasmopt) | null
+
+only supported for wasip1 and V1 templates.
 
 ### `variables`
 
@@ -2926,7 +2986,8 @@ origins.
 
 > array<string> | null
 
-List of build time environment variables.
+List of build time environment variables to be
+replaced directly in the template string.
 
 format in template: `{{ YOUR_VAR }}`
 
@@ -2942,11 +3003,11 @@ list of names of middleware to include for this template
 
 ### `version`
 
-
+> [TemplateFfiVersion](#templateffiversion)
 
 ### `serialization`
 
-
+> [TemplateFfiSerialization](#templateffiserialization)
 
 ## `TemplateFfiVersion`
 
@@ -2954,13 +3015,27 @@ list of names of middleware to include for this template
 
 > string
 
+> (enum) V1 | V2
+
 ## `TemplateFfiSerialization`
+
+> (one of)
+
+> (enum) FlexBufferVector
+
+only supported for V2 and up
+
+> Json (string)
+
+Input serialization format. Output is always an array of bytes.
+
+## `BindgenLang`
 
 
 
 > string
 
-Input serialization format. Output is always an array of bytes.
+> (enum) Rust
 
 ## `TemplateCache`
 
@@ -2981,7 +3056,7 @@ the most likely to behave correctly.
 
 ### `policy`
 
-
+> [StoredCachePolicy](#storedcachepolicy)
 
 ### `compression`
 
@@ -3068,19 +3143,9 @@ is set.
 
 > Permanent (string)
 
-> object
+uses the [`quick_cache`](https://crates.io/crates/quick_cache) library
 
-Prioritize the most Frequently accessed, Recently accessed and smallest Sized items
-
-(`frequency_equality_threshold` (hit count), `recency_equality_threshold` (seconds))
-
-### `FRs`
-
-
-
-> array
-
-
+> QuickCache (string)
 
 ## `TemplateField`
 
@@ -3096,7 +3161,7 @@ Field name
 
 ### `kind`
 
-
+> [Kind](#kind)
 
 Specifies the type of the value.
 
@@ -3128,26 +3193,6 @@ content definitions.
 > string
 
 Name of the flag.
-
-## `TemplateParamRef`
-
-### `idx`
-
-
-
-> integer
-
-Specifies the index position for the referenced
-data. Index must be unique across flags, data models, params, and
-content definitions.
-
-### `name`
-
-
-
-> string
-
-Name of the param.
 
 ## `TemplateRef`
 
@@ -3234,7 +3279,7 @@ List of any nested subfields to include for this field.
 
 > object
 
-Bind this property to a token field.
+Bind this property to a token claim field.
 
 ### `Token`
 
@@ -3248,7 +3293,9 @@ Bind this property to a token field.
 
 > string
 
-Name of the field that this property should bind to.
+Name of the token claims field that this model/content
+property should bind to.
+
 (i.e "account" if you'd like to have an "/account" route
 that interprets the request based on the logged-in user's
 token claims/fields).
@@ -3257,7 +3304,7 @@ token claims/fields).
 
 > (any of) [QueryExpression](#queryexpression) | null
 
-Include if the parent field is queryable.
+Include if this property is queryable.
 
 
 
@@ -3285,7 +3332,35 @@ Specifies the name of the route segment that this property is binding to.
 
 > (any of) [QueryExpression](#queryexpression) | null
 
-Include if the parent field is queryable.
+Include if this property is queryable.
+
+
+
+
+
+> object
+
+Bind this property to a route segment (i.e /{something})
+
+### `Param`
+
+
+
+> object
+
+### `key`
+
+
+
+> string
+
+Specifies the key of the query string param that this property is binding to.
+
+### `expression`
+
+> (any of) [QueryExpression](#queryexpression) | null
+
+Include if this property is queryable.
 
 
 
@@ -3298,6 +3373,8 @@ Binding options for template field refs.
 
 
 > string
+
+> (enum) Gte | Gt | Lte | Lt | Eq | BeginsWith
 
 Query expression to be used in template bindings.
 

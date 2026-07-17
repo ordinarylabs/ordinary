@@ -9,6 +9,11 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#[cfg(feature = "docs")]
+pub mod jsonschema;
+#[cfg(feature = "docs")]
+pub use schemars;
+
 mod api;
 mod app;
 mod validate;
