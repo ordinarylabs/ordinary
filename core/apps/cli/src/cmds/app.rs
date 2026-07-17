@@ -6,7 +6,6 @@ use crate::cmds::accounts::get_current_account;
 use crate::cmds::logs::{Logs, Sync, print_logs_metadata_table};
 use anyhow::bail;
 use clap::Subcommand;
-use clio::ClioPath;
 use ordinary_api::client::OrdinaryApiClient;
 use ordinary_build::traverse;
 use ordinary_config::OrdinaryConfig;
@@ -58,15 +57,6 @@ pub enum App {
     },
     /// fully erase all content of the application from the host
     Erase,
-    /// download an application as static files
-    Download {
-        /// url override. will use project domain by default
-        #[arg(short, long)]
-        url: Option<String>,
-        /// where to store downloaded files
-        #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = "out")]
-        out: ClioPath,
-    },
     /// query application logs
     Logs {
         #[command(subcommand)]
@@ -140,20 +130,6 @@ impl App {
             }
             Self::Erase => {
                 client.erase(project).await?;
-            }
-            Self::Download { url, out } => {
-                let out = out.to_str().expect("failed to convert to string");
-
-                if let Some(url) = url {
-                    ordinary_download::download(project, url, out).await?;
-                } else {
-                    ordinary_download::download(
-                        project,
-                        &format!("https://{}", account.project),
-                        out,
-                    )
-                    .await?;
-                }
             }
             Self::Logs { logs } => match logs {
                 Logs::Query {

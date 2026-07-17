@@ -697,20 +697,6 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
     }
 }
 
-// SSG
-#[tauri::command]
-#[instrument]
-async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), ()> {
-    match ordinary_download::download(proj_path, &format!("http://localhost:{port}"), destination)
-        .await
-    {
-        Ok(()) => tracing::info!("downloaded!"),
-        Err(err) => tracing::error!("{err}"),
-    }
-
-    Ok(())
-}
-
 #[tauri::command]
 #[instrument]
 async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
@@ -1005,7 +991,6 @@ pub fn run() {
                 update,
                 publish,
                 app_logs,
-                download,
                 get_config,
                 get_assets_paths,
                 get_file_as_string,

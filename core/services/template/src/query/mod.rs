@@ -112,7 +112,24 @@ impl Include {
     ) -> anyhow::Result<Vec<Self>> {
         let mut include_fields = vec![];
 
-        let mut fields_clone = template_ref.fields.clone();
+        let mut fields_clone = if let Some(fields) = template_ref.fields.clone() {
+            fields
+        } else {
+            content_def
+                .fields
+                .iter()
+                .map(|f| {
+                    TemplateRefField {
+                        idx: f.idx,
+                        name: f.name.clone(),
+                        bind: None,
+                        // todo: handle objects and arrays of objects
+                        fields: None,
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+
         fields_clone.sort_by_key(|a| a.idx);
 
         let mut content_def_field_map = HashMap::new();
@@ -143,7 +160,24 @@ impl Include {
     ) -> anyhow::Result<(Vec<Self>, RefDepth)> {
         let mut include_fields = vec![];
 
-        let mut fields_clone = template_ref.fields.clone();
+        let mut fields_clone = if let Some(fields) = template_ref.fields.clone() {
+            fields
+        } else {
+            model_config
+                .fields
+                .iter()
+                .map(|f| {
+                    TemplateRefField {
+                        idx: f.idx,
+                        name: f.name.clone(),
+                        bind: None,
+                        // todo: handle objects and arrays of objects
+                        fields: None,
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+
         fields_clone.sort_by_key(|a| a.idx);
 
         let mut model_config_field_map = HashMap::new();

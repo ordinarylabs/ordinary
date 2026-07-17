@@ -33,7 +33,6 @@ tauri-build.workspace = true
 ordinaryd = { workspace = true, features = ["studio"] }
 ordinary-config.workspace = true
 ordinary-doctor.workspace = true
-ordinary-download.workspace = true
 ordinary-modify.workspace = true
 ordinary-api = { workspace = true, features = ["client", "studio"] }
 ordinary-build.workspace = true

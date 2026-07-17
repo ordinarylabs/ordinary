@@ -242,7 +242,7 @@ fn build_content_struct_for_ref(
         match &template_ref.all {
             Some(_) => build_ref_fields(
                 &struct_name,
-                &template_ref.fields,
+                template_ref.fields.as_ref().unwrap_or(&vec![]),
                 &content_def.fields,
                 idx_chain,
                 &format!("{}.as_vector()", template_ref.name),
@@ -250,7 +250,7 @@ fn build_content_struct_for_ref(
             ),
             None => build_ref_fields(
                 &struct_name,
-                &template_ref.fields,
+                template_ref.fields.as_ref().unwrap_or(&vec![]),
                 &content_def.fields,
                 idx_chain,
                 base_access,
@@ -326,7 +326,7 @@ fn build_model_struct_for_ref(
     let (struct_def_fields, struct_instance_fields, additional_struct_defs) = if is_multi {
         build_ref_fields(
             &struct_name,
-            &template_ref.fields,
+            template_ref.fields.as_ref().unwrap_or(&vec![]),
             &model_fields,
             idx_chain,
             &format!("{}.as_vector()", template_ref.name),
@@ -335,7 +335,7 @@ fn build_model_struct_for_ref(
     } else {
         build_ref_fields(
             &struct_name,
-            &template_ref.fields,
+            template_ref.fields.as_ref().unwrap_or(&vec![]),
             &model_fields,
             idx_chain,
             base_access,
@@ -531,7 +531,7 @@ struct {struct_name}<'a> {{"
 
             let mut is_vec_of = false;
 
-            for field in &model_ref.fields {
+            for field in model_ref.fields.as_ref().unwrap_or(&vec![]) {
                 if let Some(bind) = &field.bind {
                     let exp = match bind {
                         TemplateRefFieldBind::Token {

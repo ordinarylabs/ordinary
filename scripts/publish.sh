@@ -31,7 +31,6 @@ cargo publish -p ordinary-config --allow-dirty
 cargo publish -p ordinary-obfuscation --allow-dirty --no-verify
 cargo publish -p ordinary-build --allow-dirty --no-verify
 cargo publish -p ordinary-modify --allow-dirty --no-verify
-cargo publish -p ordinary-download --allow-dirty --no-verify
 cargo publish -p ordinary-doctor --allow-dirty --no-verify
 cargo publish -p ordinary-builtins --allow-dirty
 

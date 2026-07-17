@@ -5316,7 +5316,6 @@ dependencies = [
  "ordinary-build-utils",
  "ordinary-config",
  "ordinary-doctor",
- "ordinary-download",
  "ordinary-modify",
  "ordinary-monitor",
  "ordinaryd",
@@ -5582,19 +5581,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ordinary-download"
-version = "0.10.0"
-dependencies = [
- "anyhow",
- "fs-err",
- "ordinary-config",
- "ordinary-types",
- "reqwest",
- "serde_json",
- "tracing",
-]
-
-[[package]]
 name = "ordinary-integration"
 version = "0.10.0"
 dependencies = [
@@ -5714,7 +5700,6 @@ dependencies = [
  "ordinary-build",
  "ordinary-config",
  "ordinary-doctor",
- "ordinary-download",
  "ordinary-modify",
  "ordinaryd",
  "parking_lot",

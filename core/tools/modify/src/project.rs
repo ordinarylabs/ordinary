@@ -255,7 +255,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                 content: Some(vec![TemplateRef {
                     idx: 0,
                     name: "post".to_string(),
-                    fields: vec![
+                    fields: Some(vec![
                         TemplateRefField {
                             idx: 0,
                             name: "slug".to_string(),
@@ -271,7 +271,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                             name: "date".to_string(),
                             ..Default::default()
                         },
-                    ],
+                    ]),
                     all: Some("posts".to_string()),
                 }]),
                 ..Default::default()
@@ -290,7 +290,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                 content: Some(vec![TemplateRef {
                     idx: 0,
                     name: "post".to_string(),
-                    fields: vec![
+                    fields: Some(vec![
                         TemplateRefField {
                             idx: 0,
                             name: "slug".to_string(),
@@ -315,7 +315,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                             name: "body".to_string(),
                             ..Default::default()
                         },
-                    ],
+                    ]),
                     all: None,
                 }]),
                 ..Default::default()
@@ -443,7 +443,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
             Some(vec![TemplateRef {
                 idx: 0,
                 name: "post".to_string(),
-                fields: vec![
+                fields: Some(vec![
                     TemplateRefField {
                         idx: 0,
                         name: "slug".to_string(),
@@ -454,7 +454,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                         name: "date".to_string(),
                         ..Default::default()
                     },
-                ],
+                ]),
                 all: Some("posts".to_string()),
             }]),
         )?;
@@ -493,7 +493,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
             Some(vec![TemplateRef {
                 idx: 0,
                 name: "post".to_string(),
-                fields: vec![
+                fields: Some(vec![
                     TemplateRefField {
                         idx: 0,
                         name: "slug".to_string(),
@@ -509,7 +509,7 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                         name: "date".to_string(),
                         ..Default::default()
                     },
-                ],
+                ]),
                 all: Some("posts".to_string()),
             }]),
         )?;

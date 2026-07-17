@@ -73,7 +73,7 @@ pub fn construct(
                     ));
                 }
 
-                for ref_field in &content_ref.fields {
+                for ref_field in content_ref.fields.as_ref().unwrap_or(&vec![]) {
                     if let Some(def_field) = def_fields_map.get(&ref_field.name)
                         && let Some(binding) = &ref_field.bind
                     {
@@ -194,7 +194,7 @@ pub fn construct(
 
                 let mut is_many = false;
 
-                for ref_field in &model_ref.fields {
+                for ref_field in model_ref.fields.as_ref().unwrap_or(&vec![]) {
                     if let Some(config_field) = model_config_fields_map.get(&ref_field.name)
                         && let Some(binding) = &ref_field.bind
                     {

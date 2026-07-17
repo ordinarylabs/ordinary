@@ -108,7 +108,9 @@ pub struct TemplateRef {
     /// Name of the model or content definition.
     pub name: String,
     /// Which fields to include.
-    pub fields: Vec<TemplateRefField>,
+    ///
+    /// *Note:* If not specified will request all fields.
+    pub fields: Option<Vec<TemplateRefField>>,
     /// for requesting multiple top-level items
     ///
     /// note: only supported for content. models use relationships.

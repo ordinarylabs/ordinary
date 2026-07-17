@@ -354,7 +354,7 @@ mod tests {
             content: Some(vec![TemplateRef {
                 idx: 0,
                 name: "first".into(),
-                fields: vec![
+                fields: Some(vec![
                     TemplateRefField {
                         idx: 0,
                         name: "field_one".into(),
@@ -370,7 +370,7 @@ mod tests {
                         }]),
                         ..Default::default()
                     },
-                ],
+                ]),
                 all: Some("all_content".into()),
             }]),
             ..Default::default()

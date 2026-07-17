@@ -417,7 +417,7 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                     let name_idx_fields_pairs = template_content
                         .iter()
                         .map(|cd| (cd.name.clone(), cd.idx, cd.fields.clone()))
-                        .collect::<Vec<(String, u8, Vec<TemplateRefField>)>>();
+                        .collect::<Vec<(String, u8, Option<Vec<TemplateRefField>>)>>();
 
                     check_refs(&format!("'{template_name}' template content"), &span, &name_idx_fields_pairs)?;
 
@@ -431,7 +431,9 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
 
                         for template_ref in template_content {
                             if let Some(content_fields) = content_map.get(&template_ref.name) {
-                                template_ref_field_checker(content_fields, &template_ref.fields, template_ref, template, &[])?;
+                                if let Some(fields) = &template_ref.fields {
+                                    template_ref_field_checker(content_fields, fields, template_ref, template, &[])?;
+                                }
                             } else {
                                 tracing::error!(content_def = %template_ref.name, options = ?content_map.keys(), "does not exist");
                                 bail!("template: {} ({}) -- content_def '{}' is not defined on the ordinary.json. valid options are: {:?}", template_name, template_idx, template_ref.name, content_map.keys());
@@ -548,7 +550,7 @@ fn check_defs(
 fn check_refs(
     top_name: &str,
     span: &Span,
-    name_idx_fields_pairs: &Vec<(String, u8, Vec<TemplateRefField>)>,
+    name_idx_fields_pairs: &Vec<(String, u8, Option<Vec<TemplateRefField>>)>,
 ) -> anyhow::Result<()> {
     let mut def_idx = vec![];
     let mut def_names = HashMap::new();
@@ -558,7 +560,7 @@ fn check_refs(
         span.record("idx", idx);
 
         span.in_scope(|| {
-            if fields.is_empty() {
+            if let Some(fields) = fields && fields.is_empty() {
                 tracing::error!(content_def = %name, "empty 'fields' serves no purpose");
                 bail!("empty content '{name}' 'fields' serves no purpose on {top_name}");
             }
@@ -579,29 +581,31 @@ fn check_refs(
             let mut field_idx = vec![];
             let mut field_names = HashMap::new();
 
-            // todo: recurse nested
-            for field in fields {
-                let span = tracing::debug_span!("field", name = %field.name, idx = field.idx);
+            if let Some(fields) = fields {
+                // todo: recurse nested
+                for field in fields {
+                    let span = tracing::debug_span!("field", name = %field.name, idx = field.idx);
 
-                span.in_scope(|| {
-                    if let Some(collision_idx) = field_names.get(&field.name) {
-                        tracing::error!(
-                                collision = collision_idx,
-                                name = field.name,
-                                "cannot duplicate field names"
-                            );
-                        bail!(
-                                "cannot duplicate '{name}' field names '{}' for idx {collision_idx} and {} on {top_name}",
-                                field.name,
-                                field.idx,
-                            );
-                    }
+                    span.in_scope(|| {
+                        if let Some(collision_idx) = field_names.get(&field.name) {
+                            tracing::error!(
+                                    collision = collision_idx,
+                                    name = field.name,
+                                    "cannot duplicate field names"
+                                );
+                            bail!(
+                                    "cannot duplicate '{name}' field names '{}' for idx {collision_idx} and {} on {top_name}",
+                                    field.name,
+                                    field.idx,
+                                );
+                        }
 
-                    field_idx.push(field.idx);
-                    field_names.insert(field.name.clone(), field.idx);
+                        field_idx.push(field.idx);
+                        field_names.insert(field.name.clone(), field.idx);
 
-                    Ok(())
-                })?;
+                        Ok(())
+                    })?;
+                }
             }
 
             field_idx.sort_unstable();

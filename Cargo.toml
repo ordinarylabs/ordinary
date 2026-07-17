@@ -32,7 +32,6 @@ ordinary-test-utils = { path = "core/tools/test-utils", version = "0.10.0" }
 ordinary-build-utils = { path = "core/tools/build-utils", version = "0.10.0" }
 ordinary-build = { path = "core/tools/build", version = "0.10.0" }
 ordinary-doctor = { path = "core/tools/doctor", version = "0.10.0" }
-ordinary-download = { path = "core/tools/download", version = "0.10.0" }
 ordinary-modify = { path = "core/tools/modify", version = "0.10.0" }
 
 ## shared

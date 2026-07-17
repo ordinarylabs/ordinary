@@ -132,8 +132,9 @@ exceptions = [
     { allow = ["AGPL-3.0-only"], crate = "ordinary-modify" },
     { allow = ["AGPL-3.0-only"], crate = "ordinary-integration" },
     { allow = ["AGPL-3.0-only"], crate = "ordinary-doctor" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-download" },
     { allow = ["AGPL-3.0-only"], crate = "ordinary-build" },
+    { allow = ["AGPL-3.0-only"], crate = "ordinary-build-utils" },
+    { allow = ["AGPL-3.0-only"], crate = "ordinary-middleware" },
 ]
 
 # Some crates don't have (easily) machine readable licensing information,
