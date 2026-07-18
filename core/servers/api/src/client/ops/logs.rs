@@ -198,12 +198,11 @@ pub async fn logs_sync(
             (monitor_client.should_refetch(remote_file_metadata)?, false)
         };
 
-        let span = tracing::info_span!("file", %name, cursor = tracing::field::Empty);
+        let span = tracing::info_span!("file", %name, cursor = cursor.map(|c| if c > 0 { Some(c) } else { None }));
 
         if let Some(c) = cursor {
             if c > 0 {
                 params.push(("c", c.to_string()));
-                span.record("cursor", c);
             }
         } else {
             tracing::info!("skipping");

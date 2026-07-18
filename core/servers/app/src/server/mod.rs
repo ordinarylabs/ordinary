@@ -1214,36 +1214,27 @@ impl OrdinaryAppServer {
         csp_script: Option<Vec<String>>,
         secure: bool,
     ) -> anyhow::Result<String> {
-        let span =
-            tracing::info_span!("tmp", nm = tracing::field::Empty, i = tracing::field::Empty);
+        if let Some(template) = self.state.templates.get(pos as usize) {
+            let template_name = template.config.name_validated().to_string();
+            let span = tracing::info_span!("tmp", i = template.config.idx_validated(), nm = %template_name);
 
-        async {
-            if let Some(template) = self.state.templates.get(pos as usize) {
-                let template_name = template.config.name_validated().to_string();
-
-                span.record("nm", tracing::field::display(&template_name));
-                span.record("i", template.config.idx_validated());
-
+            async {
                 template
                     .set_wasm(bin, &self.config, csp_style, csp_script, secure)
-                    .await?;
-
-                Ok(template_name)
-            } else {
-                bail!("no template with idx: {pos}")
+                    .await
             }
+            .instrument(span.clone())
+            .await?;
+
+            Ok(template_name)
+        } else {
+            bail!("no template with idx: {pos}")
         }
-        .instrument(span.clone())
-        .await
     }
 
     pub async fn set_action(&self, pos: u8, bin: &[u8]) -> anyhow::Result<String> {
-        let span =
-            tracing::info_span!("act", nm = tracing::field::Empty, i = tracing::field::Empty);
-
         if let Some(action) = self.state.actions.get(pos as usize) {
-            span.record("nm", tracing::field::display(&action.config.name));
-            span.record("i", action.config.idx);
+            let span = tracing::info_span!("act", i = action.config.idx, nm = %action.config.name);
 
             async { action.set_wasm(bin).await }
                 .instrument(span)
@@ -1251,7 +1242,7 @@ impl OrdinaryAppServer {
 
             Ok(action.config.name.clone())
         } else {
-            span.in_scope(|| bail!("no action with idx: {pos}"))
+            bail!("no action with idx: {pos}")
         }
     }
 

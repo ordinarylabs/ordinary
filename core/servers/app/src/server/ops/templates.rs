@@ -2,17 +2,19 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::server::OrdinaryAppServerState;
 use crate::server::ops::assets::get_asset_to_res;
 use arrayvec::ArrayVec;
 use async_compression::Level;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{BufMut, BytesMut};
+use flexbuffers::VectorReader;
 use hyper::HeaderMap;
 use ordinary_config::{CompressionAlgorithm, StoredCache};
 use ordinary_storage::{CacheDependency, CacheKind};
@@ -62,36 +64,30 @@ fn insert_headers(
 
 #[allow(clippy::too_many_lines)]
 pub async fn get(
-    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
+    State(state): State<Arc<OrdinaryAppServerState>>,
     jar: CookieJar,
     matched_path: MatchedPath,
     req: Request,
 ) -> Result<impl IntoResponse, (StatusCode, Redirect)> {
-    let span = tracing::info_span!("tmp", i = tracing::field::Empty, nm = tracing::field::Empty,);
-
     let uri = req.uri();
     let headers = req.headers();
     let path = req.uri().path();
     let sni = req.extensions().get::<Sni>();
 
-    async {
-        let Some(host) = get_host_fwd(headers, uri, sni) else {
-            tracing::error!("no host");
-            return Ok(StatusCode::BAD_REQUEST.into_response());
-        };
+    let Some(host) = get_host_fwd(headers, uri, sni) else {
+        tracing::error!("no host");
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    };
 
-        let params = uri.query().map(ToString::to_string);
+    let params = uri.query().map(ToString::to_string);
 
-        let token: Vec<u8>;
-        let mut claims = None;
+    if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
+        if let Some(template) = state.templates.get(*idx) {
+            let span = tracing::info_span!("tmp", i = template.idx, nm = %template.config.name_validated());
 
-        if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
-            if let Some(template) = state.templates.get(*idx) {
-                span.record("i", template.idx);
-                span.record(
-                    "nm",
-                    tracing::field::display(template.config.name_validated()),
-                );
+            return async {
+                let token: Vec<u8>;
+                let mut claims = None;
 
                 if let Some(_check) = &template.config.protected {
                     let cookie_name = if state.secure_cookies {
@@ -328,7 +324,7 @@ pub async fn get(
                                 .await;
                             }
 
-                            return Ok(process_response(
+                            Ok(process_response(
                                 false,
                                 headers,
                                 template,
@@ -338,49 +334,98 @@ pub async fn get(
                                 last_modified_str,
                                 res.as_ref(),
                             )
-                            .into_response());
+                            .into_response())
                         }
-                        Err(err) => tracing::error!("{err}"),
+                        Err(err) => {
+                            tracing::error!("{err}");
+                            if let Some(value) = respond_error(
+                                &state,
+                                uri,
+                                headers,
+                                sni,
+                                &host,
+                                params.as_ref(),
+                                claims.as_ref(),
+                            )
+                            .await
+                            {
+                                return Ok(value.into_response());
+                            }
+
+                            Ok((
+                                StatusCode::NOT_FOUND,
+                                [(CONTENT_TYPE, "text/plain")],
+                                Bytes::copy_from_slice(b"no template for the specified route"),
+                            )
+                                .into_response())
+                        }
                     }
                 }
             }
-        } else {
-            tracing::warn!("no template for route '{:?}'", matched_path);
+            .instrument(span.clone())
+            .await;
         }
+    } else {
+        tracing::warn!("no template for route '{:?}'", matched_path);
+    }
 
-        if let Some(idx) = state.error_template_idx
-            && let Some(err_template) = state.templates.get(idx as usize)
+    if let Some(value) =
+        respond_error(&state, uri, headers, sni, &host, params.as_ref(), None).await
+    {
+        return Ok(value.into_response());
+    }
+
+    Ok((
+        StatusCode::NOT_FOUND,
+        [(CONTENT_TYPE, "text/plain")],
+        Bytes::copy_from_slice(b"no template for the specified route"),
+    )
+        .into_response())
+}
+
+async fn respond_error(
+    state: &Arc<OrdinaryAppServerState>,
+    uri: &Uri,
+    headers: &HeaderMap,
+    sni: Option<&Sni>,
+    host: &str,
+    params: Option<&String>,
+    claims: Option<&VectorReader<&[u8]>>,
+) -> Option<impl IntoResponse> {
+    if let Some(idx) = state.error_template_idx
+        && let Some(err_template) = state.templates.get(idx as usize)
+    {
+        match err_template
+            .render(
+                host,
+                "/error",
+                None,
+                params,
+                None,
+                Some(("no template for this route".into(), 404)),
+                None,
+                claims,
+            )
+            .await
         {
-            match err_template
-                .render(
-                    host.as_str(),
-                    "/error",
-                    None,
-                    params.as_ref(),
-                    None,
-                    Some(("no template for this route".into(), 404)),
-                    None,
-                    claims.as_ref(),
-                )
-                .await
-            {
-                Ok(res) => {
-                    return match res {
-                        TemplateResult::Result(bytes) => Ok((
-                            StatusCode::NOT_FOUND,
-                            [(CONTENT_TYPE, err_template.mime.clone())],
-                            bytes,
-                        )
-                            .into_response()),
-                        TemplateResult::StatusCode(code) => return Ok(code.into_response()),
-                    };
-                }
-                Err(err) => tracing::error!("{err}"),
+            Ok(res) => {
+                return Some(match res {
+                    TemplateResult::Result(bytes) => (
+                        StatusCode::NOT_FOUND,
+                        [(CONTENT_TYPE, err_template.mime.clone())],
+                        bytes,
+                    )
+                        .into_response(),
+                    TemplateResult::StatusCode(code) => return Some(code.into_response()),
+                });
             }
-        } else if let Some(error_config) = &state.config.error
-            && let Some(asset_name) = &error_config.asset
-        {
-            return Ok(get_asset_to_res(
+            Err(err) => tracing::error!("{err}"),
+        }
+    } else if let Some(error_config) = &state.config.error
+        && let Some(asset_name) = &error_config.asset
+    {
+        return Some(
+            get_asset_to_res(
                 state.clone(),
                 Some(asset_name.clone()),
                 uri,
@@ -389,18 +434,10 @@ pub async fn get(
                 true,
             )
             .await
-            .into_response());
-        }
-
-        Ok((
-            StatusCode::NOT_FOUND,
-            [(CONTENT_TYPE, "text/plain")],
-            Bytes::copy_from_slice(b"no template for the specified route"),
-        )
-            .into_response())
+            .into_response(),
+        );
     }
-    .instrument(span.clone())
-    .await
+    None
 }
 
 async fn get_compressed_res(res: &Bytes, compression: &CompressionAlgorithm) -> Bytes {

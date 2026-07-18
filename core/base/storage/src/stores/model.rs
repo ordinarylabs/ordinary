@@ -335,9 +335,9 @@ impl ModelStore {
         txn: Option<WriteTransaction<'_>>,
     ) -> anyhow::Result<[u8; 16]> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", model.idx);
-            curr_span.record("nm", tracing::field::display(&model.name));
+            let _curr_span = tracing::Span::current();
+            tracing::Span::current().record("i", model.idx);
+            tracing::Span::current().record("nm", tracing::field::display(&model.name));
 
             let mut size: isize = 0;
             let mut inserts = 0;
@@ -351,20 +351,20 @@ impl ModelStore {
                 match uuid_version {
                     UuidVersion::V4 => {
                         let uuid = Uuid::new_v4();
-                        curr_span.record("uuid", uuid.to_string());
+                        tracing::Span::current().record("uuid", uuid.to_string());
 
                         *uuid.as_bytes()
                     }
                     UuidVersion::V7 => {
                         let uuid = Uuid::now_v7();
-                        curr_span.record("uuid", uuid.to_string());
+                        tracing::Span::current().record("uuid", uuid.to_string());
 
                         *uuid.as_bytes()
                     }
                 }
             } else {
                 let uuid = Uuid::new_v4();
-                curr_span.record("uuid", uuid.to_string());
+                tracing::Span::current().record("uuid", uuid.to_string());
 
                 *uuid.as_bytes()
             };
@@ -779,9 +779,9 @@ impl ModelStore {
         txn: Option<WriteTransaction<'_>>,
     ) -> anyhow::Result<()> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", model.idx);
-            curr_span.record("nm", tracing::field::display(&model.name));
+            let _curr_span = tracing::Span::current();
+            tracing::Span::current().record("i", model.idx);
+            tracing::Span::current().record("nm", tracing::field::display(&model.name));
 
             let root_vec = Reader::get_root(payload)?.as_vector();
 
@@ -1518,9 +1518,9 @@ impl ModelStore {
         txn: Option<WriteTransaction<'_>>,
     ) -> anyhow::Result<Bytes> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", model_config.idx);
-            curr_span.record("nm", tracing::field::display(&model_config.name));
+            let _curr_span = tracing::Span::current();
+            tracing::Span::current().record("i", model_config.idx);
+            tracing::Span::current().record("nm", tracing::field::display(&model_config.name));
 
             if let Some(idx) = (field_idx as usize).checked_sub(1) {
                 if let Some(field) = model_config.fields.get(idx) {
@@ -1657,9 +1657,9 @@ impl ModelStore {
         txn: Option<WriteTransaction<'_>>,
     ) -> anyhow::Result<Bytes> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", model_config.idx);
-            curr_span.record("nm", tracing::field::display(&model_config.name));
+            let _curr_span = tracing::Span::current();
+            tracing::Span::current().record("i", model_config.idx);
+            tracing::Span::current().record("nm", tracing::field::display(&model_config.name));
 
             let exp = match expression {
                 0 => "gte",
@@ -2085,9 +2085,9 @@ impl ModelStore {
         txn: Option<WriteTransaction<'_>>,
     ) -> anyhow::Result<Bytes> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", model_config.idx);
-            curr_span.record("nm", tracing::field::display(&model_config.name));
+            let _curr_span = tracing::Span::current();
+            tracing::Span::current().record("i", model_config.idx);
+            tracing::Span::current().record("nm", tracing::field::display(&model_config.name));
 
             let mut count = 0;
 
@@ -2278,9 +2278,9 @@ impl ModelStore {
     #[instrument(skip_all, fields(i, nm), err)]
     pub fn list_model(&self, model_idx: u8, cursor: Option<&[u8]>) -> anyhow::Result<Bytes> {
         if let Some(model_config) = self.model_configs.get(model_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", model_config.idx);
-            curr_span.record("nm", tracing::field::display(&model_config.name));
+            let _curr_span = tracing::Span::current();
+            tracing::Span::current().record("i", model_config.idx);
+            tracing::Span::current().record("nm", tracing::field::display(&model_config.name));
 
             let mut index_key = BytesMut::new();
 
@@ -2356,9 +2356,9 @@ impl ModelStore {
         txn: Option<WriteTransaction<'_>>,
     ) -> anyhow::Result<()> {
         if let Some(model) = self.model_configs.get(model_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", model.idx);
-            curr_span.record("nm", tracing::field::display(&model.name));
+            let _curr_span = tracing::Span::current();
+            tracing::Span::current().record("i", model.idx);
+            tracing::Span::current().record("nm", tracing::field::display(&model.name));
 
             let mut index_key = BytesMut::new();
 

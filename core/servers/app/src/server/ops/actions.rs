@@ -29,20 +29,17 @@ pub async fn invoke(
 ) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
-    let span = tracing::info_span!(
-        "act",
-        i = tracing::field::Empty,
-        nm = tracing::field::Empty,
-        tgr = "Ordinary",
-    );
+    if let Ok(root) = flexbuffers::Reader::get_root(body.as_ref())
+        && let Some(action) = state.actions.get(idx as usize)
+    {
+        let span = tracing::info_span!(
+            "act",
+            i = action.config.idx,
+            nm = %action.config.name,
+            tgr = "Ordinary",
+        );
 
-    span.in_scope(|| {
-        if let Ok(root) = flexbuffers::Reader::get_root(body.as_ref())
-            && let Some(action) = state.actions.get(idx as usize)
-        {
-            span.record("i", action.config.idx);
-            span.record("nm", tracing::field::display(&action.config.name));
-
+        span.in_scope(|| {
             let mut builder = flexbuffers::Builder::new(&BuilderOptions::SHARE_NONE);
             let mut payload_vec = builder.start_vector();
 
@@ -63,15 +60,17 @@ pub async fn invoke(
             payload_vec.end_vector();
 
             if let Ok(res) = action.call(builder.view(), &state.actions) {
-                return match res {
+                match res {
                     ActionResult::Result(res) => (StatusCode::OK, res).into_response(),
                     ActionResult::StatusCode(code) => code.into_response(),
-                };
+                }
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
-        }
-
+        })
+    } else {
         StatusCode::NOT_FOUND.into_response()
-    })
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -83,20 +82,16 @@ pub async fn form(
 ) -> Result<Redirect, StatusCode> {
     // todo: check origin for valid template.actions routes
 
-    let span = tracing::info_span!(
-        "act",
-        i = tracing::field::Empty,
-        nm = tracing::field::Empty,
-        tgr = "Form",
-    );
-
-    span.in_scope(|| {
-        if let Some(idx) = state.action_route_map.get(path.as_str())
-            && let Some(action) = state.actions.get(*idx)
-        {
-            span.record("i", action.config.idx);
-            span.record("nm", tracing::field::display(&action.config.name));
-
+    if let Some(idx) = state.action_route_map.get(path.as_str())
+        && let Some(action) = state.actions.get(*idx)
+    {
+        let span = tracing::info_span!(
+            "act",
+            i = action.config.idx,
+            nm = %action.config.name,
+            tgr = "Form",
+        );
+        span.in_scope(|| {
             let mut builder = flexbuffers::Builder::new(&BuilderOptions::SHARE_NONE);
             let mut payload_vec = builder.start_vector();
 
@@ -265,18 +260,24 @@ pub async fn form(
                                     return Ok(Redirect::to(&redirect));
                                 }
                             }
+
+                            Err(StatusCode::INTERNAL_SERVER_ERROR)
                         }
-                        Err(err) => tracing::error!("{err}"),
+                        Err(err) => {
+                            tracing::error!("{err}");
+                            Err(StatusCode::INTERNAL_SERVER_ERROR)
+                        }
                     }
                 }
                 Err(err) => {
                     tracing::error!(%err);
+                    Err(StatusCode::INTERNAL_SERVER_ERROR)
                 }
             }
-        }
-
+        })
+    } else {
         Err(StatusCode::INTERNAL_SERVER_ERROR)
-    })
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -288,19 +289,16 @@ pub async fn json(
 ) -> impl IntoResponse {
     // todo: check origin for valid template.actions routes
 
-    let span = tracing::info_span!(
-        "act",
-        i = tracing::field::Empty,
-        nm = tracing::field::Empty,
-        tgr = "Json",
-    );
+    if let Some(idx) = state.action_route_map.get(path.as_str()) {
+        if let Some(action) = state.actions.get(*idx) {
+            let span = tracing::info_span!(
+                "act",
+                i = action.config.idx,
+                nm = %action.config.name,
+                tgr = "Json",
+            );
 
-    span.in_scope(|| {
-        if let Some(idx) = state.action_route_map.get(path.as_str()) {
-            return if let Some(action) = state.actions.get(*idx) {
-                span.record("i", action.config.idx);
-                span.record("nm", tracing::field::display(&action.config.name));
-
+            span.in_scope(|| {
                 let mut builder = flexbuffers::Builder::new(&BuilderOptions::SHARE_NONE);
                 let mut payload_vec = builder.start_vector();
 
@@ -369,15 +367,15 @@ pub async fn json(
                         StatusCode::INTERNAL_SERVER_ERROR.into_response()
                     }
                 }
-            } else {
-                tracing::error!("no action at for idx {}", idx);
-                StatusCode::NOT_FOUND.into_response()
-            };
-        }
+            })
+        } else {
+            tracing::error!("no action at for idx {}", idx);
+            StatusCode::NOT_FOUND.into_response()
+        };
+    }
 
-        tracing::error!("no action at path {}", path.as_str());
-        StatusCode::NOT_FOUND.into_response()
-    })
+    tracing::error!("no action at path {}", path.as_str());
+    StatusCode::NOT_FOUND.into_response()
 }
 
 fn check_auth_header(

@@ -364,9 +364,8 @@ impl ContentStore {
     #[instrument(skip_all, fields(i, nm), err)]
     pub fn get(&self, def_idx: u8, field_idx: u8, field_value: &[u8]) -> anyhow::Result<Bytes> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", content_def.idx);
-            curr_span.record("nm", tracing::field::display(&content_def.name));
+            tracing::Span::current().record("i", content_def.idx);
+            tracing::Span::current().record("nm", tracing::field::display(&content_def.name));
 
             if let Some(field) = content_def.fields.get(field_idx as usize) {
                 match field.kind {
@@ -410,9 +409,8 @@ impl ContentStore {
     #[instrument(skip_all, fields(i, nm), err)]
     pub fn list(&self, def_idx: u8) -> anyhow::Result<Bytes> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", content_def.idx);
-            curr_span.record("nm", tracing::field::display(&content_def.name));
+            tracing::Span::current().record("i", content_def.idx);
+            tracing::Span::current().record("nm", tracing::field::display(&content_def.name));
 
             let mut count = 0;
 
@@ -462,9 +460,8 @@ impl ContentStore {
         value: &[u8],
     ) -> anyhow::Result<Bytes> {
         if let Some(content_def) = self.content_defs.get(def_idx as usize) {
-            let curr_span = tracing::Span::current();
-            curr_span.record("i", content_def.idx);
-            curr_span.record("nm", tracing::field::display(&content_def.name));
+            tracing::Span::current().record("i", content_def.idx);
+            tracing::Span::current().record("nm", tracing::field::display(&content_def.name));
 
             if let Some(first_indexed_field) =
                 content_def.fields.iter().find(|v| v.indexed == Some(true))
