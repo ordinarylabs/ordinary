@@ -189,7 +189,7 @@ impl App {
                 }
             },
             Self::Routes => {
-                let config = OrdinaryConfig::get(project)?;
+                let config = OrdinaryConfig::get(project, true)?;
 
                 println!("ROUTES\n");
 

@@ -12,6 +12,8 @@ serde = { version = "1.0.228", features = ["serde_derive"] }
 askama = { version = "0.16.0", features = ["serde_json"] }
 
 [lib]
+path = "component.rs"
+name = "component"
 crate-type = ["cdylib"]
 
 [profile.release]

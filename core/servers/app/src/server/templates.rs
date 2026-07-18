@@ -67,7 +67,7 @@ pub(crate) async fn setup(
             let artifact_span = tracing::info_span!("artifact");
 
             let src = artifact_span.in_scope(|| {
-                let artifact_kind = match template_config.ffi.version {
+                let artifact_kind = match template_config.ffi_validated().version {
                     TemplateFfiVersion::V1 => ArtifactKind::TemplateWasiP1,
                     TemplateFfiVersion::V2 => ArtifactKind::TemplateWasiP2,
                 };

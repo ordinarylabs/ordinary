@@ -12,6 +12,8 @@ pub mod query;
 
 #[cfg(feature = "build")]
 pub mod build;
+#[cfg(feature = "modify")]
+pub mod modify;
 
 use anyhow::bail;
 use bytes::Bytes;
@@ -124,7 +126,7 @@ impl OrdinaryTemplate {
 
             let csp = Arc::new(RwLock::new(csp));
 
-            match &config.ffi.version {
+            match &config.ffi_validated().version {
                 TemplateFfiVersion::V1 => (
                     Arc::new(RwLock::new(Some(Module::new(
                         &engine,
@@ -291,7 +293,7 @@ impl OrdinaryTemplate {
 
         builder_vec.end_vector();
 
-        span.in_scope(|| match &self.config.ffi.version {
+        span.in_scope(|| match &self.config.ffi_validated().version {
             TemplateFfiVersion::V1 => {
                 self.storage
                     .artifact
@@ -305,7 +307,7 @@ impl OrdinaryTemplate {
         })?;
 
         {
-            match &self.config.ffi.version {
+            match &self.config.ffi_validated().version {
                 TemplateFfiVersion::V1 => {
                     let module = Module::new(&self.engine, src)?;
                     let mut lock = self.module.write();
@@ -353,10 +355,10 @@ impl OrdinaryTemplate {
         args: Bytes,
         additional_fields: Option<Vec<Field>>,
     ) -> anyhow::Result<Bytes> {
-        let res = match &self.config.ffi.serialization {
+        let res = match &self.config.ffi_validated().serialization {
             TemplateFfiSerialization::FlexBufferVector => args,
             TemplateFfiSerialization::Json => {
-                if let TemplateFfiVersion::V1 = &self.config.ffi.version {
+                if let TemplateFfiVersion::V1 = &self.config.ffi_validated().version {
                     bail!("json serialization not supported for < v2");
                 }
 
@@ -416,7 +418,7 @@ impl OrdinaryTemplate {
             claims,
         )?;
 
-        let res = match &self.config.ffi.version {
+        let res = match &self.config.ffi_validated().version {
             TemplateFfiVersion::V1 => ffi::v1::call(self, args),
             TemplateFfiVersion::V2 => ffi::v2::call(self, args, additional_fields).await,
         };
@@ -469,7 +471,7 @@ impl OrdinaryTemplate {
 
         let mut additional_fields: Option<Vec<Field>> = None;
 
-        match &self.config.ffi.version {
+        match &self.config.ffi_validated().version {
             TemplateFfiVersion::V1 => {
                 exec::v1(self, path, claims, &mut vec_builder)?;
 
@@ -561,7 +563,9 @@ impl OrdinaryTemplate {
                 }
 
                 if let Some(error) = error {
-                    if let TemplateFfiSerialization::Json = &self.config.ffi.serialization {
+                    if let TemplateFfiSerialization::Json =
+                        &self.config.ffi_validated().serialization
+                    {
                         let error_field = Field {
                             name: "error".into(),
                             kind: Kind::Object {
@@ -598,7 +602,9 @@ impl OrdinaryTemplate {
                 }
 
                 if let Some(totp) = totp {
-                    if let TemplateFfiSerialization::Json = &self.config.ffi.serialization {
+                    if let TemplateFfiSerialization::Json =
+                        &self.config.ffi_validated().serialization
+                    {
                         let totp_field = Field {
                             name: "totp".into(),
                             kind: Kind::Object {

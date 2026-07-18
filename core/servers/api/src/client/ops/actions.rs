@@ -13,7 +13,7 @@ pub async fn install(
     proj_path: &str,
     action_name: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     let correlation_id = api_client
         .correlation_id
@@ -88,7 +88,7 @@ pub async fn install_all(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     let correlation_id = api_client
         .correlation_id

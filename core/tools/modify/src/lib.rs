@@ -36,7 +36,7 @@ pub fn add_action(
     _protected: (),
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path)?;
+    let mut app_config = OrdinaryConfig::get(path, false)?;
 
     let mut actions = app_config.actions.unwrap_or_default();
 
@@ -188,7 +188,7 @@ pub fn add_template(
     content_refs: Option<Vec<TemplateRef>>,
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path)?;
+    let mut app_config = OrdinaryConfig::get(path, false)?;
 
     let mut templates = app_config.templates.unwrap_or_default();
 
@@ -265,10 +265,10 @@ pub fn add_template(
         }
 
         templates.push(TemplateConfig {
-            ffi: TemplateFfi {
+            ffi: Some(TemplateFfi {
                 version: TemplateFfiVersion::V1,
                 serialization: TemplateFfiSerialization::FlexBufferVector,
-            },
+            }),
             idx: Some(u8::try_from(next_idx)?),
             name: Some(name.to_string()),
             // todo: verify that route begins with "/" and is valid HTTP route
@@ -309,7 +309,7 @@ pub fn add_integration(
     protocol: &str,
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path)?;
+    let mut app_config = OrdinaryConfig::get(path, false)?;
 
     let mut integrations = app_config.integrations.unwrap_or_default();
 
@@ -351,7 +351,7 @@ pub fn add_integration(
 #[instrument(err)]
 pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path)?;
+    let mut app_config = OrdinaryConfig::get(path, false)?;
 
     let mut models = app_config.models.unwrap_or_default();
 

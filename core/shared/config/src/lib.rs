@@ -30,10 +30,10 @@ use arrayvec::ArrayVec;
 use hashbrown::{HashMap, HashSet};
 use ordinary_types::{Field, Kind};
 use serde::{Deserialize, Serialize};
-use std::env;
 use std::fmt::{Display, Formatter, Write};
 use std::path::Path;
 use std::process::Command;
+use std::{env, fs};
 use tracing::instrument;
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -2144,20 +2144,52 @@ pub struct OrdinaryConfig {
 
 impl OrdinaryConfig {
     /// gets ordinary.json from project path and deserializes to struct.
-    pub fn get(proj_path: impl AsRef<Path>) -> anyhow::Result<OrdinaryConfig> {
+    pub fn get(proj_path: impl AsRef<Path>, load_refs: bool) -> anyhow::Result<OrdinaryConfig> {
         let path = proj_path.as_ref().join("ordinary.json");
         // todo: switch to async
-        let mut config_json = std::fs::read(&path)?;
+        let mut config_json = fs::read(&path)?;
 
         let mut config = match simd_json::from_slice::<OrdinaryConfig>(&mut config_json) {
             Ok(config) => config,
             Err(err) => bail!("{}: {err}", path.display()),
         };
 
-        config.load_refs()?;
+        if load_refs {
+            config.load_refs()?;
+        }
+
         config.load_internal();
 
+        if let Some(content) = config.content.as_mut() {
+            // todo: sort nested fields
+            content.definitions.sort_by_key(|d| d.idx);
+        }
+
+        if let Some(templates) = config.templates.as_mut() {
+            templates.sort_by_key(|t| t.idx);
+        }
+
+        if let Some(models) = config.models.as_mut() {
+            // todo: sort nested fields
+            models.sort_by_key(|m| m.idx);
+        }
+
+        if let Some(actions) = config.actions.as_mut() {
+            actions.sort_by_key(|a| a.idx);
+        }
+
         Ok(config)
+    }
+
+    pub fn write(&self, proj_path: &Path) -> anyhow::Result<()> {
+        use std::io::Write;
+
+        let ordinary_json = serde_json::to_string_pretty(self)?;
+
+        let mut file = fs::File::create(proj_path.join("ordinary.json"))?;
+        file.write_all(ordinary_json.as_bytes())?;
+
+        Ok(())
     }
 
     fn load_refs(&mut self) -> anyhow::Result<()> {
@@ -2397,5 +2429,29 @@ impl OrdinaryConfig {
 
             anyhow::Ok(())
         })
+    }
+
+    #[must_use]
+    pub fn get_next_template_idx(&self) -> u8 {
+        if let Some(templates) = &self.templates
+            && let Some(last) = templates.last()
+            && let Some(idx) = last.idx
+        {
+            idx + 1
+        } else {
+            0
+        }
+    }
+
+    pub fn check_template_name(&self, name: &str) -> anyhow::Result<()> {
+        if let Some(templates) = &self.templates {
+            for template in templates {
+                if template.name.as_deref() == Some(name) {
+                    bail!("template with name {name} already exists");
+                }
+            }
+        }
+
+        Ok(())
     }
 }

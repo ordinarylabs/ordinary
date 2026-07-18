@@ -357,7 +357,7 @@ fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
 pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
     let logs_dir = match &cli.commands {
         Commands::App { project, .. } => {
-            let config = OrdinaryConfig::get(project)?;
+            let config = OrdinaryConfig::get(project, true)?;
 
             Path::new(&cli.global_args.data_dir)
                 .join("apps")

@@ -178,7 +178,7 @@ pub async fn write(
     proj_path: &str,
     asset_path: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     if let Some(assets) = &config.assets {
         let Some(assets_dir_path) = &assets.dir_path else {
@@ -216,7 +216,7 @@ pub async fn write(
 }
 
 pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
     let paths: Arc<Mutex<Vec<(PathBuf, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
 
     if let Some(assets) = &config.assets {

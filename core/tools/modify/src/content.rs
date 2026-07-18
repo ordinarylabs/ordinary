@@ -11,7 +11,7 @@ use tracing::instrument;
 #[instrument(err)]
 pub fn add_def(path: &str, name: &String, json_fields: &str) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path)?;
+    let mut app_config = OrdinaryConfig::get(path, false)?;
 
     let mut file_path = "./content.json".to_string();
 
@@ -62,7 +62,7 @@ pub fn edit_def(
     json_fields: &str,
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path)?;
+    let mut app_config = OrdinaryConfig::get(path, false)?;
 
     if let Some(content) = app_config.content.as_mut()
         && let Some(def) = content.definitions.iter_mut().find(|v| v.idx == idx)
@@ -113,7 +113,7 @@ fn before_all(
 #[instrument(skip_all, err)]
 pub fn add_obj(path: &str, object_json: &str) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let app_config = OrdinaryConfig::get(path)?;
+    let app_config = OrdinaryConfig::get(path, false)?;
 
     let new_obj: ContentObject = serde_json::from_str(object_json)?;
 
@@ -164,7 +164,7 @@ pub fn add_obj(path: &str, object_json: &str) -> anyhow::Result<()> {
 #[instrument(skip_all, err)]
 pub fn edit_obj(path: &str, object_json: &str) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let app_config = OrdinaryConfig::get(path)?;
+    let app_config = OrdinaryConfig::get(path, false)?;
     let new_obj: ContentObject = serde_json::from_str(object_json)?;
 
     if let Some(content) = &app_config.content
@@ -216,7 +216,7 @@ pub fn edit_obj(path: &str, object_json: &str) -> anyhow::Result<()> {
 #[instrument(skip_all, err)]
 pub fn delete_obj(path: &str, instance_of: &str, uuid: &str) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let app_config = OrdinaryConfig::get(path)?;
+    let app_config = OrdinaryConfig::get(path, false)?;
 
     if let Some(content) = &app_config.content
         && let Some(content_def) = content.definitions.iter().find(|d| d.name == instance_of)

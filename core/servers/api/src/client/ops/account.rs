@@ -823,7 +823,7 @@ pub async fn accounts_list(
     let mut params = vec![];
 
     if let Some(proj_path) = proj_path {
-        let config = OrdinaryConfig::get(proj_path)?;
+        let config = OrdinaryConfig::get(proj_path, true)?;
         params.push(("d", config.domain));
     }
 

@@ -1,0 +1,49 @@
+wit_bindgen::generate!({
+    {%- if eject %}
+    path: ["../.ordinary/{{ name }}/bindgen.wit", "../.ordinary/{{ name }}/host.wit", "component.wit"],
+    {%- else %}
+    path: ["../bindgen.wit", "../host.wit", "component.wit"],
+    {%- endif %}
+    world: "ordinary:guest/guest",
+    generate_all,
+    additional_derives: [serde::Serialize]
+});
+
+use crate::exports::ordinary::host::run::Guest;
+use crate::ordinary::bindgen::input::{OInput as Runtime, get};
+use askama::Template;
+
+struct CompTime {
+    generator: &'static str,
+}
+
+#[derive(askama::Template)]
+#[template(path = "template.{{ ext }}")]
+struct OrdinaryTemplate {
+    rt: Runtime,
+    ct: CompTime,
+}
+
+struct Component;
+
+impl Guest for Component {
+    fn run(input: Vec<u8>) -> Result<Vec<u8>, String> {
+        let input = get(&input)?;
+        let comptime = CompTime {
+            generator: "template-test",
+        };
+
+        let mut rendered = Vec::new();
+
+        OrdinaryTemplate {
+            rt: input,
+            ct: comptime,
+        }
+        .write_into(&mut rendered)
+        .map_err(|err| err.to_string())?;
+
+        Ok(rendered)
+    }
+}
+
+export!(Component);

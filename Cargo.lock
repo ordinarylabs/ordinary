@@ -5318,6 +5318,7 @@ dependencies = [
  "ordinary-doctor",
  "ordinary-modify",
  "ordinary-monitor",
+ "ordinary-template",
  "ordinaryd",
  "pulldown-cmark",
  "qrcodegen",
@@ -5557,6 +5558,7 @@ version = "0.10.0"
 dependencies = [
  "anyhow",
  "arrayvec",
+ "clap",
  "fexbluffers",
  "fs-err",
  "hashbrown 0.17.1",

@@ -19,10 +19,10 @@ readme = "README.md"
 categories = ["wasm", "web-programming", "template-engine"]
 
 [features]
-default = ["new", "build", "router", "runtime"]
+default = ["modify", "build", "router", "runtime"]
 docs = ["ordinary-config/docs"]
 
-new = []
+modify = []
 build = ["dep:askama", "dep:heck", "dep:ordinary-build-utils", "dep:fs-err"]
 router = ["runtime"]
 runtime = []

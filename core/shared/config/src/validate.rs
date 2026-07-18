@@ -340,6 +340,22 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                 bail!("template '{template_idx}' must have a name");
             };
 
+            if template.mime.is_none() {
+                bail!("template '{template_idx}' '{template_name}' must have a 'mime'");
+            }
+
+            if template.mime.is_none() {
+                bail!("template '{template_idx}' '{template_name}' must have a 'mime'");
+            }
+
+            if template.route.is_none() {
+                bail!("template '{template_idx}' '{template_name}' must have a 'route'");
+            }
+
+            if template.ffi.is_none() {
+                bail!("template '{template_idx}' '{template_name}' must have a 'ffi'");
+            }
+
             let span = tracing::debug_span!("template", name = %template_name, idx = template_idx);
 
             span.in_scope(|| {

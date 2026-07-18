@@ -13,7 +13,7 @@ pub async fn upload(
     proj_path: &str,
     template_name: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     let correlation_id = api_client
         .correlation_id
@@ -79,7 +79,7 @@ pub async fn upload(
 }
 
 pub async fn upload_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     let correlation_id = api_client
         .correlation_id
@@ -151,7 +151,7 @@ fn get_template_bin_and_csp(
     let template_idx = template_config.idx_validated();
     let template_name = template_config.name_validated();
 
-    let (bin_path, style_path, script_path) = match template_config.ffi.version {
+    let (bin_path, style_path, script_path) = match template_config.ffi_validated().version {
         TemplateFfiVersion::V1 => {
             let bin_path = Path::new(proj_path)
                 .join(".ordinary/gen/server")

@@ -242,10 +242,10 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
 
         templates: Some(vec![
             TemplateConfig {
-                ffi: TemplateFfi {
+                ffi: Some(TemplateFfi {
                     version: TemplateFfiVersion::V1,
                     serialization: TemplateFfiSerialization::FlexBufferVector,
-                },
+                }),
                 idx: Some(0),
                 name: Some("index".to_string()),
                 mime: Some("text/html".to_string()),
@@ -278,10 +278,10 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                 ..Default::default()
             },
             TemplateConfig {
-                ffi: TemplateFfi {
+                ffi: Some(TemplateFfi {
                     version: TemplateFfiVersion::V1,
                     serialization: TemplateFfiSerialization::FlexBufferVector,
-                },
+                }),
                 idx: Some(1),
                 name: Some("post".to_string()),
                 mime: Some("text/html".to_string()),

@@ -11,7 +11,7 @@ use std::path::Path;
 pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let correlation_id = api_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     if let Some(content) = config.content {
         if let Some(update_config) = &content.update

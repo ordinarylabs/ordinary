@@ -42,7 +42,7 @@ pub(crate) async fn start(
                 let config_path = path.join("ordinary.json");
                 let killed_path = path.join("killed");
 
-                match OrdinaryConfig::get(path) {
+                match OrdinaryConfig::get(path, false) {
                     Ok(config) => {
                         let domain = config.domain.clone();
 

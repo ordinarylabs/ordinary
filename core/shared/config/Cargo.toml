@@ -19,11 +19,13 @@ readme = "README.md"
 categories = ["config"]
 
 [features]
-default = ["arrayvec/serde"]
+default = ["arrayvec/serde", "cli"]
 utoipa = ["dep:utoipa", "ordinary-types/utoipa"]
 docs = ["dep:schemars", "schemars/arrayvec07", "ordinary-types/docs"]
+cli = ["dep:clap"]
 
 [dependencies]
+clap = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 ordinary-types.workspace = true
 

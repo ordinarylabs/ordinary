@@ -249,8 +249,27 @@ pub fn bindgen(
     _error_config: &Option<ErrorConfig>,
     auth_config: &Option<AuthConfig>,
 ) -> anyhow::Result<(String, String)> {
+    let globals = if let Some(template_globals) = &template_config.globals
+        && let Some(globals) = globals
+    {
+        Some(
+            globals
+                .iter()
+                .filter_map(|g| {
+                    if template_globals.contains(&g.name) {
+                        Some(g.to_owned())
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<Global>>(),
+        )
+    } else {
+        None
+    };
+
     let (_, input_kind) = construct(
-        globals,
+        globals.as_ref(),
         template_config,
         auth_config,
         model_configs,
@@ -329,10 +348,10 @@ mod tests {
         content_defs.insert(content_def.name.clone(), content_def);
 
         let config = TemplateConfig {
-            ffi: TemplateFfi {
+            ffi: Some(TemplateFfi {
                 version: TemplateFfiVersion::V2,
                 serialization: TemplateFfiSerialization::FlexBufferVector,
-            },
+            }),
             idx: Some(0),
             name: Some("test".into()),
             mime: Some("text/html".into()),

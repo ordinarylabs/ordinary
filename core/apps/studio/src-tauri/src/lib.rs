@@ -636,7 +636,7 @@ async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
         tracing::error!(%err);
     }
 
-    let config = match OrdinaryConfig::get(proj_path) {
+    let config = match OrdinaryConfig::get(proj_path, true) {
         Ok(config) => config,
         Err(err) => {
             tracing::error!(%err, "failed to get config");
@@ -786,7 +786,7 @@ async fn delete_content_obj(proj_path: &str, instance_of: &str, uuid: &str) -> R
 #[tauri::command]
 #[instrument]
 fn get_config(path: &str) -> Result<String, ()> {
-    match OrdinaryConfig::get(path) {
+    match OrdinaryConfig::get(path, true) {
         Ok(config) => match serde_json::to_string(&config) {
             Ok(config_str) => return Ok(config_str),
             Err(err) => tracing::error!("err: {}", err.to_string()),

@@ -316,7 +316,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                 true,
             )?;
 
-            let config = OrdinaryConfig::get(project)?;
+            let config = OrdinaryConfig::get(project, true)?;
 
             client.deploy(project, *tls_staging).await?;
 

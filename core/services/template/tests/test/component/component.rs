@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 wit_bindgen::generate!({
-    path: ["../.ordinary/test/bindgen.wit", "../.ordinary/test/host.wit", "guest.wit"],
+    path: ["../.ordinary/test/bindgen.wit", "../.ordinary/test/host.wit", "component.wit"],
     world: "ordinary:guest/guest",
     generate_all,
     additional_derives: [serde::Serialize]

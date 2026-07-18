@@ -100,7 +100,7 @@ pub async fn deploy(
         .unwrap_or(Uuid::new_v4())
         .to_string();
 
-    let mut app_config = OrdinaryConfig::get(proj_path)?;
+    let mut app_config = OrdinaryConfig::get(proj_path, true)?;
 
     app_config.validate()?;
     app_config = app_config.for_send()?;
@@ -143,7 +143,7 @@ pub async fn deploy(
 pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let correlation_id = api_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
@@ -179,7 +179,7 @@ pub async fn restart(
 ) -> anyhow::Result<PortsResponse> {
     let correlation_id = api_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
@@ -212,7 +212,7 @@ pub async fn restart(
 pub async fn erase(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let correlation_id = api_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 
@@ -247,7 +247,7 @@ pub async fn accounts_list(
 ) -> anyhow::Result<String> {
     let correlation_id = api_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     let access_token = api_client.get_access(None, correlation_id.clone()).await?;
 

@@ -12,7 +12,7 @@ Template configuration for Ordinary Applications.
 
 ### `ffi`
 
-> [TemplateFfi](#templateffi)
+> (any of) [TemplateFfi](#templateffi) | null
 
 Foreign function interface config
 
@@ -23,6 +23,15 @@ Foreign function interface config
 > string | null
 
 Refers to the template config in another location
+
+### `managed`
+
+> (any of) [ManagedTemplate](#managedtemplate) | null
+
+Language + Engine for basic templating
+
+If unset, template is in "ejected" state and
+self-managed by user.
 
 ### `idx`
 
@@ -264,13 +273,21 @@ only supported for V2 and up
 
 Input serialization format. Output is always an array of bytes.
 
+## `ManagedTemplate`
+
+
+
+> string
+
+> (enum) rust-askama
+
 ## `BindgenLang`
 
 
 
 > string
 
-> (enum) Rust
+> (enum) rust
 
 ## `Check`
 

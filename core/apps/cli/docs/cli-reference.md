@@ -348,10 +348,18 @@ add a new template to the Ordinary project
 
 ###### **Options:**
 
-* `-e`, `--error <ERROR>` — whether the template is an error template
+* `--error` — whether the template is an error template
 
-  Possible values: `true`, `false`
+  Default value: `false`
+* `-m`, `--managed <MANAGED>` — [lang]-[engine] slug for template initialization
 
+  Default value: `rust-askama`
+
+  Possible values: `rust-askama`
+
+* `-e`, `--eject` — whether you'd like to immediately eject the managed template into self-managed mode
+
+  Default value: `false`
 
 
 

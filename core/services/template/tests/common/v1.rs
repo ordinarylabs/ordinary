@@ -22,10 +22,10 @@ pub async fn test(
     content_map: &mut HashMap<String, ContentDefinition>,
 ) -> Result<(), Box<dyn Error>> {
     let config_v1 = TemplateConfig {
-        ffi: TemplateFfi {
+        ffi: Some(TemplateFfi {
             version: TemplateFfiVersion::V1,
             serialization: TemplateFfiSerialization::FlexBufferVector,
-        },
+        }),
         idx: Some(0),
         name: Some("test".into()),
         mime: Some("text/html".into()),

@@ -40,7 +40,8 @@ ordinary-build-utils.workspace = true
 ordinary-api = { path = "../../servers/api", default-features = false, features = [
     "client",
 ], version = "0.10.0" }
-ordinary-config.workspace = true
+ordinary-config = { workspace = true, features = ["cli"] }
+ordinary-template = { workspace = true, features = ["modify"] }
 
 mimalloc = { workspace = true, optional = true }
 tikv-jemallocator = { workspace = true, optional = true }

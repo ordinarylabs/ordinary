@@ -97,7 +97,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
     set_current_dir(path)?;
     let project_dir = current_dir()?;
 
-    let config = OrdinaryConfig::get(".")?;
+    let config = OrdinaryConfig::get(".", true)?;
     config.validate()?;
 
     let bin_path = home_dir()
@@ -147,7 +147,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
         OrdinaryConfig::exec_script(&project_dir, &None, "build", "before", before)?;
     }
 
-    let config = OrdinaryConfig::get(".")?;
+    let config = OrdinaryConfig::get(".", true)?;
     config.validate()?;
 
     let gen_dir_path = project_dir.join(".ordinary").join("gen");
@@ -378,7 +378,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
 
     if let Some(templates) = &config.templates {
         for template_config in templates {
-            match template_config.ffi.version {
+            match template_config.ffi_validated().version {
                 TemplateFfiVersion::V1 => {
                     let result = compile::template::v1::run(
                         no_cache,

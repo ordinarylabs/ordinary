@@ -3,33 +3,18 @@
     "version": "V2",
     "serialization": "FlexBufferVector"
   },
+  "idx": 0,
+  "name": "test",
   "path": "template.html",
-  "bindgen": "Rust",
+  "bindgen": "rust",
   "build": [
     [
       "sh",
-      "-c",
-      "cargo build --target wasm32-wasip2 --release --manifest-path .ordinary/test/bindgen/Cargo.toml"
-    ],
-    [
-      "sh",
-      "-c",
-      "cargo build --target wasm32-wasip2 --release --manifest-path component/Cargo.toml"
-    ],
-    [
-      "wac",
-      "plug",
-      "component/target/wasm32-wasip2/release/component.wasm",
-      "--plug",
-      ".ordinary/test/bindgen/target/wasm32-wasip2/release/bindgen.wasm",
-      "-o",
-      ".ordinary/test/component.wasm"
+      "build.sh"
     ]
   ],
   "bin": ".ordinary/test/component.wasm",
-  "idx": 0,
-  "name": "test",
-  "mime": "application/json",
+  "mime": "text/html",
   "route": "/test",
   "fields": [
     {
@@ -42,12 +27,6 @@
     {
       "idx": 0,
       "name": "first",
-      "fields": [
-        {
-          "idx": 0,
-          "name": "field_one"
-        }
-      ],
       "all": "all_content"
     }
   ],

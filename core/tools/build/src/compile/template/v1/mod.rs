@@ -58,7 +58,7 @@ pub fn run(
                 let html_string = html::minify(&template_string)?;
 
                 let csp_hashes =
-                    save_inline_hashes(template_string.clone(), hashes_dir_path, template_name);
+                    save_inline_hashes(html_string.clone(), hashes_dir_path, template_name);
 
                 (
                     html_string.as_bytes().to_vec(),
@@ -96,7 +96,7 @@ pub fn run(
             }
         }
 
-        let (server, client) = match template_config.ffi.serialization {
+        let (server, client) = match template_config.ffi_validated().serialization {
             TemplateFfiSerialization::FlexBufferVector => {
                 generate::template::v1::flexbuffer_vector::generate_template_renderers(
                     &config.domain,

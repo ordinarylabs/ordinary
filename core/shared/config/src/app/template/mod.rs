@@ -199,7 +199,39 @@ pub struct TemplateFfi {
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub enum BindgenLang {
     #[default]
+    #[serde(rename = "rust")]
     Rust,
+}
+
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
+pub enum ManagedTemplate {
+    #[default]
+    #[serde(rename = "rust-askama")]
+    RustAskama,
+}
+
+impl ManagedTemplate {
+    #[must_use]
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::RustAskama => "rust-askama",
+        }
+    }
+}
+
+#[cfg(feature = "cli")]
+impl clap::ValueEnum for ManagedTemplate {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[Self::RustAskama]
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        match self {
+            Self::RustAskama => Some(clap::builder::PossibleValue::new("rust-askama")),
+        }
+    }
 }
 
 /// Template configuration for Ordinary Applications.
@@ -208,13 +240,22 @@ pub enum BindgenLang {
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct TemplateConfig {
     /// Foreign function interface config
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub ffi: TemplateFfi,
+    pub ffi: Option<TemplateFfi>,
 
     /// Refers to the template config in another location
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default, rename = "ref")]
     pub r#ref: Option<String>,
+
+    /// Language + Engine for basic templating
+    ///
+    /// If unset, template is in "ejected" state and
+    /// self-managed by user.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub managed: Option<ManagedTemplate>,
 
     /// Unique index for template.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -399,5 +440,15 @@ impl TemplateConfig {
         self.mime
             .as_ref()
             .expect("route should not be 'None' after validation")
+    }
+
+    /// ## Panics
+    ///
+    /// This method panics if the `ffi` field has not been validated to be present
+    #[must_use]
+    pub fn ffi_validated(&self) -> &TemplateFfi {
+        self.ffi
+            .as_ref()
+            .expect("ffi should not be 'None' after validation")
     }
 }

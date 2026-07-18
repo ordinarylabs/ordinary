@@ -46,7 +46,7 @@ pub async fn run(
     let project_path = Path::new(&project_dir);
 
     tracing::debug!("reading config...");
-    let mut config = OrdinaryConfig::get(project_dir)?;
+    let mut config = OrdinaryConfig::get(project_dir, true)?;
     config.validate()?;
 
     if !danger_dns_no_verify {
@@ -271,7 +271,7 @@ pub async fn run(
         for template_config in templates {
             let template_name = template_config.name_validated();
 
-            match template_config.ffi.version {
+            match template_config.ffi_validated().version {
                 TemplateFfiVersion::V1 => {
                     let path = project_path
                         .join(".ordinary")
