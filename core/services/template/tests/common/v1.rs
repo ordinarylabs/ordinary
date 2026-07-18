@@ -39,6 +39,8 @@ pub async fn test(
         "example.com",
         None,
         false,
+        false,
+        false,
         None,
         config_v1,
         auth.clone(),

@@ -21,9 +21,11 @@ use std::collections::BTreeMap;
 pub fn construct(
     globals_list: Option<&Vec<Global>>,
     config: &TemplateConfig,
-    auth_config: &Option<AuthConfig>,
+    auth_config: Option<&AuthConfig>,
     model_map: &HashMap<String, ModelConfig>,
     content_map: &HashMap<String, ContentDefinition>,
+    is_error: bool,
+    is_totp: bool,
 ) -> anyhow::Result<(Vec<(Query, QueryKind, Vec<Include>)>, Kind)> {
     let template_route = config.route_validated();
 
@@ -446,6 +448,68 @@ pub fn construct(
             kind: Kind::Object {
                 name: "models".into(),
                 fields: model_fields,
+            },
+            ..Default::default()
+        });
+
+        idx += 1;
+    }
+
+    if is_error {
+        input_fields.push(Field {
+            name: "error".into(),
+            idx,
+            kind: Kind::Object {
+                name: "error".into(),
+                fields: vec![
+                    Field {
+                        idx: 0,
+                        name: "message".into(),
+                        kind: Kind::String,
+                        ..Default::default()
+                    },
+                    Field {
+                        idx: 1,
+                        name: "code".into(),
+                        kind: Kind::U16,
+                        ..Default::default()
+                    },
+                ],
+            },
+            ..Default::default()
+        });
+
+        idx += 1;
+    }
+
+    if is_totp {
+        input_fields.push(Field {
+            name: "totp".into(),
+            idx,
+            kind: Kind::Object {
+                name: "totp".into(),
+                fields: vec![
+                    Field {
+                        idx: 0,
+                        name: "qr_code".into(),
+                        kind: Kind::String,
+                        ..Default::default()
+                    },
+                    Field {
+                        idx: 1,
+                        name: "account".into(),
+                        kind: Kind::String,
+                        ..Default::default()
+                    },
+                    Field {
+                        idx: 2,
+                        name: "reqovery_codes".into(),
+                        kind: Kind::List {
+                            kind: Box::new(Kind::String),
+                        },
+                        ..Default::default()
+                    },
+                ],
             },
             ..Default::default()
         });

@@ -111,6 +111,8 @@ struct BindgenRsTemplate<'a> {
     has_models: bool,
     has_fields: bool,
     has_globals: bool,
+    has_error: bool,
+    has_totp: bool,
 
     fields: &'a Vec<Field>,
 }
@@ -119,7 +121,7 @@ impl BindgenRsTemplate<'_> {
     fn passed_as_blob(field_name: &str) -> bool {
         matches!(
             field_name,
-            "globals" | "fields" | "content" | "models" | "params"
+            "globals" | "fields" | "content" | "models" | "params" | "error" | "totp"
         )
     }
 
@@ -246,8 +248,8 @@ pub fn bindgen(
     content_defs: &HashMap<String, ContentDefinition>,
     model_configs: &HashMap<String, ModelConfig>,
     globals: Option<&Vec<Global>>,
-    _error_config: &Option<ErrorConfig>,
-    auth_config: &Option<AuthConfig>,
+    error_config: Option<&ErrorConfig>,
+    auth_config: Option<&AuthConfig>,
 ) -> anyhow::Result<(String, String)> {
     let globals = if let Some(template_globals) = &template_config.globals
         && let Some(globals) = globals
@@ -268,12 +270,21 @@ pub fn bindgen(
         None
     };
 
+    let has_error = error_config
+        .as_ref()
+        .is_some_and(|e| e.template == template_config.name);
+    let has_totp = auth_config
+        .as_ref()
+        .is_some_and(|ac| ac.mfa.totp.template == template_config.name);
+
     let (_, input_kind) = construct(
         globals.as_ref(),
         template_config,
         auth_config,
         model_configs,
         content_defs,
+        has_error,
+        has_totp,
     )?;
 
     let Kind::Object { fields, .. } = &input_kind else {
@@ -290,6 +301,9 @@ pub fn bindgen(
         has_models,
         has_fields,
         has_globals,
+        has_error,
+        has_totp,
+
         fields,
     }
     .render()?;
@@ -397,7 +411,7 @@ mod tests {
         };
 
         let (bindgen_rs, bindgen_wit) =
-            bindgen(&config, &content_defs, &HashMap::new(), None, &None, &None)?;
+            bindgen(&config, &content_defs, &HashMap::new(), None, None, None)?;
 
         assert_eq!(
             bindgen_rs.split_whitespace().collect::<Vec<_>>().join(" "),

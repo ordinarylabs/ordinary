@@ -11,7 +11,8 @@ use hashbrown::HashMap;
 use ordinary_build_utils::csp::save_inline_hashes;
 use ordinary_build_utils::html;
 use ordinary_config::{
-    BindgenLang, ContentDefinition, Global, ModelConfig, OrdinaryConfig, TemplateConfig,
+    AuthConfig, BindgenLang, ContentDefinition, ErrorConfig, Global, ModelConfig, OrdinaryConfig,
+    TemplateConfig,
 };
 use std::path::Path;
 
@@ -22,6 +23,8 @@ pub fn build(
     globals: Option<&Vec<Global>>,
     content_map: &HashMap<String, ContentDefinition>,
     model_map: &HashMap<String, ModelConfig>,
+    error_config: Option<&ErrorConfig>,
+    auth_config: Option<&AuthConfig>,
 ) -> anyhow::Result<()> {
     let (template_config, build_dir, template_path) =
         if let Some(reference) = &template_config.r#ref {
@@ -74,8 +77,8 @@ pub fn build(
                     content_map,
                     model_map,
                     globals,
-                    &None,
-                    &None,
+                    error_config,
+                    auth_config,
                 )?;
 
                 fs_err::write(bindgen_dir.join("bindgen.rs"), bindgen_rs.as_bytes())?;

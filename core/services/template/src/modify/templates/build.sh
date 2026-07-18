@@ -1,3 +1,6 @@
+set -e
+set -x
+
 # build the FFI binding generation WASI component
 cargo build --target wasm32-wasip2 --release --manifest-path .ordinary/{{ name }}/bindgen/Cargo.toml
 

@@ -5,7 +5,6 @@
 use crate::{OrdinaryTemplate, TemplateResult};
 use bytes::Bytes;
 use http::StatusCode;
-use ordinary_types::Field;
 use std::time::Instant;
 use valuable::{Mappable, Valuable, Value, Visit};
 use wasmtime::{
@@ -270,12 +269,8 @@ impl HostSpan for ComponentRunStates {
     }
 }
 
-pub async fn call(
-    template: &OrdinaryTemplate,
-    args: Bytes,
-    additional_fields: Option<Vec<Field>>,
-) -> anyhow::Result<TemplateResult> {
-    let args = template.serialize_fields(args, additional_fields)?;
+pub async fn call(template: &OrdinaryTemplate, args: Bytes) -> anyhow::Result<TemplateResult> {
+    let args = template.serialize_fields(args)?;
 
     let mut lock = template.host_v2.lock().await;
 

@@ -145,8 +145,24 @@ pub fn add(
     let mut template_file = fs_err::File::create(template_file_path)?;
 
     if file_ext == "html" {
-        template_file.write_all(
-            r#"<!DOCTYPE html>
+        if error {
+            template_file.write_all(
+                r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Title</title>
+</head>
+<body>
+<h1>Status Code {{ rt.error.code }}</h1>
+<p>{{ rt.error.message }}</p>
+</body>
+</html>"#
+                    .as_bytes(),
+            )?;
+        } else {
+            template_file.write_all(
+                r#"<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -156,8 +172,9 @@ pub fn add(
 
 </body>
 </html>"#
-                .as_bytes(),
-        )?;
+                    .as_bytes(),
+            )?;
+        }
     }
 
     let ref_config = TemplateConfig {

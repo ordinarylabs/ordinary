@@ -26,7 +26,7 @@ use ordinary_config::{
     TemplateFfiSerialization, TemplateFfiVersion,
 };
 use ordinary_storage::{ArtifactKind, CacheKind, Storage};
-use ordinary_types::{Field, Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
+use ordinary_types::{Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use parking_lot::RwLock;
 use smallvec::SmallVec;
 use std::sync::Arc;
@@ -68,6 +68,9 @@ pub struct OrdinaryTemplate {
     globals: Option<Bytes>,
     fields: Option<Bytes>,
 
+    is_error: bool,
+    is_totp: bool,
+
     engine: Engine,
     module: Arc<RwLock<Option<Module>>>,
     host_v2: HostV2,
@@ -97,6 +100,9 @@ impl OrdinaryTemplate {
         globals_list: Option<Vec<Global>>,
 
         secure: bool,
+
+        is_error: bool,
+        is_totp: bool,
 
         src: Option<Bytes>,
 
@@ -194,9 +200,11 @@ impl OrdinaryTemplate {
         let (queries, input_kind) = query::structure::construct(
             globals_list.as_ref(),
             &config,
-            &Some(auth.config.clone()),
+            Some(&auth.config),
             model_map,
             content_map,
+            is_error,
+            is_totp,
         )?;
 
         let mut cache_control = String::new();
@@ -247,6 +255,9 @@ impl OrdinaryTemplate {
             input_kind,
             globals,
             fields,
+
+            is_error,
+            is_totp,
 
             queries: if queries.is_empty() {
                 None
@@ -350,11 +361,7 @@ impl OrdinaryTemplate {
         Ok(())
     }
 
-    pub fn serialize_fields(
-        &self,
-        args: Bytes,
-        additional_fields: Option<Vec<Field>>,
-    ) -> anyhow::Result<Bytes> {
+    pub fn serialize_fields(&self, args: Bytes) -> anyhow::Result<Bytes> {
         let res = match &self.config.ffi_validated().serialization {
             TemplateFfiSerialization::FlexBufferVector => args,
             TemplateFfiSerialization::Json => {
@@ -363,26 +370,8 @@ impl OrdinaryTemplate {
                 }
 
                 let root = flexbuffers::Reader::get_root(args.as_ref())?;
-                let input_kind = if let Some(additional_fields) = additional_fields {
-                    if let Kind::Object { name: _, fields } = &self.input_kind {
-                        let mut fields = fields.clone();
 
-                        for field in additional_fields {
-                            fields.push(field);
-                        }
-
-                        &Kind::Object {
-                            name: String::new(),
-                            fields,
-                        }
-                    } else {
-                        &self.input_kind
-                    }
-                } else {
-                    &self.input_kind
-                };
-
-                let json = flexbuffer_reader_to_json(input_kind, &root)?;
+                let json = flexbuffer_reader_to_json(&self.input_kind, &root)?;
                 let bytes = simd_json::to_vec(&json)?;
 
                 Bytes::copy_from_slice(bytes.as_slice())
@@ -407,7 +396,7 @@ impl OrdinaryTemplate {
         totp: Option<(String, String, String)>,
         claims: Option<&VectorReader<&[u8]>>,
     ) -> anyhow::Result<TemplateResult> {
-        let (args, additional_fields) = self.query(
+        let args = self.query(
             host,
             path,
             route_segments,
@@ -420,7 +409,7 @@ impl OrdinaryTemplate {
 
         let res = match &self.config.ffi_validated().version {
             TemplateFfiVersion::V1 => ffi::v1::call(self, args),
-            TemplateFfiVersion::V2 => ffi::v2::call(self, args, additional_fields).await,
+            TemplateFfiVersion::V2 => ffi::v2::call(self, args).await,
         };
 
         #[cfg(feature = "studio")]
@@ -465,11 +454,9 @@ impl OrdinaryTemplate {
         // svg qr_code, account and recovery_codes
         totp: Option<(String, String, String)>,
         claims: Option<&VectorReader<&[u8]>>,
-    ) -> anyhow::Result<(Bytes, Option<Vec<Field>>)> {
+    ) -> anyhow::Result<Bytes> {
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut vec_builder = builder.start_vector();
-
-        let mut additional_fields: Option<Vec<Field>> = None;
 
         match &self.config.ffi_validated().version {
             TemplateFfiVersion::V1 => {
@@ -562,89 +549,32 @@ impl OrdinaryTemplate {
                     vec_builder.push(flexbuffers::Blob(model_builder.view()));
                 }
 
-                if let Some(error) = error {
-                    if let TemplateFfiSerialization::Json =
-                        &self.config.ffi_validated().serialization
-                    {
-                        let error_field = Field {
-                            name: "error".into(),
-                            kind: Kind::Object {
-                                name: String::new(),
-                                fields: vec![
-                                    Field {
-                                        name: "message".into(),
-                                        kind: Kind::String,
-                                        ..Default::default()
-                                    },
-                                    Field {
-                                        name: "code".into(),
-                                        kind: Kind::U16,
-                                        ..Default::default()
-                                    },
-                                ],
-                            },
-                            ..Default::default()
-                        };
+                if self.is_error
+                    && let Some(error) = error
+                {
+                    let mut error_builder =
+                        flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+                    let mut error_builder_vec = error_builder.start_vector();
 
-                        if let Some(additional_fields) = additional_fields.as_mut() {
-                            additional_fields.push(error_field);
-                        } else {
-                            additional_fields = Some(vec![error_field]);
-                        }
-                    }
+                    error_builder_vec.push(error.0.as_str());
+                    error_builder_vec.push(error.1);
 
-                    let mut error_builder = vec_builder.start_vector();
+                    error_builder_vec.end_vector();
 
-                    error_builder.push(error.0.as_str());
-                    error_builder.push(error.1);
-
-                    error_builder.end_vector();
+                    vec_builder.push(flexbuffers::Blob(error_builder.view()));
                 }
 
-                if let Some(totp) = totp {
-                    if let TemplateFfiSerialization::Json =
-                        &self.config.ffi_validated().serialization
-                    {
-                        let totp_field = Field {
-                            name: "totp".into(),
-                            kind: Kind::Object {
-                                name: String::new(),
-                                fields: vec![
-                                    Field {
-                                        name: "qr_code".into(),
-                                        kind: Kind::String,
-                                        ..Default::default()
-                                    },
-                                    Field {
-                                        name: "account".into(),
-                                        kind: Kind::String,
-                                        ..Default::default()
-                                    },
-                                    Field {
-                                        name: "reqovery_codes".into(),
-                                        kind: Kind::List {
-                                            kind: Box::new(Kind::String),
-                                        },
-                                        ..Default::default()
-                                    },
-                                ],
-                            },
-                            ..Default::default()
-                        };
+                if self.is_totp
+                    && let Some(totp) = totp
+                {
+                    let mut totp_builder =
+                        flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+                    let mut totp_builder_vec = totp_builder.start_vector();
 
-                        if let Some(additional_fields) = additional_fields.as_mut() {
-                            additional_fields.push(totp_field);
-                        } else {
-                            additional_fields = Some(vec![totp_field]);
-                        }
-                    }
+                    totp_builder_vec.push(totp.0.as_str());
+                    totp_builder_vec.push(totp.1.as_str());
 
-                    let mut totp_builder = vec_builder.start_vector();
-
-                    totp_builder.push(totp.0.as_str());
-                    totp_builder.push(totp.1.as_str());
-
-                    let mut recovery_codes_vec = totp_builder.start_vector();
+                    let mut recovery_codes_vec = totp_builder_vec.start_vector();
 
                     let mut chunk = String::new();
 
@@ -659,13 +589,14 @@ impl OrdinaryTemplate {
 
                     recovery_codes_vec.end_vector();
 
-                    totp_builder.end_vector();
+                    totp_builder_vec.end_vector();
+                    vec_builder.push(flexbuffers::Blob(totp_builder.view()));
                 }
             }
         }
 
         vec_builder.end_vector();
 
-        Ok((Bytes::copy_from_slice(builder.view()), additional_fields))
+        Ok(Bytes::copy_from_slice(builder.view()))
     }
 }

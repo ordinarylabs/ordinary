@@ -59,10 +59,31 @@ pub(crate) async fn setup(
 
         for (i, template_config) in template_configs.iter().enumerate() {
             let template_idx = template_config.idx_validated();
+            let template_name = template_config.name_validated();
 
             if i != template_idx as usize {
                 tracing::error!("gap in or duplicate template indexes");
             }
+
+            let is_totp = if let Some(auth) = &config.auth
+                && let Some(totp_template) = &auth.mfa.totp.template
+                && template_name == totp_template
+            {
+                mfa_totp_template_idx = Some(template_idx);
+                true
+            } else {
+                false
+            };
+
+            let is_error = if let Some(error) = &config.error
+                && let Some(error_template_name) = &error.template
+                && template_name == error_template_name
+            {
+                error_template_idx = Some(template_idx);
+                true
+            } else {
+                false
+            };
 
             let artifact_span = tracing::info_span!("artifact");
 
@@ -113,6 +134,8 @@ pub(crate) async fn setup(
                     Some(globals_list)
                 },
                 secure,
+                is_error,
+                is_totp,
                 src,
                 template_config.clone(),
                 auth.clone(),
@@ -128,22 +151,7 @@ pub(crate) async fn setup(
         }
 
         for template in &templates {
-            let template_name = template.config.name_validated();
             let template_route = template.config.route_validated().to_string();
-
-            if let Some(auth) = &config.auth
-                && let Some(totp_template) = &auth.mfa.totp.template
-                && template_name == totp_template
-            {
-                mfa_totp_template_idx = Some(template.idx);
-            }
-
-            if let Some(error) = &config.error
-                && let Some(error_template_name) = &error.template
-                && template_name == error_template_name
-            {
-                error_template_idx = Some(template.idx);
-            }
 
             template_route_map.insert(template_route.clone(), template.idx as usize);
         }

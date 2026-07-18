@@ -19,6 +19,12 @@ use crate::exports::ordinary::bindgen::input::OFields;
 {% if has_globals %}
 use crate::exports::ordinary::bindgen::input::OGlobals;
 {% endif %}
+{% if has_error %}
+use crate::exports::ordinary::bindgen::input::OError;
+{% endif %}
+{% if has_totp %}
+use crate::exports::ordinary::bindgen::input::OTotp;
+{% endif %}
 
 struct BindgenComponent;
 

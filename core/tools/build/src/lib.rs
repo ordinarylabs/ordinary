@@ -408,6 +408,8 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                         config.globals.as_ref(),
                         &content_map,
                         &model_map,
+                        config.error.as_ref(),
+                        config.auth.as_ref(),
                     )?;
                 }
             }

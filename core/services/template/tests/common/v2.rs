@@ -36,6 +36,8 @@ pub async fn test(
         Some(&globals),
         content_map,
         model_map,
+        None,
+        None,
     )?;
 
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
@@ -57,6 +59,8 @@ pub async fn test(
         "0.0.0",
         "example.com",
         Some(globals),
+        false,
+        false,
         false,
         Some(Bytes::copy_from_slice(builder.view())),
         config_v2,

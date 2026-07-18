@@ -27,7 +27,7 @@ pub fn call(template: &OrdinaryTemplate, args: Bytes) -> anyhow::Result<Template
     let memory_ty = MemoryType::new(1, None);
     Memory::new(&mut store, memory_ty)?;
 
-    let args = template.serialize_fields(args, None)?;
+    let args = template.serialize_fields(args)?;
 
     linker.func_wrap(
         "env",
