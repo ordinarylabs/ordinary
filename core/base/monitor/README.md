@@ -13,6 +13,32 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 Monitor for Ordinary.
 
+## Future
+
+The following structure is a WIP concept for how to more efficiently store and query traces, spans, and events.
+
+### Tables
+
+- traces (id TEXT, attrs JSONB | NULL, `upstream_id` TEXT | NULL, `downstream_ids` JSONB ARRAY, start TEXT, end TEXT, files JSONB ARRAY)
+- spans  (id TEXT, attrs JSONB | NULL, `trace_id` TEXT, `parent_id` TEXT, level TEXT, open TEXT, close TEXT, files JSONB ARRAY)
+- events (id TEXT, attrs JSONB | NULL, `trace_id` TEXT, `span_id` TEXT, level TEXT, timestamp TEXT, file TEXT)
+
+### Lines
+
+```json lines
+// "uid" is upstream id and propagated from the `x-correlation-id` header (if present)
+{ "id": "uuid", "ts": "TIMESTAMP", "knd": { "trc_start": { "uid": "uuid|null", "attrs": "JSON" } } }
+// "tid" is the trace id for the trace this span is a part of and "pid" is parent span id (if not root)
+{ "id": "uuid", "ts": "TIMESTAMP", "knd": { "spn_open": { "tid": "uuid", "pid": "uuid|null", "lvl": "LEVEL", "attrs": "JSON" } } }
+// "tid" is same as span and "sid" is parent span for this event (if it has one)
+{ "id": "uuid", "ts": "TIMESTAMP", "knd": { "evt": { "tid": "uuid", "sid": "uuid|null", "lvl": "LEVEL", "attrs": "JSON" } } }
+// for recording downstream trace ids and associated metadata.
+// a "did" is recorded when a response from an external service has an `x-correlation-id` response header.
+{ "id": "uuid", "ts": "TIMESTAMP", "knd": { "did": { "tid": "uuid", "sid": "uuid", "start": "TIMESTAMP", "attrs": "JSON" } } }
+{ "id": "uuid", "ts": "TIMESTAMP", "knd": "spn_close" }
+{ "id": "uuid", "ts": "TIMESTAMP", "knd": "trc_end" }
+```
+
 ## License
 
 Copyright 2026 Ordinary Labs, LLC
