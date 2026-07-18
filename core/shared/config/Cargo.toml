@@ -19,7 +19,7 @@ readme = "README.md"
 categories = ["config"]
 
 [features]
-default = ["arrayvec/serde", "cli"]
+default = ["arrayvec/serde"]
 utoipa = ["dep:utoipa", "ordinary-types/utoipa"]
 docs = ["dep:schemars", "schemars/arrayvec07", "ordinary-types/docs"]
 cli = ["dep:clap"]

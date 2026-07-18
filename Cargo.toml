@@ -77,7 +77,7 @@ flexbuffers = { package = "fexbluffers", version = "0.1.3" }
 serde_json = "1.0.150"
 serde_urlencoded = "0.7.1"
 heck = "0.5.0"
-tokio = { version = "1.52.4", features = [
+tokio = { version = "1.53.0", features = [
     "rt",
     "rt-multi-thread",
     "io-util",
@@ -154,13 +154,13 @@ hickory-resolver = "0.26.1"
 totp-rs = "5.7.2"
 wasm-bindgen = "0.2.126"
 wasm-bindgen-cli = "0.2.126"
-swc_html_minifier = "57.0.0"
-swc_html_parser = "23.0.0"
-swc_common = "23.0.2"
-swc_html_codegen = "24.0.0"
-swc_ecma_minifier = "57.0.1"
-swc = "71.0.0"
-swc_html_ast = "23.0.0"
+swc_html_minifier = "58.0.0"
+swc_html_parser = "24.0.0"
+swc_common = "24.0.0"
+swc_html_codegen = "25.0.0"
+swc_ecma_minifier = "58.0.0"
+swc = "72.0.0"
+swc_html_ast = "24.0.0"
 lightningcss = "1.0.0-alpha.71"
 anyhow = "1.0.103"
 url = "2.5.8"
