@@ -17,13 +17,7 @@ Monitor for Ordinary.
 
 The following structure is a WIP concept for how to more efficiently store and query traces, spans, and events.
 
-### Tables
-
-- traces (id TEXT, attrs JSONB | NULL, `upstream_id` TEXT | NULL, `downstream_ids` JSONB ARRAY, start TEXT, end TEXT, files JSONB ARRAY)
-- spans  (id TEXT, attrs JSONB | NULL, `trace_id` TEXT, `parent_id` TEXT, level TEXT, open TEXT, close TEXT, files JSONB ARRAY)
-- events (id TEXT, attrs JSONB | NULL, `trace_id` TEXT, `span_id` TEXT, level TEXT, timestamp TEXT, file TEXT)
-
-### Lines
+### JSON Lines
 
 ```json lines
 // "uid" is upstream id and propagated from the `x-correlation-id` header (if present)
@@ -38,6 +32,21 @@ The following structure is a WIP concept for how to more efficiently store and q
 { "id": "uuid", "ts": "TIMESTAMP", "knd": "spn_close" }
 { "id": "uuid", "ts": "TIMESTAMP", "knd": "trc_end" }
 ```
+
+### `SQLite` Tables
+
+- `traces` (`id` TEXT, `attrs` JSONB | NULL, `upstream_id` TEXT | NULL, `downstream_ids` JSONB ARRAY, `start` TEXT, `end` TEXT, `files` JSONB ARRAY)
+  - insert on `trc_start`
+  - update on `trc_end`
+  - upsert on `did` (update `downstream_ids` for internal trace, and insert the downstream trace if not exists)
+- `spans`  (`id` TEXT, `attrs` JSONB | NULL, `trace_id` TEXT, `parent_id` TEXT, `level` TEXT, `open` TEXT, `close` TEXT, `files` JSONB ARRAY)
+  - insert on `spn_open`
+  - update on `spn_close`
+- `events` (`id` TEXT, `attrs` JSONB | NULL, `trace_id` TEXT, `span_id` TEXT, `level` TEXT, `timestamp` TEXT, `file` TEXT)
+  - insert on `evt`
+
+Long-term the intention is also to switch away from `tantivy` and just use `SQLite`'s FTS5 extension where
+full-text search is needed.
 
 ## License
 
