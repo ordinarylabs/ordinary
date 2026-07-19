@@ -22,7 +22,8 @@ pub async fn test(
     content_map: &mut HashMap<String, ContentDefinition>,
 ) -> Result<(), Box<dyn Error>> {
     let mut config_v2_bytes = include_bytes!("../test/template.json").to_vec();
-    let config_v2: TemplateConfig = simd_json::from_slice(config_v2_bytes.as_mut_slice())?;
+    let mut config_v2: TemplateConfig = simd_json::from_slice(config_v2_bytes.as_mut_slice())?;
+    config_v2.load_managed();
 
     let globals = vec![Global {
         name: "test_global".into(),

@@ -399,6 +399,23 @@ pub struct TemplateConfig {
 }
 
 impl TemplateConfig {
+    pub fn load_managed(&mut self) {
+        let template_name = self.name_validated().to_owned();
+
+        if let Some(managed) = &self.managed {
+            match managed {
+                ManagedTemplate::RustAskama => {
+                    self.bindgen = Some(BindgenLang::Rust);
+                    self.build = Some(vec![vec![
+                        "sh".into(),
+                        format!(".ordinary/{template_name}/build.sh"),
+                    ]]);
+                    self.bin = Some(format!(".ordinary/{template_name}/component.wasm"));
+                }
+            }
+        }
+    }
+
     /// ## Panics
     ///
     /// This method panics if the `idx` field has not been validated to be present

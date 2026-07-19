@@ -26,7 +26,7 @@ pub fn build(
     error_config: Option<&ErrorConfig>,
     auth_config: Option<&AuthConfig>,
 ) -> anyhow::Result<()> {
-    let (template_config, build_dir, template_path) =
+    let (mut template_config, build_dir, template_path) =
         if let Some(reference) = &template_config.r#ref {
             let Some(reference_dir) = Path::new(reference).parent() else {
                 bail!("no parent dir for reference on template '{reference}'");
@@ -58,6 +58,7 @@ pub fn build(
             )
         };
 
+    template_config.load_managed();
     let template_name = template_config.name_validated();
 
     let ordinary_dir = build_dir.join(".ordinary");

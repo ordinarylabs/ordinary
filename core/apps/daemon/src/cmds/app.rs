@@ -268,7 +268,9 @@ pub async fn run(
             tracing::debug!("uploading templates...");
         }
 
-        for template_config in templates {
+        for mut template_config in templates {
+            template_config.load_managed();
+
             let template_name = template_config.name_validated();
 
             match template_config.ffi_validated().version {

@@ -148,6 +148,9 @@ fn get_template_bin_and_csp(
     config: &OrdinaryConfig,
     template_config: &TemplateConfig,
 ) -> anyhow::Result<(Vec<(String, String)>, Vec<u8>)> {
+    let mut template_config = template_config.clone();
+    template_config.load_managed();
+
     let template_idx = template_config.idx_validated();
     let template_name = template_config.name_validated();
 
