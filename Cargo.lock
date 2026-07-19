@@ -5734,6 +5734,8 @@ version = "0.10.0"
 dependencies = [
  "anyhow",
  "askama",
+ "base64 0.22.1",
+ "blake3",
  "bytes",
  "fexbluffers",
  "fs-err",

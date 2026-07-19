@@ -5,6 +5,7 @@
 mod bindgen;
 
 use anyhow::bail;
+use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 pub use bindgen::{BINDGEN_CARGO_TOML, HOST_WIT, bindgen};
 use fs_err::create_dir_all;
 use hashbrown::HashMap;
@@ -16,7 +17,56 @@ use ordinary_config::{
 };
 use std::path::Path;
 
-#[allow(clippy::missing_panics_doc)]
+fn hash_to_b64(hash: &blake3::Hash) -> Vec<u8> {
+    b64.encode(hash.as_bytes()).into_bytes()
+}
+
+fn should_build(
+    dir: &Path,
+    template_config: &TemplateConfig,
+    template_str: &str,
+    force: bool,
+) -> anyhow::Result<bool> {
+    let mut should_build = force;
+
+    // todo: include configs for dependencies (i.e globals, content, models)
+    let config_string = simd_json::to_string(template_config)?;
+    let config_checksum = blake3::hash(config_string.as_bytes());
+    let config_checksum = hash_to_b64(&config_checksum);
+    let config_checksum_path = dir.join("template.config.checksum");
+
+    if config_checksum_path.exists() {
+        let prev_checksum = fs_err::read(&config_checksum_path)?;
+
+        if prev_checksum != config_checksum {
+            fs_err::write(config_checksum_path, config_checksum)?;
+            should_build = true;
+        }
+    } else {
+        fs_err::write(config_checksum_path, config_checksum)?;
+        should_build = true;
+    }
+
+    let template_checksum = blake3::hash(template_str.as_bytes());
+    let template_checksum = hash_to_b64(&template_checksum);
+    let template_checksum_path = dir.join("template.checksum");
+
+    if template_checksum_path.exists() {
+        let prev_checksum = fs_err::read(&template_checksum_path)?;
+
+        if prev_checksum != template_checksum {
+            fs_err::write(template_checksum_path, template_checksum)?;
+            should_build = true;
+        }
+    } else {
+        fs_err::write(template_checksum_path, template_checksum)?;
+        should_build = true;
+    }
+
+    Ok(should_build)
+}
+
+#[allow(clippy::missing_panics_doc, clippy::too_many_arguments)]
 pub fn build(
     template_config: &TemplateConfig,
     project_dir: &Path,
@@ -25,7 +75,15 @@ pub fn build(
     model_map: &HashMap<String, ModelConfig>,
     error_config: Option<&ErrorConfig>,
     auth_config: Option<&AuthConfig>,
+    force: bool,
 ) -> anyhow::Result<()> {
+    let span = tracing::info_span!(
+        "template",
+        idx = template_config.idx,
+        name = template_config.name_validated()
+    );
+    let _ = span.enter();
+
     let (mut template_config, build_dir, template_path) =
         if let Some(reference) = &template_config.r#ref {
             let Some(reference_dir) = Path::new(reference).parent() else {
@@ -63,7 +121,14 @@ pub fn build(
 
     let ordinary_dir = build_dir.join(".ordinary");
     let template_dir = ordinary_dir.join(template_name);
-    create_dir_all(&ordinary_dir)?;
+    create_dir_all(&template_dir)?;
+
+    let mut template_string = fs_err::read_to_string(&template_path)?;
+
+    if !should_build(&template_dir, &template_config, &template_string, force)? {
+        tracing::info!("no changes to config or template — using cached build");
+        return Ok(());
+    }
 
     if let Some(bindgen_lang) = &template_config.bindgen {
         match bindgen_lang {
@@ -93,8 +158,6 @@ pub fn build(
             }
         }
     }
-
-    let mut template_string = fs_err::read_to_string(&template_path)?;
 
     if let Some(vars) = &template_config.variables {
         for var in vars {

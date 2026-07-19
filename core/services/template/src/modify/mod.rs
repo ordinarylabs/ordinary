@@ -219,6 +219,7 @@ pub fn add(
         &HashMap::default(),
         app_config_read.error.as_ref(),
         app_config_read.auth.as_ref(),
+        false,
     )?;
 
     Ok(())

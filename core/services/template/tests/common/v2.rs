@@ -39,6 +39,7 @@ pub async fn test(
         model_map,
         None,
         None,
+        true,
     )?;
 
     let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);

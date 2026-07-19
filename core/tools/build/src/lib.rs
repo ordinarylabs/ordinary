@@ -88,7 +88,7 @@ pub(crate) fn before_all(config: &OrdinaryConfig, project: &Path) -> anyhow::Res
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[instrument(skip_all, err)]
-pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> {
+pub fn build(path: &str, force: bool, generator: &str) -> anyhow::Result<()> {
     tracing::info!("building...");
 
     let start_dir = current_dir()?;
@@ -249,7 +249,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
 
             let should_build = should_build.lock();
 
-            if *should_build || no_cache {
+            if *should_build || force {
                 let generated_code = match action_config.ffi.version {
                     ActionFfiVersion::V1 => match action_config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => {
@@ -358,7 +358,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                     );
 
                     let result = compile::template::v1::run(
-                        no_cache,
+                        force,
                         generator,
                         &project_dir,
                         template_config,
@@ -386,6 +386,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                         &model_map,
                         config.error.as_ref(),
                         config.auth.as_ref(),
+                        force,
                     )?;
                 }
             }

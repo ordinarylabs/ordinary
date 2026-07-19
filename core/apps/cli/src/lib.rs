@@ -100,7 +100,7 @@ pub enum Commands {
     Build {
         /// build project without checking the cache
         #[arg(short, long, default_value_t = false)]
-        ignore_cache: bool,
+        force: bool,
     },
     /// start the app, locally
     Start {
@@ -290,7 +290,9 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
         Commands::Ssg { ssg } => {
             ssg.handle(project)?;
         }
-        Commands::Build { ignore_cache } => {
+        Commands::Build {
+            force: ignore_cache,
+        } => {
             let env_file = Path::new(project).join(".env");
             if env_file.exists() {
                 dotenv::from_path(env_file)?;

@@ -19,13 +19,11 @@ readme = "README.md"
 categories = ["wasm", "web-programming", "template-engine"]
 
 [features]
-default = ["modify", "build", "router", "runtime"]
+default = ["modify", "build"]
 docs = ["ordinary-config/docs"]
 
 modify = []
-build = ["dep:askama", "dep:heck", "dep:ordinary-build-utils", "dep:fs-err"]
-router = ["runtime"]
-runtime = []
+build = ["dep:askama", "dep:heck", "dep:ordinary-build-utils", "dep:fs-err", "dep:blake3", "dep:base64"]
 
 studio = []
 
@@ -60,6 +58,8 @@ askama = { workspace = true, optional = true }
 heck = { workspace = true, optional = true }
 ordinary-build-utils = { workspace = true, optional = true }
 fs-err = { workspace = true, optional = true }
+blake3 = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
 
 [dev-dependencies]
 ordinary-test-utils.workspace = true
