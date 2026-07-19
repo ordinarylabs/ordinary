@@ -12,6 +12,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use time::UtcDateTime;
+use tracing::instrument;
 use uuid::Uuid;
 
 #[derive(Subcommand, Debug)]
@@ -120,6 +121,7 @@ pub enum Exif {
 
 impl Utils {
     #[allow(clippy::redundant_else, clippy::too_many_lines)]
+    #[instrument(skip_all, name = "utils")]
     pub fn handle(&self) -> anyhow::Result<()> {
         match self {
             Self::Uuid { v } => match v {

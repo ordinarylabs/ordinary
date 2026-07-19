@@ -10,6 +10,7 @@ use ordinary_config::{
 };
 use std::io::Write;
 use std::path::Path;
+use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
 pub enum Ssg {
@@ -39,6 +40,7 @@ pub enum Ssg {
 }
 
 impl Ssg {
+    #[instrument(skip_all, name = "ssg")]
     pub fn handle(&self, project: &str) -> anyhow::Result<()> {
         match self {
             Ssg::Init {

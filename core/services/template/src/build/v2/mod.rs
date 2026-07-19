@@ -67,6 +67,12 @@ fn should_build(
         should_build = true;
     }
 
+    if let Some(bin) = &template_config.bin
+        && !Path::new(bin).exists()
+    {
+        should_build = true;
+    }
+
     Ok(should_build)
 }
 
@@ -81,13 +87,6 @@ pub fn build(
     auth_config: Option<&AuthConfig>,
     force: bool,
 ) -> anyhow::Result<()> {
-    let span = tracing::info_span!(
-        "template",
-        idx = template_config.idx,
-        name = template_config.name_validated()
-    );
-    let _ = span.enter();
-
     let (mut template_config, build_dir, template_path) =
         if let Some(reference) = &template_config.r#ref {
             let Some(reference_dir) = Path::new(reference).parent() else {
@@ -119,6 +118,13 @@ pub fn build(
                 ),
             )
         };
+
+    let span = tracing::info_span!(
+        "template",
+        idx = template_config.idx,
+        name = template_config.name_validated()
+    );
+    let _ = span.enter();
 
     template_config.load_managed();
     let template_name = template_config.name_validated();

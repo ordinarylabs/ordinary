@@ -12,6 +12,7 @@ use ordinary_config::{
 };
 use std::io::Write;
 use std::path::Path;
+use tracing::instrument;
 
 static GENERATOR: &str = concat!("ordinary/", env!("CARGO_PKG_VERSION"));
 
@@ -42,6 +43,7 @@ struct ComponentRs<'a> {
 }
 
 #[allow(clippy::similar_names, clippy::too_many_lines)]
+#[instrument(skip(proj_path, mime, managed, eject, error))]
 pub fn add(
     proj_path: &Path,
     name: &str,
@@ -81,6 +83,7 @@ pub fn add(
 
     fs_err::create_dir_all(&template_hidden_dir)?;
 
+    // todo: eject specific params should just be left blank and handled with a separate eject op
     let component_path = if eject {
         templates_dir.join("component")
     } else {
@@ -219,7 +222,7 @@ pub fn add(
         &HashMap::default(),
         app_config_read.error.as_ref(),
         app_config_read.auth.as_ref(),
-        false,
+        true,
     )?;
 
     Ok(())

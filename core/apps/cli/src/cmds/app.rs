@@ -10,6 +10,7 @@ use ordinary_api::client::OrdinaryApiClient;
 use ordinary_build::traverse;
 use ordinary_config::OrdinaryConfig;
 use std::path::Path;
+use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
 pub enum App {
@@ -79,6 +80,7 @@ pub enum Accounts {
 
 impl App {
     #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
+    #[instrument(skip_all, name = "app")]
     pub async fn handle(
         &self,
         api_domain: Option<&str>,

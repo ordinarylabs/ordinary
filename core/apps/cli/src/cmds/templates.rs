@@ -7,6 +7,7 @@ use clap::Subcommand;
 use ordinary_api::client::OrdinaryApiClient;
 use ordinary_config::ManagedTemplate;
 use std::path::Path;
+use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
 pub enum Templates {
@@ -40,6 +41,7 @@ pub enum Templates {
 }
 
 impl Templates {
+    #[instrument(skip_all, name = "templates")]
     pub async fn handle(
         &self,
         api_domain: Option<&str>,
