@@ -68,7 +68,7 @@ bytesize = "2.4.2"
 chacha20poly1305 = "0.11.0"
 saferlmdb = "0.9.35"
 quick_cache = "0.7.0"
-serde = { version = "1.0.228", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive"] }
 argon2 = "0.5.3"
 parking_lot = "0.12.5"
 uuid = { version = "1.24.0", features = ["v7", "v4", "fast-rng", "serde"] }
@@ -97,7 +97,7 @@ ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
 qrcodegen = "1.8.0"
 axum = { version = "0.8.9", features = ["macros", "ws", "http2"] }
 axum-extra = { version = "0.12.6", features = ["cookie", "query"] }
-futures-util = "0.3.32"
+futures-util = "0.3.33"
 http-body-util = "0.1.4"
 hyper = { version = "1.10.1", features = ["full"] }
 hyper-util = { version = "0.1.20", features = ["http2"] }
@@ -158,11 +158,11 @@ swc_html_minifier = "58.0.0"
 swc_html_parser = "24.0.0"
 swc_common = "24.0.0"
 swc_html_codegen = "25.0.0"
-swc_ecma_minifier = "58.0.0"
-swc = "72.0.0"
+swc_ecma_minifier = "58.0.1"
+swc = "72.0.1"
 swc_html_ast = "24.0.0"
 lightningcss = "1.0.0-alpha.71"
-anyhow = "1.0.103"
+anyhow = "1.0.104"
 url = "2.5.8"
 utoipa-swagger-ui = { version = "9.0.2", features = ["axum", "vendored"] }
 mime = "0.3.17"
@@ -184,7 +184,7 @@ reqwest = { version = "0.13.4", default-features = false, features = [
 ] }
 rgp = { version = "0.6.1", default-features = false }
 rayon = "1.12.0"
-ref-cast = "1.0.25"
+ref-cast = "1.0.26"
 regex = "1.13.1"
 comfy-table = "7.2.2"
 fs-err = "3.3.1"

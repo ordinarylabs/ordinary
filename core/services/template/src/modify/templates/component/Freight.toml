@@ -8,7 +8,7 @@ publish = false
 
 [dependencies]
 wit-bindgen = "0.59.0"
-serde = { version = "1.0.228", features = ["serde_derive"] }
+serde = { version = "1.0.229", features = ["serde_derive"] }
 askama = { version = "0.16.0", features = ["serde_json"] }
 markdown = "1.0.0"
 pulldown-cmark = "0.13.4"

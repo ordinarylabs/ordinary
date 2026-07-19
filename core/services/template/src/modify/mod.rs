@@ -2,8 +2,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::build::v2::build;
 use anyhow::bail;
 use askama::Template;
+use hashbrown::HashMap;
 use ordinary_config::{
     BindgenLang, ErrorConfig, ManagedTemplate, OrdinaryConfig, TemplateConfig, TemplateFfi,
     TemplateFfiSerialization, TemplateFfiVersion,
@@ -140,6 +142,7 @@ pub fn add(
         bin: Some(format!(".ordinary/{name}/component.wasm")),
         mime: Some(mime.into()),
         route: Some(route.into()),
+        minify: (file_ext == "html").then_some(true),
         ..Default::default()
     };
 
@@ -189,9 +192,9 @@ pub fn add(
     let mut app_config_write = OrdinaryConfig::get(proj_path, false)?;
 
     if let Some(templates) = app_config_write.templates.as_mut() {
-        templates.push(ref_config);
+        templates.push(ref_config.clone());
     } else {
-        app_config_write.templates = Some(vec![ref_config]);
+        app_config_write.templates = Some(vec![ref_config.clone()]);
     }
 
     if error {
@@ -205,6 +208,18 @@ pub fn add(
 
     let app_config_read = OrdinaryConfig::get(proj_path, true)?;
     app_config_read.validate()?;
+
+    build(
+        &ref_config,
+        proj_path,
+        None,
+        // no models on the newly added template, yet
+        &HashMap::default(),
+        // no content on the newly added template, yet
+        &HashMap::default(),
+        app_config_read.error.as_ref(),
+        app_config_read.auth.as_ref(),
+    )?;
 
     Ok(())
 }

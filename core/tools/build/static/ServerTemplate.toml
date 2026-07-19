@@ -10,7 +10,7 @@ name = "template"
 edition = "2024"
 
 [dependencies]
-serde = { version = "1.0.228", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive"] }
 askama = { version = "0.16.0", features = ["serde_json"] }
 flexbuffers = { package = "fexbluffers", version = "0.1.3" }
 markdown = "1.0.0"
