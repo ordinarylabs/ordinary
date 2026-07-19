@@ -40,6 +40,8 @@ fn should_build(
 
         if prev_checksum != config_checksum {
             fs_err::write(config_checksum_path, config_checksum)?;
+
+            tracing::info!("config has changed — rebuilding");
             should_build = true;
         }
     } else {
@@ -55,6 +57,8 @@ fn should_build(
         let prev_checksum = fs_err::read(&template_checksum_path)?;
 
         if prev_checksum != template_checksum {
+            tracing::info!("template has changed — rebuilding");
+
             fs_err::write(template_checksum_path, template_checksum)?;
             should_build = true;
         }

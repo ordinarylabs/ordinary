@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use heck::{ToPascalCase, ToSnakeCase};
+use heck::ToPascalCase;
 use ordinary_config::{
     AuthConfig, ContentDefinition, ErrorConfig, Global, ModelConfig, TemplateConfig, TemplateRef,
     TemplateRefField, TemplateRefFieldBind,
@@ -391,7 +391,7 @@ pub fn generate_template_renderers(
     global_vars: &BTreeMap<String, Global>,
     error_config: Option<&ErrorConfig>,
     auth_config: Option<&AuthConfig>,
-) -> (String, String) {
+) -> String {
     let mut structs = vec![];
     let mut top_level_fields = vec![];
     let mut filled_structs = vec![];
@@ -823,47 +823,5 @@ fn main() -> Result<(), Box<dyn Error>> {{
 "#,
     );
 
-    let client = format!(
-        r#"{}
-
-#[derive(Template)]
-#[template(path = "{}")]
-struct {}Template<'a> {{{}}}
-
-#[wasm_bindgen]
-pub fn render_{}(args: Option<Vec<u8>>) -> Result<String, String> {{
-    let root = match args {{
-        Some(args) => args,
-        None => {{
-            let root = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-            root.view().to_vec()
-        }}
-    }};
-
-    match flexbuffers::Reader::get_root(&root[..]) {{
-        Ok(root) => {{
-            {}
-
-            match ({}Template {{
-                {}
-            }}).render() {{
-                Ok(res) => Ok(res),
-                Err(err) => Err(err.to_string())
-            }}
-        }}
-        Err(err) => Err(err.to_string())
-    }}
-}}
-"#,
-        str_structs,
-        file_name,
-        template_pascal_name,
-        top_level_interior,
-        template_name.to_snake_case(),
-        str_filled_structs,
-        template_pascal_name,
-        guts,
-    );
-
-    (server, client)
+    server
 }

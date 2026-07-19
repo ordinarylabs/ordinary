@@ -155,22 +155,6 @@ is not addressable.
 Note: this can break applications which depend on
 flags, and `action`/`template` query descriptors.
 
-### `client_rendering`
-
-
-
-> boolean | null
-
-Include template rendering code in the client WASM.
-
-### `obfuscation`
-
-
-
-> boolean | null
-
-Include E2EE handler code in the client WASM.
-
 ### `client_events`
 
 

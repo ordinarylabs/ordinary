@@ -2007,16 +2007,6 @@ pub struct OrdinaryConfig {
     #[serde(default)]
     pub hide_schema: Option<bool>,
 
-    /// Include template rendering code in the client WASM.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub client_rendering: Option<bool>,
-
-    /// Include E2EE handler code in the client WASM.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub obfuscation: Option<bool>,
-
     /// Include E2EE handler code in the client WASM.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]

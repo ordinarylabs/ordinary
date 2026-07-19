@@ -60,7 +60,13 @@ async fn install_rust_toolchain() -> Result<(), ()> {
     {
         Ok(_) => {
             match Command::new("rustup")
-                .args(["target", "add", "wasm32-wasip1", "wasm32-unknown-unknown"])
+                .args([
+                    "target",
+                    "add",
+                    "wasm32-wasip1",
+                    "wasm32-wasip2",
+                    "wasm32-unknown-unknown",
+                ])
                 .output()
             {
                 Ok(_) => {}

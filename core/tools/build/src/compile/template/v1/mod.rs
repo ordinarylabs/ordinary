@@ -17,7 +17,7 @@ use std::process::Command;
 
 pub enum CompileResult {
     Continue,
-    Done(String),
+    Done,
 }
 
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
@@ -33,8 +33,6 @@ pub fn run(
     content_def_map: &mut BTreeMap<String, ContentDefinition>,
     model_config_map: &mut BTreeMap<String, ModelConfig>,
 ) -> anyhow::Result<CompileResult> {
-    let mut client_file = String::new();
-
     let template_mime = template_config.mime_validated();
     let template_name = template_config.name_validated();
 
@@ -95,7 +93,7 @@ pub fn run(
             }
         }
 
-        let (server, client) = match template_config.ffi_validated().serialization {
+        let server = match template_config.ffi_validated().serialization {
             TemplateFfiSerialization::FlexBufferVector => {
                 generate::template::v1::flexbuffer_vector::generate_template_renderers(
                     &config.domain,
@@ -123,8 +121,6 @@ pub fn run(
                 bail!("Json serialization is not supported for V1 FFI templates");
             }
         };
-
-        client_file = format!("{client_file}\n{client}");
 
         let file_path = templates_dir_path.join(file_name);
 
@@ -230,5 +226,5 @@ extensions = ["js", "json"]
 
     set_current_dir(project_dir)?;
 
-    Ok(CompileResult::Done(client_file))
+    Ok(CompileResult::Done)
 }

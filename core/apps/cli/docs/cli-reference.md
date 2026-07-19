@@ -217,7 +217,7 @@ Note: will load environment variables from `.env`
 
 ###### **Options:**
 
-* `-i`, `--ignore-cache` — build project without checking the cache
+* `-f`, `--force` — build project without checking the cache
 
   Default value: `false`
 

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::client::{OrdinaryApiClient, compress_zstd, ops};
+use crate::client::{OrdinaryApiClient, compress_zstd};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_config::{OrdinaryConfig, TemplateConfig, TemplateFfiVersion};
@@ -21,19 +21,6 @@ pub async fn upload(
         .to_string();
 
     if let Some(templates) = &config.templates {
-        let access_token = api_client
-            .get_access(None, Some(correlation_id.clone()))
-            .await?;
-
-        ops::assets::write_frontend(
-            api_client,
-            proj_path,
-            &config,
-            &access_token,
-            &correlation_id,
-        )
-        .await?;
-
         if let Some(template_config) = templates
             .iter()
             .find(|t| t.name_validated() == template_name)
@@ -87,19 +74,6 @@ pub async fn upload_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> 
         .to_string();
 
     if let Some(templates) = &config.templates {
-        let access_token = api_client
-            .get_access(None, Some(correlation_id.clone()))
-            .await?;
-
-        ops::assets::write_frontend(
-            api_client,
-            proj_path,
-            &config,
-            &access_token,
-            &correlation_id,
-        )
-        .await?;
-
         for template_config in templates {
             let access_token = api_client
                 .get_access(None, Some(correlation_id.clone()))

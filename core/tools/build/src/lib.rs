@@ -43,38 +43,15 @@ use ordinary_config::{
 use parking_lot::Mutex;
 use tracing::instrument;
 
-const BASE_CLIENT: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/client_template.rs"
-));
-
 const BASE_SERVER_TOML: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/ServerTemplate.toml"
-));
-const BASE_CLIENT_TOML: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/ClientTemplate.toml"
 ));
 
 const BASE_ACTION_TOML: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/ServerActionGen.toml"
 ));
-
-// js
-
-const APPEND_WASM_JS: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/append_wasm.js"
-));
-
-const JS_ONLY_JS: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/javascript_only.js"
-));
-
-const CORE_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
 
 pub(crate) fn before_all(config: &OrdinaryConfig, project: &Path) -> anyhow::Result<()> {
     if let Some(lifecycle_config) = &config.lifecycle
@@ -347,8 +324,6 @@ pub fn build(path: &str, force: bool, generator: &str) -> anyhow::Result<()> {
         }
     }
 
-    let mut client_file = BASE_CLIENT.to_string();
-
     if let Some(templates) = &config.templates {
         for template_config in templates {
             match template_config.ffi_validated().version {
@@ -371,10 +346,7 @@ pub fn build(path: &str, force: bool, generator: &str) -> anyhow::Result<()> {
                     )?;
 
                     match result {
-                        CompileResult::Continue => (),
-                        CompileResult::Done(client) => {
-                            client_file = format!("{client_file}\n{client}");
-                        }
+                        CompileResult::Continue | CompileResult::Done => (),
                     }
                 }
                 TemplateFfiVersion::V2 => {
@@ -393,176 +365,7 @@ pub fn build(path: &str, force: bool, generator: &str) -> anyhow::Result<()> {
         }
     }
 
-    if config.auth.is_some()
-        || config.obfuscation == Some(true)
-        || config.client_rendering == Some(true)
-    {
-        create_dir_all(client_dir_path.join("src"))?;
-
-        let client_lib_rs = client_dir_path.join("src").join("lib.rs");
-        let mut client_lib_file = File::create(client_lib_rs)?;
-        client_lib_file.write_all(client_file.as_bytes())?;
-        client_lib_file.flush()?;
-
-        let client_cargo = client_dir_path.join("Cargo.toml");
-        let mut client_cargo_file = File::create(client_cargo)?;
-        client_cargo_file.write_all(BASE_CLIENT_TOML.as_bytes())?;
-        client_cargo_file.flush()?;
-
-        let client_askama = client_dir_path.join("askama.toml");
-        let mut client_askama_file = File::create(client_askama)?;
-        client_askama_file.write_all(
-            r#"# generated
-[general]
-dirs = ["../templates"]
-
-[[escaper]]
-path = "askama::filters::Text"
-extensions = ["js", "json"]
-"#
-            .as_bytes(),
-        )?;
-        client_askama_file.flush()?;
-
-        set_current_dir("./.ordinary/gen/client")?;
-
-        Command::new("cargo").args(["fmt"]).output()?;
-
-        let build_output = Command::new("cargo")
-            .args([
-                "build",
-                "--release",
-                "--lib",
-                "--target",
-                "wasm32-unknown-unknown",
-            ])
-            .output()?;
-
-        if !build_output.status.success() {
-            tracing::error!(stderr = %std::str::from_utf8(&build_output.stderr)?);
-        }
-
-        wasm_bindgen_cli::wasm_bindgen::run_cli_with_args([
-            "wasm-bindgen",
-            "target/wasm32-unknown-unknown/release/client.wasm",
-            "--out-dir",
-            "wasm",
-            "--typescript",
-            "--target",
-            "web",
-        ])?;
-
-        let wasm_path = Path::new("wasm").join("client_bg.wasm");
-        let wasm = fs_err::read(wasm_path)?;
-
-        tracing::info!(
-            path = %format!("/assets/{}/wasm/client_bg.wasm", config.version),
-            ext = "wasm",
-            size.source = %bytesize::ByteSize(wasm.len() as u64)
-                .display()
-                .si(),
-            "asset"
-        );
-    }
-
     set_current_dir(&project_dir)?;
-
-    if config.auth.is_some()
-        || config.obfuscation == Some(true)
-        || config.client_rendering == Some(true)
-    {
-        let wasm_path = Path::new(".ordinary")
-            .join("gen")
-            .join("client")
-            .join("wasm");
-        let wasm_client_path = wasm_path.join("client.js");
-
-        let client_js = fs_err::read_to_string(&wasm_client_path)?;
-
-        if client_js.contains(&js::minify(APPEND_WASM_JS)?) {
-            tracing::info!(
-                path = %format!("/assets/{}/wasm/client.js", config.version),
-                ext = "js",
-                size.minified = %bytesize::ByteSize(client_js.len() as u64)
-                    .display()
-                    .si(),
-                "asset"
-            );
-        } else {
-            let final_js = format!("{client_js}\n{APPEND_WASM_JS}");
-
-            let mut client_js_file = File::create(&wasm_client_path)?;
-
-            let minified_client_js_file = js::minify(&final_js)?;
-            client_js_file.write_all(minified_client_js_file.as_bytes())?;
-
-            tracing::info!(
-                path = %format!("/assets/{}/wasm/client.js", config.version),
-                ext = "js",
-                size.source = %bytesize::ByteSize(final_js.len() as u64)
-                    .display()
-                    .si(),
-                size.minified = %bytesize::ByteSize(minified_client_js_file.len() as u64)
-                    .display()
-                    .si(),
-                size.reduction = %PercentageDisplay(((final_js.len() as f64 - minified_client_js_file.len() as f64)
-                    / final_js.len() as f64)
-                    * 100.0),
-                "asset"
-            );
-        }
-    }
-
-    if config.auth.is_some() {
-        let js_path = Path::new(".ordinary").join("gen").join("client").join("js");
-        create_dir_all(&js_path)?;
-
-        let core_js_path = js_path.join("core.js");
-        let mut core_js_file = File::create(&core_js_path)?;
-
-        let minified_core_js = js::minify(CORE_JS)?;
-        core_js_file.write_all(minified_core_js.as_bytes())?;
-
-        tracing::info!(
-            path = %format!("/assets/{}/js/core.js", config.version),
-            ext = "js",
-            size.source = %bytesize::ByteSize(CORE_JS.len() as u64)
-                .display()
-                .si(),
-            size.minified = %bytesize::ByteSize(minified_core_js.len() as u64)
-                .display()
-                .si(),
-            size.reduction = %PercentageDisplay(((CORE_JS.len() as f64 - minified_core_js.len() as f64)
-                / CORE_JS.len() as f64)
-                * 100.0),
-            "asset"
-        );
-    }
-
-    if config.auth.is_some() {
-        let js_path = Path::new(".ordinary").join("gen").join("client").join("js");
-
-        let js_client_path = js_path.join("client.js");
-
-        let mut js_only_client = File::create(&js_client_path)?;
-        let js_client_minified = js::minify(JS_ONLY_JS)?;
-        js_only_client.write_all(js_client_minified.as_bytes())?;
-
-        tracing::info!(
-            path = %format!("/assets/{}/js/client.js", config.version),
-            ext = "js",
-            size.source = %bytesize::ByteSize(JS_ONLY_JS.len() as u64)
-                .display()
-                .si(),
-            size.minified = %bytesize::ByteSize(js_client_minified.len() as u64)
-                .display()
-                .si(),
-            size.reduction = %PercentageDisplay(((JS_ONLY_JS.len() as f64 - js_client_minified.len() as f64)
-                / JS_ONLY_JS.len() as f64)
-                * 100.0),
-            "asset"
-        );
-    }
 
     if let Some(assets) = config.assets
         && (assets.minify_css == Some(true)
