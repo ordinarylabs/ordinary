@@ -11,6 +11,8 @@ use ordinary_config::{
 use std::io::Write;
 use std::path::Path;
 
+static GENERATOR: &str = concat!("ordinary/", env!("CARGO_PKG_VERSION"));
+
 const COMPONENT_WIT: &str = include_str!("templates/component/component.wit");
 const CARGO_TOML: &str = include_str!("templates/component/Freight.toml");
 
@@ -34,6 +36,7 @@ struct ComponentRs<'a> {
     name: &'a str,
     eject: bool,
     ext: &'a str,
+    generator: &'a str,
 }
 
 #[allow(clippy::similar_names, clippy::too_many_lines)]
@@ -97,6 +100,7 @@ pub fn add(
                     name,
                     eject,
                     ext: file_ext,
+                    generator: GENERATOR,
                 }
                 .render()?
                 .as_bytes(),
