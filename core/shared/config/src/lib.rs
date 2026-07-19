@@ -655,37 +655,6 @@ pub struct HttpCache {
     pub etag: Option<HttpEtag>,
 }
 
-/// Corresponds to <https://docs.rs/wasm-opt/latest/wasm_opt/struct.OptimizationOptions.html#impl-OptimizationOptions>.
-///
-/// Certain levels may not work with `wasmtime`/`cranelift`.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum WasmOpt {
-    Size,
-    SizeAggressive,
-    Level0,
-    Level1,
-    Level2,
-    Level3,
-    Level4,
-}
-
-impl WasmOpt {
-    #[must_use]
-    pub fn as_flag(&self) -> &'static str {
-        match self {
-            Self::Size => "-Os",
-            Self::SizeAggressive => "-Oz",
-            Self::Level0 => "-O0",
-            Self::Level1 => "-O1",
-            Self::Level2 => "-O2",
-            Self::Level3 => "-O3",
-            Self::Level4 => "-O4",
-        }
-    }
-}
-
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
@@ -1387,10 +1356,6 @@ pub struct ActionConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub cors: Option<HttpCors>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub wasm_opt: Option<WasmOpt>,
 
     /// Whether the action should have bindings for API server interaction.
     ///
@@ -2318,14 +2283,12 @@ impl OrdinaryConfig {
                 template.build = None;
                 template.bin = None;
                 template.path = None;
-                template.wasm_opt = None;
                 template.minify = None;
             }
         }
 
         if let Some(actions) = config.actions.as_mut() {
             for action in actions {
-                action.wasm_opt = None;
                 action.dir_path = None;
             }
         }

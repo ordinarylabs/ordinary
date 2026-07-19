@@ -101,7 +101,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary utils markdown to-html`↴](#ordinary-utils-markdown-to-html)
 * [`ordinary utils exif`↴](#ordinary-utils-exif)
 * [`ordinary utils exif tool`↴](#ordinary-utils-exif-tool)
-* [`ordinary utils wasm-opt`↴](#ordinary-utils-wasm-opt)
 
 ## `ordinary`
 
@@ -1411,7 +1410,7 @@ ensure that all the correct system components are installed
 
 * `-f`, `--fix <FIX>` — auto fix installs
 
-  Possible values: `all`, `rust`, `wasm`, `wasm-opt`, `exiftool`
+  Possible values: `all`, `rust`, `wasm`, `exiftool`
 
 
 
@@ -1431,7 +1430,6 @@ utility functions for aiding project development
 * `js` — utilities for managing JavaScript files
 * `markdown` — utilities for manipulating Markdown files
 * `exif` — utilities for manipulating exif data
-* `wasm-opt` — [`wasm-opt`](https://github.com/WebAssembly/binaryen#wasm-opt) command
 
 
 
@@ -1613,18 +1611,6 @@ utilities for manipulating exif data
 ###### **Arguments:**
 
 * `<ARGS>` — `exiftool` args: <https://exiftool.org/exiftool_pod.html>
-
-
-
-## `ordinary utils wasm-opt`
-
-[`wasm-opt`](https://github.com/WebAssembly/binaryen#wasm-opt) command
-
-**Usage:** `ordinary utils wasm-opt [ARGS]...`
-
-###### **Arguments:**
-
-* `<ARGS>` — `wasm-opt` args: `ordinary utils wasm-opt -- --help`
 
 
 

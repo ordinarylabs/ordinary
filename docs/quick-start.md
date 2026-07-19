@@ -56,7 +56,7 @@ brew install ordinary
 it [here](https://rust-lang.org/tools/install/); you will also need to install the WebAssembly tooling in order to build your templates and actions:
 
 ```sh
-ordinary doctor --fix wasm,wasm-opt,exiftool -v
+ordinary doctor --fix wasm,exiftool -v
 ```
 
 ## Create an App

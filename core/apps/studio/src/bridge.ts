@@ -48,10 +48,6 @@ export async function installRustToolchain() {
     await invoke('install_rust_toolchain');
 }
 
-export async function installWasmOpt() {
-    await invoke('install_wasm_opt');
-}
-
 export async function installJsToolchain() {
     await invoke('install_js_toolchain');
 }

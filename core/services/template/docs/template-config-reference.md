@@ -218,12 +218,6 @@ Specifies which actions this template is intended to trigger.
 
 Has no effect at runtime, is only useful for tooling.
 
-### `wasm_opt`
-
-> (any of) [WasmOpt](#wasmopt) | null
-
-only supported for wasip1 and V1 templates.
-
 ### `variables`
 
 
@@ -1355,18 +1349,6 @@ field, instead.
 > array<[TemplateRefField](#templatereffield)> | null
 
 List of any nested subfields to include for this field.
-
-## `WasmOpt`
-
-
-
-> string
-
-> (enum) Size | SizeAggressive | Level0 | Level1 | Level2 | Level3 | Level4
-
-Corresponds to <https://docs.rs/wasm-opt/latest/wasm_opt/struct.OptimizationOptions.html#impl-OptimizationOptions>.
-
-Certain levels may not work with `wasmtime`/`cranelift`.
 
 <hr/>
 

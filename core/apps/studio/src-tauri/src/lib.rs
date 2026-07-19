@@ -78,17 +78,6 @@ async fn install_rust_toolchain() -> Result<(), ()> {
 
 #[tauri::command]
 #[instrument]
-async fn install_wasm_opt() -> Result<(), ()> {
-    tracing::info!("installing wasm opt CLI...");
-
-    // todo: switch to the `binaryen` install https://github.com/WebAssembly/binaryen/releases
-    // todo: /install/binaryen/
-
-    Ok(())
-}
-
-#[tauri::command]
-#[instrument]
 async fn install_js_toolchain() -> Result<(), ()> {
     tracing::info!("installing js components...");
 
@@ -972,7 +961,6 @@ pub fn run() {
                 delete_content_obj,
                 check_for_installed_components,
                 install_rust_toolchain,
-                install_wasm_opt,
                 install_js_toolchain,
                 build,
                 list_accounts,

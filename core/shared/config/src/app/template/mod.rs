@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{Check, HttpCache, HttpCors, HttpCsp, StoredCache, WasmOpt};
+use crate::{Check, HttpCache, HttpCors, HttpCsp, StoredCache};
 use ordinary_types::Kind;
 use serde::{Deserialize, Serialize};
 
@@ -383,11 +383,6 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub actions: Option<Vec<String>>,
-
-    /// only supported for wasip1 and V1 templates.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub wasm_opt: Option<WasmOpt>,
 
     /// List of build time environment variables to be
     /// replaced directly in the template string.

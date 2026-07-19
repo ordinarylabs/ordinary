@@ -105,7 +105,6 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
         .join(".ordinary")
         .join("bin");
 
-    let wasm_opt_path = bin_path.join("wasm-opt");
     let exiftool_path = bin_path.join("exiftool").join("exiftool");
 
     let has_wasm = !config.templates.as_ref().unwrap_or(&vec![]).is_empty()
@@ -120,13 +119,6 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
             );
             bail!(
                 "Rust does not appear to be installed. - for install, run `ordinary doctor --fix rust`"
-            );
-        }
-
-        if !wasm_opt_path.exists() {
-            tracing::warn!(
-                "wasm-opt not installed at {} (built WASM modules will not be further optimized) - for install, run `ordinary doctor --fix wasm-opt`",
-                wasm_opt_path.display()
             );
         }
     }
@@ -329,25 +321,6 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
 
                 if output.status.success() {
                     let action_path = "target/wasm32-wasip1/release/action.wasm";
-
-                    if let Some(wasm_opt) = &action_config.wasm_opt
-                        && wasm_opt_path.exists()
-                    {
-                        let opt_output = Command::new(&wasm_opt_path)
-                            .args([
-                                "--all-features",
-                                action_path,
-                                "-o",
-                                action_path,
-                                wasm_opt.as_flag(),
-                            ])
-                            .output()?;
-
-                        if !opt_output.status.success() {
-                            tracing::error!(stderr = %std::str::from_utf8(&opt_output.stderr)?);
-                        }
-                    }
-
                     let action_bytes = fs_err::read(action_path)?;
 
                     tracing::info!(
@@ -388,7 +361,6 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
                         no_cache,
                         generator,
                         &project_dir,
-                        &wasm_opt_path,
                         template_config,
                         &config,
                         &server_dir_path,
@@ -479,54 +451,17 @@ extensions = ["js", "json"]
             "web",
         ])?;
 
-        if wasm_opt_path.exists() {
-            let opt_output = Command::new(wasm_opt_path)
-                .args([
-                    "--all-features",
-                    "wasm/client_bg.wasm",
-                    "-o",
-                    "wasm/client_bg_opt.wasm",
-                    "-O4",
-                ])
-                .output()?;
+        let wasm_path = Path::new("wasm").join("client_bg.wasm");
+        let wasm = fs_err::read(wasm_path)?;
 
-            if opt_output.status.success() {
-                let wasm_path = Path::new("wasm").join("client_bg.wasm");
-                let wasm_opt_path = Path::new("wasm").join("client_bg_opt.wasm");
-
-                let wasm = fs_err::read(wasm_path)?;
-                let wasm_opt = fs_err::read(wasm_opt_path)?;
-
-                tracing::info!(
-                    path = %format!("/assets/{}/wasm/client_bg.wasm", config.version),
-                    ext = "wasm",
-                    size.source = %bytesize::ByteSize(wasm.len() as u64)
-                        .display()
-                        .si(),
-                    size.optimized = %bytesize::ByteSize(wasm_opt.len() as u64)
-                        .display()
-                        .si(),
-                    size.reduction = %PercentageDisplay(((wasm.len() as f64 - wasm_opt.len() as f64)
-                        / wasm.len() as f64)
-                        * 100.0),
-                    "asset"
-                );
-            } else {
-                tracing::error!(stderr = %std::str::from_utf8(&opt_output.stderr)?);
-            }
-        } else {
-            let wasm_path = Path::new("wasm").join("client_bg.wasm");
-            let wasm = fs_err::read(wasm_path)?;
-
-            tracing::info!(
-                path = %format!("/assets/{}/wasm/client_bg.wasm", config.version),
-                ext = "wasm",
-                size.source = %bytesize::ByteSize(wasm.len() as u64)
-                    .display()
-                    .si(),
-                "asset"
-            );
-        }
+        tracing::info!(
+            path = %format!("/assets/{}/wasm/client_bg.wasm", config.version),
+            ext = "wasm",
+            size.source = %bytesize::ByteSize(wasm.len() as u64)
+                .display()
+                .si(),
+            "asset"
+        );
     }
 
     set_current_dir(&project_dir)?;

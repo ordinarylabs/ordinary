@@ -58,12 +58,6 @@ pub enum Utils {
         #[command(subcommand)]
         exif: Exif,
     },
-    /// [`wasm-opt`](https://github.com/WebAssembly/binaryen#wasm-opt) command
-    WasmOpt {
-        /// `wasm-opt` args: `ordinary utils wasm-opt -- --help`
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -221,23 +215,6 @@ impl Utils {
                     print_output(&output)?;
                 }
             },
-            Self::WasmOpt { args } => {
-                let wasm_opt_path = home_dir()
-                    .expect("home dir doesn't exist")
-                    .join(".ordinary")
-                    .join("bin")
-                    .join("wasm-opt");
-
-                if !wasm_opt_path.exists() {
-                    tracing::warn!(
-                        "wasm-opt not installed at {} (built WASM modules will not be further optimized) - for install, run `ordinary doctor --fix wasm-opt`",
-                        wasm_opt_path.display()
-                    );
-                }
-
-                let output = Command::new(wasm_opt_path).args(args).output()?;
-                print_output(&output)?;
-            }
         }
 
         Ok(())

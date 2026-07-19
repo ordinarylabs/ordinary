@@ -63,7 +63,7 @@ brew install ordinary
 
 ```sh
 ## install system components
-ordinary doctor --fix wasm,wasm-opt,exiftool
+ordinary doctor --fix wasm,exiftool
 ```
 
 ## Quick Start

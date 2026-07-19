@@ -152,7 +152,6 @@ node_modules";
             triggered_by: vec![],
             transactional: *transactional,
             protected: None,
-            wasm_opt: None,
             timeout: None,
             cors: None,
             privileged: None,

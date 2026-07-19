@@ -25,7 +25,6 @@ pub fn run(
     no_cache: bool,
     generator: &str,
     project_dir: &Path,
-    wasm_opt_path: &Path,
     template_config: &TemplateConfig,
     config: &OrdinaryConfig,
     server_dir_path: &Path,
@@ -184,24 +183,6 @@ extensions = ["js", "json"]
 
         if output.status.success() {
             let template_wasm_path = "target/wasm32-wasip1/release/template.wasm";
-
-            if let Some(wasm_opt) = &template_config.wasm_opt
-                && wasm_opt_path.exists()
-            {
-                let opt_output = Command::new(wasm_opt_path)
-                    .args([
-                        "--all-features",
-                        template_wasm_path,
-                        "-o",
-                        template_wasm_path,
-                        wasm_opt.as_flag(),
-                    ])
-                    .output()?;
-
-                if !opt_output.status.success() {
-                    tracing::error!(stderr = %std::str::from_utf8(&opt_output.stderr)?);
-                }
-            }
 
             let template_bytes = fs_err::read(template_wasm_path)?;
 

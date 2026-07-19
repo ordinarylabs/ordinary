@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <script lang="ts">
-    import {installJsToolchain, installRustToolchain, installWasmOpt,} from "../../bridge";
+    import {installJsToolchain, installRustToolchain} from "../../bridge";
     import type {ActionLang, HostComponent} from "../../types";
     import JavaScript from "../icons/JavaScript.svelte";
     import Question from "../icons/Question.svelte";
@@ -38,12 +38,6 @@ SPDX-License-Identifier: AGPL-3.0-only
                 }
                 default:
                     break;
-            }
-        }
-
-        if (component) {
-            if (component.includes("wasm-opt-")) {
-                await installWasmOpt();
             }
         }
 

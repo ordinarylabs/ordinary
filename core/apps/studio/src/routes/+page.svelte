@@ -242,10 +242,6 @@ SPDX-License-Identifier: AGPL-3.0-only
         const toInstallSet = new SvelteSet<ActionLang>();
         const componentsToInstallSet = new SvelteSet<HostComponent>();
 
-        if (!installedComponents.components.has("wasm-opt-128")) {
-            componentsToInstallSet.add("wasm-opt-128");
-        }
-
         project.project?.config.actions?.forEach((action) => {
             let component: HostComponent | null = null;
 

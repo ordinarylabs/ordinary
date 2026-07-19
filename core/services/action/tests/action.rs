@@ -99,7 +99,6 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         }],
         timeout: None,
         cors: None,
-        wasm_opt: None,
         privileged: None,
         variables: None,
         middlewares: None,

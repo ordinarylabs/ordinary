@@ -43,7 +43,6 @@
       "minify": true,
       "path": "./templates/index.html",
       "route": "/",
-      "wasm_opt": "Level4",
       "cache": {
         "http": {
           "cache_control": {
@@ -68,8 +67,7 @@
       "name": "error",
       "mime": "text/html",
       "path": "./templates/error.html",
-      "route": "/error",
-      "wasm_opt": "Level4"
+      "route": "/error"
     }
   ]
 }
