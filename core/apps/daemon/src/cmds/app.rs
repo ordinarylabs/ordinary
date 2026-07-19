@@ -273,6 +273,9 @@ pub async fn run(
 
             match template_config.ffi_validated().version {
                 TemplateFfiVersion::V1 => {
+                    tracing::warn!(
+                        "V1 template FFI will be deprecated in a future version of ordinary(d). Upgrade to V2."
+                    );
                     let path = project_path
                         .join(".ordinary")
                         .join("gen")

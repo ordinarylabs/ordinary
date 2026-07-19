@@ -153,6 +153,9 @@ fn get_template_bin_and_csp(
 
     let (bin_path, style_path, script_path) = match template_config.ffi_validated().version {
         TemplateFfiVersion::V1 => {
+            tracing::warn!(
+                "V1 template FFI will be deprecated in a future version of ordinary(d). Upgrade to V2."
+            );
             let bin_path = Path::new(proj_path)
                 .join(".ordinary/gen/server")
                 .join(template_name)

@@ -380,6 +380,10 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
         for template_config in templates {
             match template_config.ffi_validated().version {
                 TemplateFfiVersion::V1 => {
+                    tracing::warn!(
+                        "V1 template FFI will be deprecated in a future version of ordinary(d). Upgrade to V2."
+                    );
+
                     let result = compile::template::v1::run(
                         no_cache,
                         generator,
