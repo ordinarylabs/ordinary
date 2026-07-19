@@ -20,28 +20,35 @@ The following structure is a WIP concept for how to more efficiently store and q
 ### JSON Lines
 
 ```json lines
-// "uid" is upstream id and propagated from the `x-correlation-id` header (if present)
-{ "id": "uuid", "ts": "TIMESTAMP", "knd": { "trc_start": { "uid": "uuid|null", "attrs": "JSON" } } }
-// "tid" is the trace id for the trace this span is a part of and "pid" is parent span id (if not root)
-{ "id": "uuid", "ts": "TIMESTAMP", "knd": { "spn_open": { "tid": "uuid", "pid": "uuid|null", "lvl": "LEVEL", "attrs": "JSON" } } }
-// "tid" is same as span and "sid" is parent span for this event (if it has one)
+// "rid" is propagated from the `x-request-id` header
+// "cid" is propagated from the `x-correlation-id` header (if present)
+// "attrs" are the arbitrary k/v pairs
+// NOTE: trace ids are what should be sent on requests as the `x-correlation-id`  
+{ "id": "uuid", "ts": "TIMESTAMP", "knd": { "start": { "rid": "uuid", "cid": "uuid|null", "attrs": "JSON" } } }
+// "tid" is the trace id for the trace this span is a part of 
+// "pid" is parent span id (if not root)
+// "lvl" is the span level
+// "attrs" are the arbitrary k/v pairs
+{ "id": "uuid", "ts": "TIMESTAMP", "knd": { "open": { "tid": "uuid", "pid": "uuid|null", "lvl": "LEVEL", "attrs": "JSON" } } }
+// "tid" is same as span
+// "sid" is parent span for this event (if it has one)
+// "lvl" is the span level
+// "attrs" are the arbitrary k/v pairs
 { "id": "uuid", "ts": "TIMESTAMP", "knd": { "evt": { "tid": "uuid", "sid": "uuid|null", "lvl": "LEVEL", "attrs": "JSON" } } }
-// for recording downstream trace ids and associated metadata.
-// a "did" is recorded when a response from an external service has an `x-correlation-id` response header.
-{ "id": "uuid", "ts": "TIMESTAMP", "knd": { "did": { "tid": "uuid", "sid": "uuid", "start": "TIMESTAMP", "attrs": "JSON" } } }
-{ "id": "uuid", "ts": "TIMESTAMP", "knd": "spn_close" }
-{ "id": "uuid", "ts": "TIMESTAMP", "knd": "trc_end" }
+// closes a span
+{ "id": "uuid", "ts": "TIMESTAMP", "knd": "close" }
+// ends a trace
+{ "id": "uuid", "ts": "TIMESTAMP", "knd": "end" }
 ```
 
 ### `SQLite` Tables
 
-- `traces` (`id` TEXT, `attrs` JSONB | NULL, `upstream_id` TEXT | NULL, `downstream_ids` JSONB ARRAY, `start` TEXT, `end` TEXT, `files` JSONB ARRAY)
-  - insert on `trc_start`
-  - update on `trc_end`
-  - upsert on `did` (update `downstream_ids` for internal trace, and insert the downstream trace if not exists)
+- `traces` (`id` TEXT, `attrs` JSONB | NULL, `request_id` TEXT, `correlation_id` TEXT | NULL, `start` TEXT, `end` TEXT, `files` JSONB ARRAY)
+  - insert on `start`
+  - update on `end`
 - `spans`  (`id` TEXT, `attrs` JSONB | NULL, `trace_id` TEXT, `parent_id` TEXT, `level` TEXT, `open` TEXT, `close` TEXT, `files` JSONB ARRAY)
-  - insert on `spn_open`
-  - update on `spn_close`
+  - insert on `open`
+  - update on `close`
 - `events` (`id` TEXT, `attrs` JSONB | NULL, `trace_id` TEXT, `span_id` TEXT, `level` TEXT, `timestamp` TEXT, `file` TEXT)
   - insert on `evt`
 
