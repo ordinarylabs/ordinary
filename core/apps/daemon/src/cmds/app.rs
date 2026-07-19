@@ -184,7 +184,7 @@ pub async fn run(
             !insecure_cookies,
             log_headers,
             log_ips,
-            None,
+            Some(tracing::info_span!("server", pid = std::process::id())),
             None,
             None,
             None,

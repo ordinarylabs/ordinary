@@ -41,11 +41,7 @@ where
     P: AsRef<Path>,
     F: Future<Output = ()> + Send + 'static,
 {
-    let span = tracing::info_span!(
-        "server",
-        pid = process::id(),
-        domain = &server.config.domain
-    );
+    let span = tracing::info_span!("server", pid = process::id(),);
     let span_clone = span.clone();
 
     let redacted_hash = if let Some(logging) = &server.config.logging
@@ -77,7 +73,9 @@ where
         let local_addr = listener.local_addr()?;
 
         tokio::spawn(async move {
-            span_clone.in_scope(|| tracing::info!("listening on {}", local_addr));
+            span_clone.in_scope(|| {
+                tracing::info!(domain = %domain, server = %"redirect", addr = %local_addr, provision = %"none", "listening");   
+            });
 
             let handler =
                 async move |uri: Uri, headers: HeaderMap| -> anyhow::Result<Redirect, StatusCode> {
@@ -128,7 +126,7 @@ where
 
                     if let Some((router, _)) = server.proxies.get(&domain) {
                         span.in_scope(|| {
-                            tracing::info!(server = %"proxy", addr = %local_addr, provision = %"none", "listening");
+                            tracing::info!(domain = %domain, server = %"proxy", addr = %local_addr, provision = %"none", "listening");
                         });
 
                         let service = router.clone();
@@ -149,7 +147,7 @@ where
             }
 
             span.in_scope(|| {
-                tracing::info!(server = %"primary", addr = %local_addr, provision = %"none", "listening");
+                tracing::info!(domain = %server.config.domain, server = %"primary", addr = %local_addr, provision = %"none", "listening");
             });
 
             let service = server.service.clone();
@@ -204,7 +202,7 @@ where
                             if let Some((router, _)) = server.proxies.get(&domain) {
                                 let tls_acceptor = TlsAcceptor::from(rustls_config.clone());
                                 span_clone.in_scope(|| {
-                                    tracing::info!(server = %"proxy", addr = %local_addr, provision = %"localhost", "listening");
+                                    tracing::info!(domain = %domain, server = %"proxy", addr = %local_addr, provision = %"localhost", "listening");
                                 });
 
                                 let service = router.clone();
@@ -294,7 +292,7 @@ where
 
                     let tls_acceptor = TlsAcceptor::from(rustls_config);
                     span.in_scope(|| {
-                        tracing::info!(server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
+                        tracing::info!(domain = %server.config.domain, server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
                     });
 
                     loop {
@@ -447,11 +445,7 @@ where
                     }
 
                     span.in_scope(|| {
-                        tracing::info!(
-                            provision = %provision_str,
-                            "listening on {}",
-                            local_addr
-                        );
+                        tracing::info!(domain = %server.config.domain, server = %"primary", addr = %local_addr, provision = %provision_str, "listening");
                     });
 
                     let domain = Arc::new(server.config.domain.clone());
