@@ -31,6 +31,11 @@ pub enum Templates {
         #[arg(short, long, default_value_t = false)]
         eject: bool,
     },
+    /// ejects a managed template into a self-managed state
+    Eject {
+        /// template name
+        name: String,
+    },
     /// upload templates to application running on `ordinaryd` instance
     Upload {
         /// name of a specific template to upload (optional).
@@ -77,6 +82,9 @@ impl Templates {
                     *eject,
                     *error,
                 )?;
+            }
+            Self::Eject { name } => {
+                ordinary_template::modify::eject(Path::new(project), name)?;
             }
             Self::Upload { name } => {
                 if let Some(name) = name {

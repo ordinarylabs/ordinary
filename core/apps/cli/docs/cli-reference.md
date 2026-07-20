@@ -13,6 +13,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary publish`↴](#ordinary-publish)
 * [`ordinary templates`↴](#ordinary-templates)
 * [`ordinary templates add`↴](#ordinary-templates-add)
+* [`ordinary templates eject`↴](#ordinary-templates-eject)
 * [`ordinary templates upload`↴](#ordinary-templates-upload)
 * [`ordinary content`↴](#ordinary-content)
 * [`ordinary content definition`↴](#ordinary-content-definition)
@@ -329,6 +330,7 @@ manage templates in your Ordinary project
 ###### **Subcommands:**
 
 * `add` — add a new template to the Ordinary project
+* `eject` — ejects a managed template into a self-managed state
 * `upload` — upload templates to application running on `ordinaryd` instance
 
 
@@ -359,6 +361,18 @@ add a new template to the Ordinary project
 * `-e`, `--eject` — whether you'd like to immediately eject the managed template into self-managed mode
 
   Default value: `false`
+
+
+
+## `ordinary templates eject`
+
+ejects a managed template into a self-managed state
+
+**Usage:** `ordinary templates eject <NAME>`
+
+###### **Arguments:**
+
+* `<NAME>` — template name
 
 
 

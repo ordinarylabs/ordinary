@@ -4,7 +4,7 @@
 
 mod bindgen;
 
-use crate::modify::{file_ext_from_mime, generate_managed_component};
+use crate::modify::{file_ext_from_mime, generate_component};
 use anyhow::bail;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 pub use bindgen::{BINDGEN_CARGO_TOML, HOST_WIT, bindgen};
@@ -68,12 +68,6 @@ fn should_build(
         should_build = true;
     }
 
-    if let Some(bin) = &template_config.bin
-        && !Path::new(bin).exists()
-    {
-        should_build = true;
-    }
-
     Ok(should_build)
 }
 
@@ -129,97 +123,102 @@ pub fn build(
 
     let span = tracing::info_span!(
         "template",
+        %name,
         idx = template_config.idx,
-        %name
     );
-    let _ = span.enter();
 
-    template_config.load_managed();
-    if let Some(managed) = &template_config.managed {
-        let templates_dir = project_dir.join("templates");
-        let template_dir = templates_dir.join(&name);
-        let template_hidden_dir = template_dir.join(".ordinary").join(&name);
+    span.in_scope(|| {
+        template_config.load_managed();
 
-        generate_managed_component(
-            &name,
-            managed,
-            false,
-            &templates_dir,
-            &template_dir,
+        let template_name = template_config.name_validated();
+
+        let ordinary_dir = build_dir.join(".ordinary");
+        let template_hidden_dir = ordinary_dir.join(template_name);
+        create_dir_all(&template_hidden_dir)?;
+
+        let mut template_string = fs_err::read_to_string(&template_path)?;
+
+        if !should_build(
             &template_hidden_dir,
-            file_ext_from_mime(template_config.mime_validated()),
-        )?;
-    }
+            &template_config,
+            &template_string,
+            force,
+        )? {
+            tracing::info!("no changes to config or template — using cached build");
+            return Ok(());
+        }
 
-    let template_name = template_config.name_validated();
+        if let Some(managed) = &template_config.managed {
+            generate_component(
+                &name,
+                managed,
+                false,
+                build_dir,
+                &template_hidden_dir,
+                file_ext_from_mime(template_config.mime_validated()),
+            )?;
+        }
 
-    let ordinary_dir = build_dir.join(".ordinary");
-    let template_dir = ordinary_dir.join(template_name);
-    create_dir_all(&template_dir)?;
+        if let Some(bindgen_lang) = &template_config.bindgen {
+            match bindgen_lang {
+                BindgenLang::Rust => {
+                    tracing::info!("running Rust bindgen in {}", build_dir.display());
 
-    let mut template_string = fs_err::read_to_string(&template_path)?;
+                    let bindgen_dir = template_hidden_dir.join("bindgen");
+                    create_dir_all(&bindgen_dir)?;
 
-    if !should_build(&template_dir, &template_config, &template_string, force)? {
-        tracing::info!("no changes to config or template — using cached build");
-        return Ok(());
-    }
+                    let (bindgen_rs, bindgen_wit) = bindgen(
+                        &template_config,
+                        content_map,
+                        model_map,
+                        globals,
+                        error_config,
+                        auth_config,
+                    )?;
 
-    if let Some(bindgen_lang) = &template_config.bindgen {
-        match bindgen_lang {
-            BindgenLang::Rust => {
-                tracing::info!("running Rust bindgen in {}", build_dir.display());
+                    fs_err::write(bindgen_dir.join("bindgen.rs"), bindgen_rs.as_bytes())?;
+                    fs_err::write(
+                        bindgen_dir.join("Cargo.toml"),
+                        BINDGEN_CARGO_TOML.as_bytes(),
+                    )?;
 
-                let bindgen_dir = template_dir.join("bindgen");
-                create_dir_all(&bindgen_dir)?;
-
-                let (bindgen_rs, bindgen_wit) = bindgen(
-                    &template_config,
-                    content_map,
-                    model_map,
-                    globals,
-                    error_config,
-                    auth_config,
-                )?;
-
-                fs_err::write(bindgen_dir.join("bindgen.rs"), bindgen_rs.as_bytes())?;
-                fs_err::write(
-                    bindgen_dir.join("Cargo.toml"),
-                    BINDGEN_CARGO_TOML.as_bytes(),
-                )?;
-
-                fs_err::write(template_dir.join("bindgen.wit"), bindgen_wit.as_bytes())?;
-                fs_err::write(template_dir.join("host.wit"), HOST_WIT.as_bytes())?;
+                    fs_err::write(
+                        template_hidden_dir.join("bindgen.wit"),
+                        bindgen_wit.as_bytes(),
+                    )?;
+                    fs_err::write(template_hidden_dir.join("host.wit"), HOST_WIT.as_bytes())?;
+                }
             }
         }
-    }
 
-    if let Some(vars) = &template_config.variables {
-        for var in vars {
-            let env_var = std::env::var(var)?;
+        if let Some(vars) = &template_config.variables {
+            for var in vars {
+                let env_var = std::env::var(var)?;
 
-            // todo: switch to a regex that accommodates lack of or inconsistent spacing between braces and var name
-            template_string = template_string.replace(&format!("{{{{ {var} }}}}"), &env_var);
+                // todo: switch to a regex that accommodates lack of or inconsistent spacing between braces and var name
+                template_string = template_string.replace(&format!("{{{{ {var} }}}}"), &env_var);
+            }
         }
-    }
 
-    if template_config.minify == Some(true) {
-        template_string = html::minify(&template_string)?;
-    }
+        if template_config.minify == Some(true) {
+            template_string = html::minify(&template_string)?;
+        }
 
-    let Some(template_file_name) = template_path.file_name() else {
-        bail!("template does not have a file name");
-    };
+        let Some(template_file_name) = template_path.file_name() else {
+            bail!("template does not have a file name");
+        };
 
-    fs_err::write(
-        template_dir.join(template_file_name),
-        template_string.as_bytes(),
-    )?;
+        fs_err::write(
+            template_hidden_dir.join(template_file_name),
+            template_string.as_bytes(),
+        )?;
 
-    save_inline_hashes(template_string, &ordinary_dir, template_name);
+        save_inline_hashes(template_string, &ordinary_dir, template_name);
 
-    if let Some(script) = &template_config.build {
-        OrdinaryConfig::exec_script(build_dir, &None, "compile", "build", script)?;
-    }
+        if let Some(script) = &template_config.build {
+            OrdinaryConfig::exec_script(build_dir, &None, "compile", "build", script)?;
+        }
 
-    Ok(())
+        Ok(())
+    })
 }

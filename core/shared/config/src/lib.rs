@@ -2396,7 +2396,7 @@ impl OrdinaryConfig {
         }
     }
 
-    pub fn check_template_name(&self, name: &str) -> anyhow::Result<()> {
+    pub fn check_template_name_exists(&self, name: &str) -> anyhow::Result<()> {
         if let Some(templates) = &self.templates {
             for template in templates {
                 if template.name.as_deref() == Some(name) {
