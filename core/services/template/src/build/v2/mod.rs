@@ -4,6 +4,7 @@
 
 mod bindgen;
 
+use crate::modify::{file_ext_from_mime, generate_managed_component};
 use anyhow::bail;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 pub use bindgen::{BINDGEN_CARGO_TOML, HOST_WIT, bindgen};
@@ -76,7 +77,12 @@ fn should_build(
     Ok(should_build)
 }
 
-#[allow(clippy::missing_panics_doc, clippy::too_many_arguments)]
+#[allow(
+    clippy::missing_panics_doc,
+    clippy::too_many_arguments,
+    clippy::similar_names,
+    clippy::too_many_lines
+)]
 pub fn build(
     template_config: &TemplateConfig,
     project_dir: &Path,
@@ -119,14 +125,32 @@ pub fn build(
             )
         };
 
+    let name = template_config.name_validated().to_owned();
+
     let span = tracing::info_span!(
         "template",
         idx = template_config.idx,
-        name = template_config.name_validated()
+        %name
     );
     let _ = span.enter();
 
     template_config.load_managed();
+    if let Some(managed) = &template_config.managed {
+        let templates_dir = project_dir.join("templates");
+        let template_dir = templates_dir.join(&name);
+        let template_hidden_dir = template_dir.join(".ordinary").join(&name);
+
+        generate_managed_component(
+            &name,
+            managed,
+            false,
+            &templates_dir,
+            &template_dir,
+            &template_hidden_dir,
+            file_ext_from_mime(template_config.mime_validated()),
+        )?;
+    }
+
     let template_name = template_config.name_validated();
 
     let ordinary_dir = build_dir.join(".ordinary");

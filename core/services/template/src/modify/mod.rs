@@ -65,16 +65,10 @@ pub fn add(
     let template_dir = templates_dir.join(name);
     let template_hidden_dir = template_dir.join(".ordinary").join(name);
 
-    let file_ext = match mime {
-        "text/html" | "text/html; charset=utf-8" => "html",
-        "text/xml" | "application/rss+xml" => "xml",
-        "text/plain" | "text/plain; charset=utf-8" => "txt",
-        _ => "",
-    };
+    let file_ext = file_ext_from_mime(mime);
 
     let mut template_file_path = template_dir.join("template");
     template_file_path.add_extension(file_ext);
-
     let template_json_path = template_dir.join("template.json");
 
     if template_dir.exists() || template_file_path.exists() || template_json_path.exists() {
@@ -83,51 +77,15 @@ pub fn add(
 
     fs_err::create_dir_all(&template_hidden_dir)?;
 
-    // todo: eject specific params should just be left blank and handled with a separate eject op
-    let component_path = if eject {
-        templates_dir.join("component")
-    } else {
-        template_hidden_dir.join("component")
-    };
-
-    fs_err::create_dir_all(&component_path)?;
-
-    match managed {
-        ManagedTemplate::RustAskama => {
-            fs_err::write(
-                component_path.join("askama.toml"),
-                AskamaToml { name, eject }.render()?.as_bytes(),
-            )?;
-
-            fs_err::write(
-                component_path.join("component.rs"),
-                ComponentRs {
-                    name,
-                    eject,
-                    ext: file_ext,
-                    generator: GENERATOR,
-                }
-                .render()?
-                .as_bytes(),
-            )?;
-
-            fs_err::write(
-                component_path.join("component.wit"),
-                COMPONENT_WIT.as_bytes(),
-            )?;
-
-            fs_err::write(component_path.join("Cargo.toml"), CARGO_TOML.as_bytes())?;
-        }
-    }
-
-    // todo: eject specific params should just be left blank and handled with a separate eject op
-    let build_sh_path = if eject {
-        templates_dir.join("build.sh")
-    } else {
-        template_hidden_dir.join("build.sh")
-    };
-
-    fs_err::write(build_sh_path, BuildSh { name, eject }.render()?.as_bytes())?;
+    generate_managed_component(
+        name,
+        managed,
+        eject,
+        &templates_dir,
+        &template_dir,
+        &template_hidden_dir,
+        file_ext,
+    )?;
 
     let template_config = TemplateConfig {
         // todo: managed templates should be able to leave off the ffi
@@ -225,5 +183,75 @@ pub fn add(
         true,
     )?;
 
+    Ok(())
+}
+
+#[must_use]
+pub fn file_ext_from_mime(mime: &str) -> &str {
+    match mime {
+        "text/html" | "text/html; charset=utf-8" => "html",
+        "text/xml" | "application/rss+xml" => "xml",
+        "text/plain" | "text/plain; charset=utf-8" => "txt",
+        _ => "",
+    }
+}
+
+#[allow(clippy::similar_names)]
+pub fn generate_managed_component(
+    name: &str,
+    managed: &ManagedTemplate,
+    eject: bool,
+    templates_dir: &Path,
+    template_dir: &Path,
+    template_hidden_dir: &Path,
+    file_ext: &str,
+) -> anyhow::Result<()> {
+    // todo: eject specific params should just be left blank and handled with a separate eject op
+    let component_path = if eject {
+        templates_dir.join("component")
+    } else {
+        template_hidden_dir.join("component")
+    };
+
+    fs_err::create_dir_all(&component_path)?;
+
+    match managed {
+        ManagedTemplate::RustAskama => {
+            fs_err::write(
+                component_path.join("askama.toml"),
+                // todo: eject specific params should just be left blank and handled with a separate eject op
+                AskamaToml { name, eject }.render()?.as_bytes(),
+            )?;
+
+            fs_err::write(
+                component_path.join("component.rs"),
+                ComponentRs {
+                    name,
+                    // todo: eject specific params should just be left blank and handled with a separate eject op
+                    eject,
+                    ext: file_ext,
+                    generator: GENERATOR,
+                }
+                .render()?
+                .as_bytes(),
+            )?;
+
+            fs_err::write(
+                component_path.join("component.wit"),
+                COMPONENT_WIT.as_bytes(),
+            )?;
+
+            fs_err::write(component_path.join("Cargo.toml"), CARGO_TOML.as_bytes())?;
+        }
+    }
+
+    // todo: eject specific params should just be left blank and handled with a separate eject op
+    let build_sh_path = if eject {
+        template_dir.join("build.sh")
+    } else {
+        template_hidden_dir.join("build.sh")
+    };
+
+    fs_err::write(build_sh_path, BuildSh { name, eject }.render()?.as_bytes())?;
     Ok(())
 }
