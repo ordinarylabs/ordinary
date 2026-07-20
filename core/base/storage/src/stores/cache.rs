@@ -21,6 +21,7 @@ use uuid::Uuid;
 struct EvictionHandler {
     env: Arc<Environment>,
     cache_db: Arc<Database<'static>>,
+    inventory: Arc<Mutex<(u64, usize)>>,
 }
 
 impl Lifecycle<Bytes, ()> for EvictionHandler {
@@ -30,6 +31,19 @@ impl Lifecycle<Bytes, ()> for EvictionHandler {
         if let Ok(txn) = WriteTransaction::new(self.env.clone()) {
             {
                 let mut access = txn.access();
+
+                match access.get::<[u8], [u8]>(&self.cache_db, key.as_ref()) {
+                    Ok(val) => {
+                        let mut lock = self.inventory.lock();
+
+                        lock.0 -= key.len() as u64;
+                        lock.0 -= val.len() as u64;
+                        lock.1 -= 1;
+                    }
+                    Err(err) => {
+                        tracing::warn!(%err);
+                    }
+                }
 
                 if let Err(err) = access.del_key::<[u8]>(&self.cache_db, key.as_ref()) {
                     tracing::warn!(%err);
@@ -89,6 +103,8 @@ pub struct CacheStore {
     log_sizes: bool,
 
     dependency_map: DependencyMap,
+
+    inventory: Arc<Mutex<(u64, usize)>>,
 }
 
 impl CacheStore {
@@ -98,6 +114,8 @@ impl CacheStore {
         env: &Arc<Environment>,
         log_sizes: bool,
     ) -> anyhow::Result<Self> {
+        let inventory = Arc::new(Mutex::new((0, 0)));
+
         let cache_db = Arc::new(Database::open(
             env.clone(),
             Some("cache"),
@@ -112,6 +130,7 @@ impl CacheStore {
             EvictionHandler {
                 env: env.clone(),
                 cache_db: cache_db.clone(),
+                inventory: inventory.clone(),
             },
         ));
 
@@ -142,18 +161,37 @@ impl CacheStore {
 
         let mut dep_map: HashMap<CacheDependency, HashSet<Bytes>> = HashMap::new();
 
+        let mut inventory_lock = inventory.lock();
+
         let txn = ReadTransaction::new(env.clone())?;
 
         let access = txn.access();
         let mut cursor = txn.cursor(cache_db.clone())?;
 
         if let Ok((key, val)) = cursor.first::<[u8], [u8]>(&access) {
-            Self::init_for_lmdb_entry(&quick_cache, &mut dep_map, key, val)?;
+            inventory_lock.0 += key.len() as u64;
+            inventory_lock.0 += val.len() as u64;
+            inventory_lock.1 += 1;
+
+            Self::seed_from_lmdb_entry(&quick_cache, &mut dep_map, key, val)?;
         }
 
         while let Ok((key, val)) = cursor.next::<[u8], [u8]>(&access) {
-            Self::init_for_lmdb_entry(&quick_cache, &mut dep_map, key, val)?;
+            inventory_lock.0 += key.len() as u64;
+            inventory_lock.0 += val.len() as u64;
+            inventory_lock.1 += 1;
+
+            Self::seed_from_lmdb_entry(&quick_cache, &mut dep_map, key, val)?;
         }
+
+        tracing::info!(
+            entries = inventory_lock.1,
+            size = log_sizes.then_some(display(
+                bytesize::ByteSize(inventory_lock.0).display().si_short()
+            ))
+        );
+
+        drop(inventory_lock);
 
         Ok(Self {
             quick_cache,
@@ -162,11 +200,12 @@ impl CacheStore {
             cache_db,
             log_sizes,
             dependency_map: Arc::new(Mutex::new(dep_map)),
+            inventory,
         })
     }
 
     #[allow(clippy::similar_names)]
-    fn init_for_lmdb_entry(
+    fn seed_from_lmdb_entry(
         quick_cache: &Arc<Cache<Bytes, (), UnitWeighter, DefaultHashBuilder, EvictionHandler>>,
         dependency_map: &mut HashMap<CacheDependency, HashSet<Bytes>>,
         key: &[u8],
@@ -343,19 +382,24 @@ impl CacheStore {
         builder_vec.end_vector();
 
         let val = builder.view();
-        let size = val.len() + cache_key.len();
+        let size = (val.len() + cache_key.len()) as u64;
 
-        // todo: track and check against total size of stored items
+        let mut lock = self.inventory.lock();
+
         if let Some(max_size) = config.max_size
-            && size > usize::try_from(max_size)?
+            && size + lock.0 > max_size
         {
-            tracing::warn!("item exceeds 'max_size' for entire cache");
+            tracing::warn!("item causes 'max_size' to be exceeded");
             return Ok(());
         }
 
-        if let StoredCachePolicy::QuickCache = config.policy {
-            self.quick_cache.insert(cache_key.clone(), ());
-        }
+        lock.0 += size;
+        lock.1 += 1;
+
+        let storage_size = lock.0;
+        let entries = lock.1;
+
+        drop(lock);
 
         let txn = WriteTransaction::new(self.env.clone())?;
 
@@ -371,10 +415,18 @@ impl CacheStore {
 
         txn.commit()?;
 
+        if let StoredCachePolicy::QuickCache = config.policy {
+            self.quick_cache.insert(cache_key.clone(), ());
+        }
+
         tracing::info!(
-            size = self.log_sizes.then_some(display(
-                bytesize::ByteSize(size as u64).display().si_short()
+            entries,
+            total.size = self.log_sizes.then_some(display(
+                bytesize::ByteSize(storage_size).display().si_short()
             )),
+            item.size = self
+                .log_sizes
+                .then_some(display(bytesize::ByteSize(size).display().si_short())),
             "stored"
         );
 
@@ -387,6 +439,7 @@ impl CacheStore {
             let txn = WriteTransaction::new(self.env.clone())?;
 
             let mut lock_dep_map = self.dependency_map.lock();
+            let mut lock_inventory = self.inventory.lock();
 
             {
                 let mut access = txn.access();
@@ -397,10 +450,25 @@ impl CacheStore {
                             {
                                 tracing::debug!("evicting for dependency");
 
-                                self.quick_cache.remove(cache_key);
-                                if let Err(err) = access.del_key(&self.cache_db, cache_key.as_ref())
-                                {
-                                    tracing::warn!(%err);
+                                if self.quick_cache.remove(cache_key).is_none() {
+                                    match access
+                                        .get::<[u8], [u8]>(&self.cache_db, cache_key.as_ref())
+                                    {
+                                        Ok(val) => {
+                                            lock_inventory.0 -= cache_key.len() as u64;
+                                            lock_inventory.0 -= val.len() as u64;
+                                            lock_inventory.1 -= 1;
+                                        }
+                                        Err(err) => {
+                                            tracing::warn!(%err);
+                                        }
+                                    }
+
+                                    if let Err(err) =
+                                        access.del_key(&self.cache_db, cache_key.as_ref())
+                                    {
+                                        tracing::warn!(%err);
+                                    }
                                 }
                             }
                         }
@@ -428,6 +496,8 @@ impl CacheStore {
         key.put_u8(kind.as_u8());
         key.put_u8(idx);
 
+        let mut lock_inventory = self.inventory.lock();
+
         let txn = WriteTransaction::new(self.env.clone())?;
 
         {
@@ -436,11 +506,19 @@ impl CacheStore {
 
             let mut keys = vec![];
 
-            if let Ok((key, _)) = cursor.seek_range_k::<[u8], [u8]>(&access, key.as_ref()) {
+            if let Ok((key, val)) = cursor.seek_range_k::<[u8], [u8]>(&access, key.as_ref()) {
+                lock_inventory.0 -= key.len() as u64;
+                lock_inventory.0 -= val.len() as u64;
+                lock_inventory.1 -= 1;
+
                 keys.push(Bytes::copy_from_slice(key));
             }
 
-            while let Ok((key, _)) = cursor.next::<[u8], [u8]>(&access) {
+            while let Ok((key, val)) = cursor.next::<[u8], [u8]>(&access) {
+                lock_inventory.0 -= key.len() as u64;
+                lock_inventory.0 -= val.len() as u64;
+                lock_inventory.1 -= 1;
+
                 keys.push(Bytes::copy_from_slice(key));
             }
 
