@@ -36,6 +36,7 @@ ordinary-doctor.workspace = true
 ordinary-modify.workspace = true
 ordinary-api = { workspace = true, features = ["client", "studio"] }
 ordinary-build.workspace = true
+ordinary-template = { workspace = true, features = ["modify"] }
 
 tokio.workspace = true
 tokio-rustls.workspace = true

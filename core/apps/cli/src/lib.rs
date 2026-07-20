@@ -31,7 +31,7 @@ pub use cmds::{
     integrations::Integrations, models::Models, templates::Templates,
 };
 use ordinary_api::client::OrdinaryApiClient;
-use ordinary_config::OrdinaryConfig;
+use ordinary_config::{ManagedTemplate, OrdinaryConfig};
 use ordinaryd::{AppApi, GlobalArgs};
 pub use permission::Permission;
 
@@ -88,6 +88,9 @@ pub enum Commands {
         /// project path
         #[arg(long, default_value = ".")]
         path: String,
+        /// [lang]-[engine] slug for template initialization
+        #[arg(short, long, default_value = "v2-rust-askama")]
+        managed_template: ManagedTemplate,
     },
     /// manage static site configuration
     Ssg {
@@ -286,7 +289,11 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
         .expect("failed to get string from path");
 
     match &cli.commands {
-        Commands::New { path, domain } => ordinary_modify::project::new(path, domain)?,
+        Commands::New {
+            path,
+            domain,
+            managed_template,
+        } => ordinary_modify::project::new(path, domain, managed_template)?,
         Commands::Ssg { ssg } => {
             ssg.handle(project)?;
         }

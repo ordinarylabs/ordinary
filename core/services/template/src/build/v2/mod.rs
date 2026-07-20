@@ -87,18 +87,21 @@ pub fn build(
     auth_config: Option<&AuthConfig>,
     force: bool,
 ) -> anyhow::Result<()> {
+    let project_dir = project_dir.to_owned();
+
     let (mut template_config, build_dir, template_path) =
         if let Some(reference) = &template_config.r#ref {
-            let Some(reference_dir) = Path::new(reference).parent() else {
+            let reference_path = project_dir.join(reference);
+            let Some(reference_dir) = reference_path.parent() else {
                 bail!("no parent dir for reference on template '{reference}'");
             };
 
-            let mut json_bytes = fs_err::read(reference)?;
+            let mut json_bytes = fs_err::read(&reference_path)?;
             let template_config: TemplateConfig = simd_json::from_slice(json_bytes.as_mut_slice())?;
 
             (
                 template_config.clone(),
-                reference_dir,
+                reference_dir.to_owned(),
                 reference_dir.join(
                     template_config
                         .path
@@ -109,7 +112,7 @@ pub fn build(
         } else {
             (
                 template_config.clone(),
-                project_dir,
+                project_dir.clone(),
                 project_dir.join(
                     template_config
                         .path
@@ -153,7 +156,7 @@ pub fn build(
                 &name,
                 managed,
                 false,
-                build_dir,
+                &build_dir,
                 &template_hidden_dir,
                 file_ext_from_mime(template_config.mime_validated()),
             )?;
@@ -216,7 +219,7 @@ pub fn build(
         save_inline_hashes(template_string, &ordinary_dir, template_name);
 
         if let Some(script) = &template_config.build {
-            OrdinaryConfig::exec_script(build_dir, &None, "compile", "build", script)?;
+            OrdinaryConfig::exec_script(&build_dir, &None, "compile", "build", script)?;
         }
 
         Ok(())

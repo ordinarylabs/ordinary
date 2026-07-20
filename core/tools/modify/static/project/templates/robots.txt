@@ -1,1 +1,1 @@
-Sitemap: https://{{ canonical }}/sitemap.xml
+Sitemap: https://{{ rt.canonical }}/sitemap.xml

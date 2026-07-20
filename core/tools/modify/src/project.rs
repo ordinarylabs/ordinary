@@ -2,15 +2,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::add_template;
 use crate::content::add_obj;
 use anyhow::bail;
 use fs_err::File;
 use ordinary_config::TemplateRefFieldBind::Segment;
 use ordinary_config::{
     AssetsConfig, Content, ContentDefinition, ContentObjectLifecycle, FragmentsConfig, Global,
-    LifecycleBeforeAfterScripts, OrdinaryConfig, TemplateConfig, TemplateFfi,
-    TemplateFfiSerialization, TemplateFfiVersion, TemplateRef, TemplateRefField, TopLevelLifecycle,
+    LifecycleBeforeAfterScripts, ManagedTemplate, OrdinaryConfig, TemplateRef, TemplateRefField,
+    TopLevelLifecycle,
 };
 use ordinary_types::{ContentField, ContentObject, Field, Kind, TimeUnit};
 use serde_json::Value;
@@ -49,27 +48,32 @@ const FAVICON: &[u8] = include_bytes!(concat!(
     "/static/project/assets/favicon.svg"
 ));
 
-const INDEX: &[u8] = include_bytes!(concat!(
+const INDEX: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/project/templates/index.html"
 ));
 
-const POST: &[u8] = include_bytes!(concat!(
+const POST: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/project/templates/post.html"
 ));
 
-const SITEMAP: &[u8] = include_bytes!(concat!(
+const ERROR: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/static/project/templates/error.html"
+));
+
+const SITEMAP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/project/templates/sitemap.xml"
 ));
 
-const ROBOTS: &[u8] = include_bytes!(concat!(
+const ROBOTS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/project/templates/robots.txt"
 ));
 
-const RSS: &[u8] = include_bytes!(concat!(
+const RSS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/project/templates/rss.xml"
 ));
@@ -86,7 +90,7 @@ const FOOTER: &[u8] = include_bytes!(concat!(
 
 #[allow(clippy::too_many_lines)]
 #[instrument(skip_all, err)]
-pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
+pub fn new(path: &str, domain: &str, managed_template: &ManagedTemplate) -> anyhow::Result<()> {
     let path = Path::new(path).join(domain);
 
     if path.exists() {
@@ -239,89 +243,6 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
             }],
             ..Default::default()
         }),
-
-        templates: Some(vec![
-            TemplateConfig {
-                ffi: Some(TemplateFfi {
-                    version: TemplateFfiVersion::V1,
-                    serialization: TemplateFfiSerialization::FlexBufferVector,
-                }),
-                idx: Some(0),
-                name: Some("index".to_string()),
-                mime: Some("text/html".to_string()),
-                path: Some("./templates/index.html".to_string()),
-                route: Some("/".to_string()),
-                globals: Some(vec!["author".to_string()]),
-                content: Some(vec![TemplateRef {
-                    idx: 0,
-                    name: "post".to_string(),
-                    fields: Some(vec![
-                        TemplateRefField {
-                            idx: 0,
-                            name: "slug".to_string(),
-                            ..Default::default()
-                        },
-                        TemplateRefField {
-                            idx: 1,
-                            name: "title".to_string(),
-                            ..Default::default()
-                        },
-                        TemplateRefField {
-                            idx: 2,
-                            name: "date".to_string(),
-                            ..Default::default()
-                        },
-                    ]),
-                    all: Some("posts".to_string()),
-                    ..Default::default()
-                }]),
-                ..Default::default()
-            },
-            TemplateConfig {
-                ffi: Some(TemplateFfi {
-                    version: TemplateFfiVersion::V1,
-                    serialization: TemplateFfiSerialization::FlexBufferVector,
-                }),
-                idx: Some(1),
-                name: Some("post".to_string()),
-                mime: Some("text/html".to_string()),
-                path: Some("./templates/post.html".to_string()),
-                route: Some("/posts/{slug}".to_string()),
-                globals: Some(vec!["author".to_string()]),
-                content: Some(vec![TemplateRef {
-                    idx: 0,
-                    name: "post".to_string(),
-                    fields: Some(vec![
-                        TemplateRefField {
-                            idx: 0,
-                            name: "slug".to_string(),
-                            bind: Some(Segment {
-                                name: "slug".to_string(),
-                                expression: None,
-                            }),
-                            ..Default::default()
-                        },
-                        TemplateRefField {
-                            idx: 1,
-                            name: "title".to_string(),
-                            ..Default::default()
-                        },
-                        TemplateRefField {
-                            idx: 2,
-                            name: "date".to_string(),
-                            ..Default::default()
-                        },
-                        TemplateRefField {
-                            idx: 3,
-                            name: "body".to_string(),
-                            ..Default::default()
-                        },
-                    ]),
-                    ..Default::default()
-                }]),
-                ..Default::default()
-            },
-        ]),
         ..Default::default()
     };
 
@@ -390,55 +311,123 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
     file.write_all(FAVICON)?;
     file.flush()?;
 
-    let fragments_dir = path.join("fragments");
-    fs_err::create_dir_all(&fragments_dir)?;
+    let templates_span = tracing::info_span!("templates");
 
-    let mut header_file = File::create(fragments_dir.join("header.html"))?;
-    header_file.write_all(HEADER)?;
-    header_file.flush()?;
+    templates_span.in_scope(|| {
+        let fragments_dir = path.join("fragments");
+        fs_err::create_dir_all(&fragments_dir)?;
 
-    let mut footer_file = File::create(fragments_dir.join("footer.html"))?;
-    footer_file.write_all(FOOTER)?;
-    footer_file.flush()?;
+        let mut header_file = File::create(fragments_dir.join("header.html"))?;
+        header_file.write_all(HEADER)?;
+        header_file.flush()?;
 
-    let html_globals = Some(vec!["author".to_string()]);
+        let mut footer_file = File::create(fragments_dir.join("footer.html"))?;
+        footer_file.write_all(FOOTER)?;
+        footer_file.flush()?;
 
-    if let Some(path_str) = path.to_str() {
-        let templates_dir = path.join("templates");
-        fs_err::create_dir_all(&templates_dir)?;
+        let html_globals = Some(vec!["author".to_string()]);
 
-        let mut index_file = File::create(templates_dir.join("index.html"))?;
-        index_file.write_all(INDEX)?;
-        index_file.flush()?;
+        ordinary_template::modify::add(
+            &path,
+            "index",
+            "/",
+            "text/html",
+            managed_template,
+            false,
+            false,
+            html_globals.clone(),
+            Some(vec![TemplateRef {
+                idx: 0,
+                name: "post".to_string(),
+                fields: Some(vec![
+                    TemplateRefField {
+                        idx: 0,
+                        name: "slug".to_string(),
+                        ..Default::default()
+                    },
+                    TemplateRefField {
+                        idx: 1,
+                        name: "title".to_string(),
+                        ..Default::default()
+                    },
+                    TemplateRefField {
+                        idx: 2,
+                        name: "date".to_string(),
+                        ..Default::default()
+                    },
+                ]),
+                all: Some("posts".to_string()),
+                ..Default::default()
+            }]),
+            Some(INDEX),
+        )?;
 
-        let mut post_file = File::create(templates_dir.join("post.html"))?;
-        post_file.write_all(POST)?;
-        post_file.flush()?;
+        ordinary_template::modify::add(
+            &path,
+            "post",
+            "/posts/{slug}",
+            "text/html",
+            managed_template,
+            false,
+            false,
+            html_globals.clone(),
+            Some(vec![TemplateRef {
+                idx: 0,
+                name: "post".to_string(),
+                predicate: Some(vec![(
+                    "slug".into(),
+                    Segment {
+                        name: "slug".to_string(),
+                        expression: None,
+                    },
+                )]),
+                fields: Some(vec![
+                    TemplateRefField {
+                        idx: 0,
+                        name: "slug".to_string(),
+                        ..Default::default()
+                    },
+                    TemplateRefField {
+                        idx: 1,
+                        name: "title".to_string(),
+                        ..Default::default()
+                    },
+                    TemplateRefField {
+                        idx: 2,
+                        name: "date".to_string(),
+                        ..Default::default()
+                    },
+                    TemplateRefField {
+                        idx: 3,
+                        name: "body".to_string(),
+                        ..Default::default()
+                    },
+                ]),
+                ..Default::default()
+            }]),
+            Some(POST),
+        )?;
 
-        add_template(
-            path_str,
+        ordinary_template::modify::add(
+            &path,
             "error",
             "/error",
             "text/html",
-            r#"
-    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/favicon.svg">
-    <link rel="stylesheet" href="/assets/themes/tmp.css">
-"#,
-            r#"{% include "fragments/header.html" %}"#,
-            r#"{% include "fragments/footer.html" %}"#,
+            managed_template,
+            false,
             true,
             html_globals,
             None,
+            Some(ERROR),
         )?;
 
-        add_template(
-            path_str,
+        ordinary_template::modify::add(
+            &path,
             "sitemap",
             "/sitemap.xml",
             "text/xml",
-            "",
-            "",
-            "",
+            managed_template,
+            false,
             false,
             None,
             Some(vec![TemplateRef {
@@ -459,37 +448,29 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                 all: Some("posts".to_string()),
                 ..Default::default()
             }]),
+            Some(SITEMAP),
         )?;
 
-        let mut sitemap_file = File::create(templates_dir.join("sitemap.xml"))?;
-        sitemap_file.write_all(SITEMAP)?;
-        sitemap_file.flush()?;
-
-        add_template(
-            path_str,
+        ordinary_template::modify::add(
+            &path,
             "robots",
             "/robots.txt",
             "text/plain",
-            "",
-            "",
-            "",
+            managed_template,
+            false,
             false,
             None,
             None,
+            Some(ROBOTS),
         )?;
 
-        let mut robots_file = File::create(templates_dir.join("robots.txt"))?;
-        robots_file.write_all(ROBOTS)?;
-        robots_file.flush()?;
-
-        add_template(
-            path_str,
+        ordinary_template::modify::add(
+            &path,
             "rss",
             "/rss",
             "application/rss+xml",
-            "",
-            "",
-            "",
+            managed_template,
+            false,
             false,
             Some(vec!["author".to_string()]),
             Some(vec![TemplateRef {
@@ -515,12 +496,11 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
                 all: Some("posts".to_string()),
                 ..Default::default()
             }]),
+            Some(RSS),
         )?;
 
-        let mut robots_file = File::create(templates_dir.join("rss.xml"))?;
-        robots_file.write_all(RSS)?;
-        robots_file.flush()?;
-    }
+        anyhow::Ok(())
+    })?;
 
     Ok(())
 }

@@ -81,6 +81,9 @@ impl Templates {
                     managed,
                     *eject,
                     *error,
+                    None,
+                    None,
+                    None,
                 )?;
             }
             Self::Eject { name } => {

@@ -4,8 +4,8 @@
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 
-    <title>index | {{ canonical }}</title>
-    <meta name="generator" content="{{ generator }}"/>
+    <title>index | {{ rt.canonical }}</title>
+    <meta name="generator" content="{{ ct.generator }}"/>
 
     <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/favicon.svg"/>
     <link rel="stylesheet" href="/assets/themes/tmp.css"/>
@@ -18,7 +18,7 @@
     <p>This is your website.</p>
     <h2>Posts</h2>
     <ul>
-      {% let posts = content.posts %}
+      {% let posts = rt.content.posts %}
       {% for post in sort!(posts, date) | reverse -%}
       <li>
         <time datetime="{{ post.date | timestamp_s_to_formatted("%Y-%m-%d %H:%M:%S%z") }}">{{ post.date | timestamp_s_to_formatted("%B %d, %Y") }}</time> -- <a href="/posts/{{ post.slug }}">{{ post.title }}</a>

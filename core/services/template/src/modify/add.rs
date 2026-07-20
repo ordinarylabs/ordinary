@@ -5,17 +5,23 @@
 use crate::build::v2::build;
 use crate::modify;
 use anyhow::bail;
-use hashbrown::HashMap;
 use ordinary_config::{
     BindgenLang, ErrorConfig, ManagedTemplate, OrdinaryConfig, TemplateConfig, TemplateFfi,
-    TemplateFfiSerialization, TemplateFfiVersion,
+    TemplateFfiSerialization, TemplateFfiVersion, TemplateRef,
 };
 use std::io::Write;
 use std::path::Path;
 use tracing::instrument;
 
-#[allow(clippy::similar_names, clippy::too_many_lines)]
-#[instrument(skip(proj_path, mime, managed, eject, error))]
+#[allow(
+    clippy::similar_names,
+    clippy::too_many_lines,
+    clippy::too_many_arguments
+)]
+#[instrument(
+    skip(proj_path, mime, managed, globals, content_refs, template_str),
+    err
+)]
 pub fn add(
     proj_path: &Path,
     name: &str,
@@ -24,6 +30,9 @@ pub fn add(
     managed: &ManagedTemplate,
     eject: bool,
     error: bool,
+    globals: Option<Vec<String>>,
+    content_refs: Option<Vec<TemplateRef>>,
+    template_str: Option<&str>,
 ) -> anyhow::Result<()> {
     if !route.starts_with('/') {
         bail!("'route' field must start with a forward slash");
@@ -73,6 +82,8 @@ pub fn add(
             version: TemplateFfiVersion::V2,
             serialization: TemplateFfiSerialization::FlexBufferVector,
         }),
+        globals,
+        content: content_refs,
         ..Default::default()
     };
 
@@ -81,7 +92,9 @@ pub fn add(
 
     let mut template_file = fs_err::File::create(template_file_path)?;
 
-    if file_ext == "html" {
+    if let Some(template_str) = template_str {
+        template_file.write_all(template_str.as_bytes())?;
+    } else if file_ext == "html" {
         if error {
             template_file.write_all(
                 r#"<!DOCTYPE html>
@@ -142,11 +155,9 @@ pub fn add(
     build(
         &ref_config,
         proj_path,
-        None,
-        // no models on the newly added template, yet
-        &HashMap::default(),
-        // no content on the newly added template, yet
-        &HashMap::default(),
+        app_config_read.globals.as_ref(),
+        &app_config_read.content_map(),
+        &app_config_read.model_map(),
         app_config_read.error.as_ref(),
         app_config_read.auth.as_ref(),
         true,

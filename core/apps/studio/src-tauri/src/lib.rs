@@ -9,7 +9,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use fs_err::DirEntry;
 use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
-use ordinary_config::OrdinaryConfig;
+use ordinary_config::{ManagedTemplate, OrdinaryConfig};
 use ordinaryd::{ApiInit, AppApi, Cli, Commands, GlobalArgs, LogLevel, ProvisionMode};
 use parking_lot::Mutex;
 use qrcodegen::{QrCode, QrCodeEcc};
@@ -695,7 +695,7 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
 #[tauri::command]
 #[instrument]
 async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
-    match ordinary_modify::project::new(proj_path, domain) {
+    match ordinary_modify::project::new(proj_path, domain, &ManagedTemplate::V2RustAskama) {
         Ok(()) => tracing::info!("new project created!"),
         Err(err) => tracing::error!("{err}"),
     }
@@ -706,8 +706,18 @@ async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
 #[tauri::command]
 #[instrument]
 async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> Result<u16, ()> {
-    match ordinary_modify::add_template(proj_path, name, route, mime, "", "", "", false, None, None)
-    {
+    match ordinary_template::modify::add(
+        Path::new(proj_path),
+        name,
+        route,
+        mime,
+        &ManagedTemplate::V2RustAskama,
+        false,
+        false,
+        None,
+        None,
+        None,
+    ) {
         Ok(()) => tracing::info!("new template created!"),
         Err(err) => tracing::error!("{err}"),
     }

@@ -2110,7 +2110,7 @@ impl OrdinaryConfig {
         };
 
         if load_refs {
-            config.load_refs()?;
+            config.load_refs(proj_path.as_ref())?;
         }
 
         config.load_internal();
@@ -2147,11 +2147,12 @@ impl OrdinaryConfig {
         Ok(())
     }
 
-    fn load_refs(&mut self) -> anyhow::Result<()> {
+    fn load_refs(&mut self, proj_path: &Path) -> anyhow::Result<()> {
         if let Some(templates) = self.templates.as_mut() {
             for base_template in templates {
                 if let Some(reference) = &base_template.r#ref {
-                    let mut json_bytes = fs_err::read(reference)?;
+                    let json_path = proj_path.join(reference);
+                    let mut json_bytes = fs_err::read(json_path)?;
                     let mut ref_template: TemplateConfig =
                         simd_json::from_slice(json_bytes.as_mut_slice())?;
 
@@ -2193,6 +2194,32 @@ impl OrdinaryConfig {
         }
 
         Ok(())
+    }
+
+    #[must_use]
+    pub fn content_map(&self) -> HashMap<String, ContentDefinition> {
+        let mut content_map = HashMap::new();
+
+        if let Some(content) = &self.content {
+            for content_def in &content.definitions {
+                content_map.insert(content_def.name.clone(), content_def.clone());
+            }
+        }
+
+        content_map
+    }
+
+    #[must_use]
+    pub fn model_map(&self) -> HashMap<String, ModelConfig> {
+        let mut model_map = HashMap::new();
+
+        if let Some(models) = &self.models {
+            for model_config in models {
+                model_map.insert(model_config.name.clone(), model_config.clone());
+            }
+        }
+
+        model_map
     }
 
     pub fn load_internal(&mut self) {

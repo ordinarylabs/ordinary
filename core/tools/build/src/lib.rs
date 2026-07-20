@@ -10,7 +10,6 @@ pub use ordinary_build_utils::csp::for_html;
 
 use anyhow::bail;
 use fs_err::{DirEntry, File, create_dir_all};
-use hashbrown::HashMap;
 use std::env::home_dir;
 use std::fmt::{Display, Formatter};
 use std::{
@@ -140,22 +139,18 @@ pub fn build(path: &str, force: bool, generator: &str) -> anyhow::Result<()> {
         }
     }
 
-    let mut content_map = HashMap::new();
     let mut content_def_map = BTreeMap::new();
 
     if let Some(content) = &config.content {
         for content_def in &content.definitions {
-            content_map.insert(content_def.name.clone(), content_def.clone());
             content_def_map.insert(content_def.name.clone(), content_def.clone());
         }
     }
 
-    let mut model_map = HashMap::new();
     let mut model_config_map = BTreeMap::new();
 
     if let Some(models) = &config.models {
         for model_config in models {
-            model_map.insert(model_config.name.clone(), model_config.clone());
             model_config_map.insert(model_config.name.clone(), model_config.clone());
         }
     }
@@ -354,8 +349,8 @@ pub fn build(path: &str, force: bool, generator: &str) -> anyhow::Result<()> {
                         template_config,
                         &project_dir,
                         config.globals.as_ref(),
-                        &content_map,
-                        &model_map,
+                        &config.content_map(),
+                        &config.model_map(),
                         config.error.as_ref(),
                         config.auth.as_ref(),
                         force,
