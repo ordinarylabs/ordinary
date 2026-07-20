@@ -178,11 +178,10 @@ impl HostSpan for ComponentRunStates {
         &mut self,
         level: Level,
         name: String,
-        with_timing: bool,
         fields: Vec<(String, String)>,
     ) -> wasmtime::Result<Resource<WrappedSpan>> {
         Ok(self.resource_table.push(WrappedSpan {
-            start: with_timing.then_some(Instant::now()),
+            start: Some(Instant::now()),
             span: host_args_to_span(level, &name, fields),
         })?)
     }
@@ -192,12 +191,11 @@ impl HostSpan for ComponentRunStates {
         rep: Resource<WrappedSpan>,
         level: Level,
         name: String,
-        with_timing: bool,
         fields: Vec<(String, String)>,
     ) -> wasmtime::Result<Resource<WrappedSpan>> {
         let curr_span = self.resource_table.get(&rep)?;
         Ok(self.resource_table.push(WrappedSpan {
-            start: with_timing.then_some(Instant::now()),
+            start: Some(Instant::now()),
             span: curr_span
                 .span
                 .in_scope(|| host_args_to_span(level, &name, fields)),

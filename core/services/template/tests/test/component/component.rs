@@ -36,7 +36,7 @@ impl Guest for Component {
             &[("a_field".into(), "hello world".into())],
         );
 
-        Span::new(Level::Info, "my_span", true, &[]).event(
+        Span::new(Level::Info, "my_span", &[]).event(
             Level::Info,
             "started",
             &[("my_field".into(), "\"10\"".into())],
