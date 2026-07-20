@@ -67,7 +67,7 @@ pub fn generate_component(
     fs_err::create_dir_all(&component_path)?;
 
     match managed {
-        ManagedTemplate::RustAskama => {
+        ManagedTemplate::V2RustAskama => {
             fs_err::write(
                 component_path.join("askama.toml"),
                 AskamaToml { name, eject }.render()?.as_bytes(),

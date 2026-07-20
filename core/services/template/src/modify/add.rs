@@ -59,22 +59,20 @@ pub fn add(
     )?;
 
     let template_config = TemplateConfig {
-        // todo: managed templates should be able to leave off the ffi
-        ffi: Some(TemplateFfi {
-            version: TemplateFfiVersion::V2,
-            serialization: TemplateFfiSerialization::FlexBufferVector,
-        }),
         idx: Some(app_config_read.get_next_template_idx()),
         name: Some(name.to_owned()),
         path: Some(format!("template.{file_ext}")),
         mime: Some(mime.into()),
         route: Some(route.into()),
         minify: (file_ext == "html").then_some(true),
-        // todo: eject specific params should just be left blank and handled with a separate eject op
         managed: (!eject).then_some(managed.to_owned()),
         bindgen: eject.then_some(BindgenLang::Rust),
         build: eject.then_some(vec![vec!["sh".into(), "build.sh".into()]]),
         bin: eject.then_some(format!(".ordinary/{name}/component.wasm")),
+        ffi: eject.then_some(TemplateFfi {
+            version: TemplateFfiVersion::V2,
+            serialization: TemplateFfiSerialization::FlexBufferVector,
+        }),
         ..Default::default()
     };
 

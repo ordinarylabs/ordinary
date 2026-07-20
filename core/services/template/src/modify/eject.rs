@@ -5,7 +5,10 @@
 use crate::modify;
 use crate::modify::file_ext_from_mime;
 use anyhow::bail;
-use ordinary_config::{BindgenLang, OrdinaryConfig};
+use ordinary_config::{
+    BindgenLang, ManagedTemplate, OrdinaryConfig, TemplateFfi, TemplateFfiSerialization,
+    TemplateFfiVersion,
+};
 use std::path::Path;
 use tracing::instrument;
 
@@ -51,10 +54,18 @@ pub fn eject(proj_path: &Path, name: &str) -> anyhow::Result<()> {
 
     let mut template_config = template_config.clone();
 
-    template_config.managed = None;
-    template_config.bindgen = Some(BindgenLang::Rust);
-    template_config.build = Some(vec![vec!["sh".into(), "build.sh".into()]]);
-    template_config.bin = Some(format!(".ordinary/{name}/component.wasm"));
+    match managed {
+        ManagedTemplate::V2RustAskama => {
+            template_config.ffi = Some(TemplateFfi {
+                version: TemplateFfiVersion::V2,
+                serialization: TemplateFfiSerialization::FlexBufferVector,
+            });
+            template_config.managed = None;
+            template_config.bindgen = Some(BindgenLang::Rust);
+            template_config.build = Some(vec![vec!["sh".into(), "build.sh".into()]]);
+            template_config.bin = Some(format!(".ordinary/{name}/component.wasm"));
+        }
+    }
 
     let template_json = serde_json::to_string_pretty(&template_config)?;
     fs_err::write(ref_path, template_json.as_bytes())?;

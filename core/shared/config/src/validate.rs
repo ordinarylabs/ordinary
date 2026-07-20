@@ -353,7 +353,7 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
             }
 
             if template.ffi.is_none() {
-                bail!("template '{template_idx}' '{template_name}' must have a 'ffi'");
+                bail!("template '{template_idx}' '{template_name}' must have an 'ffi'");
             }
 
             let span = tracing::debug_span!("template", name = %template_name, idx = template_idx);

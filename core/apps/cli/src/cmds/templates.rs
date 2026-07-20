@@ -24,7 +24,7 @@ pub enum Templates {
         #[arg(long, default_value_t = false)]
         error: bool,
         /// [lang]-[engine] slug for template initialization
-        #[arg(short, long, default_value = "rust-askama")]
+        #[arg(short, long, default_value = "v2-rust-askama")]
         managed: ManagedTemplate,
         /// whether you'd like to immediately eject the managed
         /// template into self-managed mode.

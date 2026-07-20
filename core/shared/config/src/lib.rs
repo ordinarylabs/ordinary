@@ -2155,6 +2155,8 @@ impl OrdinaryConfig {
                     let mut ref_template: TemplateConfig =
                         simd_json::from_slice(json_bytes.as_mut_slice())?;
 
+                    ref_template.load_managed();
+
                     ref_template.r#ref.clone_from(&base_template.r#ref);
 
                     if let Some(idx) = base_template.idx {

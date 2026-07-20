@@ -208,15 +208,15 @@ pub enum BindgenLang {
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub enum ManagedTemplate {
     #[default]
-    #[serde(rename = "rust-askama")]
-    RustAskama,
+    #[serde(rename = "v2-rust-askama")]
+    V2RustAskama,
 }
 
 impl ManagedTemplate {
     #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
-            Self::RustAskama => "rust-askama",
+            Self::V2RustAskama => "v2-rust-askama",
         }
     }
 }
@@ -224,12 +224,12 @@ impl ManagedTemplate {
 #[cfg(feature = "cli")]
 impl clap::ValueEnum for ManagedTemplate {
     fn value_variants<'a>() -> &'a [Self] {
-        &[Self::RustAskama]
+        &[Self::V2RustAskama]
     }
 
     fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
         match self {
-            Self::RustAskama => Some(clap::builder::PossibleValue::new("rust-askama")),
+            Self::V2RustAskama => Some(clap::builder::PossibleValue::new("v2-rust-askama")),
         }
     }
 }
@@ -404,7 +404,12 @@ impl TemplateConfig {
 
         if let Some(managed) = &self.managed {
             match managed {
-                ManagedTemplate::RustAskama => {
+                ManagedTemplate::V2RustAskama => {
+                    self.ffi = Some(TemplateFfi {
+                        version: TemplateFfiVersion::V2,
+                        serialization: TemplateFfiSerialization::FlexBufferVector,
+                    });
+
                     self.bindgen = Some(BindgenLang::Rust);
                     self.build = Some(vec![vec![
                         "sh".into(),
