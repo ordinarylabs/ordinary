@@ -50,7 +50,7 @@ impl BindgenWitTemplate<'_> {
                     // object
                     let _ = writeln!(
                         out,
-                        "        {}: o-{},",
+                        "        %{}: o-{},",
                         field.name.to_kebab_case(),
                         name.to_kebab_case()
                     );
@@ -63,7 +63,7 @@ impl BindgenWitTemplate<'_> {
                     if let Kind::Object { name, .. } = &**kind {
                         let _ = writeln!(
                             out,
-                            "        {}: list<o-{}>,",
+                            "        %{}: list<o-{}>,",
                             field.name.to_kebab_case(),
                             name.to_kebab_case()
                         );
@@ -82,13 +82,13 @@ impl BindgenWitTemplate<'_> {
                         // list of primitive types
                         let _ = writeln!(
                             out,
-                            "        {}: list<{wit_type}>,",
+                            "        %{}: list<{wit_type}>,",
                             field.name.to_kebab_case()
                         );
                     }
                 } else if let Some(wit_type) = field.kind.to_wit_type() {
                     // primitive type
-                    let _ = writeln!(out, "        {}: {wit_type},", field.name.to_kebab_case());
+                    let _ = writeln!(out, "        %{}: {wit_type},", field.name.to_kebab_case());
                 }
             }
 
@@ -509,26 +509,26 @@ inner_one: n_vec.idx(0).as_u8().into(),
 
 interface input {
     record o-input {
-        domain: string,
-        version: string,
-        canonical: string,
-        host: string,
-        fields: o-fields,
-        content: o-content,
+        %domain: string,
+        %version: string,
+        %canonical: string,
+        %host: string,
+        %fields: o-fields,
+        %content: o-content,
     }
     record o-fields {
-        test-str: string,
-        test-list-str: list<string>,
+        %test-str: string,
+        %test-list-str: list<string>,
     }
     record o-content {
-        all-content: list<o-first>,
+        %all-content: list<o-first>,
     }
     record o-first {
-        field-one: string,
-        field-two: o-two,
+        %field-one: string,
+        %field-two: o-two,
     }
     record o-two {
-        inner-one: u8,
+        %inner-one: u8,
     }
 
     get: func(input: list<u8>) -> result<o-input, string>;
