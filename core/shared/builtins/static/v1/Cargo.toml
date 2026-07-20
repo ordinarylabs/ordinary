@@ -14,7 +14,7 @@ ordinary-types = { path = "../../../../../core/shared/types", version = "0.10.0"
 ordinary-auth = { path = "../../../../base/auth", version = "0.10.0", default-features = false, features = ["client", "wasm"] }
 
 wasm-bindgen = "0.2.126"
-serde_json = "1.0.150"
+serde_json = "1.0.151"
 bytes = "1.12.1"
 flexbuffers = { package = "fexbluffers", version = "0.1.3" }
 

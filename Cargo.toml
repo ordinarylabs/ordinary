@@ -74,10 +74,10 @@ parking_lot = "0.12.5"
 uuid = { version = "1.24.0", features = ["v7", "v4", "fast-rng", "serde"] }
 oneshot = { version = "0.2.1", default-features = false, features = ["std"] }
 flexbuffers = { package = "fexbluffers", version = "0.1.3" }
-serde_json = "1.0.150"
+serde_json = "1.0.151"
 serde_urlencoded = "0.7.1"
 heck = "0.5.0"
-tokio = { version = "1.53.0", features = [
+tokio = { version = "1.53.1", features = [
     "rt",
     "rt-multi-thread",
     "io-util",
@@ -99,7 +99,7 @@ axum = { version = "0.8.9", features = ["macros", "ws", "http2"] }
 axum-extra = { version = "0.12.6", features = ["cookie", "query"] }
 futures-util = "0.3.33"
 http-body-util = "0.1.4"
-hyper = { version = "1.10.1", features = ["full"] }
+hyper = { version = "1.11.0", features = ["full"] }
 hyper-util = { version = "0.1.20", features = ["http2"] }
 tower-service = "0.3.3"
 tower = "0.5.3"
@@ -142,7 +142,7 @@ rustc-hash = "2.1.3"
 xxhash-rust = { version = "0.8.17", features = ["xxh3"] }
 ahash = "0.8.12"
 foldhash = "0.2.0"
-time = { version = "0.3.53", features = ["macros"] }
+time = { version = "0.3.54", features = ["macros"] }
 rand = "0.10.2"
 page_size = "0.6.0"
 http = "1.4.2"
@@ -161,7 +161,7 @@ swc_html_codegen = "25.0.0"
 swc_ecma_minifier = "58.0.1"
 swc = "72.0.1"
 swc_html_ast = "24.0.0"
-lightningcss = "1.0.0-alpha.71"
+lightningcss = "1.0.0-alpha.72"
 anyhow = "1.0.104"
 url = "2.5.8"
 utoipa-swagger-ui = { version = "9.0.2", features = ["axum", "vendored"] }
