@@ -6,6 +6,7 @@ use crate::cmds::accounts::get_current_account;
 use crate::cmds::logs::{Logs, Sync, print_logs_metadata_table};
 use anyhow::bail;
 use clap::Subcommand;
+use clap::builder::PossibleValue;
 use ordinary_api::client::OrdinaryApiClient;
 use ordinary_build::traverse;
 use ordinary_config::OrdinaryConfig;
@@ -70,12 +71,51 @@ pub enum App {
     },
     /// list all HTTP routes
     Routes,
+    /// view and validate the app config
+    Config {
+        #[command(subcommand)]
+        config: Config,
+    },
 }
 
 #[derive(Subcommand, Debug)]
 pub enum Accounts {
     /// list application accounts
     List,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Config {
+    /// view the config that will be produced and used
+    /// by operations that depend on its assembled state.
+    View {
+        #[arg(short, long, default_value = "build")]
+        r#for: For,
+    },
+    /// validate the existing config in an assembled state.
+    Validate {
+        #[arg(short, long, default_value = "build")]
+        r#for: For,
+    },
+}
+
+#[derive(Clone, Debug, PartialOrd, PartialEq)]
+pub enum For {
+    Build,
+    Deploy,
+}
+
+impl clap::ValueEnum for For {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[Self::Build, Self::Deploy]
+    }
+
+    fn to_possible_value(&self) -> Option<PossibleValue> {
+        match self {
+            Self::Build => Some(PossibleValue::new("build")),
+            Self::Deploy => Some(PossibleValue::new("deploy")),
+        }
+    }
 }
 
 impl App {
@@ -258,6 +298,30 @@ impl App {
                     }
 
                     println!();
+                }
+            }
+            Self::Config { config } => {
+                let app_config = OrdinaryConfig::get(project, true)?;
+
+                match config {
+                    Config::View { r#for } => match r#for {
+                        For::Build => {
+                            println!("{}", serde_json::to_string_pretty(&app_config)?);
+                        }
+                        For::Deploy => {
+                            println!("{}", serde_json::to_string_pretty(&app_config.for_send()?)?);
+                        }
+                    },
+                    Config::Validate { r#for } => match r#for {
+                        For::Build => {
+                            app_config.validate()?;
+                            println!("valid");
+                        }
+                        For::Deploy => {
+                            app_config.for_send()?.validate()?;
+                            println!("valid");
+                        }
+                    },
                 }
             }
         }

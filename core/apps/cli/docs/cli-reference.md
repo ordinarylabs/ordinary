@@ -72,6 +72,9 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app accounts`↴](#ordinary-app-accounts)
 * [`ordinary app accounts list`↴](#ordinary-app-accounts-list)
 * [`ordinary app routes`↴](#ordinary-app-routes)
+* [`ordinary app config`↴](#ordinary-app-config)
+* [`ordinary app config view`↴](#ordinary-app-config-view)
+* [`ordinary app config validate`↴](#ordinary-app-config-validate)
 * [`ordinary secrets`↴](#ordinary-secrets)
 * [`ordinary secrets store`↴](#ordinary-secrets-store)
 * [`ordinary root`↴](#ordinary-root)
@@ -936,6 +939,7 @@ manage applications running on `ordinaryd`
 * `logs` — query application logs
 * `accounts` — manage application accounts
 * `routes` — list all HTTP routes
+* `config` — view and validate the app config
 
 
 
@@ -1177,6 +1181,53 @@ list application accounts
 list all HTTP routes
 
 **Usage:** `ordinary app routes`
+
+
+
+## `ordinary app config`
+
+view and validate the app config
+
+**Usage:** `ordinary app config <COMMAND>`
+
+###### **Subcommands:**
+
+* `view` — view the config that will be produced and used by operations that depend on its assembled state
+* `validate` — validate the existing config in an assembled state
+
+
+
+## `ordinary app config view`
+
+view the config that will be produced and used by operations that depend on its assembled state
+
+**Usage:** `ordinary app config view [OPTIONS]`
+
+###### **Options:**
+
+* `-f`, `--for <FOR>`
+
+  Default value: `build`
+
+  Possible values: `build`, `deploy`
+
+
+
+
+## `ordinary app config validate`
+
+validate the existing config in an assembled state
+
+**Usage:** `ordinary app config validate [OPTIONS]`
+
+###### **Options:**
+
+* `-f`, `--for <FOR>`
+
+  Default value: `build`
+
+  Possible values: `build`, `deploy`
+
 
 
 
