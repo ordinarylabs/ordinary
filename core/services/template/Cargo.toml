@@ -30,7 +30,8 @@ build = [
     "dep:ordinary-build-utils",
     "dep:fs-err",
     "dep:blake3",
-    "dep:base64"
+    "dep:base64",
+    "dep:bytesize",
 ]
 
 studio = []
@@ -67,6 +68,7 @@ ordinary-build-utils = { workspace = true, optional = true }
 fs-err = { workspace = true, optional = true }
 blake3 = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
+bytesize = { workspace = true, optional = true }
 
 [dev-dependencies]
 ordinary-test-utils.workspace = true

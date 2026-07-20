@@ -16,6 +16,7 @@ use ordinary_config::{
     AuthConfig, BindgenLang, ContentDefinition, ErrorConfig, Global, ModelConfig, OrdinaryConfig,
     TemplateConfig,
 };
+use std::fmt::{Display, Formatter};
 use std::path::Path;
 
 fn hash_to_b64(hash: &blake3::Hash) -> Vec<u8> {
@@ -71,11 +72,20 @@ fn should_build(
     Ok(should_build)
 }
 
+pub struct PercentageDisplay(pub f64);
+
+impl Display for PercentageDisplay {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:.2}%", self.0)
+    }
+}
+
 #[allow(
     clippy::missing_panics_doc,
     clippy::too_many_arguments,
     clippy::similar_names,
-    clippy::too_many_lines
+    clippy::too_many_lines,
+    clippy::cast_precision_loss
 )]
 pub fn build(
     template_config: &TemplateConfig,
@@ -203,6 +213,8 @@ pub fn build(
             }
         }
 
+        let pre_minified_len = template_string.len();
+
         if template_config.minify == Some(true) {
             template_string = html::minify(&template_string)?;
         }
@@ -216,11 +228,36 @@ pub fn build(
             template_string.as_bytes(),
         )?;
 
-        save_inline_hashes(template_string, &ordinary_dir, template_name);
+        let csp_hashes = save_inline_hashes(template_string.clone(), &ordinary_dir, template_name);
 
         if let Some(script) = &template_config.build {
             OrdinaryConfig::exec_script(&build_dir, &None, "compile", "build", script)?;
         }
+
+        let component_bytes = if let Some(bin_path) = &template_config.bin {
+            fs_err::read(build_dir.join(bin_path))?
+        } else {
+            vec![]
+        };
+
+        let csp_str = csp_hashes.to_string();
+
+        tracing::info!(
+                    size.bin = %bytesize::ByteSize(component_bytes.len() as u64)
+                        .display()
+                        .si(),
+                    size.source = %bytesize::ByteSize(pre_minified_len as u64)
+                        .display()
+                        .si(),
+                    size.minified = template_config.minify.is_some().then_some(display(bytesize::ByteSize(template_string.len() as u64)
+                        .display()
+                        .si())),
+                    size.reduction = template_config.minify.is_some().then_some(display(PercentageDisplay(((pre_minified_len as f64 - template_string.len() as f64)
+                        / pre_minified_len as f64)
+                        * 100.0))),
+                    csp = (!csp_str.is_empty()).then_some(display(csp_str)),
+                    "template"
+                );
 
         Ok(())
     })
