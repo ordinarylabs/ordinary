@@ -8,26 +8,18 @@ use anyhow::bail;
 use hashbrown::HashMap;
 use smallvec::SmallVec;
 
-type CacheKeyRouteSegmentsQsParams = (
-    String,
-    Option<SmallVec<[String; 9]>>,
-    Option<HashMap<String, String>>,
-);
+type CacheKeyRouteSegmentsQsParams = (String, Option<HashMap<String, String>>);
 
 pub fn get_cache_key(
     template: &OrdinaryTemplate,
     host: &str,
-    path: &str,
+    segments: &SmallVec<[&str; 9]>,
     params: Option<&str>,
 ) -> anyhow::Result<CacheKeyRouteSegmentsQsParams> {
     let mut cache_key = host.to_string();
-    let mut route_segments = None;
     let mut qs_params = None;
 
     if let Some(queries) = &template.queries {
-        let segments: SmallVec<[&str; 9]> = path.split('/').collect();
-        route_segments = Some(segments.clone());
-
         let params =
             params.and_then(|p| serde_urlencoded::from_str::<HashMap<String, String>>(p).ok());
         qs_params.clone_from(&params);
@@ -55,7 +47,7 @@ pub fn get_cache_key(
                     }
                 }
                 QueryKind::Segment(pos, is_wildcard) => {
-                    if pos <= &segments.len() {
+                    if pos < &segments.len() {
                         let val = if *is_wildcard {
                             let mut out = String::new();
 
@@ -103,13 +95,5 @@ pub fn get_cache_key(
         }
     }
 
-    Ok((
-        cache_key,
-        route_segments.map(|v| {
-            v.iter()
-                .map(ToString::to_string)
-                .collect::<SmallVec<[String; 9]>>()
-        }),
-        qs_params,
-    ))
+    Ok((cache_key, qs_params))
 }

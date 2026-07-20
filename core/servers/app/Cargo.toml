@@ -58,6 +58,7 @@ getrandom.workspace = true
 blake2.workspace = true
 regex.workspace = true
 url.workspace = true
+smallvec.workspace = true
 
 parking_lot.workspace = true
 async-recursion.workspace = true

@@ -24,6 +24,7 @@ use ordinary_utils::compression::get_compressed;
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash};
 use ordinary_utils::tcp::Sni;
 use ordinary_utils::{GMT_FORMAT, get_host_fwd};
+use smallvec::SmallVec;
 use std::sync::Arc;
 use time::{Duration, UtcDateTime};
 use tracing::{Instrument, Span};
@@ -129,7 +130,7 @@ pub async fn get(
                 let mut header_map = HeaderMap::with_capacity(11);
 
                 let mut cache_key = String::new();
-                let mut route_segments = None;
+                let route_segments: SmallVec<[&str; 9]> = path.split('/').collect();
                 let mut qs_params = None;
 
                 insert_base_headers(template, &mut header_map);
@@ -139,8 +140,8 @@ pub async fn get(
                 if let Some(cache) = &template.config.cache
                     && let Some(stored_cache_config) = &cache.stored
                 {
-                    let (ck, rs, qsp) =
-                        match get_cache_key(template, &host, path, params.as_deref()) {
+                    let (ck, qsp) =
+                        match get_cache_key(template, &host, &route_segments, params.as_deref()) {
                             Ok(val) => val,
                             Err(err) => {
                                 tracing::error!(%err);
@@ -149,7 +150,6 @@ pub async fn get(
                         };
 
                     cache_key = ck;
-                    route_segments = rs;
                     qs_params = qsp;
 
                     set_compression_opts(
@@ -239,7 +239,7 @@ pub async fn get(
                         .render(
                             host.as_str(),
                             path,
-                            route_segments,
+                            Some(&route_segments),
                             params.as_ref(),
                             qs_params,
                             None,

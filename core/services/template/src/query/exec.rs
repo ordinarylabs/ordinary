@@ -34,7 +34,7 @@ pub fn v1(
                     bail!("param queries are not supported for v1 templates");
                 }
                 QueryKind::Segment(pos, is_wildcard) => {
-                    if pos <= &segments.len() {
+                    if pos < &segments.len() {
                         let val = if *is_wildcard {
                             let mut out = String::new();
 
@@ -190,7 +190,7 @@ pub fn v1(
 #[allow(clippy::too_many_lines)]
 pub fn v2(
     template: &OrdinaryTemplate,
-    segments: Option<&SmallVec<[String; 9]>>,
+    segments: Option<&SmallVec<[&str; 9]>>,
     params: Option<&HashMap<String, String>>,
     claims: Option<&VectorReader<&[u8]>>,
     vec_content_builder: &mut VectorBuilder,
@@ -225,7 +225,7 @@ pub fn v2(
                 }
                 QueryKind::Segment(pos, is_wildcard) => {
                     if let Some(segments) = segments
-                        && pos <= &segments.len()
+                        && pos < &segments.len()
                     {
                         let val = if *is_wildcard {
                             let mut out = String::new();
@@ -240,7 +240,7 @@ pub fn v2(
 
                             out
                         } else {
-                            segments[*pos].clone()
+                            segments[*pos].to_owned()
                         };
 
                         match kind {

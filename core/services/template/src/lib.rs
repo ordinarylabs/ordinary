@@ -387,7 +387,7 @@ impl OrdinaryTemplate {
         &self,
         host: &str,
         path: &str,
-        route_segments: Option<SmallVec<[String; 9]>>,
+        route_segments: Option<&SmallVec<[&str; 9]>>,
         params: Option<&String>,
         qs_params: Option<HashMap<String, String>>,
         // message and code
@@ -446,7 +446,7 @@ impl OrdinaryTemplate {
         &self,
         host: &str,
         path: &str,
-        route_segments: Option<SmallVec<[String; 9]>>,
+        route_segments: Option<&SmallVec<[&str; 9]>>,
         _params: Option<&String>,
         qs_params: Option<HashMap<String, String>>,
         // message and code
@@ -532,7 +532,7 @@ impl OrdinaryTemplate {
 
                 let (has_content, has_models) = exec::v2(
                     self,
-                    route_segments.as_ref(),
+                    route_segments,
                     qs_params.as_ref(),
                     claims,
                     &mut vec_content_builder,
