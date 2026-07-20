@@ -22,8 +22,16 @@ categories = ["wasm", "web-programming", "template-engine"]
 default = ["modify", "build"]
 docs = ["ordinary-config/docs"]
 
-modify = []
-build = ["dep:askama", "dep:heck", "dep:ordinary-build-utils", "dep:fs-err", "dep:blake3", "dep:base64"]
+modify = ["build"]
+build = [
+    "modify",
+    "dep:askama",
+    "dep:heck",
+    "dep:ordinary-build-utils",
+    "dep:fs-err",
+    "dep:blake3",
+    "dep:base64"
+]
 
 studio = []
 
@@ -45,7 +53,6 @@ flexbuffers.workspace = true
 uuid.workspace = true
 tracing.workspace = true
 tokio.workspace = true
-rand.workspace = true
 http.workspace = true
 simd-json.workspace = true
 serde_json.workspace = true

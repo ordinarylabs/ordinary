@@ -298,30 +298,39 @@ pub async fn get(
                                     cache_key.put_u8(comp.as_u8());
                                 }
 
-                                async {
-                                    if let Err(err) = state
-                                        .storage
-                                        .cache
-                                        .write(
-                                            stored_cache_config,
-                                            CacheKind::Template,
-                                            template.idx,
-                                            cache_key.into(),
-                                            builder.view(),
-                                            // todo: pass in `Model` dependency UUIDs
-                                            if template.config.content.is_some() {
-                                                vec![CacheDependency::Content]
-                                            } else {
-                                                vec![]
-                                            },
-                                        )
-                                        .await
-                                    {
-                                        tracing::error!(%err, "failed to write to cache");
+                                let state_clone = state.clone();
+                                let stored_cache_config_clone = stored_cache_config.clone();
+                                let template_idx = template.idx;
+
+                                // todo: pass in `Model` dependency UUIDs
+                                let dep_arr = if template.config.content.is_some() {
+                                    vec![CacheDependency::Content]
+                                } else {
+                                    vec![]
+                                };
+
+                                // todo: this should be handled internal to CacheStore
+                                tokio::spawn(async move {
+                                    async {
+                                        if let Err(err) = state_clone
+                                            .storage
+                                            .cache
+                                            .write(
+                                                &stored_cache_config_clone,
+                                                CacheKind::Template,
+                                                template_idx,
+                                                cache_key.into(),
+                                                builder.view(),
+                                                dep_arr,
+                                            )
+                                            .await
+                                        {
+                                            tracing::error!(%err, "failed to write to cache");
+                                        }
                                     }
-                                }
-                                .instrument(cache_span)
-                                .await;
+                                    .instrument(cache_span)
+                                    .await;
+                                });
                             }
 
                             Ok(process_response(

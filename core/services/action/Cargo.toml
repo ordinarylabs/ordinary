@@ -18,11 +18,9 @@ readme = "README.md"
 categories = ["wasm", "web-programming"]
 
 [features]
-default = ["build", "router", "runtime"]
+default = ["build"]
 
 build = []
-router = []
-runtime = []
 
 [dependencies]
 ordinary-integration.workspace = true
