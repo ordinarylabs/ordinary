@@ -207,6 +207,8 @@ pub enum BindgenLang {
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub enum ManagedTemplate {
+    /// Compiles a Rust crate as a `WASIp2` component, containing an
+    /// [Askama](https://askama.rs/en/stable/) template.
     #[default]
     #[serde(rename = "v2-rust-askama")]
     V2RustAskama,
@@ -243,20 +245,10 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub ffi: Option<TemplateFfi>,
-
     /// Refers to the template config in another location
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default, rename = "ref")]
     pub r#ref: Option<String>,
-
-    /// Language + Engine for basic templating
-    ///
-    /// If unset, template is in "ejected" state and
-    /// self-managed by user.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub managed: Option<ManagedTemplate>,
-
     /// Unique index for template.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -265,6 +257,13 @@ pub struct TemplateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub name: Option<String>,
+    /// Language + Engine for basic templating
+    ///
+    /// If unset, template is in "ejected" state and
+    /// self-managed by user.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub managed: Option<ManagedTemplate>,
     /// Used as the `content-type` header for HTTP responses.
     /// Validated against file extension (if `path` is present).
     // todo: switch this to an enum of mime types

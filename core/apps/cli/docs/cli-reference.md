@@ -354,9 +354,9 @@ add a new template to the Ordinary project
   Default value: `false`
 * `-m`, `--managed <MANAGED>` — [lang]-[engine] slug for template initialization
 
-  Default value: `rust-askama`
+  Default value: `v2-rust-askama`
 
-  Possible values: `rust-askama`
+  Possible values: `v2-rust-askama`
 
 * `-e`, `--eject` — whether you'd like to immediately eject the managed template into self-managed mode
 

@@ -2757,15 +2757,6 @@ Foreign function interface config
 
 Refers to the template config in another location
 
-### `managed`
-
-> (any of) [ManagedTemplate](#managedtemplate) | null
-
-Language + Engine for basic templating
-
-If unset, template is in "ejected" state and
-self-managed by user.
-
 ### `idx`
 
 
@@ -2781,6 +2772,15 @@ Unique index for template.
 > string | null
 
 Template's name.
+
+### `managed`
+
+> (any of) [ManagedTemplate](#managedtemplate) | null
+
+Language + Engine for basic templating
+
+If unset, template is in "ejected" state and
+self-managed by user.
 
 ### `mime`
 
@@ -3002,11 +3002,12 @@ Input serialization format. Output is always an array of bytes.
 
 ## `ManagedTemplate`
 
+> (one of)
 
+Compiles a Rust crate as a `WASIp2` component, containing an
+[Askama](https://askama.rs/en/stable/) template.
 
-> string
-
-> (enum) rust-askama
+> v2-rust-askama (string)
 
 ## `BindgenLang`
 
