@@ -393,6 +393,13 @@ impl CacheStore {
             return Ok(());
         }
 
+        if let Some(max_count) = config.max_count
+            && 1 + lock.1 > max_count
+        {
+            tracing::warn!("item causes 'max_count' to be exceeded");
+            return Ok(());
+        }
+
         lock.0 += size;
         lock.1 += 1;
 
