@@ -66,17 +66,6 @@ impl QueryFmt {
     }
 }
 
-// todo: make configurable
-// #[derive(Clone, Default)]
-// struct MakeRequestUuidV7;
-//
-// impl MakeRequestId for MakeRequestUuidV7 {
-//     fn make_request_id<B>(&mut self, _: &Request<B>) -> Option<RequestId> {
-//         let uuid = Uuid::now_v7().to_string();
-//         uuid.parse().ok().map(RequestId::new)
-//     }
-// }
-
 #[derive(Clone)]
 pub enum ServiceKind {
     App,
