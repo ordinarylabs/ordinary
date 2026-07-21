@@ -1030,9 +1030,10 @@ pub struct ContentUpdateConfig {
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub enum UuidVersion {
     V4,
+    #[default]
     V7,
 }
 

@@ -31,7 +31,7 @@ use tower_http::classify::ServerErrorsFailureClass;
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::request_id::{
-    MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer,
+    MakeRequestUuid, PropagateRequestIdLayer, RequestId, SetRequestIdLayer,
 };
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
@@ -66,15 +66,16 @@ impl QueryFmt {
     }
 }
 
-#[derive(Clone, Default)]
-struct MakeRequestUuidV7;
-
-impl MakeRequestId for MakeRequestUuidV7 {
-    fn make_request_id<B>(&mut self, _: &Request<B>) -> Option<RequestId> {
-        let uuid = Uuid::now_v7().to_string();
-        uuid.parse().ok().map(RequestId::new)
-    }
-}
+// todo: make configurable
+// #[derive(Clone, Default)]
+// struct MakeRequestUuidV7;
+//
+// impl MakeRequestId for MakeRequestUuidV7 {
+//     fn make_request_id<B>(&mut self, _: &Request<B>) -> Option<RequestId> {
+//         let uuid = Uuid::now_v7().to_string();
+//         uuid.parse().ok().map(RequestId::new)
+//     }
+// }
 
 #[derive(Clone)]
 pub enum ServiceKind {
@@ -112,7 +113,7 @@ where
         )
         .layer(
             ServiceBuilder::new()
-                .layer(SetRequestIdLayer::new(X_REQUEST_ID, MakeRequestUuidV7))
+                .layer(SetRequestIdLayer::new(X_REQUEST_ID, MakeRequestUuid))
                 .layer(
                     TraceLayer::new_for_http()
                         .make_span_with(move |req: &axum::http::Request<_>| {
