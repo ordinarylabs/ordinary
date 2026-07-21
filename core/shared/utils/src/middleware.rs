@@ -30,7 +30,7 @@ use tower_http::classify::ServerErrorsFailureClass;
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
 use tower_http::request_id::{
-    MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer,
+    MakeRequestUuid, PropagateRequestIdLayer, RequestId, SetRequestIdLayer,
 };
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
@@ -52,7 +52,6 @@ impl QueryFmt {
     pub fn trace_display(&self) -> valuable::Value<'_> {
         match self {
             Self::String(s) => tracing::field::valuable(s),
-            #[cfg(tracing_unstable)]
             Self::Value(json) => tracing::field::valuable(json),
         }
     }
@@ -62,16 +61,6 @@ impl QueryFmt {
         match self {
             Self::String(s) => tracing::field::debug(s),
         }
-    }
-}
-
-#[derive(Clone, Default)]
-struct MakeRequestUuidV7;
-
-impl MakeRequestId for MakeRequestUuidV7 {
-    fn make_request_id<B>(&mut self, _: &Request<B>) -> Option<RequestId> {
-        let uuid = Uuid::now_v7().to_string();
-        uuid.parse().ok().map(RequestId::new)
     }
 }
 
@@ -111,7 +100,7 @@ where
         )
         .layer(
             ServiceBuilder::new()
-                .layer(SetRequestIdLayer::new(X_REQUEST_ID, MakeRequestUuidV7))
+                .layer(SetRequestIdLayer::new(X_REQUEST_ID, MakeRequestUuid))
                 .layer(
                     TraceLayer::new_for_http()
                         .make_span_with(move |req: &axum::http::Request<_>| {
