@@ -13,8 +13,7 @@ use hashbrown::HashMap;
 use ordinary_build_utils::csp::save_inline_hashes;
 use ordinary_build_utils::html;
 use ordinary_config::{
-    AuthConfig, BindgenLang, ContentDefinition, ErrorConfig, Global, ModelConfig, OrdinaryConfig,
-    TemplateConfig,
+    AuthConfig, BindgenLang, ContentDefinition, ErrorConfig, Global, ModelConfig, TemplateConfig,
 };
 use std::fmt::{Display, Formatter};
 use std::path::Path;
@@ -175,31 +174,35 @@ pub fn build(
         if let Some(bindgen_lang) = &template_config.bindgen {
             match bindgen_lang {
                 BindgenLang::Rust => {
-                    tracing::info!("running Rust bindgen in {}", build_dir.display());
+                    let span = tracing::info_span!("bindgen", lang = %"rust");
 
-                    let bindgen_dir = template_hidden_dir.join("bindgen");
-                    create_dir_all(&bindgen_dir)?;
+                    span.in_scope(|| {
+                        let bindgen_dir = template_hidden_dir.join("bindgen");
+                        create_dir_all(&bindgen_dir)?;
 
-                    let (bindgen_rs, bindgen_wit) = bindgen(
-                        &template_config,
-                        content_map,
-                        model_map,
-                        globals,
-                        error_config,
-                        auth_config,
-                    )?;
+                        let (bindgen_rs, bindgen_wit) = bindgen(
+                            &template_config,
+                            content_map,
+                            model_map,
+                            globals,
+                            error_config,
+                            auth_config,
+                        )?;
 
-                    fs_err::write(bindgen_dir.join("bindgen.rs"), bindgen_rs.as_bytes())?;
-                    fs_err::write(
-                        bindgen_dir.join("Cargo.toml"),
-                        BINDGEN_CARGO_TOML.as_bytes(),
-                    )?;
+                        fs_err::write(bindgen_dir.join("bindgen.rs"), bindgen_rs.as_bytes())?;
+                        fs_err::write(
+                            bindgen_dir.join("Cargo.toml"),
+                            BINDGEN_CARGO_TOML.as_bytes(),
+                        )?;
 
-                    fs_err::write(
-                        template_hidden_dir.join("bindgen.wit"),
-                        bindgen_wit.as_bytes(),
-                    )?;
-                    fs_err::write(template_hidden_dir.join("host.wit"), HOST_WIT.as_bytes())?;
+                        fs_err::write(
+                            template_hidden_dir.join("bindgen.wit"),
+                            bindgen_wit.as_bytes(),
+                        )?;
+                        fs_err::write(template_hidden_dir.join("host.wit"), HOST_WIT.as_bytes())?;
+
+                        anyhow::Ok(())
+                    })?;
                 }
             }
         }
@@ -231,7 +234,13 @@ pub fn build(
         let csp_hashes = save_inline_hashes(template_string.clone(), &ordinary_dir, template_name);
 
         if let Some(script) = &template_config.build {
-            OrdinaryConfig::exec_script(&build_dir, &None, "compile", "build", script)?;
+            let span = tracing::info_span!("script");
+
+            span.in_scope(|| {
+                ordinary_config::exec_script(&build_dir, &None, script)?;
+
+                anyhow::Ok(())
+            })?;
         }
 
         let component_bytes = if let Some(bin_path) = &template_config.bin {
@@ -243,21 +252,21 @@ pub fn build(
         let csp_str = csp_hashes.to_string();
 
         tracing::info!(
-                    size.bin = %bytesize::ByteSize(component_bytes.len() as u64)
-                        .display()
-                        .si(),
-                    size.source = %bytesize::ByteSize(pre_minified_len as u64)
-                        .display()
-                        .si(),
-                    size.minified = template_config.minify.is_some().then_some(display(bytesize::ByteSize(template_string.len() as u64)
-                        .display()
-                        .si())),
-                    size.reduction = template_config.minify.is_some().then_some(display(PercentageDisplay(((pre_minified_len as f64 - template_string.len() as f64)
-                        / pre_minified_len as f64)
-                        * 100.0))),
-                    csp = (!csp_str.is_empty()).then_some(display(csp_str)),
-                    "template"
-                );
+            size.bin = %bytesize::ByteSize(component_bytes.len() as u64)
+                .display()
+                .si(),
+            size.source = %bytesize::ByteSize(pre_minified_len as u64)
+                .display()
+                .si(),
+            size.minified = template_config.minify.is_some().then_some(display(bytesize::ByteSize(template_string.len() as u64)
+                .display()
+                .si())),
+            size.reduction = template_config.minify.is_some().then_some(display(PercentageDisplay(((pre_minified_len as f64 - template_string.len() as f64)
+                / pre_minified_len as f64)
+                * 100.0))),
+            csp = (!csp_str.is_empty()).then_some(display(csp_str)),
+            "compiled"
+        );
 
         Ok(())
     })

@@ -2373,42 +2373,7 @@ impl OrdinaryConfig {
         let span = tracing::info_span!("lifecycle", %when, %name);
 
         span.in_scope(|| {
-            let curr_dir = env::current_dir()?;
-            env::set_current_dir(proj_path)?;
-
-            for script in scripts {
-                let mut script_iter = script.iter();
-
-                if let Some(command) = script_iter.nth(0) {
-                    let mut command_str = command.clone();
-                    let mut command = Command::new(command);
-
-                    for arg in script_iter {
-                        write!(command_str, " {arg}")?;
-                        command.arg(arg);
-                    }
-
-                    tracing::info!(cmd = %command_str, "exec");
-
-                    let output = match &argument {
-                        Some(arg) => command.arg(arg).output()?,
-                        None => command.output()?,
-                    };
-
-                    if output.status.success() {
-                        tracing::info!("success");
-                    } else {
-                        let stderr = str::from_utf8(&output.stderr)?;
-                        let stdout = str::from_utf8(&output.stdout)?;
-
-                        tracing::error!(%stderr, %stdout, "failed");
-                        bail!(stderr.to_string());
-                    }
-                }
-            }
-
-            env::set_current_dir(curr_dir)?;
-
+            exec_script(proj_path, argument, scripts)?;
             anyhow::Ok(())
         })
     }
@@ -2436,4 +2401,46 @@ impl OrdinaryConfig {
 
         Ok(())
     }
+}
+
+pub fn exec_script(
+    proj_path: &Path,
+    argument: &Option<String>,
+    scripts: &Vec<Vec<String>>,
+) -> anyhow::Result<()> {
+    let curr_dir = env::current_dir()?;
+    env::set_current_dir(proj_path)?;
+
+    for script in scripts {
+        let mut script_iter = script.iter();
+
+        if let Some(command) = script_iter.next() {
+            let mut command_str = command.clone();
+            let mut command = Command::new(command);
+
+            for arg in script_iter {
+                write!(command_str, " {arg}")?;
+                command.arg(arg);
+            }
+
+            tracing::info!(cmd = %command_str, "exec");
+
+            let output = match &argument {
+                Some(arg) => command.arg(arg).output()?,
+                None => command.output()?,
+            };
+
+            if !output.status.success() {
+                let stderr = str::from_utf8(&output.stderr)?;
+                let stdout = str::from_utf8(&output.stdout)?;
+
+                tracing::error!(%stderr, %stdout, "failed");
+                bail!(stderr.to_string());
+            }
+        }
+    }
+
+    env::set_current_dir(curr_dir)?;
+
+    Ok(())
 }
