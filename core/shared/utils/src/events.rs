@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#[cfg(tracing_unstable)]
 use crate::json::JsonValuable;
 use async_compression::tokio::write::ZlibDecoder;
 use axum::Router;
@@ -11,6 +12,7 @@ use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tokio::io::AsyncWriteExt;
+#[cfg(tracing_unstable)]
 use valuable::{Mappable, Valuable, Value, Visit};
 
 #[derive(Serialize, Deserialize, Debug)]

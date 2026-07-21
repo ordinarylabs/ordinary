@@ -44,6 +44,7 @@ use tokio_rustls::{
     rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
 use tracing::field::DisplayValue;
+#[cfg(tracing_unstable)]
 use valuable::{Mappable, Valuable, Value, Visit};
 
 pub const X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
@@ -156,7 +157,12 @@ impl Debug for HeadersDebug<'_> {
 
                 if k == AUTHORIZATION || k == PROXY_AUTHORIZATION || k == COOKIE || k == SET_COOKIE
                 {
-                    f.write_str("redacted")?;
+                    if let Some(hasher) = &*self.1 {
+                        f.write_str(hasher.hash(v).as_str())?;
+                    } else {
+                        f.write_str("redacted")?;
+                    }
+
                     f.write_char('"')?;
                 } else {
                     f.write_str(v)?;

@@ -12,7 +12,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/docs"]
+include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/docs", "build.rs"]
 description = "Ordinary CLI"
 license = "AGPL-3.0-only"
 readme = "README.md"
@@ -39,7 +39,7 @@ ordinary-build.workspace = true
 ordinary-build-utils.workspace = true
 ordinary-api = { path = "../../servers/api", default-features = false, features = [
     "client",
-], version = "0.10.0" }
+], version = "0.10.2" }
 ordinary-config = { workspace = true, features = ["cli"] }
 ordinary-template = { workspace = true, features = ["modify"] }
 
@@ -74,7 +74,8 @@ workspace = true
 
 [package.metadata.docs.rs]
 all-features = true
-rustdoc-args = ["--cfg", "docsrs"]
+rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]
+rustc-args = ["--cfg", "tracing_unstable"]
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.zip"

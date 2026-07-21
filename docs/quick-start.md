@@ -22,19 +22,17 @@ TypeScript/JavaScript files.
 git clone https://codeberg.org/ordinarylabs/Ordinary.git
 
 ## install
-cargo install --path Ordinary/core/apps/cli/ --debug 
-## `--debug` is optional but will make installation much faster
-## and won't meaningfully impact local development performance
+cargo install --path Ordinary/core/apps/cli/
 ```
 
 ### crates.io
 
 ```sh
-## ordinary CLI
-cargo install ordinary@0.10.0
+## install with RUSTFLAGS="--cfg tracing_unstable" to get nested JSON in logs
+cargo install ordinary@0.10.2
 
 ## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
-cargo binstall ordinary@0.10.0
+cargo binstall ordinary@0.10.2
 ```
 
 ### Homebrew

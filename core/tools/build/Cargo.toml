@@ -23,19 +23,18 @@ ordinary-config.workspace = true
 ordinary-template = { workspace = true, features = ["build"] }
 ordinary-build-utils = { workspace = true }
 
-simd-json.workspace = true
 heck.workspace = true
 tracing.workspace = true
 parking_lot.workspace = true
 bytesize.workspace = true
 
-swc_html_parser.workspace = true
-swc_common.workspace = true
-hashbrown.workspace = true
-
-wasm-bindgen-cli.workspace = true
 anyhow.workspace = true
 fs-err = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]
+rustc-args = ["--cfg", "tracing_unstable"]
 
 [lints]
 workspace = true

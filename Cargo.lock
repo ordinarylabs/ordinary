@@ -534,7 +534,7 @@ checksum = "ae36dc4177970ef04fde5178d3e2429882def40e57a451f919c098f72baa6cec"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.0",
+ "syn 3.0.2",
 ]
 
 [[package]]
@@ -1028,9 +1028,9 @@ dependencies = [
 
 [[package]]
 name = "bytemuck"
-version = "1.25.1"
+version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6aedf8ae72766347502cf3cb4f41cf5e9cc37d28bee90f1fdaaae15f9cf9424"
+checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
 
 [[package]]
 name = "byteorder"
@@ -1313,9 +1313,9 @@ dependencies = [
 
 [[package]]
 name = "clap"
-version = "4.6.2"
+version = "4.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd059f9da4f5c36b3787f65d38ccaab1cc315f07b01f89abc8359ee6a8205011"
+checksum = "0fb99565819980999fb7b4a1796046a5c949e6d4ff132cf5fadf5a641e20d776"
 dependencies = [
  "clap_builder",
  "clap_derive",
@@ -1366,9 +1366,9 @@ dependencies = [
 
 [[package]]
 name = "clap_derive"
-version = "4.6.1"
+version = "4.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2ce8604710f6733aa641a2b3731eaa1e8b3d9973d5e3565da11800813f997a9"
+checksum = "32f2392eae7f16557a3d727ef3a12e57b2b2ca6f98566a5f4fb41ffe305df077"
 dependencies = [
  "heck 0.5.0",
  "proc-macro2",
@@ -3309,9 +3309,9 @@ dependencies = [
 
 [[package]]
 name = "glob"
-version = "0.3.3"
+version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0cc23270f6e1808e30a928bdc84dea0b9b4136a8bc82338574f23baf47bbd280"
+checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "globset"
@@ -4123,9 +4123,9 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "0.2.33"
+version = "0.2.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc43d6fb25860892c78ef7ce2ffed572087a6853ecb60f587f499329717ed7da"
+checksum = "e184d09547b80eb7e20d141ba2fb1fbac843ca53f4cf1b31210adc4c1adc6e16"
 dependencies = [
  "defmt",
  "jiff-core",
@@ -4147,9 +4147,9 @@ dependencies = [
 
 [[package]]
 name = "jiff-static"
-version = "0.2.33"
+version = "0.2.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96fb828bff41eeb269a9665f950cb359e8018f7288b8f34db24937ff54ed8fc5"
+checksum = "323da076b7a6faf914dc677cb05a4b907742ff7375c8322c9e7f5061e5e0e9de"
 dependencies = [
  "jiff-core",
  "proc-macro2",
@@ -4426,9 +4426,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.186"
+version = "0.2.188"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
+checksum = "22053b6a34f84abc97f9129e61334f40174659a1b9bd18c970b83db6a9a6348b"
 
 [[package]]
 name = "libdbus-sys"
@@ -5303,7 +5303,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5341,7 +5341,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-action"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5367,7 +5367,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-api"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "askama",
@@ -5426,7 +5426,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-app"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -5481,11 +5481,11 @@ dependencies = [
 
 [[package]]
 name = "ordinary-assets"
-version = "0.10.0"
+version = "0.10.2"
 
 [[package]]
 name = "ordinary-auth"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "argon2",
@@ -5512,28 +5512,23 @@ dependencies = [
 
 [[package]]
 name = "ordinary-build"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "bytesize",
  "fs-err",
- "hashbrown 0.17.1",
  "heck 0.5.0",
  "ordinary-build-utils",
  "ordinary-config",
  "ordinary-template",
  "ordinary-types",
  "parking_lot",
- "simd-json",
- "swc_common",
- "swc_html_parser",
  "tracing",
- "wasm-bindgen-cli",
 ]
 
 [[package]]
 name = "ordinary-build-utils"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5553,7 +5548,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-builtins"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "askama",
  "ordinary-build-utils",
@@ -5562,7 +5557,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-config"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -5583,7 +5578,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-doctor"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -5592,7 +5587,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-integration"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5613,11 +5608,11 @@ dependencies = [
 
 [[package]]
 name = "ordinary-middleware"
-version = "0.10.0"
+version = "0.10.2"
 
 [[package]]
 name = "ordinary-modify"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "fs-err",
@@ -5632,7 +5627,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-monitor"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "async-compression",
@@ -5663,7 +5658,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-obfuscation"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "rgp",
  "wasm-bindgen",
@@ -5671,11 +5666,11 @@ dependencies = [
 
 [[package]]
 name = "ordinary-proxy"
-version = "0.10.0"
+version = "0.10.2"
 
 [[package]]
 name = "ordinary-storage"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -5702,7 +5697,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-studio"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "base64 0.22.1",
  "dotenv",
@@ -5729,13 +5724,14 @@ dependencies = [
 
 [[package]]
 name = "ordinary-template"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "askama",
  "base64 0.22.1",
  "blake3",
  "bytes",
+ "bytesize",
  "fexbluffers",
  "fs-err",
  "hashbrown 0.17.1",
@@ -5764,14 +5760,14 @@ dependencies = [
 
 [[package]]
 name = "ordinary-test-utils"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "tracing-subscriber",
 ]
 
 [[package]]
 name = "ordinary-types"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5788,7 +5784,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-utils"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "ahash 0.8.12",
  "anyhow",
@@ -5830,7 +5826,7 @@ dependencies = [
 
 [[package]]
 name = "ordinaryd"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "anyhow",
  "bytesize",
@@ -6757,14 +6753,14 @@ checksum = "2c9283685feec7d69af75fb0e858d5e7378f33fe4fc699383b2916ab9273e03c"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.0",
+ "syn 3.0.2",
 ]
 
 [[package]]
 name = "regalloc2"
-version = "0.15.1"
+version = "0.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de2c52737737f8609e94f975dee22854a2d5c125772d4b1cf292120f4d45c186"
+checksum = "757712e8e61590d6d4f5d563483755538b5aa13467837a3b41cd9832509a7f85"
 dependencies = [
  "allocator-api2",
  "bumpalo",
@@ -7482,7 +7478,7 @@ checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.0",
+ "syn 3.0.2",
 ]
 
 [[package]]
@@ -7542,7 +7538,7 @@ checksum = "8d3b1629de253c70a0508c3899572da79ca359fdab27c7920ff00406df418906"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.0",
+ "syn 3.0.2",
 ]
 
 [[package]]
@@ -9176,9 +9172,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.0"
+version = "3.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2fac314a64dc9a36e61a9eb4261a5e9bbfbc922b27e518af97bc32b926cf967"
+checksum = "a207d6d6a2b7fc470b80443726053f18a2481b7e1eee970597051596567987a3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -9864,7 +9860,7 @@ checksum = "43cbfe0cf76104d42a574802844187e84a305e531ed54455f11fbde0f10541cd"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.0",
+ "syn 3.0.2",
 ]
 
 [[package]]
@@ -10026,13 +10022,14 @@ dependencies = [
 
 [[package]]
 name = "tokio-util"
-version = "0.7.18"
+version = "0.7.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ae9cec805b01e8fc3fd2fe289f89149a9b66dd16786abd8b19cfa7b48cb0098"
+checksum = "494815d09bf52b5548659851081238f0ca39ff638363907596da739561c62c52"
 dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "libc",
  "pin-project-lite",
  "tokio",
 ]
@@ -10437,7 +10434,7 @@ checksum = "f153acc4e99a5f2a5aefa09fb078be54e26271b2813f6041200b224c098d8328"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.0",
+ "syn 3.0.2",
 ]
 
 [[package]]
@@ -11044,12 +11041,12 @@ dependencies = [
 
 [[package]]
 name = "wasm-encoder"
-version = "0.253.0"
+version = "0.254.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59972d6cd272259de647b7c1f1912e45e289c75ffd4be04e10695507cd7e1b59"
+checksum = "09480d646178e5fdd12bb06e812d0af9a3a191dbc9cd697fdc86687beade7393"
 dependencies = [
  "leb128fmt",
- "wasmparser 0.253.0",
+ "wasmparser 0.254.0",
 ]
 
 [[package]]
@@ -11093,9 +11090,9 @@ dependencies = [
 
 [[package]]
 name = "wasmparser"
-version = "0.253.0"
+version = "0.254.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19db11f87d2486580e1e8b6f494c54df7e0566b87d0b599db843c24019667339"
+checksum = "d5769a29f799fbab136aaf65b4fe5384cd7d93fe6fc9ba0dcb6c8382a1f16e27"
 dependencies = [
  "bitflags 2.13.1",
  "indexmap 2.14.0",
@@ -11406,24 +11403,24 @@ dependencies = [
 
 [[package]]
 name = "wast"
-version = "253.0.0"
+version = "254.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3264542f8965c5d84fb1085d924bfba9a6314bb228eff13a2de14d7627664d0"
+checksum = "e7ed4dfc8f6b9fc38b231065e2cdfbf7359af5ab945990abf09658dcc63c3e32"
 dependencies = [
  "bumpalo",
  "leb128fmt",
  "memchr",
  "unicode-width 0.2.2",
- "wasm-encoder 0.253.0",
+ "wasm-encoder 0.254.0",
 ]
 
 [[package]]
 name = "wat"
-version = "1.253.0"
+version = "1.254.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4bfc5ce906144200c972ec617470aa35bd847472e170b26dde3e80541c674055"
+checksum = "7127f7f9b8f127c879991cecd35f494e4628bae1b0874c681414d8d8831e952c"
 dependencies = [
- "wast 253.0.0",
+ "wast 254.0.0",
 ]
 
 [[package]]
@@ -12322,9 +12319,9 @@ dependencies = [
 
 [[package]]
 name = "xxhash-rust"
-version = "0.8.17"
+version = "0.8.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "985eec839aaf2a1270af8f4ebcf63cf9401cfd90f0902f97c28d9f104ffbde72"
+checksum = "aee1b19627c7c60102ab80d3a9cbe18de90bfe03bfa6c3715447681f0e8c8af6"
 
 [[package]]
 name = "yasna"
@@ -12431,18 +12428,18 @@ dependencies = [
 
 [[package]]
 name = "zerocopy"
-version = "0.8.54"
+version = "0.8.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b7cbbc0a705a0fd05cc3676525980d2bf5a9bc4adac6d6475209a7887cf59d19"
+checksum = "b5a105cd7b140f6eeec8acff2ea38135d3cab283ada58540f629fe51e46696eb"
 dependencies = [
  "zerocopy-derive",
 ]
 
 [[package]]
 name = "zerocopy-derive"
-version = "0.8.54"
+version = "0.8.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2e817b7b52d0c7358d3246da9d69935ebb18116b2b102b4230dac079b4862f5"
+checksum = "0fe976fb70c78cd64cccfe3a6fc142244e8a77b70959b30faf9d0ac37ee228eb"
 dependencies = [
  "proc-macro2",
  "quote",
