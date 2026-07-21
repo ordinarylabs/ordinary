@@ -13,6 +13,7 @@ use std::env::home_dir;
 use time::UtcDateTime;
 use time::format_description::BorrowedFormatItem;
 use time::macros::format_description;
+use tracing::instrument;
 
 pub static GMT_FORMAT: &[BorrowedFormatItem<'static>] = format_description!(
     "[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT"
@@ -251,6 +252,7 @@ pub fn get_current_account(insecure: bool) -> anyhow::Result<AccountMeta> {
 
 impl Accounts {
     #[allow(clippy::too_many_lines)]
+    #[instrument(skip_all, name = "accounts")]
     pub async fn handle(
         &self,
         api_domain: Option<&str>,

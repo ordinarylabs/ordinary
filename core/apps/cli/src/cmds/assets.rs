@@ -5,6 +5,7 @@
 use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use ordinary_api::client::OrdinaryApiClient;
+use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
 pub enum Assets {
@@ -18,6 +19,7 @@ pub enum Assets {
 }
 
 impl Assets {
+    #[instrument(skip_all, name = "assets")]
     pub async fn handle(
         &self,
         api_domain: Option<&str>,

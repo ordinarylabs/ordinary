@@ -78,7 +78,7 @@ pub async fn log_files_helper(
 
     async {
         if let Some(monitor) = &*state.monitor {
-            match monitor.file(query.d.as_str(), file_name, &query.c).await {
+            match monitor.file(query.d.as_str(), file_name, query.c).await {
                 Ok(file_res) => match file_res {
                     FileResult::File(file, compressed) => {
                         let stream = ReaderStream::new(file);

@@ -31,10 +31,10 @@ cargo install --path Ordinary/core/apps/cli/ --debug
 
 ```sh
 ## ordinary CLI
-cargo install ordinary@0.9.2
+cargo install ordinary@0.10.0
 
 ## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
-cargo binstall ordinary@0.9.2
+cargo binstall ordinary@0.10.0
 ```
 
 ### Homebrew
@@ -56,7 +56,7 @@ brew install ordinary
 it [here](https://rust-lang.org/tools/install/); you will also need to install the WebAssembly tooling in order to build your templates and actions:
 
 ```sh
-ordinary doctor --fix wasm,wasm-opt,exiftool -v
+ordinary doctor --fix wasm,exiftool -v
 ```
 
 ## Create an App

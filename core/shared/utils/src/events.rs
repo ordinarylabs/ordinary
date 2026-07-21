@@ -11,6 +11,7 @@ use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tokio::io::AsyncWriteExt;
+use valuable::{Mappable, Valuable, Value, Visit};
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct ClientEvent {
@@ -44,19 +45,59 @@ pub struct ClientEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     /// fields
-    pub fld: Option<BTreeMap<String, String>>,
+    pub fld: Option<BTreeMap<String, serde_json::Value>>,
     #[serde(skip_serializing)]
     /// message
     pub msg: String,
 }
 
+#[cfg(tracing_unstable)]
+impl Mappable for ClientEvent {
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (6, Some(9))
+    }
+}
+
+#[cfg(tracing_unstable)]
+impl Valuable for ClientEvent {
+    fn as_value(&self) -> Value<'_> {
+        Value::Mappable(self)
+    }
+
+    fn visit(&self, visit: &mut dyn Visit) {
+        visit.visit_entry("ts".as_value(), self.ts.as_value());
+        visit.visit_entry("tz".as_value(), self.tz.as_value());
+
+        visit.visit_entry("v".as_value(), self.v.as_value());
+        visit.visit_entry("mid".as_value(), self.mid.as_value());
+        visit.visit_entry("cid".as_value(), self.cid.as_value());
+
+        visit.visit_entry("p".as_value(), self.p.as_value());
+        if let Some(q) = &self.q {
+            visit.visit_entry("q".as_value(), q.as_value());
+        }
+        if let Some(f) = &self.f {
+            visit.visit_entry("f".as_value(), f.as_value());
+        }
+        if let Some(flg) = &self.flg {
+            visit.visit_entry("flg".as_value(), flg.as_value());
+        }
+        if let Some(fld) = &self.fld {
+            for (fld_nm, fld_v) in fld {
+                if !fld_v.is_null() {
+                    visit.visit_entry(fld_nm.as_value(), JsonValuable(fld_v.to_owned()).as_value());
+                }
+            }
+        }
+    }
+}
+
 #[must_use]
-#[allow(clippy::ref_option)]
-pub fn setup_routes<S>(client_events: &Option<bool>) -> Option<Router<S>>
+pub fn setup_routes<S>(client_events: Option<&bool>) -> Option<Router<S>>
 where
     S: Clone + Send + Sync + 'static,
 {
-    if client_events == &Some(true) {
+    if client_events == Some(&true) {
         let router = Router::new().route(
             "/.ordinary/v1/events",
             post(|body: Bytes| async move {
@@ -89,35 +130,31 @@ where
                             let level = event.lvl.as_str();
                             let message = event.msg.as_str();
 
-                            if let Ok(value) = serde_json::to_value(&event) {
-                                let event = JsonValuable(value);
-
-                                match level {
-                                    "TRACE" => tracing::trace!(
-                                        evt = tracing::field::valuable(&event),
+                            match level {
+                                "TRACE" => tracing::trace!(
+                                    _f = tracing::field::valuable(&event),
+                                    "{message}"
+                                ),
+                                "DEBUG" => tracing::debug!(
+                                    _f = tracing::field::valuable(&event),
+                                    "{message}"
+                                ),
+                                "INFO" => {
+                                    tracing::info!(
+                                        _f = tracing::field::valuable(&event),
                                         "{message}"
-                                    ),
-                                    "DEBUG" => tracing::debug!(
-                                        evt = tracing::field::valuable(&event),
-                                        "{message}"
-                                    ),
-                                    "INFO" => {
-                                        tracing::info!(
-                                            evt = tracing::field::valuable(&event),
-                                            "{message}"
-                                        );
-                                    }
-                                    "WARN" => {
-                                        tracing::warn!(
-                                            evt = tracing::field::valuable(&event),
-                                            "{message}"
-                                        );
-                                    }
-                                    _ => tracing::error!(
-                                        evt = tracing::field::valuable(&event),
-                                        "{message}"
-                                    ),
+                                    );
                                 }
+                                "WARN" => {
+                                    tracing::warn!(
+                                        _f = tracing::field::valuable(&event),
+                                        "{message}"
+                                    );
+                                }
+                                _ => tracing::error!(
+                                    _f = tracing::field::valuable(&event),
+                                    "{message}"
+                                ),
                             }
                         }
 

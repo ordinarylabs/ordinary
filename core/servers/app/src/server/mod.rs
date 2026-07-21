@@ -39,7 +39,7 @@ use tokio::net::TcpListener;
 
 use ordinary_action::{Action, Engine, PrivilegedComponents};
 use ordinary_config::OrdinaryConfig;
-use ordinary_template::{Template, TemplateResult};
+use ordinary_template::{OrdinaryTemplate, TemplateResult};
 use ordinary_types::ContentObject;
 
 use tower::ServiceBuilder;
@@ -55,14 +55,14 @@ use getrandom::SysRng;
 use hyper::header::{CACHE_CONTROL, CONTENT_ENCODING, LAST_MODIFIED};
 use hyper::{HeaderMap, header};
 use mime::Mime;
-use ordinary_assets::{APP_V1_JS, APP_V1_JS_PX, IMG_PX, V1_WASM};
+use ordinary_builtins::{APP_V1_JS, APP_V1_JS_PX, IMG_PX, V1_WASM};
 use ordinary_utils::compression::{get_compressed, get_compressed_all};
 use ordinary_utils::middleware::{
     ServiceKind, apply_common_middleware, check_if_none_match, get_etag_hash,
-    modify_etag_for_encoding, x_via,
 };
+use ordinary_utils::tcp::Sni;
 use ordinary_utils::{
-    GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events, get_host,
+    GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events, get_host_fwd,
     reports,
 };
 use ordinary_utils::{SERVER, dns};
@@ -98,7 +98,7 @@ pub(crate) struct OrdinaryAppServerState {
 
     auth: Arc<Auth>,
     storage: Arc<Storage>,
-    templates: Vec<Template>,
+    templates: Vec<OrdinaryTemplate>,
     actions: Arc<Vec<Action>>,
     template_route_map: HashMap<String, usize>,
     action_route_map: HashMap<String, usize>,
@@ -191,15 +191,7 @@ fn get_precompressed_router(
             }
 
             (StatusCode::OK, header_map, body).into_response()
-        })
-        .route_layer(
-            ServiceBuilder::new()
-                .layer(SetResponseHeaderLayer::overriding(
-                    ETAG,
-                    modify_etag_for_encoding,
-                ))
-                .layer(axum::middleware::from_fn(x_via)),
-        ),
+        }),
     ))
 }
 
@@ -387,7 +379,7 @@ impl OrdinaryAppServer {
                 &mut config,
                 &auth,
                 &storage,
-                &privileged_components,
+                privileged_components.as_ref(),
                 &integrations,
                 &engine,
                 &mut model_map,
@@ -403,7 +395,8 @@ impl OrdinaryAppServer {
                     &engine,
                     &mut model_map,
                     &mut content_map,
-                );
+                )
+                .await;
 
             let html_asset_csp =
                 config
@@ -480,7 +473,7 @@ impl OrdinaryAppServer {
             let reports_router = reports::setup_routes("/.ordinary/reports/csp");
             router = router.merge(reports_router);
 
-            if let Some(events_router) = events::setup_routes(&config.client_events) {
+            if let Some(events_router) = events::setup_routes(config.client_events.as_ref()) {
                 router = router.merge(events_router);
             }
 
@@ -733,11 +726,11 @@ impl OrdinaryAppServer {
                 secure,
                 log_headers,
                 log_ips,
-                &server_span,
+                server_span.as_ref(),
                 &redacted_hash,
                 &config,
                 &state,
-                &api_domain,
+                api_domain.as_deref(),
             )?;
             router = router.merge(proxy_router);
 
@@ -747,7 +740,7 @@ impl OrdinaryAppServer {
             if let Some(actions_router) = actions::setup_router(
                 &config,
                 &state,
-                &api_domain,
+                api_domain.as_deref(),
                 &forwarded_by,
                 &forwarded_proto,
             ) {
@@ -757,7 +750,7 @@ impl OrdinaryAppServer {
             if let Some(templates_router) = templates::setup_router(
                 &config,
                 &state,
-                &api_domain,
+                api_domain.as_deref(),
                 &forwarded_by,
                 &forwarded_proto,
             ) {
@@ -767,71 +760,79 @@ impl OrdinaryAppServer {
             if let Some(assets_router) = assets::setup_router(
                 &config,
                 &state,
-                &api_domain,
+                api_domain.as_deref(),
                 &forwarded_by,
                 &forwarded_proto,
             ) {
                 router = router.merge(assets_router);
             }
 
-            router =
-                router.fallback(
-                    |State(state): State<Arc<OrdinaryAppServerState>>,
-                     uri: Uri,
-                     headers: HeaderMap| async move {
-                        if let Some(idx) = state.error_template_idx
-                            && let Some(err_template) = &state.templates.get(idx as usize)
-                        {
-                            // todo: base this on accept header
+            router = router.fallback(
+                |State(state): State<Arc<OrdinaryAppServerState>>, req: Request<_>| async move {
+                    let headers = req.headers();
+                    let uri = req.uri();
+                    let sni = req.extensions().get::<Sni>();
 
-                            let Some(host) = get_host(&headers, &uri) else {
-                                tracing::error!("no host");
-                                return StatusCode::BAD_REQUEST.into_response();
-                            };
+                    if let Some(idx) = state.error_template_idx
+                        && let Some(err_template) = &state.templates.get(idx as usize)
+                    {
+                        // todo: base this on accept header
 
-                            match err_template.render(
+                        let Some(host) = get_host_fwd(headers, uri, sni) else {
+                            tracing::error!("no host");
+                            return StatusCode::BAD_REQUEST.into_response();
+                        };
+
+                        match err_template
+                            .render(
                                 host.as_str(),
-                                "/404".into(),
+                                "/404",
+                                None,
+                                None,
                                 None,
                                 Some(("Not found".into(), 404)),
                                 None,
-                                &None,
-                            ) {
-                                Ok(res) => {
-                                    if let TemplateResult::Result(bytes) = res {
-                                        return (
-                                            StatusCode::NOT_FOUND,
-                                            [(CONTENT_TYPE, err_template.mime.clone())],
-                                            bytes,
-                                        )
-                                            .into_response();
-                                    }
-                                }
-                                Err(err) => tracing::warn!("{err}"),
-                            }
-                        } else if let Some(error_config) = &state.config.error
-                            && let Some(asset_name) = &error_config.asset
-                        {
-                            return get_asset_to_res(
-                                state.clone(),
-                                Some(asset_name.clone()),
-                                uri,
-                                headers,
-                                true,
+                                None,
                             )
-                            .into_response();
+                            .await
+                        {
+                            Ok(res) => {
+                                if let TemplateResult::Result(bytes) = res {
+                                    return (
+                                        StatusCode::NOT_FOUND,
+                                        [(CONTENT_TYPE, err_template.mime.clone())],
+                                        bytes,
+                                    )
+                                        .into_response();
+                                }
+                            }
+                            Err(err) => tracing::warn!("{err}"),
                         }
+                    } else if let Some(error_config) = &state.config.error
+                        && let Some(asset_name) = &error_config.asset
+                    {
+                        return get_asset_to_res(
+                            state.clone(),
+                            Some(asset_name.clone()),
+                            uri,
+                            headers,
+                            sni,
+                            true,
+                        )
+                        .await
+                        .into_response();
+                    }
 
-                        StatusCode::NOT_FOUND.into_response()
-                    },
-                );
+                    StatusCode::NOT_FOUND.into_response()
+                },
+            );
 
             let domain_clone = config.domain.clone();
 
             let mut service = apply_common_middleware(
                 router,
                 &state,
-                server_span,
+                server_span.as_ref(),
                 domain_clone.clone(),
                 log_headers,
                 log_ips,
@@ -857,10 +858,11 @@ impl OrdinaryAppServer {
 
                 service = service.layer(ServiceBuilder::new().layer(
                     ValidateRequestHeaderLayer::custom(
-                        move |request: &mut Request<_>| -> Result<(), Response<_>> {
-                            let uri = request.uri();
+                        move |req: &mut Request<_>| -> Result<(), Response<_>> {
+                            let uri = req.uri();
+                            let sni = req.extensions().get::<Sni>();
 
-                            if let Some(host) = get_host(request.headers(), uri) {
+                            if let Some(host) = get_host_fwd(req.headers(), uri, sni) {
                                 return match redirect_map_clone.get(&host) {
                                     Some((to, method)) => {
                                         if let Ok(location) = Uri::builder()
@@ -1212,34 +1214,27 @@ impl OrdinaryAppServer {
         csp_script: Option<Vec<String>>,
         secure: bool,
     ) -> anyhow::Result<String> {
-        let span =
-            tracing::info_span!("tmp", nm = tracing::field::Empty, i = tracing::field::Empty);
+        if let Some(template) = self.state.templates.get(pos as usize) {
+            let template_name = template.config.name_validated().to_string();
+            let span = tracing::info_span!("tmp", i = template.config.idx_validated(), nm = %template_name);
 
-        async {
-            if let Some(template) = self.state.templates.get(pos as usize) {
-                span.record("nm", tracing::field::display(&template.config.name));
-                span.record("i", template.config.idx);
-
+            async {
                 template
                     .set_wasm(bin, &self.config, csp_style, csp_script, secure)
-                    .await?;
-
-                Ok(template.config.name.clone())
-            } else {
-                bail!("no template with idx: {pos}")
+                    .await
             }
+            .instrument(span.clone())
+            .await?;
+
+            Ok(template_name)
+        } else {
+            bail!("no template with idx: {pos}")
         }
-        .instrument(span.clone())
-        .await
     }
 
     pub async fn set_action(&self, pos: u8, bin: &[u8]) -> anyhow::Result<String> {
-        let span =
-            tracing::info_span!("act", nm = tracing::field::Empty, i = tracing::field::Empty);
-
         if let Some(action) = self.state.actions.get(pos as usize) {
-            span.record("nm", tracing::field::display(&action.config.name));
-            span.record("i", action.config.idx);
+            let span = tracing::info_span!("act", i = action.config.idx, nm = %action.config.name);
 
             async { action.set_wasm(bin).await }
                 .instrument(span)
@@ -1247,7 +1242,7 @@ impl OrdinaryAppServer {
 
             Ok(action.config.name.clone())
         } else {
-            span.in_scope(|| bail!("no action with idx: {pos}"))
+            bail!("no action with idx: {pos}")
         }
     }
 

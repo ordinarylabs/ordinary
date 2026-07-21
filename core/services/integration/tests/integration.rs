@@ -10,10 +10,13 @@ use ordinary_storage::{
     Storage,
     saferlmdb::{self, EnvBuilder},
 };
+use ordinary_test_utils::init_tracing_subscriber;
 use ordinary_types::Kind;
 
 #[tokio::test]
 async fn integration() -> Result<(), Box<dyn std::error::Error>> {
+    init_tracing_subscriber("integration");
+
     let store_dir = Path::new(".ordinary").join("store");
 
     if std::fs::read_dir(&store_dir).is_ok() {
@@ -29,7 +32,10 @@ async fn integration() -> Result<(), Box<dyn std::error::Error>> {
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             store_dir.to_str().expect("store dir is not str"),
-            &saferlmdb::open::Flags::empty(),
+            // &(saferlmdb::open::Flags::NORDAHEAD
+            //                | saferlmdb::open::Flags::WRITEMAP
+            //                | saferlmdb::open::Flags::MAPASYNC),
+            &saferlmdb::open::Flags::NORDAHEAD,
             0o600,
         )?
     });

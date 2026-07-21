@@ -13,18 +13,17 @@ use ordinary_auth::Auth;
 use ordinary_config::{ActionTrigger, ContentDefinition, HttpMethod, ModelConfig, OrdinaryConfig};
 use ordinary_integration::Integration;
 use ordinary_storage::{ArtifactKind, Storage};
-use ordinary_utils::middleware::x_via;
 use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceBuilder;
 use tower_http::timeout::TimeoutLayer;
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines, clippy::ref_option)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub(super) fn setup(
     config: &mut OrdinaryConfig,
     auth: &Arc<Auth>,
     storage: &Arc<Storage>,
-    privileged_components: &Option<PrivilegedComponents>,
+    privileged_components: Option<&PrivilegedComponents>,
     integrations: &Arc<Vec<Integration>>,
     engine: &Engine,
     model_map: &mut HashMap<String, ModelConfig>,
@@ -77,7 +76,7 @@ pub(super) fn setup(
                     model_map,
                     content_map,
                     &config.actions,
-                    privileged_components.clone(),
+                    privileged_components,
                 )
                 .ok()
             })
@@ -110,11 +109,10 @@ pub(super) fn setup(
     (actions, action_route_map, registration_actions)
 }
 
-#[allow(clippy::ref_option)]
 pub(crate) fn setup_router(
     config: &Arc<OrdinaryConfig>,
     state: &Arc<OrdinaryAppServerState>,
-    api_domain: &Option<String>,
+    api_domain: Option<&str>,
     forwarded_by: &str,
     forwarded_proto: &str,
 ) -> Option<OrdinaryAppRouter> {
@@ -173,16 +171,12 @@ pub(crate) fn setup_router(
                         config.domain.clone(),
                         forwarded_by.to_string(),
                         forwarded_proto.to_string(),
-                        api_domain.clone(),
+                        api_domain,
                     );
                 }
 
-                mr = mr.route_layer(
-                    ServiceBuilder::new()
-                        .layer(timeout_layer)
-                        .layer(axum::middleware::from_fn(x_via)),
-                );
-                mr = cors::apply_to_route(&config.cors, &config.cors, mr);
+                mr = mr.route_layer(ServiceBuilder::new().layer(timeout_layer));
+                mr = cors::apply_to_route(config.cors.as_ref(), config.cors.as_ref(), mr);
 
                 router = router.route(route, mr);
             }

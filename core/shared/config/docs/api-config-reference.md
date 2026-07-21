@@ -36,7 +36,7 @@ Config definition for an Ordinary API Instance
 
 ### `limits`
 
-
+> [OrdinaryApiLimits](#ordinaryapilimits)
 
 ### `proxied_metrics`
 
@@ -86,35 +86,35 @@ Default: 10
 
 ### `proxy`
 
-
+> [ProxyLimits](#proxylimits)
 
 ### `middleware`
 
-
+> [MiddlewareLimits](#middlewarelimits)
 
 ### `action`
 
-
+> [ActionLimits](#actionlimits)
 
 ### `auth`
 
-
+> [AuthLimits](#authlimits)
 
 ### `integration`
 
-
+> [IntegrationLimits](#integrationlimits)
 
 ### `monitor`
 
-
+> [MonitorLimits](#monitorlimits)
 
 ### `storage`
 
-
+> [StorageLimits](#storagelimits)
 
 ### `template`
 
-
+> [TemplateLimits](#templatelimits)
 
 ## `ProxyLimits`
 
@@ -234,27 +234,27 @@ Default: 50 MB
 
 ### `assets`
 
-
+> [AssetsLimits](#assetslimits)
 
 ### `artifact`
 
-
+> [ArtifactLimits](#artifactlimits)
 
 ### `cache`
 
-
+> [CacheLimits](#cachelimits)
 
 ### `content`
 
-
+> [ContentLimits](#contentlimits)
 
 ### `model`
 
-
+> [ModelLimits](#modellimits)
 
 ### `secrets`
 
-
+> [SecretsLimits](#secretslimits)
 
 ## `AssetsLimits`
 

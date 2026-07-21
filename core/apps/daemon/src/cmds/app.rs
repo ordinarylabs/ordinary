@@ -9,7 +9,7 @@ use getrandom::rand_core::Rng;
 use hashbrown::HashMap;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::Auth;
-use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig};
+use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig, TemplateFfiVersion};
 use ordinary_storage::saferlmdb::EnvBuilder;
 use ordinary_storage::{Storage, saferlmdb};
 use ordinary_utils::{SecurityMode, shutdown_signal};
@@ -31,7 +31,7 @@ pub async fn run(
     project_dir: &str,
     domain_override: &Option<String>,
     data_dir: &str,
-    log_size: bool,
+    log_sizes: bool,
     insecure: bool,
     insecure_cookies: bool,
     log_headers: bool,
@@ -46,7 +46,7 @@ pub async fn run(
     let project_path = Path::new(&project_dir);
 
     tracing::debug!("reading config...");
-    let mut config = OrdinaryConfig::get(project_dir)?;
+    let mut config = OrdinaryConfig::get(project_dir, true)?;
     config.validate()?;
 
     if !danger_dns_no_verify {
@@ -83,7 +83,11 @@ pub async fn run(
         env_builder.set_maxdbs(13)?;
         env_builder.open(
             store_path.to_str().expect("store_path not a str"),
-            &saferlmdb::open::Flags::empty(),
+            // todo: flags should be configurable
+            // &(saferlmdb::open::Flags::NORDAHEAD
+            //                | saferlmdb::open::Flags::WRITEMAP
+            //                | saferlmdb::open::Flags::MAPASYNC),
+            &saferlmdb::open::Flags::NORDAHEAD,
             0o600,
         )?
     });
@@ -166,7 +170,7 @@ pub async fn run(
         storage_key,
         &env,
         store_path.join("search"),
-        log_size,
+        log_sizes,
     )?);
 
     tracing::debug!("instantiating app...");
@@ -180,7 +184,7 @@ pub async fn run(
             !insecure_cookies,
             log_headers,
             log_ips,
-            None,
+            Some(tracing::info_span!("server", pid = std::process::id())),
             None,
             None,
             None,
@@ -238,64 +242,13 @@ pub async fn run(
         }
     }
 
-    if config.auth.is_some() {
-        let core_js =
-            std::fs::read_to_string(project_path.join("./.ordinary/gen/client/js/core.js"))?;
-
-        app.put_asset(
-            &format!("{}/js/core.js", config.version),
-            core_js.replace("{{ version }}", &config.version).as_bytes(),
-        )
-        .await?;
-    }
-
-    if config.auth.is_some() {
-        let js_client_js =
-            std::fs::read_to_string(project_path.join("./.ordinary/gen/client/js/client.js"))?;
-
-        app.put_asset(
-            &format!("{}/js/client.js", config.version),
-            js_client_js
-                .replace("{{ version }}", &config.version)
-                .as_bytes(),
-        )
-        .await?;
-    }
-
-    if config.auth.is_some()
-        || config.obfuscation == Some(true)
-        || config.client_rendering == Some(true)
-    {
-        let client_js =
-            std::fs::read_to_string(project_path.join("./.ordinary/gen/client/wasm/client.js"))?;
-        let client_wasm = std::fs::read(
-            Path::new(project_path).join(".ordinary/gen/client/wasm/client_bg_opt.wasm"),
-        )
-        .or_else(|_| {
-            std::fs::read(Path::new(project_path).join(".ordinary/gen/client/wasm/client_bg.wasm"))
-        })?;
-
-        app.put_asset(
-            &format!("{}/wasm/client.js", config.version),
-            client_js
-                .replace("{{ version }}", &config.version)
-                .as_bytes(),
-        )
-        .await?;
-        app.put_asset(
-            &format!("{}/wasm/client_bg.wasm", config.version),
-            &client_wasm,
-        )
-        .await?;
-    }
-
     if let Some(actions) = config.actions {
         if !actions.is_empty() {
             tracing::debug!("installing actions...");
         }
 
-        for config in actions {
-            let Some(dir_path) = &config.dir_path else {
+        for action_config in actions {
+            let Some(dir_path) = &action_config.dir_path else {
                 tracing::error!("no dir_path provided for action");
                 bail!("no dir_path provided for action");
             };
@@ -305,56 +258,112 @@ pub async fn run(
                 .join("target/wasm32-wasip1/release/action.wasm");
             let action_bytes = std::fs::read(path)?;
 
-            app.set_action(config.idx, action_bytes.as_slice()).await?;
+            app.set_action(action_config.idx, action_bytes.as_slice())
+                .await?;
         }
     }
 
     if let Some(templates) = config.templates {
         if !templates.is_empty() {
-            tracing::debug!("installing templates...");
+            tracing::debug!("uploading templates...");
         }
 
-        for config in templates {
-            let path = project_path
-                .join(".ordinary")
-                .join("gen")
-                .join("server")
-                .join(&config.name)
-                .join("target/wasm32-wasip1/release/template.wasm");
-            let template_bytes = std::fs::read(path)?;
+        for mut template_config in templates {
+            template_config.load_managed();
 
-            let path = project_path
-                .join(".ordinary")
-                .join("gen")
-                .join("hashes")
-                .join(&config.name);
+            let template_name = template_config.name_validated();
 
-            let style_path = path.join("style-src.json");
-            let script_path = path.join("script-src.json");
+            match template_config.ffi_validated().version {
+                TemplateFfiVersion::V1 => {
+                    tracing::warn!(
+                        "V1 template FFI will be deprecated in a future version of ordinary(d). Upgrade to V2."
+                    );
+                    let path = project_path
+                        .join(".ordinary")
+                        .join("gen")
+                        .join("server")
+                        .join(template_name)
+                        .join("target/wasm32-wasip1/release/template.wasm");
+                    let template_bytes = std::fs::read(path)?;
 
-            let csp_style_hashes = if style_path.exists() {
-                let csp_style_hashes: Vec<String> =
-                    serde_json::from_str(&std::fs::read_to_string(style_path)?)?;
-                Some(csp_style_hashes)
-            } else {
-                None
-            };
-            let csp_script_hashes = if script_path.exists() {
-                let csp_script_hashes: Vec<String> =
-                    serde_json::from_str(&std::fs::read_to_string(script_path)?)?;
-                Some(csp_script_hashes)
-            } else {
-                None
-            };
+                    let path = project_path
+                        .join(".ordinary")
+                        .join("gen")
+                        .join("hashes")
+                        .join(template_name);
 
-            app.set_template(
-                config.idx,
-                template_bytes.as_slice(),
-                csp_style_hashes,
-                csp_script_hashes,
-                !insecure,
-            )
-            .await?;
+                    let style_path = path.join("style-src.json");
+                    let script_path = path.join("script-src.json");
+
+                    let csp_style_hashes = if style_path.exists() {
+                        let csp_style_hashes: Vec<String> =
+                            serde_json::from_str(&std::fs::read_to_string(style_path)?)?;
+                        Some(csp_style_hashes)
+                    } else {
+                        None
+                    };
+                    let csp_script_hashes = if script_path.exists() {
+                        let csp_script_hashes: Vec<String> =
+                            serde_json::from_str(&std::fs::read_to_string(script_path)?)?;
+                        Some(csp_script_hashes)
+                    } else {
+                        None
+                    };
+
+                    app.set_template(
+                        template_config.idx_validated(),
+                        template_bytes.as_slice(),
+                        csp_style_hashes,
+                        csp_script_hashes,
+                        !insecure,
+                    )
+                    .await?;
+                }
+                TemplateFfiVersion::V2 => {
+                    if let Some(bin) = &template_config.bin {
+                        let (template_bytes, ordinary_dir) = if let Some(reference) =
+                            &template_config.r#ref
+                            && let Some(ref_dir) = Path::new(&reference).parent()
+                        {
+                            (std::fs::read(ref_dir.join(bin))?, ref_dir.join(".ordinary"))
+                        } else {
+                            (std::fs::read(bin)?, project_path.join(".ordinary"))
+                        };
+
+                        // todo: move to helper
+                        let template_dir = ordinary_dir.join(template_name);
+
+                        let style_path = template_dir.join("style-src.json");
+                        let script_path = template_dir.join("script-src.json");
+
+                        let csp_style_hashes = if style_path.exists() {
+                            let csp_style_hashes: Vec<String> =
+                                serde_json::from_str(&std::fs::read_to_string(style_path)?)?;
+                            Some(csp_style_hashes)
+                        } else {
+                            None
+                        };
+                        let csp_script_hashes = if script_path.exists() {
+                            let csp_script_hashes: Vec<String> =
+                                serde_json::from_str(&std::fs::read_to_string(script_path)?)?;
+                            Some(csp_script_hashes)
+                        } else {
+                            None
+                        };
+
+                        app.set_template(
+                            template_config.idx_validated(),
+                            template_bytes.as_slice(),
+                            csp_style_hashes,
+                            csp_script_hashes,
+                            !insecure,
+                        )
+                        .await?;
+                    } else {
+                        bail!("FFI v2 template cannot be without a 'bin' field");
+                    }
+                }
+            }
         }
     }
 

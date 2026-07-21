@@ -6,7 +6,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-pub use csp::for_html;
+pub use ordinary_build_utils::csp::for_html;
 
 use anyhow::bail;
 use fs_err::{DirEntry, File, create_dir_all};
@@ -29,38 +29,22 @@ impl Display for PercentageDisplay {
     }
 }
 
-pub mod css;
-pub mod html;
-pub mod js;
-
-pub mod csp;
+mod compile;
 mod generate;
 
-use crate::csp::{CspValues, walk_document};
+use crate::compile::template::v1::CompileResult;
 use crate::generate::action;
+use ordinary_build_utils::csp::save_inline_hashes;
+use ordinary_build_utils::{css, html, js};
 use ordinary_config::{
-    ActionFfiSerialization, ActionFfiVersion, ActionLang, OrdinaryConfig, TemplateFfiSerialization,
-    TemplateFfiVersion,
+    ActionFfiSerialization, ActionFfiVersion, ActionLang, OrdinaryConfig, TemplateFfiVersion,
 };
 use parking_lot::Mutex;
-use swc_common::{FileName, FilePathMapping, SourceFile, SourceMap};
-use swc_html_parser::error::Error;
-use swc_html_parser::parse_file_as_document;
-use swc_html_parser::parser::ParserConfig;
 use tracing::instrument;
-
-const BASE_CLIENT: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/client_template.rs"
-));
 
 const BASE_SERVER_TOML: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/static/ServerTemplate.toml"
-));
-const BASE_CLIENT_TOML: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/ClientTemplate.toml"
 ));
 
 const BASE_ACTION_TOML: &str = include_str!(concat!(
@@ -68,25 +52,11 @@ const BASE_ACTION_TOML: &str = include_str!(concat!(
     "/static/ServerActionGen.toml"
 ));
 
-// js
-
-const APPEND_WASM_JS: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/append_wasm.js"
-));
-
-const JS_ONLY_JS: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/javascript_only.js"
-));
-
-const CORE_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/core.js"));
-
 pub(crate) fn before_all(config: &OrdinaryConfig, project: &Path) -> anyhow::Result<()> {
     if let Some(lifecycle_config) = &config.lifecycle
         && let Some(before_all) = &lifecycle_config.before_all
     {
-        OrdinaryConfig::exec_lifecycle_script(project, &None, "all", "before", before_all)?;
+        OrdinaryConfig::exec_script(project, &None, "all", "before", before_all)?;
     }
 
     Ok(())
@@ -94,7 +64,7 @@ pub(crate) fn before_all(config: &OrdinaryConfig, project: &Path) -> anyhow::Res
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[instrument(skip_all, err)]
-pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> {
+pub fn build(path: &str, force: bool, generator: &str) -> anyhow::Result<()> {
     tracing::info!("building...");
 
     let start_dir = current_dir()?;
@@ -103,7 +73,7 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
     set_current_dir(path)?;
     let project_dir = current_dir()?;
 
-    let config = OrdinaryConfig::get(".")?;
+    let config = OrdinaryConfig::get(".", true)?;
     config.validate()?;
 
     let bin_path = home_dir()
@@ -111,7 +81,6 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
         .join(".ordinary")
         .join("bin");
 
-    let wasm_opt_path = bin_path.join("wasm-opt");
     let exiftool_path = bin_path.join("exiftool").join("exiftool");
 
     let has_wasm = !config.templates.as_ref().unwrap_or(&vec![]).is_empty()
@@ -126,13 +95,6 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
             );
             bail!(
                 "Rust does not appear to be installed. - for install, run `ordinary doctor --fix rust`"
-            );
-        }
-
-        if !wasm_opt_path.exists() {
-            tracing::warn!(
-                "wasm-opt not installed at {} (built WASM modules will not be further optimized) - for install, run `ordinary doctor --fix wasm-opt`",
-                wasm_opt_path.display()
             );
         }
     }
@@ -150,10 +112,10 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
         && let Some(lifecycle) = &lifecycle_config.build
         && let Some(before) = &lifecycle.before
     {
-        OrdinaryConfig::exec_lifecycle_script(&project_dir, &None, "build", "before", before)?;
+        OrdinaryConfig::exec_script(&project_dir, &None, "build", "before", before)?;
     }
 
-    let config = OrdinaryConfig::get(".")?;
+    let config = OrdinaryConfig::get(".", true)?;
     config.validate()?;
 
     let gen_dir_path = project_dir.join(".ordinary").join("gen");
@@ -179,15 +141,15 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
 
     let mut content_def_map = BTreeMap::new();
 
-    if let Some(content) = config.content {
-        for content_def in content.definitions {
+    if let Some(content) = &config.content {
+        for content_def in &content.definitions {
             content_def_map.insert(content_def.name.clone(), content_def.clone());
         }
     }
 
     let mut model_config_map = BTreeMap::new();
 
-    if let Some(models) = config.models {
+    if let Some(models) = &config.models {
         for model_config in models {
             model_config_map.insert(model_config.name.clone(), model_config.clone());
         }
@@ -195,14 +157,14 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
 
     let mut integration_config_map = BTreeMap::new();
 
-    if let Some(integrations) = config.integrations {
+    if let Some(integrations) = &config.integrations {
         for integration_config in integrations {
             integration_config_map
                 .insert(integration_config.name.clone(), integration_config.clone());
         }
     }
 
-    if let Some(actions) = config.actions.clone() {
+    if let Some(actions) = &config.actions {
         for action_config in actions {
             let cache_dir = gen_dir_path
                 .join("actions")
@@ -259,17 +221,17 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
 
             let should_build = should_build.lock();
 
-            if *should_build || no_cache {
+            if *should_build || force {
                 let generated_code = match action_config.ffi.version {
                     ActionFfiVersion::V1 => match action_config.ffi.serialization {
                         ActionFfiSerialization::FlexBufferVector => {
                             let (generated_code, extras) =
                                 action::v1::flexbuffer_vector::generate_action_bindings(
-                                    &action_config,
+                                    action_config,
                                     &model_config_map,
                                     &content_def_map,
                                     &integration_config_map,
-                                    &config.auth,
+                                    config.auth.as_ref(),
                                     &config.domain,
                                 )?;
 
@@ -331,25 +293,6 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
 
                 if output.status.success() {
                     let action_path = "target/wasm32-wasip1/release/action.wasm";
-
-                    if let Some(wasm_opt) = action_config.wasm_opt
-                        && wasm_opt_path.exists()
-                    {
-                        let opt_output = Command::new(&wasm_opt_path)
-                            .args([
-                                "--all-features",
-                                action_path,
-                                "-o",
-                                action_path,
-                                wasm_opt.as_flag(),
-                            ])
-                            .output()?;
-
-                        if !opt_output.status.success() {
-                            tracing::error!(stderr = %std::str::from_utf8(&opt_output.stderr)?);
-                        }
-                    }
-
                     let action_bytes = fs_err::read(action_path)?;
 
                     tracing::info!(
@@ -376,459 +319,48 @@ pub fn build(path: &str, no_cache: bool, generator: &str) -> anyhow::Result<()> 
         }
     }
 
-    let mut client_file = BASE_CLIENT.to_string();
-
-    if let Some(templates) = config.templates {
+    if let Some(templates) = &config.templates {
         for template_config in templates {
-            if let Some(template_path) = &template_config.path {
-                let path = project_dir.join(template_path);
+            match template_config.ffi_validated().version {
+                TemplateFfiVersion::V1 => {
+                    tracing::warn!(
+                        "V1 template FFI will be deprecated in a future version of ordinary(d). Upgrade to V2."
+                    );
 
-                let mut template_string = fs_err::read_to_string(&path)?;
-                template_string = template_string.replace("{{ version }}", &config.version);
-
-                if let Some(vars) = &template_config.variables {
-                    for var in vars {
-                        let env_var = std::env::var(var)?;
-
-                        template_string =
-                            template_string.replace(&format!("{{{{ {var} }}}}"), &env_var);
-                    }
-                }
-
-                let (template_final, csp_hashes) = if template_config.minify == Some(true) {
-                    if template_config.mime == "text/html"
-                        || template_config.mime == "text/html; charset=utf-8"
-                    {
-                        let html_string = html::minify(&template_string)?;
-
-                        let csp_hashes =
-                            swc_common::GLOBALS.set(&swc_common::Globals::new(), || {
-                                let mut errors = Vec::new();
-
-                                let cm = SourceMap::new(FilePathMapping::empty());
-                                let fm =
-                                    cm.new_source_file(FileName::Anon.into(), html_string.clone());
-
-                                save_inline_hashes(
-                                    &mut errors,
-                                    &fm,
-                                    &hashes_dir_path,
-                                    &template_config.name,
-                                )
-                            });
-
-                        (
-                            html_string.as_bytes().to_vec(),
-                            csp_hashes.has_any().then_some(csp_hashes),
-                        )
-                    } else {
-                        // todo: support minification for additional MIME types
-                        (template_string.as_bytes().to_vec(), None)
-                    }
-                } else if template_config.mime == "text/html"
-                    || template_config.mime == "text/html; charset=utf-8"
-                {
-                    let cm = SourceMap::new(FilePathMapping::empty());
-                    let fm = cm.new_source_file(FileName::Anon.into(), template_string.clone());
-
-                    let mut errors = Vec::new();
-
-                    let csp_hashes = save_inline_hashes(
-                        &mut errors,
-                        &fm,
+                    let result = compile::template::v1::run(
+                        force,
+                        generator,
+                        &project_dir,
+                        template_config,
+                        &config,
+                        &server_dir_path,
+                        &templates_dir_path,
                         &hashes_dir_path,
-                        &template_config.name,
-                    );
+                        &mut content_def_map,
+                        &mut model_config_map,
+                    )?;
 
-                    (
-                        template_string.as_bytes().to_vec(),
-                        csp_hashes.has_any().then_some(csp_hashes),
-                    )
-                } else {
-                    (template_string.as_bytes().to_vec(), None)
-                };
-
-                let file_name = match path.extension() {
-                    Some(ext) => match ext.to_str() {
-                        Some(ext) => &format!("{}.{}", &template_config.name, ext),
-                        None => &template_config.name,
-                    },
-                    None => &template_config.name,
-                };
-
-                let mut global_vars = BTreeMap::new();
-
-                if let Some(globals) = &config.globals {
-                    for global_var in globals {
-                        global_vars.insert(global_var.name.clone(), global_var.clone());
+                    match result {
+                        CompileResult::Continue | CompileResult::Done => (),
                     }
                 }
-
-                let (server, client) = match template_config.ffi.version {
-                    TemplateFfiVersion::V1 => match template_config.ffi.serialization {
-                        TemplateFfiSerialization::FlexBufferVector => {
-                            generate::template::v1::flexbuffer_vector::generate_template_renderers(
-                                &config.domain,
-                                &config.version,
-                                &config.canonical.clone().unwrap_or(
-                                    config
-                                        .cnames
-                                        .clone()
-                                        .unwrap_or(vec![config.domain.clone()])
-                                        .first()
-                                        .unwrap_or(&config.domain)
-                                        .clone(),
-                                ),
-                                generator,
-                                file_name,
-                                template_config.clone(),
-                                &content_def_map,
-                                &model_config_map,
-                                &global_vars,
-                                &config.error,
-                                &config.auth,
-                            )
-                        }
-                    },
-                };
-
-                client_file = format!("{client_file}\n{client}");
-
-                let file_path = templates_dir_path.join(file_name);
-
-                if !no_cache && file_path.exists() && fs_err::read(&file_path)? == template_final {
-                    tracing::info!(
-                        name = template_config.name,
-                        "template has not changed; skipping."
-                    );
-                    continue;
-                }
-
-                // server
-                let mut file = File::create(file_path)?;
-
-                file.write_all(&template_final)?;
-                file.flush()?;
-
-                create_dir_all(server_dir_path.join(&template_config.name).join("src"))?;
-
-                let server_main_rs = server_dir_path
-                    .join(&template_config.name)
-                    .join("src")
-                    .join("main.rs");
-                let mut server_main_rs_file = File::create(server_main_rs)?;
-                server_main_rs_file.write_all(server.as_bytes())?;
-                server_main_rs_file.flush()?;
-
-                let server_cargo = server_dir_path
-                    .join(&template_config.name)
-                    .join("Cargo.toml");
-                let mut server_cargo_file = File::create(server_cargo)?;
-                server_cargo_file.write_all(BASE_SERVER_TOML.as_bytes())?;
-                server_cargo_file.flush()?;
-
-                let server_askama = server_dir_path
-                    .join(&template_config.name)
-                    .join("askama.toml");
-                let mut server_askama_file = File::create(server_askama)?;
-                server_askama_file.write_all(
-                    r#"# generated
-[general]
-dirs = ["../../templates"]
-
-[[escaper]]
-path = "askama::filters::Text"
-extensions = ["js", "json"]
-"#
-                    .as_bytes(),
-                )?;
-                server_askama_file.flush()?;
-
-                let path = server_dir_path.join(&template_config.name);
-                set_current_dir(path)?;
-
-                Command::new("cargo").args(["fmt"]).output()?;
-
-                let output = Command::new("cargo")
-                    .args(["build", "--release", "--target", "wasm32-wasip1"])
-                    .output()?;
-
-                if output.status.success() {
-                    let template_wasm_path = "target/wasm32-wasip1/release/template.wasm";
-
-                    if let Some(wasm_opt) = template_config.wasm_opt
-                        && wasm_opt_path.exists()
-                    {
-                        let opt_output = Command::new(&wasm_opt_path)
-                            .args([
-                                "--all-features",
-                                template_wasm_path,
-                                "-o",
-                                template_wasm_path,
-                                wasm_opt.as_flag(),
-                            ])
-                            .output()?;
-
-                        if !opt_output.status.success() {
-                            tracing::error!(stderr = %std::str::from_utf8(&opt_output.stderr)?);
-                        }
-                    }
-
-                    let template_bytes = fs_err::read(template_wasm_path)?;
-
-                    if template_config.minify == Some(true) {
-                        tracing::info!(
-                            name = template_config.name,
-                            mime = template_config.mime,
-                            size.bin = %bytesize::ByteSize(template_bytes.len() as u64)
-                                .display()
-                                .si(),
-                            size.source = %bytesize::ByteSize(template_string.len() as u64)
-                                .display()
-                                .si(),
-                            size.minified = %bytesize::ByteSize(template_final.len() as u64)
-                                .display()
-                                .si(),
-                            size.reduction = %PercentageDisplay(((template_string.len() as f64 - template_final.len() as f64)
-                                / template_string.len() as f64)
-                                * 100.0),
-                            csp = csp_hashes.map(display),
-                            "template"
-                        );
-                    } else {
-                        tracing::info!(
-                            name = template_config.name,
-                            mime = template_config.mime,
-                            size.bin = %bytesize::ByteSize(template_bytes.len() as u64)
-                                .display()
-                                .si(),
-                            size.source = %bytesize::ByteSize(template_string.len() as u64)
-                                .display()
-                                .si(),
-                            csp = csp_hashes.map(display),
-                            "template"
-                        );
-                    }
-                } else {
-                    tracing::error!(
-                        name = template_config.name,
-                        "failed for template\n{}",
-                        String::from_utf8_lossy(&output.stderr)
-                    );
+                TemplateFfiVersion::V2 => {
+                    ordinary_template::build::v2::build(
+                        template_config,
+                        &project_dir,
+                        config.globals.as_ref(),
+                        &config.content_map(),
+                        &config.model_map(),
+                        config.error.as_ref(),
+                        config.auth.as_ref(),
+                        force,
+                    )?;
                 }
             }
-
-            set_current_dir(&project_dir)?;
-        }
-    }
-
-    if config.auth.is_some()
-        || config.obfuscation == Some(true)
-        || config.client_rendering == Some(true)
-    {
-        create_dir_all(client_dir_path.join("src"))?;
-
-        let client_lib_rs = client_dir_path.join("src").join("lib.rs");
-        let mut client_lib_file = File::create(client_lib_rs)?;
-        client_lib_file.write_all(client_file.as_bytes())?;
-        client_lib_file.flush()?;
-
-        let client_cargo = client_dir_path.join("Cargo.toml");
-        let mut client_cargo_file = File::create(client_cargo)?;
-        client_cargo_file.write_all(BASE_CLIENT_TOML.as_bytes())?;
-        client_cargo_file.flush()?;
-
-        let client_askama = client_dir_path.join("askama.toml");
-        let mut client_askama_file = File::create(client_askama)?;
-        client_askama_file.write_all(
-            r#"# generated
-[general]
-dirs = ["../templates"]
-
-[[escaper]]
-path = "askama::filters::Text"
-extensions = ["js", "json"]
-"#
-            .as_bytes(),
-        )?;
-        client_askama_file.flush()?;
-
-        set_current_dir("./.ordinary/gen/client")?;
-
-        Command::new("cargo").args(["fmt"]).output()?;
-
-        let build_output = Command::new("cargo")
-            .args([
-                "build",
-                "--release",
-                "--lib",
-                "--target",
-                "wasm32-unknown-unknown",
-            ])
-            .output()?;
-
-        if !build_output.status.success() {
-            tracing::error!(stderr = %std::str::from_utf8(&build_output.stderr)?);
-        }
-
-        wasm_bindgen_cli::wasm_bindgen::run_cli_with_args([
-            "wasm-bindgen",
-            "target/wasm32-unknown-unknown/release/client.wasm",
-            "--out-dir",
-            "wasm",
-            "--typescript",
-            "--target",
-            "web",
-        ])?;
-
-        if wasm_opt_path.exists() {
-            let opt_output = Command::new(wasm_opt_path)
-                .args([
-                    "--all-features",
-                    "wasm/client_bg.wasm",
-                    "-o",
-                    "wasm/client_bg_opt.wasm",
-                    "-O4",
-                ])
-                .output()?;
-
-            if opt_output.status.success() {
-                let wasm_path = Path::new("wasm").join("client_bg.wasm");
-                let wasm_opt_path = Path::new("wasm").join("client_bg_opt.wasm");
-
-                let wasm = fs_err::read(wasm_path)?;
-                let wasm_opt = fs_err::read(wasm_opt_path)?;
-
-                tracing::info!(
-                    path = %format!("/assets/{}/wasm/client_bg.wasm", config.version),
-                    ext = "wasm",
-                    size.source = %bytesize::ByteSize(wasm.len() as u64)
-                        .display()
-                        .si(),
-                    size.optimized = %bytesize::ByteSize(wasm_opt.len() as u64)
-                        .display()
-                        .si(),
-                    size.reduction = %PercentageDisplay(((wasm.len() as f64 - wasm_opt.len() as f64)
-                        / wasm.len() as f64)
-                        * 100.0),
-                    "asset"
-                );
-            } else {
-                tracing::error!(stderr = %std::str::from_utf8(&opt_output.stderr)?);
-            }
-        } else {
-            let wasm_path = Path::new("wasm").join("client_bg.wasm");
-            let wasm = fs_err::read(wasm_path)?;
-
-            tracing::info!(
-                path = %format!("/assets/{}/wasm/client_bg.wasm", config.version),
-                ext = "wasm",
-                size.source = %bytesize::ByteSize(wasm.len() as u64)
-                    .display()
-                    .si(),
-                "asset"
-            );
         }
     }
 
     set_current_dir(&project_dir)?;
-
-    if config.auth.is_some()
-        || config.obfuscation == Some(true)
-        || config.client_rendering == Some(true)
-    {
-        let wasm_path = Path::new(".ordinary")
-            .join("gen")
-            .join("client")
-            .join("wasm");
-        let wasm_client_path = wasm_path.join("client.js");
-
-        let client_js = fs_err::read_to_string(&wasm_client_path)?;
-
-        if client_js.contains(&js::minify(APPEND_WASM_JS)?) {
-            tracing::info!(
-                path = %format!("/assets/{}/wasm/client.js", config.version),
-                ext = "js",
-                size.minified = %bytesize::ByteSize(client_js.len() as u64)
-                    .display()
-                    .si(),
-                "asset"
-            );
-        } else {
-            let final_js = format!("{client_js}\n{APPEND_WASM_JS}");
-
-            let mut client_js_file = File::create(&wasm_client_path)?;
-
-            let minified_client_js_file = js::minify(&final_js)?;
-            client_js_file.write_all(minified_client_js_file.as_bytes())?;
-
-            tracing::info!(
-                path = %format!("/assets/{}/wasm/client.js", config.version),
-                ext = "js",
-                size.source = %bytesize::ByteSize(final_js.len() as u64)
-                    .display()
-                    .si(),
-                size.minified = %bytesize::ByteSize(minified_client_js_file.len() as u64)
-                    .display()
-                    .si(),
-                size.reduction = %PercentageDisplay(((final_js.len() as f64 - minified_client_js_file.len() as f64)
-                    / final_js.len() as f64)
-                    * 100.0),
-                "asset"
-            );
-        }
-    }
-
-    if config.auth.is_some() {
-        let js_path = Path::new(".ordinary").join("gen").join("client").join("js");
-        create_dir_all(&js_path)?;
-
-        let core_js_path = js_path.join("core.js");
-        let mut core_js_file = File::create(&core_js_path)?;
-
-        let minified_core_js = js::minify(CORE_JS)?;
-        core_js_file.write_all(minified_core_js.as_bytes())?;
-
-        tracing::info!(
-            path = %format!("/assets/{}/js/core.js", config.version),
-            ext = "js",
-            size.source = %bytesize::ByteSize(CORE_JS.len() as u64)
-                .display()
-                .si(),
-            size.minified = %bytesize::ByteSize(minified_core_js.len() as u64)
-                .display()
-                .si(),
-            size.reduction = %PercentageDisplay(((CORE_JS.len() as f64 - minified_core_js.len() as f64)
-                / CORE_JS.len() as f64)
-                * 100.0),
-            "asset"
-        );
-    }
-
-    if config.auth.is_some() {
-        let js_path = Path::new(".ordinary").join("gen").join("client").join("js");
-
-        let js_client_path = js_path.join("client.js");
-
-        let mut js_only_client = File::create(&js_client_path)?;
-        let js_client_minified = js::minify(JS_ONLY_JS)?;
-        js_only_client.write_all(js_client_minified.as_bytes())?;
-
-        tracing::info!(
-            path = %format!("/assets/{}/js/client.js", config.version),
-            ext = "js",
-            size.source = %bytesize::ByteSize(JS_ONLY_JS.len() as u64)
-                .display()
-                .si(),
-            size.minified = %bytesize::ByteSize(js_client_minified.len() as u64)
-                .display()
-                .si(),
-            size.reduction = %PercentageDisplay(((JS_ONLY_JS.len() as f64 - js_client_minified.len() as f64)
-                / JS_ONLY_JS.len() as f64)
-                * 100.0),
-            "asset"
-        );
-    }
 
     if let Some(assets) = config.assets
         && (assets.minify_css == Some(true)
@@ -973,50 +505,12 @@ extensions = ["js", "json"]
         && let Some(lifecycle) = &lifecycle_config.build
         && let Some(after) = &lifecycle.after
     {
-        OrdinaryConfig::exec_lifecycle_script(&project_dir, &None, "build", "after", after)?;
+        OrdinaryConfig::exec_script(&project_dir, &None, "build", "after", after)?;
     }
 
     set_current_dir(start_dir)?;
 
     Ok(())
-}
-
-fn save_inline_hashes(
-    errors: &mut Vec<Error>,
-    fm: &Arc<SourceFile>,
-    dir: &Path,
-    name: &str,
-) -> CspValues {
-    let new_dir_path = dir.join(name);
-    if let Err(err) = create_dir_all(&new_dir_path) {
-        tracing::error!(%err, "failed to create dir");
-    }
-
-    let mut csp_values = CspValues::default();
-
-    if let Ok(document) = parse_file_as_document(fm, ParserConfig::default(), errors) {
-        walk_document(document.children.clone(), &mut csp_values);
-
-        if let Ok(script_src_json) = serde_json::to_string(&csp_values.script_src_inline_hashes)
-            && let Err(err) = fs_err::write(
-                new_dir_path.join("script-src.json"),
-                script_src_json.as_bytes(),
-            )
-        {
-            tracing::error!(%err, "failed to write file");
-        }
-
-        if let Ok(style_src_json) = serde_json::to_string(&csp_values.style_src_inline_hashes)
-            && let Err(err) = fs_err::write(
-                new_dir_path.join("style-src.json"),
-                style_src_json.as_bytes(),
-            )
-        {
-            tracing::error!(%err, "failed to write file");
-        }
-    }
-
-    csp_values
 }
 
 #[allow(clippy::type_complexity)]

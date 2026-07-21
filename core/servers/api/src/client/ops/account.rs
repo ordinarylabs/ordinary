@@ -8,8 +8,9 @@ use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{Bytes, BytesMut};
 use ed25519_dalek::SigningKey;
+use getrandom::{SysRng, rand_core::UnwrapErr};
 use ordinary_auth::token::check_exp;
-use ordinary_auth::{AuthClient, EXP_LEN, OsRng};
+use ordinary_auth::{AuthClient, EXP_LEN};
 use ordinary_config::OrdinaryConfig;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
@@ -108,7 +109,8 @@ pub async fn login(
     let (password, _) = api_client.get_password_hash_and_domain(password);
     let (mfa_code, domain) = api_client.get_password_hash_and_domain(mfa_code);
 
-    let signing_key: SigningKey = SigningKey::generate(&mut OsRng);
+    let mut rng = UnwrapErr(SysRng);
+    let signing_key: SigningKey = SigningKey::generate(&mut rng);
     let verifying_key = signing_key.verifying_key();
 
     let (state, login_start_req) =
@@ -293,7 +295,8 @@ pub async fn reset_password(
         .bytes()
         .await?;
 
-    let signing_key: SigningKey = SigningKey::generate(&mut OsRng);
+    let mut rng = UnwrapErr(SysRng);
+    let signing_key: SigningKey = SigningKey::generate(&mut rng);
     let verifying_key = signing_key.verifying_key();
 
     let (login_finish_req, session_key) = AuthClient::reset_password_login_finish_req(
@@ -820,7 +823,7 @@ pub async fn accounts_list(
     let mut params = vec![];
 
     if let Some(proj_path) = proj_path {
-        let config = OrdinaryConfig::get(proj_path)?;
+        let config = OrdinaryConfig::get(proj_path, true)?;
         params.push(("d", config.domain));
     }
 

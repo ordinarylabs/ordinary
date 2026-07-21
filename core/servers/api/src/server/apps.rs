@@ -3,7 +3,7 @@ use crate::server::{
     WrappedOrdinaryProxyServer, ops,
 };
 use anyhow::bail;
-use ordinary_auth::OsRng;
+use getrandom::{SysRng, rand_core::UnwrapErr};
 use ordinary_config::OrdinaryConfig;
 use std::fs;
 use std::path::Path;
@@ -42,7 +42,7 @@ pub(crate) async fn start(
                 let config_path = path.join("ordinary.json");
                 let killed_path = path.join("killed");
 
-                match OrdinaryConfig::get(path) {
+                match OrdinaryConfig::get(path, false) {
                     Ok(config) => {
                         let domain = config.domain.clone();
 
@@ -106,7 +106,8 @@ pub(crate) async fn start(
 
                                         let cnames = app.config.cnames.clone();
 
-                                        let static_secret = StaticSecret::random_from_rng(OsRng);
+                                        let mut rng = UnwrapErr(SysRng);
+                                        let static_secret = StaticSecret::random_from_rng(&mut rng);
                                         let public_key = PublicKey::from(&static_secret);
 
                                         let app = Arc::new(WrappedOrdinaryAppServer {

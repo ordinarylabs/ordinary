@@ -253,6 +253,16 @@ pub enum Kind {
 }
 
 impl Kind {
+    #[must_use]
+    pub fn is_object(&self) -> bool {
+        matches!(self, Kind::Object { .. })
+    }
+
+    #[must_use]
+    pub fn is_list(&self) -> bool {
+        matches!(self, Kind::List { .. })
+    }
+
     #[allow(clippy::too_many_lines)]
     pub fn copy_to(
         &self,
@@ -592,6 +602,31 @@ impl Kind {
             Self::String | Self::Json | Self::Markdown | Self::Url => Some(".as_str()"),
         }
     }
+
+    /// based on <https://component-model.bytecodealliance.org/design/wit.html#primitive-types>
+    #[must_use]
+    pub fn to_wit_type(&self) -> Option<&'static str> {
+        match self {
+            Self::Ref { .. } | Self::Void | Self::List { .. } | Self::Object { .. } => None,
+            Self::Bool => Some("bool"),
+            Self::I8 => Some("s8"),
+            // todo: actually use the enum type?
+            Self::Enum { .. } | Self::U8 => Some("u8"),
+            Self::I16 => Some("s16"),
+            Self::U16 => Some("u16"),
+            Self::I32 => Some("s32"),
+            Self::U32 => Some("u32"),
+            Self::I64 => Some("s64"),
+            Self::U64 => Some("u64"),
+            Self::F32 => Some("f32"),
+            Self::F64 => Some("f64"),
+            Self::Timestamp { unit } => match unit {
+                TimeUnit::Seconds => Some("s64"),
+            },
+            Self::Uuid | Self::Blob => Some("list<u8>"),
+            Self::String | Self::Json | Self::Markdown | Self::Url => Some("string"),
+        }
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -869,13 +904,27 @@ pub fn flexbuffer_reader_to_string(
             out
         })
         .to_string(),
-        Kind::Object { name: _, fields } => {
+        Kind::Object { name, fields } => {
             let mut fields = fields.clone();
             fields.sort_by_key(|a| a.idx);
 
             let mut map = serde_json::Map::new();
 
-            for (i, v) in val.as_vector().iter().enumerate() {
+            let object_vec = val.as_vector();
+
+            let object_vec = if !fields.is_empty() && object_vec.is_empty() {
+                let object_blob = val.as_blob().0;
+                let object_root = match flexbuffers::Reader::get_root(object_blob) {
+                    Ok(root) => root,
+                    Err(err) => bail!("{err:?} for object '{name}'"),
+                };
+
+                object_root.as_vector()
+            } else {
+                object_vec
+            };
+
+            for (i, v) in object_vec.iter().enumerate() {
                 if let Some(field) = fields.get(i) {
                     map.insert(
                         field.name.clone(),
@@ -968,13 +1017,27 @@ pub fn flexbuffer_reader_to_json(
 
             out
         }),
-        Kind::Object { name: _, fields } => {
+        Kind::Object { name, fields } => {
             let mut fields = fields.clone();
             fields.sort_by_key(|a| a.idx);
 
             let mut map = serde_json::Map::new();
 
-            for (i, v) in val.as_vector().iter().enumerate() {
+            let object_vec = val.as_vector();
+
+            let object_vec = if !fields.is_empty() && object_vec.is_empty() {
+                let object_blob = val.as_blob().0;
+                let object_root = match flexbuffers::Reader::get_root(object_blob) {
+                    Ok(root) => root,
+                    Err(err) => bail!("{err:?} for object '{name}'"),
+                };
+
+                object_root.as_vector()
+            } else {
+                object_vec
+            };
+
+            for (i, v) in object_vec.iter().enumerate() {
                 if let Some(field) = fields.get(i) {
                     map.insert(
                         field.name.clone(),

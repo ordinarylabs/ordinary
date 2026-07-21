@@ -2,9 +2,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::tcp::Sni;
 use crate::{
     HeadersDebug, LatencyDisplay, WrappedRedactedHashingAlg, X_FORWARDED_FOR, X_FORWARDED_HOST,
-    X_FORWARDED_PROTO, X_VIA, get_host, get_http_version_str, get_mapped_ip_for_addr,
+    X_FORWARDED_PROTO, get_host_fwd, get_http_version_str, get_mapped_ip_for_addr,
 };
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{HeaderMap, HeaderValue, header};
@@ -84,6 +85,7 @@ pub fn get_request_headers_for_forward(
     }
 
     let connect_info = req.extensions().get::<ConnectInfo<SocketAddr>>();
+    let sni = req.extensions().get::<Sni>();
 
     let mut forwarded = if let Some(src_forwarded) = headers.get(header::FORWARDED)
         && let Ok(src_forwarded) = src_forwarded.to_str()
@@ -116,7 +118,7 @@ pub fn get_request_headers_for_forward(
         }
     }
 
-    if let Some(host) = get_host(req.headers(), req.uri()) {
+    if let Some(host) = get_host_fwd(req.headers(), req.uri(), sni) {
         forwarded = format!("{forwarded};host={host}");
 
         if let Ok(forwarded_host) = HeaderValue::from_str(host.as_str()) {
@@ -134,6 +136,5 @@ pub fn get_request_headers_for_forward(
         headers.insert(header::FORWARDED, forwarded);
     }
 
-    headers.remove(X_VIA);
     headers
 }

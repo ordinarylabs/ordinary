@@ -2,29 +2,35 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::server::OrdinaryAppServerState;
 use crate::server::ops::assets::get_asset_to_res;
 use arrayvec::ArrayVec;
 use async_compression::Level;
 use axum::body::Bytes;
-use axum::extract::{MatchedPath, Path, Request, State};
+use axum::extract::{MatchedPath, Request, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use bytes::{BufMut, BytesMut};
+use flexbuffers::VectorReader;
 use hyper::HeaderMap;
 use ordinary_config::{CompressionAlgorithm, StoredCache};
-use ordinary_storage::{CacheCompression, CacheDependency, CacheRead, CacheWrite};
-use ordinary_template::{Template, TemplateResult};
+use ordinary_storage::{CacheDependency, CacheKind};
+use ordinary_template::query::cache::get_cache_key;
+use ordinary_template::{OrdinaryTemplate, TemplateResult};
 use ordinary_utils::compression::get_compressed;
 use ordinary_utils::middleware::{check_if_none_match, get_etag_hash};
-use ordinary_utils::{GMT_FORMAT, get_host};
+use ordinary_utils::tcp::Sni;
+use ordinary_utils::{GMT_FORMAT, get_host_fwd};
+use smallvec::SmallVec;
 use std::sync::Arc;
 use time::{Duration, UtcDateTime};
 use tracing::{Instrument, Span};
 
 fn insert_headers(
-    template: &Template,
+    template: &OrdinaryTemplate,
     header_map: &mut HeaderMap,
     etag: &str,
     last_modified: &str,
@@ -59,37 +65,30 @@ fn insert_headers(
 
 #[allow(clippy::too_many_lines)]
 pub async fn get(
-    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
+    State(state): State<Arc<OrdinaryAppServerState>>,
     jar: CookieJar,
     matched_path: MatchedPath,
     req: Request,
 ) -> Result<impl IntoResponse, (StatusCode, Redirect)> {
-    let span = tracing::info_span!("tmp", i = tracing::field::Empty, nm = tracing::field::Empty,);
-
     let uri = req.uri();
     let headers = req.headers();
+    let path = req.uri().path();
+    let sni = req.extensions().get::<Sni>();
 
-    // todo: normalize and join query for refs that are included in config.
-    //
-    // todo: including every permutation of the QueryString would lead to
-    // todo: unnecessary cache duplicates.
-    let path_and_query = req.uri().path();
+    let Some(host) = get_host_fwd(headers, uri, sni) else {
+        tracing::error!("no host");
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    };
 
-    async {
-        let Some(host) = get_host(headers, uri) else {
-            tracing::error!("no host");
-            return Ok(StatusCode::BAD_REQUEST.into_response());
-        };
+    let params = uri.query().map(ToString::to_string);
 
-        let params = uri.query().map(ToString::to_string);
+    if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
+        if let Some(template) = state.templates.get(*idx) {
+            let span = tracing::info_span!("tmp", i = template.idx, nm = %template.config.name_validated());
 
-        let token: Vec<u8>;
-        let mut claims = None;
-
-        if let Some(idx) = state.template_route_map.get(matched_path.as_str()) {
-            if let Some(template) = state.templates.get(*idx) {
-                span.record("i", template.idx);
-                span.record("nm", tracing::field::display(&template.config.name));
+            return async {
+                let token: Vec<u8>;
+                let mut claims = None;
 
                 if let Some(_check) = &template.config.protected {
                     let cookie_name = if state.secure_cookies {
@@ -127,39 +126,97 @@ pub async fn get(
                     }
                 }
 
-                let mut compression_opts = ArrayVec::<CacheCompression, 4>::new();
+                let mut compression_opts = ArrayVec::<CompressionAlgorithm, 4>::new();
                 let mut header_map = HeaderMap::with_capacity(11);
+
+                let mut cache_key = String::new();
+                let route_segments: SmallVec<[&str; 9]> = path.split('/').collect();
+                let mut qs_params = None;
 
                 insert_base_headers(template, &mut header_map);
 
                 let cache_span = tracing::info_span!("cache");
 
                 if let Some(cache) = &template.config.cache
-                    && let Some(stored_cache) = &cache.stored
+                    && let Some(stored_cache_config) = &cache.stored
                 {
-                    set_compression_opts(headers, &mut compression_opts, &cache_span, stored_cache);
+                    let (ck, qsp) =
+                        match get_cache_key(template, &host, &route_segments, params.as_deref()) {
+                            Ok(val) => val,
+                            Err(err) => {
+                                tracing::error!(%err);
+                                return Ok(StatusCode::BAD_REQUEST.into_response());
+                            }
+                        };
 
-                    if let Ok(Some((hit, compression))) = async {
-                        state
-                            .storage
-                            .cache
-                            .check(
-                                &CacheRead::Template,
-                                &compression_opts,
-                                template.idx,
-                                path_and_query,
-                            )
-                            .await
+                    cache_key = ck;
+                    qs_params = qsp;
+
+                    set_compression_opts(
+                        headers,
+                        &mut compression_opts,
+                        &cache_span,
+                        Some(stored_cache_config),
+                    );
+
+                    let mut compression = None;
+
+                    let cache_res = async {
+                        let mut hit = None;
+
+                        if compression_opts.is_empty() {
+                            if hit.is_none()
+                                && let Ok(res) = state
+                                    .storage
+                                    .cache
+                                    .check(
+                                        stored_cache_config,
+                                        &CacheKind::Template,
+                                        template.idx,
+                                        Bytes::copy_from_slice(cache_key.as_bytes()),
+                                    )
+                                    .await
+                                && res.is_some()
+                            {
+                                hit = res;
+                            }
+                        } else {
+                            for comp in &compression_opts {
+                                let mut cache_key = BytesMut::from(cache_key.as_bytes());
+                                cache_key.put_u8(comp.as_u8());
+
+                                if let Ok(res) = state
+                                    .storage
+                                    .cache
+                                    .check(
+                                        stored_cache_config,
+                                        &CacheKind::Template,
+                                        template.idx,
+                                        cache_key.into(),
+                                    )
+                                    .await
+                                    && res.is_some()
+                                {
+                                    hit = res;
+                                    compression = Some(comp);
+                                    break;
+                                }
+                            }
+                        }
+
+                        hit
                     }
                     .instrument(cache_span.clone())
-                    .await
+                    .await;
+
+                    if let Some(hit) = cache_res
                         && let Ok(root) = flexbuffers::Reader::get_root(hit.as_ref())
                     {
                         let root_vec = root.as_vector();
 
-                        let etag = root_vec.idx(1).as_str();
-                        let last_modified = root_vec.idx(2).as_str();
-                        let res = root_vec.idx(3).as_blob().0;
+                        let etag = root_vec.idx(0).as_str();
+                        let last_modified = root_vec.idx(1).as_str();
+                        let res = root_vec.idx(2).as_blob().0;
 
                         return Ok(process_response(
                             true,
@@ -173,17 +230,24 @@ pub async fn get(
                         )
                         .into_response());
                     }
+                } else {
+                    set_compression_opts(headers, &mut compression_opts, &cache_span, None);
                 }
 
                 {
-                    match template.render(
-                        host.as_str(),
-                        path_and_query.into(),
-                        params.clone(),
-                        None,
-                        None,
-                        &claims,
-                    ) {
+                    match template
+                        .render(
+                            host.as_str(),
+                            path,
+                            Some(&route_segments),
+                            params.as_ref(),
+                            qs_params,
+                            None,
+                            None,
+                            claims.as_ref(),
+                        )
+                        .await
+                    {
                         Ok(res) => {
                             let mut res = match res {
                                 TemplateResult::Result(bytes) => bytes,
@@ -206,119 +270,188 @@ pub async fn get(
 
                             let last_modified_str = last_modified.as_str();
 
-                            let mut cache_compression = None;
+                            let mut compression = None;
 
-                            if let Some(cache) = &template.config.cache
-                                && let Some(stored_cache) = &cache.stored
-                            {
-                                async {
-                                    if let Some(compression) = compression_opts.first() {
-                                        res = get_compressed_res(&res, compression).await;
+                            if let Some(comp) = compression_opts.first() {
+                                res = get_compressed_res(&res, comp).await;
 
-                                        cache_compression = Some(compression);
-                                        etag.push(compression.as_char());
-                                    }
-
-                                    if let Err(err) = state
-                                        .storage
-                                        .cache
-                                        .write(
-                                            CacheWrite::Template(
-                                                etag.as_str(),
-                                                last_modified_str,
-                                                &res,
-                                            ),
-                                            cache_compression,
-                                            template.idx,
-                                            stored_cache,
-                                            path_and_query,
-                                            // todo: pass in `Model` dependency UUIDs
-                                            if template.config.content.is_some() {
-                                                vec![CacheDependency::Content]
-                                            } else {
-                                                vec![]
-                                            },
-                                        )
-                                        .await
-                                    {
-                                        tracing::error!(%err, "failed to write to cache");
-                                    }
-                                }
-                                .instrument(cache_span)
-                                .await;
+                                compression = Some(comp);
+                                etag.push(comp.as_char());
                             }
 
-                            return Ok(process_response(
+                            if let Some(cache) = &template.config.cache
+                                && let Some(stored_cache_config) = &cache.stored
+                            {
+                                let mut builder = flexbuffers::Builder::new(
+                                    &flexbuffers::BuilderOptions::SHARE_NONE,
+                                );
+                                let mut builder_vec = builder.start_vector();
+
+                                builder_vec.push(etag.as_str());
+                                builder_vec.push(last_modified_str);
+                                builder_vec.push(flexbuffers::Blob(res.as_ref()));
+
+                                builder_vec.end_vector();
+
+                                let mut cache_key = BytesMut::from(cache_key.as_bytes());
+                                if let Some(comp) = compression {
+                                    cache_key.put_u8(comp.as_u8());
+                                }
+
+                                let state_clone = state.clone();
+                                let stored_cache_config_clone = stored_cache_config.clone();
+                                let template_idx = template.idx;
+
+                                // todo: pass in `Model` dependency UUIDs
+                                let dep_arr = if template.config.content.is_some() {
+                                    vec![CacheDependency::Content]
+                                } else {
+                                    vec![]
+                                };
+
+                                // todo: this should be handled internal to CacheStore
+                                tokio::spawn(async move {
+                                    async {
+                                        if let Err(err) = state_clone
+                                            .storage
+                                            .cache
+                                            .write(
+                                                &stored_cache_config_clone,
+                                                CacheKind::Template,
+                                                template_idx,
+                                                cache_key.into(),
+                                                builder.view(),
+                                                dep_arr,
+                                            )
+                                            .await
+                                        {
+                                            tracing::error!(%err, "failed to write to cache");
+                                        }
+                                    }
+                                    .instrument(cache_span)
+                                    .await;
+                                });
+                            }
+
+                            Ok(process_response(
                                 false,
                                 headers,
                                 template,
                                 header_map,
-                                cache_compression,
+                                compression,
                                 etag.as_str(),
                                 last_modified_str,
                                 res.as_ref(),
                             )
-                            .into_response());
+                            .into_response())
                         }
-                        Err(err) => tracing::error!("{err}"),
+                        Err(err) => {
+                            tracing::error!("{err}");
+                            if let Some(value) = respond_error(
+                                &state,
+                                uri,
+                                headers,
+                                sni,
+                                &host,
+                                params.as_ref(),
+                                claims.as_ref(),
+                            )
+                            .await
+                            {
+                                return Ok(value.into_response());
+                            }
+
+                            Ok((
+                                StatusCode::NOT_FOUND,
+                                [(CONTENT_TYPE, "text/plain")],
+                                Bytes::copy_from_slice(b"no template for the specified route"),
+                            )
+                                .into_response())
+                        }
                     }
                 }
             }
-        } else {
-            tracing::warn!("no template for route '{:?}'", matched_path);
+            .instrument(span.clone())
+            .await;
         }
-
-        if let Some(idx) = state.error_template_idx
-            && let Some(err_template) = state.templates.get(idx as usize)
-        {
-            match err_template.render(
-                host.as_str(),
-                "/error".into(),
-                params,
-                Some(("no template for this route".into(), 404)),
-                None,
-                &claims,
-            ) {
-                Ok(res) => {
-                    return match res {
-                        TemplateResult::Result(bytes) => Ok((
-                            StatusCode::NOT_FOUND,
-                            [(CONTENT_TYPE, err_template.mime.clone())],
-                            bytes,
-                        )
-                            .into_response()),
-                        TemplateResult::StatusCode(code) => return Ok(code.into_response()),
-                    };
-                }
-                Err(err) => tracing::error!("{err}"),
-            }
-        } else if let Some(error_config) = &state.config.error
-            && let Some(asset_name) = &error_config.asset
-        {
-            return Ok(get_asset_to_res(
-                state.clone(),
-                Some(asset_name.clone()),
-                uri.clone(),
-                headers.clone(),
-                true,
-            )
-            .into_response());
-        }
-
-        Ok((
-            StatusCode::NOT_FOUND,
-            [(CONTENT_TYPE, "text/plain")],
-            Bytes::copy_from_slice(b"no template for the specified route"),
-        )
-            .into_response())
+    } else {
+        tracing::warn!("no template for route '{:?}'", matched_path);
     }
-    .instrument(span.clone())
-    .await
+
+    if let Some(value) =
+        respond_error(&state, uri, headers, sni, &host, params.as_ref(), None).await
+    {
+        return Ok(value.into_response());
+    }
+
+    Ok((
+        StatusCode::NOT_FOUND,
+        [(CONTENT_TYPE, "text/plain")],
+        Bytes::copy_from_slice(b"no template for the specified route"),
+    )
+        .into_response())
 }
 
-async fn get_compressed_res(res: &Bytes, compression: &CacheCompression) -> Bytes {
+async fn respond_error(
+    state: &Arc<OrdinaryAppServerState>,
+    uri: &Uri,
+    headers: &HeaderMap,
+    sni: Option<&Sni>,
+    host: &str,
+    params: Option<&String>,
+    claims: Option<&VectorReader<&[u8]>>,
+) -> Option<impl IntoResponse> {
+    if let Some(idx) = state.error_template_idx
+        && let Some(err_template) = state.templates.get(idx as usize)
+    {
+        match err_template
+            .render(
+                host,
+                "/error",
+                None,
+                params,
+                None,
+                Some(("no template for this route".into(), 404)),
+                None,
+                claims,
+            )
+            .await
+        {
+            Ok(res) => {
+                return Some(match res {
+                    TemplateResult::Result(bytes) => (
+                        StatusCode::NOT_FOUND,
+                        [(CONTENT_TYPE, err_template.mime.clone())],
+                        bytes,
+                    )
+                        .into_response(),
+                    TemplateResult::StatusCode(code) => return Some(code.into_response()),
+                });
+            }
+            Err(err) => tracing::error!("{err}"),
+        }
+    } else if let Some(error_config) = &state.config.error
+        && let Some(asset_name) = &error_config.asset
+    {
+        return Some(
+            get_asset_to_res(
+                state.clone(),
+                Some(asset_name.clone()),
+                uri,
+                headers,
+                sni,
+                true,
+            )
+            .await
+            .into_response(),
+        );
+    }
+    None
+}
+
+async fn get_compressed_res(res: &Bytes, compression: &CompressionAlgorithm) -> Bytes {
     match compression {
-        CacheCompression::Zstd { level } => {
+        CompressionAlgorithm::Zstd { level } => {
             get_compressed(
                 res.as_ref(),
                 compression.as_str(),
@@ -334,9 +467,9 @@ async fn get_compressed_res(res: &Bytes, compression: &CacheCompression) -> Byte
 fn process_response(
     check_last_modified: bool,
     headers: &HeaderMap,
-    template: &Template,
+    template: &OrdinaryTemplate,
     mut header_map: HeaderMap,
-    compression: Option<&CacheCompression>,
+    compression: Option<&CompressionAlgorithm>,
     etag: &str,
     last_modified: &str,
     res: &[u8],
@@ -373,47 +506,76 @@ fn process_response(
 
 fn set_compression_opts(
     headers: &HeaderMap,
-    compression_opts: &mut ArrayVec<CacheCompression, 4>,
+    compression_opts: &mut ArrayVec<CompressionAlgorithm, 4>,
     cache_span: &Span,
-    stored_cache: &StoredCache,
+    stored_cache: Option<&StoredCache>,
 ) {
     cache_span.in_scope(|| {
-        if let Some(compression) = &stored_cache.internal_compression
-            && let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
-            && let Ok(compressions_str) = compressions.to_str()
-        {
-            for compression in compression {
-                match compression {
-                    CompressionAlgorithm::Brotli => {
-                        if compressions_str.contains("br") {
-                            compression_opts.push(CacheCompression::Brotli);
+        if let Some(stored_cache) = stored_cache {
+            if let Some(compression) = &stored_cache.internal_compression
+                && let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
+                && let Ok(compressions_str) = compressions.to_str()
+            {
+                let split_compression = compressions_str.split(", ").collect::<ArrayVec<_, 4>>();
+
+                for compression in compression {
+                    match compression {
+                        CompressionAlgorithm::Brotli => {
+                            if split_compression.contains(&"br") {
+                                compression_opts.push(compression.to_owned());
+                            }
                         }
-                    }
-                    CompressionAlgorithm::Deflate => {
-                        if compressions_str.contains("deflate") {
-                            compression_opts.push(CacheCompression::Deflate);
+                        CompressionAlgorithm::Deflate => {
+                            if split_compression.contains(&"deflate") {
+                                compression_opts.push(compression.to_owned());
+                            }
                         }
-                    }
-                    CompressionAlgorithm::Zstd { level } => {
-                        if compressions_str.contains("zstd") {
-                            compression_opts.push(CacheCompression::Zstd { level: *level });
+                        CompressionAlgorithm::Zstd { level: _ } => {
+                            if split_compression.contains(&"zstd") {
+                                compression_opts.push(compression.to_owned());
+                            }
                         }
-                    }
-                    CompressionAlgorithm::Gzip => {
-                        if compressions_str.contains("gzip") {
-                            compression_opts.push(CacheCompression::Gzip);
+                        CompressionAlgorithm::Gzip => {
+                            if split_compression.contains(&"gzip") {
+                                compression_opts.push(compression.to_owned());
+                            }
                         }
-                    }
-                    CompressionAlgorithm::All => {
-                        tracing::error!("should not be able to hit 'CompressionAlgorithm::All'");
+                        CompressionAlgorithm::All => {
+                            tracing::error!(
+                                "should not be able to hit 'CompressionAlgorithm::All'"
+                            );
+                        }
                     }
                 }
+            }
+        } else if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
+            && let Ok(compressions_str) = compressions.to_str()
+        {
+            let split_compression = compressions_str.split(", ").collect::<ArrayVec<_, 4>>();
+
+            if split_compression.contains(&"deflate") {
+                compression_opts.push(CompressionAlgorithm::Deflate);
+                return;
+            }
+
+            if split_compression.contains(&"zstd") {
+                compression_opts.push(CompressionAlgorithm::Zstd { level: 4 });
+                return;
+            }
+
+            if split_compression.contains(&"gzip") {
+                compression_opts.push(CompressionAlgorithm::Gzip);
+                return;
+            }
+
+            if split_compression.contains(&"br") {
+                compression_opts.push(CompressionAlgorithm::Brotli);
             }
         }
     });
 }
 
-fn insert_base_headers(template: &Template, header_map: &mut HeaderMap) {
+fn insert_base_headers(template: &OrdinaryTemplate, header_map: &mut HeaderMap) {
     {
         let csp_lock = template.csp.read();
         if let Some(csp) = csp_lock.as_ref() {
@@ -429,112 +591,4 @@ fn insert_base_headers(template: &Template, header_map: &mut HeaderMap) {
         header::VARY,
         HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
     );
-}
-
-pub async fn query(
-    State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
-    Path((idx, path)): Path<(u8, String)>,
-    req: Request,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("tmp", i = tracing::field::Empty, nm = tracing::field::Empty,);
-
-    let uri = req.uri();
-    let headers = req.headers();
-    let query = req.uri().query();
-
-    async {
-        let Some(host) = get_host(headers, uri) else {
-            tracing::error!("no host");
-            return StatusCode::BAD_REQUEST.into_response();
-        };
-
-        let token: Vec<u8>;
-        let mut claims = None;
-
-        if let Some(template) = state.templates.get(idx as usize) {
-            span.record("i", template.idx);
-            span.record("nm", tracing::field::display(&template.config.name));
-
-            if let Some(_check) = &template.config.protected
-                && let Some(val) = headers.get("authorization")
-                && let Ok(str_val) = val.to_str()
-                && let Some(b64_token) = str_val.strip_prefix("Bearer ")
-                && let Ok(t) = b64.decode(b64_token)
-            {
-                token = t;
-                match state.auth.verify_access_token(&token) {
-                    Ok((_account, real_claims)) => {
-                        // todo: validate claims against the `_check`
-                        claims = Some(real_claims);
-                    }
-                    Err(err) => {
-                        tracing::error!("{err}");
-                        return (
-                            StatusCode::UNAUTHORIZED,
-                            Bytes::copy_from_slice(b"unauthorized"),
-                        )
-                            .into_response();
-                    }
-                }
-            }
-
-            let params = query.map(ToString::to_string);
-
-            match template.query(host.as_str(), path, params, None, None, &claims) {
-                Ok(res) => {
-                    let mut header_map = HeaderMap::with_capacity(11);
-
-                    {
-                        let csp_lock = template.csp.read();
-                        if let Some(csp) = csp_lock.as_ref() {
-                            header_map.insert(
-                                template.reporting_endpoints.0.clone(),
-                                template.reporting_endpoints.1.clone(),
-                            );
-                            header_map.insert(header::CONTENT_SECURITY_POLICY, csp.to_owned());
-                        }
-                    }
-
-                    header_map.insert(
-                        header::VARY,
-                        HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
-                    );
-
-                    let etag = if let Some(config) = &template.config.cache
-                        && let Some(http_cache) = &config.http
-                    {
-                        get_etag_hash(res.as_ref(), Some(http_cache))
-                    } else {
-                        get_etag_hash(res.as_ref(), None)
-                    };
-
-                    let etag_str = etag.as_str();
-
-                    let Ok(last_modified) = UtcDateTime::now().format(&GMT_FORMAT) else {
-                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                    };
-
-                    insert_headers(template, &mut header_map, etag_str, last_modified.as_str());
-
-                    return if let Some(etag) = check_if_none_match(headers, etag_str)
-                        && let Ok(etag_header) = HeaderValue::from_str(etag)
-                    {
-                        header_map.insert(header::ETAG, etag_header);
-
-                        (StatusCode::NOT_MODIFIED, header_map).into_response()
-                    } else {
-                        (StatusCode::OK, header_map, res).into_response()
-                    };
-                }
-                Err(err) => {
-                    tracing::error!("{err}");
-                }
-            }
-        } else {
-            tracing::warn!("no template for index '{idx}'");
-        }
-        (StatusCode::NOT_FOUND, Bytes::copy_from_slice(b"not found")).into_response()
-    }
-    .instrument(span.clone())
-    .await
 }

@@ -1,0 +1,28 @@
+[workspace]
+
+[package]
+name = "component"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+wit-bindgen = "0.59.0"
+serde = { version = "1.0.229", features = ["serde_derive"] }
+askama = { version = "0.16.0", features = ["serde_json"] }
+markdown = "1.0.0"
+pulldown-cmark = "0.13.4"
+chrono = "0.4.45"
+uuid = "1.24.0"
+
+[lib]
+path = "component.rs"
+name = "component"
+crate-type = ["cdylib"]
+
+[profile.release]
+strip = "symbols"
+lto = "fat"
+opt-level = "z"
+codegen-units = 1
+panic = "abort"

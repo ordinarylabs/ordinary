@@ -5,19 +5,14 @@
 use crate::server::middleware::apply_custom_to_router;
 use crate::server::{OrdinaryAppRouter, OrdinaryAppServerState, ops};
 use axum::Router;
-use axum::http::header::ETAG;
 use axum::routing::get;
 use ordinary_config::OrdinaryConfig;
-use ordinary_utils::middleware::{modify_etag_for_encoding, x_via};
 use std::sync::Arc;
-use tower::ServiceBuilder;
-use tower_http::set_header::SetResponseHeaderLayer;
 
-#[allow(clippy::ref_option)]
 pub(crate) fn setup_router(
     config: &Arc<OrdinaryConfig>,
     state: &Arc<OrdinaryAppServerState>,
-    api_domain: &Option<String>,
+    api_domain: Option<&str>,
     forwarded_by: &str,
     forwarded_proto: &str,
 ) -> Option<OrdinaryAppRouter> {
@@ -54,18 +49,9 @@ pub(crate) fn setup_router(
                 config.domain.clone(),
                 forwarded_by.to_string(),
                 forwarded_proto.to_string(),
-                api_domain.clone(),
+                api_domain,
             );
         }
-
-        router = router.route_layer(
-            ServiceBuilder::new()
-                .layer(SetResponseHeaderLayer::overriding(
-                    ETAG,
-                    modify_etag_for_encoding,
-                ))
-                .layer(axum::middleware::from_fn(x_via)),
-        );
 
         Some(router)
     } else {

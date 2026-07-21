@@ -25,7 +25,7 @@ pub async fn store(
         .unwrap_or(uuid::Uuid::new_v4())
         .to_string();
 
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
     let mut valid_secret = false;
 
     if let Some(secrets) = config.secrets {

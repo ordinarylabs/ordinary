@@ -9,7 +9,7 @@ use hashbrown::{HashMap, HashSet};
 use hyper_util::rt::TokioIo;
 use ordinary_utils::tcp::{handle_handshake, handle_stream};
 use ordinary_utils::{
-    ProvisionMode, SecurityMode, WrappedRedactedHashingAlg, get_host, get_mapped_ip_for_addr,
+    ProvisionMode, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd, get_mapped_ip_for_addr,
     redirect_service, rustls_server_config,
 };
 use rustls_acme::AcmeConfig;
@@ -41,11 +41,7 @@ where
     P: AsRef<Path>,
     F: Future<Output = ()> + Send + 'static,
 {
-    let span = tracing::info_span!(
-        "server",
-        pid = process::id(),
-        domain = &server.config.domain
-    );
+    let span = tracing::info_span!("server", pid = process::id(),);
     let span_clone = span.clone();
 
     let redacted_hash = if let Some(logging) = &server.config.logging
@@ -77,12 +73,14 @@ where
         let local_addr = listener.local_addr()?;
 
         tokio::spawn(async move {
-            span_clone.in_scope(|| tracing::info!("listening on {}", local_addr));
+            span_clone.in_scope(|| {
+                tracing::info!(domain = %domain, server = %"redirect", addr = %local_addr, provision = %"none", "listening");   
+            });
 
             let handler =
                 async move |uri: Uri, headers: HeaderMap| -> anyhow::Result<Redirect, StatusCode> {
                     // todo: handle localhost redirecting
-                    if let Some(host) = get_host(&headers, &uri)
+                    if let Some(host) = get_host_fwd(&headers, &uri, None)
                         && (host == domain || cnames_clone.contains(&host))
                         && let Some(path_and_query) = uri.path_and_query()
                     {
@@ -96,7 +94,7 @@ where
                 };
 
             let service = redirect_service(
-                span_clone,
+                &span_clone,
                 redacted_hash,
                 log_ips,
                 log_headers,
@@ -128,7 +126,7 @@ where
 
                     if let Some((router, _)) = server.proxies.get(&domain) {
                         span.in_scope(|| {
-                            tracing::info!(server = %"proxy", addr = %local_addr, provision = %"none", "listening");
+                            tracing::info!(domain = %domain, server = %"proxy", addr = %local_addr, provision = %"none", "listening");
                         });
 
                         let service = router.clone();
@@ -149,7 +147,7 @@ where
             }
 
             span.in_scope(|| {
-                tracing::info!(server = %"primary", addr = %local_addr, provision = %"none", "listening");
+                tracing::info!(domain = %server.config.domain, server = %"primary", addr = %local_addr, provision = %"none", "listening");
             });
 
             let service = server.service.clone();
@@ -204,7 +202,7 @@ where
                             if let Some((router, _)) = server.proxies.get(&domain) {
                                 let tls_acceptor = TlsAcceptor::from(rustls_config.clone());
                                 span_clone.in_scope(|| {
-                                    tracing::info!(server = %"proxy", addr = %local_addr, provision = %"localhost", "listening");
+                                    tracing::info!(domain = %domain, server = %"proxy", addr = %local_addr, provision = %"localhost", "listening");
                                 });
 
                                 let service = router.clone();
@@ -260,6 +258,7 @@ where
 
                                                         handle_stream(
                                                             &span,
+                                                            None,
                                                             tower_service,
                                                             addr,
                                                             stream,
@@ -293,7 +292,7 @@ where
 
                     let tls_acceptor = TlsAcceptor::from(rustls_config);
                     span.in_scope(|| {
-                        tracing::info!(server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
+                        tracing::info!(domain = %server.config.domain, server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
                     });
 
                     loop {
@@ -339,6 +338,7 @@ where
 
                                     handle_stream(
                                         &span,
+                                        None,
                                         tower_service,
                                         addr,
                                         stream,
@@ -445,11 +445,7 @@ where
                     }
 
                     span.in_scope(|| {
-                        tracing::info!(
-                            provision = %provision_str,
-                            "listening on {}",
-                            local_addr
-                        );
+                        tracing::info!(domain = %server.config.domain, server = %"primary", addr = %local_addr, provision = %provision_str, "listening");
                     });
 
                     let domain = Arc::new(server.config.domain.clone());
@@ -533,6 +529,7 @@ where
                                             if let Err(err) = handle_handshake(
                                                 &tls_span,
                                                 &acme_span,
+                                                sni.to_owned(),
                                                 start_handshake,
                                                 tower_service,
                                                 addr,
@@ -554,6 +551,7 @@ where
                                             if let Err(err) = handle_handshake(
                                                 &tls_span,
                                                 &acme_span,
+                                                sni.to_owned(),
                                                 start_handshake,
                                                 proxy_service,
                                                 addr,

@@ -47,7 +47,7 @@ pub async fn custom_domain_lookup(
         bail!(
             "could not find DNS TXT record ordinary{}={} on {custom}. you may need to wait a bit or double check that it was configured properly.",
             if is_proxy { "-proxy" } else { "" },
-            &config.domain
+            config.domain
         );
     })
 }

@@ -9,7 +9,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD as b64};
 use fs_err::DirEntry;
 use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
-use ordinary_config::OrdinaryConfig;
+use ordinary_config::{ManagedTemplate, OrdinaryConfig};
 use ordinaryd::{ApiInit, AppApi, Cli, Commands, GlobalArgs, LogLevel, ProvisionMode};
 use parking_lot::Mutex;
 use qrcodegen::{QrCode, QrCodeEcc};
@@ -60,7 +60,13 @@ async fn install_rust_toolchain() -> Result<(), ()> {
     {
         Ok(_) => {
             match Command::new("rustup")
-                .args(["target", "add", "wasm32-wasip1", "wasm32-unknown-unknown"])
+                .args([
+                    "target",
+                    "add",
+                    "wasm32-wasip1",
+                    "wasm32-wasip2",
+                    "wasm32-unknown-unknown",
+                ])
                 .output()
             {
                 Ok(_) => {}
@@ -73,17 +79,6 @@ async fn install_rust_toolchain() -> Result<(), ()> {
             tracing::error!("failed to install rust: {}", err);
         }
     }
-    Ok(())
-}
-
-#[tauri::command]
-#[instrument]
-async fn install_wasm_opt() -> Result<(), ()> {
-    tracing::info!("installing wasm opt CLI...");
-
-    // todo: switch to the `binaryen` install https://github.com/WebAssembly/binaryen/releases
-    // todo: /install/binaryen/
-
     Ok(())
 }
 
@@ -636,7 +631,7 @@ async fn publish(proj_path: &str, account: &str) -> Result<(), ()> {
         tracing::error!(%err);
     }
 
-    let config = match OrdinaryConfig::get(proj_path) {
+    let config = match OrdinaryConfig::get(proj_path, true) {
         Ok(config) => config,
         Err(err) => {
             tracing::error!(%err, "failed to get config");
@@ -685,7 +680,7 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
         return Err(());
     };
 
-    match client.app_logs_search(proj_path, query, "all", &None) {
+    match client.app_logs_search(proj_path, query, "all", None) {
         Ok(res) => {
             tracing::info!("logs retrieved");
             Ok(res)
@@ -697,24 +692,10 @@ async fn app_logs(proj_path: &str, query: &str) -> Result<String, ()> {
     }
 }
 
-// SSG
-#[tauri::command]
-#[instrument]
-async fn download(proj_path: &str, port: u16, destination: &str) -> Result<(), ()> {
-    match ordinary_download::download(proj_path, &format!("http://localhost:{port}"), destination)
-        .await
-    {
-        Ok(()) => tracing::info!("downloaded!"),
-        Err(err) => tracing::error!("{err}"),
-    }
-
-    Ok(())
-}
-
 #[tauri::command]
 #[instrument]
 async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
-    match ordinary_modify::project::new(proj_path, domain) {
+    match ordinary_modify::project::new(proj_path, domain, &ManagedTemplate::V2RustAskama) {
         Ok(()) => tracing::info!("new project created!"),
         Err(err) => tracing::error!("{err}"),
     }
@@ -725,8 +706,18 @@ async fn new_project(proj_path: &str, domain: &str) -> Result<u16, ()> {
 #[tauri::command]
 #[instrument]
 async fn new_template(proj_path: &str, name: &str, route: &str, mime: &str) -> Result<u16, ()> {
-    match ordinary_modify::add_template(proj_path, name, route, mime, "", "", "", false, None, None)
-    {
+    match ordinary_template::modify::add(
+        Path::new(proj_path),
+        name,
+        route,
+        mime,
+        &ManagedTemplate::V2RustAskama,
+        false,
+        false,
+        None,
+        None,
+        None,
+    ) {
         Ok(()) => tracing::info!("new template created!"),
         Err(err) => tracing::error!("{err}"),
     }
@@ -800,7 +791,7 @@ async fn delete_content_obj(proj_path: &str, instance_of: &str, uuid: &str) -> R
 #[tauri::command]
 #[instrument]
 fn get_config(path: &str) -> Result<String, ()> {
-    match OrdinaryConfig::get(path) {
+    match OrdinaryConfig::get(path, true) {
         Ok(config) => match serde_json::to_string(&config) {
             Ok(config_str) => return Ok(config_str),
             Err(err) => tracing::error!("err: {}", err.to_string()),
@@ -939,11 +930,13 @@ pub fn run() {
             };
 
             rt.block_on(async {
-                if let Err(err) = ordinaryd::run(&ordinaryd_init_args, logger.clone()).await {
+                if let Err(err) =
+                    Box::pin(ordinaryd::run(&ordinaryd_init_args, logger.clone())).await
+                {
                     tracing::error!(%err, "ordinaryd");
                 }
 
-                if let Err(err) = ordinaryd::run(&ordinaryd_api_args, logger).await {
+                if let Err(err) = Box::pin(ordinaryd::run(&ordinaryd_api_args, logger)).await {
                     tracing::error!(%err, "ordinaryd");
                 }
             });
@@ -984,7 +977,6 @@ pub fn run() {
                 delete_content_obj,
                 check_for_installed_components,
                 install_rust_toolchain,
-                install_wasm_opt,
                 install_js_toolchain,
                 build,
                 list_accounts,
@@ -1003,7 +995,6 @@ pub fn run() {
                 update,
                 publish,
                 app_logs,
-                download,
                 get_config,
                 get_assets_paths,
                 get_file_as_string,

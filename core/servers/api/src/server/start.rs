@@ -14,12 +14,10 @@ use hashbrown::{HashMap, HashSet};
 use hyper::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use hyper_util::rt::TokioIo;
 use ordinary_config::RedactedHashAlg;
-use ordinary_utils::middleware::{
-    ServiceKind, apply_common_middleware, modify_etag_for_encoding, x_via,
-};
+use ordinary_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_utils::tcp::{handle_handshake, handle_stream};
 use ordinary_utils::{
-    GMT_FORMAT, REPORTING_ENDPOINTS, SERVER, SecurityMode, WrappedRedactedHashingAlg, get_host,
+    GMT_FORMAT, REPORTING_ENDPOINTS, SERVER, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd,
     redirect_service, reports, rustls_server_config, shutdown_signal,
 };
 use parking_lot::{Mutex, RwLock};
@@ -61,7 +59,7 @@ pub async fn start<P, F>(
     secure_cookies: bool,
     log_headers: bool,
     log_ips: bool,
-    log_size: bool,
+    log_sizes: bool,
     redirect_listener: Option<TcpListener>,
     dedicated_ports: bool,
     stored_logs: bool,
@@ -123,7 +121,7 @@ where
             secure_cookies,
             log_headers,
             log_ips,
-            log_size,
+            log_sizes,
             auth: server.auth.clone(),
             servers: server.servers.clone(),
             apps_dir: server.apps_dir.clone(),
@@ -417,7 +415,7 @@ where
     let mut service = apply_common_middleware(
         service,
         &state,
-        Some(server_span_clone),
+        Some(&server_span_clone),
         api_domain_clone,
         log_headers,
         log_ips,
@@ -425,18 +423,10 @@ where
         ServiceKind::Api,
         Some(api_domain_clone2),
     )
-    .layer(
-        ServiceBuilder::new()
-            .layer(TimeoutLayer::with_status_code(
-                StatusCode::REQUEST_TIMEOUT,
-                Duration::from_secs(10),
-            ))
-            .layer(axum::middleware::from_fn(x_via))
-            .layer(SetResponseHeaderLayer::overriding(
-                header::ETAG,
-                modify_etag_for_encoding,
-            )),
-    );
+    .layer(ServiceBuilder::new().layer(TimeoutLayer::with_status_code(
+        StatusCode::REQUEST_TIMEOUT,
+        Duration::from_secs(10),
+    )));
 
     if state.secure {
         service = service.layer(SetResponseHeaderLayer::if_not_present(
@@ -466,7 +456,7 @@ where
                         -> Result<Redirect, StatusCode> {
                 // todo: handle localhost redirecting
 
-                if let Some(host) = get_host(&headers, &uri) {
+                if let Some(host) = get_host_fwd(&headers, &uri, None) {
                     if host == api_domain
                         && let Some(path_and_query) = uri.path_and_query()
                     {
@@ -492,7 +482,7 @@ where
             };
 
             let service = redirect_service(
-                span,
+                &span,
                 redacted_hash_clone1,
                 log_ips,
                 log_headers,
@@ -636,6 +626,7 @@ where
 
                                     handle_stream(
                                         &span,
+                                        None,
                                         tower_service,
                                         addr,
                                         stream,
@@ -805,6 +796,7 @@ where
                                             if let Err(err) = handle_handshake(
                                                 &tls_span,
                                                 &acme_span,
+                                                sni.to_owned(),
                                                 start_handshake,
                                                 tower_service,
                                                 addr,
@@ -826,9 +818,12 @@ where
                                             if let Some(server) = servers.get(sni) {
                                                 match server {
                                                     Server::App(app) => {
+                                                        let sni = sni.to_owned();
+
                                                         if let Err(err) = app.stream_tx.send((
                                                             start_handshake,
                                                             addr,
+                                                            sni,
                                                             tls_span.clone(),
                                                         )) {
                                                             tls_span.in_scope(
@@ -862,6 +857,7 @@ where
                                                         if let Err(err) = handle_handshake(
                                                             &tls_span,
                                                             &acme_span,
+                                                            sni.to_owned(),
                                                             start_handshake,
                                                             proxy.service.clone(),
                                                             addr,

@@ -5,6 +5,9 @@
 use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use ordinary_api::client::OrdinaryApiClient;
+use ordinary_config::ManagedTemplate;
+use std::path::Path;
+use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
 pub enum Templates {
@@ -18,8 +21,20 @@ pub enum Templates {
         /// [reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types)
         mime: String,
         /// whether the template is an error template
-        #[arg(short, long)]
-        error: Option<bool>,
+        #[arg(long, default_value_t = false)]
+        error: bool,
+        /// [lang]-[engine] slug for template initialization
+        #[arg(short, long, default_value = "v2-rust-askama")]
+        managed: ManagedTemplate,
+        /// whether you'd like to immediately eject the managed
+        /// template into self-managed mode.
+        #[arg(short, long, default_value_t = false)]
+        eject: bool,
+    },
+    /// ejects a managed template into a self-managed state
+    Eject {
+        /// template name
+        name: String,
     },
     /// upload templates to application running on `ordinaryd` instance
     Upload {
@@ -31,6 +46,7 @@ pub enum Templates {
 }
 
 impl Templates {
+    #[instrument(skip_all, name = "templates")]
     pub async fn handle(
         &self,
         api_domain: Option<&str>,
@@ -54,19 +70,24 @@ impl Templates {
                 route,
                 mime,
                 error,
+                managed,
+                eject,
             } => {
-                ordinary_modify::add_template(
-                    project,
+                ordinary_template::modify::add(
+                    Path::new(project),
                     name,
                     route,
                     mime,
-                    "",
-                    "",
-                    "",
-                    error.unwrap_or(false),
+                    managed,
+                    *eject,
+                    *error,
+                    None,
                     None,
                     None,
                 )?;
+            }
+            Self::Eject { name } => {
+                ordinary_template::modify::eject(Path::new(project), name)?;
             }
             Self::Upload { name } => {
                 if let Some(name) = name {

@@ -13,7 +13,8 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 pub fn logs_local_metadata(proj_path: &str, is_app: bool) -> anyhow::Result<Vec<LogFileMetadata>> {
-    let config = is_app.then(|| OrdinaryConfig::get(proj_path).expect("failed to get config"));
+    let config =
+        is_app.then(|| OrdinaryConfig::get(proj_path, true).expect("failed to get config"));
 
     let monitor_client = if let Some(config) = &config {
         OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
@@ -82,7 +83,8 @@ pub async fn logs_remote_metadata(
 
     tracing::info!("before");
 
-    let config = is_app.then(|| OrdinaryConfig::get(proj_path).expect("failed to get config"));
+    let config =
+        is_app.then(|| OrdinaryConfig::get(proj_path, true).expect("failed to get config"));
 
     tracing::info!("after");
 
@@ -123,7 +125,7 @@ pub async fn logs_remote_metadata(
     .await
 }
 
-#[allow(clippy::missing_panics_doc, clippy::ref_option)]
+#[allow(clippy::missing_panics_doc)]
 pub async fn logs_sync(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: &str,
@@ -138,7 +140,8 @@ pub async fn logs_sync(
         .unwrap_or(Uuid::new_v4())
         .to_string();
 
-    let config = is_app.then(|| OrdinaryConfig::get(proj_path).expect("failed to get config"));
+    let config =
+        is_app.then(|| OrdinaryConfig::get(proj_path, true).expect("failed to get config"));
     let monitor_client = if let Some(config) = &config {
         OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
     } else {
@@ -166,8 +169,8 @@ pub async fn logs_sync(
             .await?;
 
             monitor_client.store(name, file_bytes.as_ref(), true)?;
-            monitor_client.sqlite_index(&sqlite_conn, name, &None, true)?;
-            monitor_client.tantivy_index(name, &None, true)?;
+            monitor_client.sqlite_index(&sqlite_conn, name, None, true)?;
+            monitor_client.tantivy_index(name, None, true)?;
 
             anyhow::Ok(())
         }
@@ -195,12 +198,11 @@ pub async fn logs_sync(
             (monitor_client.should_refetch(remote_file_metadata)?, false)
         };
 
-        let span = tracing::info_span!("file", %name, cursor = tracing::field::Empty);
+        let span = tracing::info_span!("file", %name, cursor = cursor.map(|c| if c > 0 { Some(c) } else { None }));
 
         if let Some(c) = cursor {
             if c > 0 {
                 params.push(("c", c.to_string()));
-                span.record("cursor", c);
             }
         } else {
             tracing::info!("skipping");
@@ -218,12 +220,12 @@ pub async fn logs_sync(
 
             if force {
                 monitor_client.store(&name, file_bytes.as_ref(), true)?;
-                monitor_client.sqlite_index(&sqlite_conn, &name, &None, true)?;
-                monitor_client.tantivy_index(&name, &None, true)?;
+                monitor_client.sqlite_index(&sqlite_conn, &name, None, true)?;
+                monitor_client.tantivy_index(&name, None, true)?;
             } else {
                 monitor_client.store(&name, file_bytes.as_ref(), false)?;
-                monitor_client.sqlite_index(&sqlite_conn, &name, &cursor, false)?;
-                monitor_client.tantivy_index(&name, &cursor, false)?;
+                monitor_client.sqlite_index(&sqlite_conn, &name, cursor, false)?;
+                monitor_client.tantivy_index(&name, cursor, false)?;
             }
 
             anyhow::Ok(())
@@ -243,24 +245,24 @@ pub fn logs_query(
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     } else {
-        let config = OrdinaryConfig::get(proj_path)?;
+        let config = OrdinaryConfig::get(proj_path, true)?;
         OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
     };
 
     monitor_client.sqlite_query(query, json_columns)
 }
 
-#[allow(clippy::missing_panics_doc, clippy::ref_option)]
+#[allow(clippy::missing_panics_doc)]
 pub fn logs_search(
     proj_path: &str,
     query: &str,
     format: &str,
-    limit: &Option<usize>,
+    limit: Option<usize>,
 ) -> anyhow::Result<String> {
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     } else {
-        let config = OrdinaryConfig::get(proj_path)?;
+        let config = OrdinaryConfig::get(proj_path, true)?;
         OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
     };
 
@@ -276,7 +278,7 @@ pub fn logs_file_list(proj_path: &str) -> anyhow::Result<()> {
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     } else {
-        let config = OrdinaryConfig::get(proj_path)?;
+        let config = OrdinaryConfig::get(proj_path, true)?;
         OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
     };
 
@@ -289,7 +291,7 @@ pub fn logs_file_read(proj_path: &str, name: &str) -> anyhow::Result<()> {
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     } else {
-        let config = OrdinaryConfig::get(proj_path)?;
+        let config = OrdinaryConfig::get(proj_path, true)?;
         OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
     };
 
@@ -302,7 +304,7 @@ pub fn logs_file_read_all(proj_path: &str) -> anyhow::Result<()> {
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     } else {
-        let config = OrdinaryConfig::get(proj_path)?;
+        let config = OrdinaryConfig::get(proj_path, true)?;
         OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
     };
 

@@ -2,14 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::{Template, TemplateResult};
+use crate::{OrdinaryTemplate, TemplateResult};
 
-use ordinary_utils::wasm::{read_mem, write_mem};
+use ordinary_utils::wasm::{read_mem_wasip1, write_mem_wasip1};
 
 use anyhow::bail;
 use bytes::{Bytes, BytesMut};
 use http::StatusCode;
-use ordinary_config::TemplateFfiSerialization;
 use parking_lot::Mutex;
 use std::sync::Arc;
 use wasi_common::{
@@ -18,7 +17,7 @@ use wasi_common::{
 };
 use wasmtime::{Caller, Linker, Memory, MemoryType, Store};
 
-pub fn call(template: &Template, args: &Bytes) -> anyhow::Result<TemplateResult> {
+pub fn call(template: &OrdinaryTemplate, args: Bytes) -> anyhow::Result<TemplateResult> {
     let mut linker = Linker::new(&template.engine);
     add_to_linker(&mut linker, |s| s)?;
 
@@ -28,15 +27,13 @@ pub fn call(template: &Template, args: &Bytes) -> anyhow::Result<TemplateResult>
     let memory_ty = MemoryType::new(1, None);
     Memory::new(&mut store, memory_ty)?;
 
-    let args = match template.config.ffi.serialization {
-        TemplateFfiSerialization::FlexBufferVector => args.clone(),
-    };
+    let args = template.serialize_fields(args)?;
 
     linker.func_wrap(
         "env",
         "host_get_input",
         move |mut caller: Caller<'_, WasiCtx>| -> i64 {
-            if let Some(res) = write_mem(&mut caller, args.as_ref()) {
+            if let Some(res) = write_mem_wasip1(&mut caller, args.as_ref()) {
                 return res;
             }
 
@@ -54,7 +51,7 @@ pub fn call(template: &Template, args: &Bytes) -> anyhow::Result<TemplateResult>
             // todo: evaluate whether `zeroed` or `resize` is faster
             let mut buf = BytesMut::zeroed(len as usize);
 
-            if read_mem(&mut caller, ptr, &mut buf).is_ok() {
+            if read_mem_wasip1(&mut caller, ptr, &mut buf).is_ok() {
                 let mut out = out_clone.lock();
                 *out = buf.into();
 

@@ -1,0 +1,7 @@
+[general]
+# template generated to the .ordinary/{{ name }} dir, top level of project for including fragments
+{%- if eject %}
+dirs = ["../.ordinary/{{ name }}", "../../../.."]
+{%- else %}
+dirs = ["..", "../../../../.."]
+{%- endif %}

@@ -10,11 +10,9 @@ pub mod content;
 pub mod project;
 
 use anyhow::bail;
-use heck::ToTitleCase;
 use ordinary_config::{
-    ActionConfig, ActionFfi, ActionFfiSerialization, ActionFfiVersion, ErrorConfig,
-    IntegrationConfig, IntegrationProtocol, ModelConfig, OrdinaryConfig, TemplateConfig,
-    TemplateFfi, TemplateFfiSerialization, TemplateFfiVersion, TemplateRef, UuidVersion,
+    ActionConfig, ActionFfi, ActionFfiSerialization, ActionFfiVersion, IntegrationConfig,
+    IntegrationProtocol, ModelConfig, OrdinaryConfig, UuidVersion,
 };
 use std::{io::Write, path::Path};
 use tracing::instrument;
@@ -36,7 +34,7 @@ pub fn add_action(
     _protected: (),
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path)?;
+    let mut app_config = OrdinaryConfig::get(path, false)?;
 
     let mut actions = app_config.actions.unwrap_or_default();
 
@@ -152,7 +150,6 @@ node_modules";
             triggered_by: vec![],
             transactional: *transactional,
             protected: None,
-            wasm_opt: None,
             timeout: None,
             cors: None,
             privileged: None,
@@ -173,134 +170,6 @@ node_modules";
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-#[instrument(skip_all, err)]
-pub fn add_template(
-    path: &str,
-    name: &str,
-    route: &str,
-    mime: &str,
-    head_block: &str,
-    header_block: &str,
-    footer_block: &str,
-    is_error: bool,
-    globals: Option<Vec<String>>,
-    content_refs: Option<Vec<TemplateRef>>,
-) -> anyhow::Result<()> {
-    let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path)?;
-
-    let mut templates = app_config.templates.unwrap_or_default();
-
-    if templates.len() <= 255 {
-        let next_idx = templates.len();
-
-        let cache = None;
-
-        let file_ext = match mime {
-            "text/html" | "text/html; charset=utf-8" => "html",
-            "text/xml" | "application/rss+xml" => "xml",
-            "text/plain" | "text/plain; charset=utf-8" => "txt",
-            _ => "",
-        };
-
-        fs_err::create_dir_all(proj_path.join("templates"))?;
-
-        let file_name = format!("{name}.{file_ext}");
-        let mut file = fs_err::File::create(proj_path.join("templates").join(&file_name))?;
-
-        let header_block = if header_block.is_empty() {
-            r#"<header>
-                <a href="/">{{ canonical }}</a>
-            </header>"#
-        } else {
-            header_block
-        };
-
-        let footer_block = if footer_block.is_empty() {
-            r#"<footer>
-                © 2026 Your Name | powered by&nbsp;<a href="https://codeberg.org/ordinarylabs/Ordinary">Ordinary</a>
-            </footer>"#
-        } else {
-            footer_block
-        };
-
-        // todo: have a default file for each extension/mime type
-        if mime == "text/html" {
-            let main_block = if is_error {
-                "<h1>Status Code {{ error.code }}</h1>
-                <p>{{ error.message }}</p>"
-                    .to_string()
-            } else {
-                format!("<h1>{}</h1>", name.to_title_case())
-            };
-
-            let default_html = format!(
-                r#"<!DOCTYPE html>
-        <html lang="en">
-
-        <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-            <title>{name} | {{{{ canonical }}}}</title>
-            <meta name="generator" content="{{{{ generator }}}}">
-        {head_block}
-        </head>
-
-        <body>
-            {header_block}
-            <main>
-                {main_block}
-            </main>
-            {footer_block}
-        </body>
-        "#,
-            );
-            file.write_all(default_html.as_bytes())?;
-            file.flush()?;
-        } else {
-            file.write_all(&[][..])?;
-            file.flush()?;
-        }
-
-        templates.push(TemplateConfig {
-            ffi: TemplateFfi {
-                version: TemplateFfiVersion::V1,
-                serialization: TemplateFfiSerialization::FlexBufferVector,
-            },
-            idx: u8::try_from(next_idx)?,
-            name: name.to_string(),
-            // todo: verify that route begins with "/" and is valid HTTP route
-            route: route.to_string(),
-            // todo: check against valid mime types
-            mime: mime.to_string(),
-            cache,
-            path: Some(format!("./templates/{file_name}")),
-            globals,
-            content: content_refs,
-            ..Default::default()
-        });
-
-        app_config.templates = Some(templates);
-        if is_error {
-            app_config.error = Some(ErrorConfig {
-                template: Some(name.to_string()),
-                asset: None,
-            });
-        }
-
-        let ordinary_json = serde_json::to_string_pretty(&app_config)?;
-
-        let mut file = fs_err::File::create(proj_path.join("ordinary.json"))?;
-        file.write_all(ordinary_json.as_bytes())?;
-    } else {
-        tracing::error!("cannot support more than 255 templates for a single project.");
-    }
-
-    Ok(())
-}
-
 #[instrument(err)]
 pub fn add_integration(
     path: &str,
@@ -309,7 +178,7 @@ pub fn add_integration(
     protocol: &str,
 ) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path)?;
+    let mut app_config = OrdinaryConfig::get(path, false)?;
 
     let mut integrations = app_config.integrations.unwrap_or_default();
 
@@ -351,7 +220,7 @@ pub fn add_integration(
 #[instrument(err)]
 pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path)?;
+    let mut app_config = OrdinaryConfig::get(path, false)?;
 
     let mut models = app_config.models.unwrap_or_default();
 

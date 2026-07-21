@@ -40,8 +40,10 @@ serde.workspace = true
 
 wasi-common.workspace = true
 wasmtime.workspace = true
+wasmtime-wasi.workspace = true
 
 ahash.workspace = true
+foldhash.workspace = true
 rustc-hash.workspace = true
 xxhash-rust.workspace = true
 blake2.workspace = true
@@ -59,5 +61,5 @@ tracing.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true
 
-[lints.clippy]
-unwrap_used = "deny"
+[lints]
+workspace = true

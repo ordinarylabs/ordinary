@@ -31,7 +31,7 @@ pub use cmds::{
     integrations::Integrations, models::Models, templates::Templates,
 };
 use ordinary_api::client::OrdinaryApiClient;
-use ordinary_config::OrdinaryConfig;
+use ordinary_config::{ManagedTemplate, OrdinaryConfig};
 use ordinaryd::{AppApi, GlobalArgs};
 pub use permission::Permission;
 
@@ -88,6 +88,9 @@ pub enum Commands {
         /// project path
         #[arg(long, default_value = ".")]
         path: String,
+        /// [lang]-[engine] slug for template initialization
+        #[arg(short, long, default_value = "v2-rust-askama")]
+        managed_template: ManagedTemplate,
     },
     /// manage static site configuration
     Ssg {
@@ -100,7 +103,7 @@ pub enum Commands {
     Build {
         /// build project without checking the cache
         #[arg(short, long, default_value_t = false)]
-        ignore_cache: bool,
+        force: bool,
     },
     /// start the app, locally
     Start {
@@ -226,7 +229,12 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
     let directives = [
         ("ordinaryd", &log_level_str),            // daemon
         ("ordinary_modify", &log_level_str),      // modify
+        ("ordinary_types", &log_level_str),       // types
         ("ordinary_build", &log_level_str),       // build
+        ("ordinary_build_utils", &log_level_str), // build_utils
+        ("ordinary_test_utils", &log_level_str),  // test_utils
+        ("ordinary_builtins", &log_level_str),    // builtins
+        ("ordinary_assets", &log_level_str),      // assets
         ("ordinary_doctor", &log_level_str),      // doctor
         ("ordinary_studio", &log_level_str),      // studio
         ("ordinary_utils", &log_level_str),       // utils
@@ -242,7 +250,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
         ("tower_http", &log_level_str),           // http
     ];
 
-    let mut directives_string = format!("ordinary={}", &log_level_str);
+    let mut directives_string = format!("ordinary={log_level_str}");
 
     for (lib, lvl) in directives {
         directives_string = format!("{directives_string},{lib}={lvl}");
@@ -281,11 +289,17 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
         .expect("failed to get string from path");
 
     match &cli.commands {
-        Commands::New { path, domain } => ordinary_modify::project::new(path, domain)?,
+        Commands::New {
+            path,
+            domain,
+            managed_template,
+        } => ordinary_modify::project::new(path, domain, managed_template)?,
         Commands::Ssg { ssg } => {
             ssg.handle(project)?;
         }
-        Commands::Build { ignore_cache } => {
+        Commands::Build {
+            force: ignore_cache,
+        } => {
             let env_file = Path::new(project).join(".env");
             if env_file.exists() {
                 dotenv::from_path(env_file)?;
@@ -311,7 +325,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
                 true,
             )?;
 
-            let config = OrdinaryConfig::get(project)?;
+            let config = OrdinaryConfig::get(project, true)?;
 
             client.deploy(project, *tls_staging).await?;
 

@@ -6,11 +6,12 @@ use crate::cmds::accounts::get_current_account;
 use crate::cmds::logs::{Logs, Sync, print_logs_metadata_table};
 use anyhow::bail;
 use clap::Subcommand;
-use clio::ClioPath;
+use clap::builder::PossibleValue;
 use ordinary_api::client::OrdinaryApiClient;
 use ordinary_build::traverse;
 use ordinary_config::OrdinaryConfig;
 use std::path::Path;
+use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
 pub enum App {
@@ -58,15 +59,6 @@ pub enum App {
     },
     /// fully erase all content of the application from the host
     Erase,
-    /// download an application as static files
-    Download {
-        /// url override. will use project domain by default
-        #[arg(short, long)]
-        url: Option<String>,
-        /// where to store downloaded files
-        #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = "out")]
-        out: ClioPath,
-    },
     /// query application logs
     Logs {
         #[command(subcommand)]
@@ -79,6 +71,11 @@ pub enum App {
     },
     /// list all HTTP routes
     Routes,
+    /// view and validate the app config
+    Config {
+        #[command(subcommand)]
+        config: Config,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -87,8 +84,43 @@ pub enum Accounts {
     List,
 }
 
+#[derive(Subcommand, Debug)]
+pub enum Config {
+    /// view the config that will be produced and used
+    /// by operations that depend on its assembled state.
+    View {
+        #[arg(short, long, default_value = "build")]
+        r#for: For,
+    },
+    /// validate the existing config in an assembled state.
+    Validate {
+        #[arg(short, long, default_value = "build")]
+        r#for: For,
+    },
+}
+
+#[derive(Clone, Debug, PartialOrd, PartialEq)]
+pub enum For {
+    Build,
+    Deploy,
+}
+
+impl clap::ValueEnum for For {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[Self::Build, Self::Deploy]
+    }
+
+    fn to_possible_value(&self) -> Option<PossibleValue> {
+        match self {
+            Self::Build => Some(PossibleValue::new("build")),
+            Self::Deploy => Some(PossibleValue::new("deploy")),
+        }
+    }
+}
+
 impl App {
     #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
+    #[instrument(skip_all, name = "app")]
     pub async fn handle(
         &self,
         api_domain: Option<&str>,
@@ -141,20 +173,6 @@ impl App {
             Self::Erase => {
                 client.erase(project).await?;
             }
-            Self::Download { url, out } => {
-                let out = out.to_str().expect("failed to convert to string");
-
-                if let Some(url) = url {
-                    ordinary_download::download(project, url, out).await?;
-                } else {
-                    ordinary_download::download(
-                        project,
-                        &format!("https://{}", account.project),
-                        out,
-                    )
-                    .await?;
-                }
-            }
             Self::Logs { logs } => match logs {
                 Logs::Query {
                     query,
@@ -178,7 +196,7 @@ impl App {
                         client.app_logs_sync(project, None, None).await?;
                     }
 
-                    let res = client.app_logs_search(project, query, format.as_str(), limit)?;
+                    let res = client.app_logs_search(project, query, format.as_str(), *limit)?;
 
                     print!("{res}");
                 }
@@ -213,7 +231,7 @@ impl App {
                 }
             },
             Self::Routes => {
-                let config = OrdinaryConfig::get(project)?;
+                let config = OrdinaryConfig::get(project, true)?;
 
                 println!("ROUTES\n");
 
@@ -246,8 +264,8 @@ impl App {
                 if let Some(templates) = config.templates {
                     println!("templates:");
 
-                    for template in templates {
-                        println!("- GET {}", template.route);
+                    for template_config in templates {
+                        println!("- GET {}", template_config.route_validated());
                     }
 
                     println!();
@@ -280,6 +298,30 @@ impl App {
                     }
 
                     println!();
+                }
+            }
+            Self::Config { config } => {
+                let app_config = OrdinaryConfig::get(project, true)?;
+
+                match config {
+                    Config::View { r#for } => match r#for {
+                        For::Build => {
+                            println!("{}", serde_json::to_string_pretty(&app_config)?);
+                        }
+                        For::Deploy => {
+                            println!("{}", serde_json::to_string_pretty(&app_config.for_send()?)?);
+                        }
+                    },
+                    Config::Validate { r#for } => match r#for {
+                        For::Build => {
+                            app_config.validate()?;
+                            println!("valid");
+                        }
+                        For::Deploy => {
+                            app_config.for_send()?.validate()?;
+                            println!("valid");
+                        }
+                    },
                 }
             }
         }

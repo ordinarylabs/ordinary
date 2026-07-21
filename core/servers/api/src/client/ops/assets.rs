@@ -4,7 +4,6 @@
 
 use crate::client::{OrdinaryApiClient, compress_zstd, traverse};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use fs_err::read_to_string;
 use ordinary_config::{AssetsConfig, OrdinaryConfig};
 use parking_lot::Mutex;
 
@@ -178,7 +177,7 @@ pub async fn write(
     proj_path: &str,
     asset_path: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     if let Some(assets) = &config.assets {
         let Some(assets_dir_path) = &assets.dir_path else {
@@ -216,7 +215,7 @@ pub async fn write(
 }
 
 pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
     let paths: Arc<Mutex<Vec<(PathBuf, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
 
     if let Some(assets) = &config.assets {
@@ -274,138 +273,6 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
         }
     } else {
         tracing::warn!("no \"assets\" field in ordinary.json");
-    }
-
-    Ok(())
-}
-
-#[allow(clippy::too_many_lines)]
-pub async fn write_frontend(
-    api_client: &OrdinaryApiClient<'_>,
-    proj_path: &str,
-    config: &OrdinaryConfig,
-    access_token: &Vec<u8>,
-    correlation_id: &str,
-) -> anyhow::Result<()> {
-    if config.auth.is_some() {
-        let core_js = read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/core.js"))?
-            .replace("{{ version }}", &config.version)
-            .as_bytes()
-            .to_vec();
-
-        tracing::info!("writing {}/js/core.js to assets...", &config.version);
-        api_client
-            .client
-            .put(format!("{}/v1/assets", api_client.addr))
-            .query(&[
-                ("d", config.domain.clone()),
-                ("p", format!("{}/js/core.js", &config.version)),
-            ])
-            .body(compress_zstd(&core_js[..])?)
-            .header("x-correlation-id", correlation_id)
-            .header("Content-Encoding", "zstd")
-            .header(
-                "Authorization",
-                format!("Bearer {}", b64.encode(access_token)),
-            )
-            .send()
-            .await?
-            .bytes()
-            .await?;
-        tracing::info!("{}/js/core.js written to assets.", &config.version);
-    }
-
-    // todo: also check for Actions with Json triggered_by
-    if config.auth.is_some() {
-        let js_client_js =
-            read_to_string(Path::new(proj_path).join(".ordinary/gen/client/js/client.js"))?
-                .replace("{{ version }}", &config.version)
-                .as_bytes()
-                .to_vec();
-
-        tracing::info!("writing {}/js/client.js to assets...", &config.version);
-        api_client
-            .client
-            .put(format!("{}/v1/assets", api_client.addr))
-            .query(&[
-                ("d", config.domain.clone()),
-                ("p", format!("{}/js/client.js", &config.version)),
-            ])
-            .body(compress_zstd(&js_client_js[..])?)
-            .header("x-correlation-id", correlation_id)
-            .header("Content-Encoding", "zstd")
-            .header(
-                "Authorization",
-                format!("Bearer {}", b64.encode(access_token)),
-            )
-            .send()
-            .await?
-            .bytes()
-            .await?;
-        tracing::info!("{}/js/client.js written to assets.", &config.version);
-    }
-
-    if config.auth.is_some()
-        || config.obfuscation == Some(true)
-        || config.client_rendering == Some(true)
-    {
-        let client_js =
-            read_to_string(Path::new(proj_path).join(".ordinary/gen/client/wasm/client.js"))?
-                .replace("{{ version }}", &config.version)
-                .as_bytes()
-                .to_vec();
-        let client_wasm =
-            fs_err::read(Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg_opt.wasm"))
-                .or_else(|_| {
-                    fs_err::read(
-                        Path::new(proj_path).join(".ordinary/gen/client/wasm/client_bg.wasm"),
-                    )
-                })?;
-
-        tracing::info!("writing {}/wasm/client.js to assets...", &config.version);
-        api_client
-            .client
-            .put(format!("{}/v1/assets", api_client.addr))
-            .query(&[
-                ("d", config.domain.clone()),
-                ("p", format!("{}/wasm/client.js", &config.version)),
-            ])
-            .body(compress_zstd(&client_js[..])?)
-            .header("x-correlation-id", correlation_id)
-            .header("Content-Encoding", "zstd")
-            .header(
-                "Authorization",
-                format!("Bearer {}", b64.encode(access_token)),
-            )
-            .send()
-            .await?
-            .bytes()
-            .await?;
-        tracing::info!("{}/wasm/client.js written to assets.", &config.version);
-
-        tracing::info!(
-            "writing {}/wasm/client_bg.wasm to assets...",
-            &config.version
-        );
-        api_client
-            .client
-            .put(format!("{}/v1/assets", api_client.addr))
-            .query(&[
-                ("d", config.domain.clone()),
-                ("p", format!("{}/wasm/client_bg.wasm", &config.version)),
-            ])
-            .body(compress_zstd(&client_wasm[..])?)
-            .header("x-correlation-id", correlation_id)
-            .header("Content-Encoding", "zstd")
-            .header(
-                "Authorization",
-                format!("Bearer {}", b64.encode(access_token)),
-            )
-            .send()
-            .await?
-            .bytes()
-            .await?;
-        tracing::info!("{}/wasm/client_bg.wasm written to assets.", &config.version);
     }
 
     Ok(())

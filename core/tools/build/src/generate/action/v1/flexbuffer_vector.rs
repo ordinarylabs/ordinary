@@ -558,13 +558,13 @@ pub struct {}{} {{\n{}}}\n",
     (struct_def, nested_structs, type_defs)
 }
 
-#[allow(clippy::type_complexity, clippy::too_many_lines, clippy::ref_option)]
+#[allow(clippy::type_complexity, clippy::too_many_lines)]
 pub fn generate_action_bindings(
     action_config: &ActionConfig,
     model_map: &BTreeMap<String, ModelConfig>,
     content_map: &BTreeMap<String, ContentDefinition>,
     integrations_map: &BTreeMap<String, IntegrationConfig>,
-    auth_config: &Option<AuthConfig>,
+    auth_config: Option<&AuthConfig>,
     domain: &String,
 ) -> anyhow::Result<(String, Option<(String, String, String)>)> {
     let use_cow_str = match action_config.lang {

@@ -12,6 +12,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use time::UtcDateTime;
+use tracing::instrument;
 use uuid::Uuid;
 
 #[derive(Subcommand, Debug)]
@@ -57,12 +58,6 @@ pub enum Utils {
     Exif {
         #[command(subcommand)]
         exif: Exif,
-    },
-    /// [`wasm-opt`](https://github.com/WebAssembly/binaryen#wasm-opt) command
-    WasmOpt {
-        /// `wasm-opt` args: `ordinary utils wasm-opt -- --help`
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
     },
 }
 
@@ -126,6 +121,7 @@ pub enum Exif {
 
 impl Utils {
     #[allow(clippy::redundant_else, clippy::too_many_lines)]
+    #[instrument(skip_all, name = "utils")]
     pub fn handle(&self) -> anyhow::Result<()> {
         match self {
             Self::Uuid { v } => match v {
@@ -164,17 +160,17 @@ impl Utils {
             }
             Self::Html { html } => match html {
                 Html::Minify { path, in_place } => {
-                    minify(path, *in_place, ordinary_build::html::minify)?;
+                    minify(path, *in_place, ordinary_build_utils::html::minify)?;
                 }
             },
             Self::Css { css } => match css {
                 Css::Minify { path, in_place } => {
-                    minify(path, *in_place, ordinary_build::css::minify)?;
+                    minify(path, *in_place, ordinary_build_utils::css::minify)?;
                 }
             },
             Self::Js { js } => match js {
                 Js::Minify { path, in_place } => {
-                    minify(path, *in_place, ordinary_build::js::minify)?;
+                    minify(path, *in_place, ordinary_build_utils::js::minify)?;
                 }
             },
             Self::Markdown { markdown } => match markdown {
@@ -221,23 +217,6 @@ impl Utils {
                     print_output(&output)?;
                 }
             },
-            Self::WasmOpt { args } => {
-                let wasm_opt_path = home_dir()
-                    .expect("home dir doesn't exist")
-                    .join(".ordinary")
-                    .join("bin")
-                    .join("wasm-opt");
-
-                if !wasm_opt_path.exists() {
-                    tracing::warn!(
-                        "wasm-opt not installed at {} (built WASM modules will not be further optimized) - for install, run `ordinary doctor --fix wasm-opt`",
-                        wasm_opt_path.display()
-                    );
-                }
-
-                let output = Command::new(wasm_opt_path).args(args).output()?;
-                print_output(&output)?;
-            }
         }
 
         Ok(())

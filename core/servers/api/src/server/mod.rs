@@ -59,7 +59,8 @@ pub struct WrappedOrdinaryAppServer {
     port: u16,
     app: Arc<OrdinaryAppServer>,
     terminate_tx: Sender<bool>,
-    stream_tx: tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
+    stream_tx:
+        tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, String, Span)>,
     dh_keypair: (StaticSecret, PublicKey),
 }
 
@@ -87,7 +88,7 @@ pub struct OrdinaryApiServerState {
     pub secure_cookies: bool,
     pub log_headers: bool,
     pub log_ips: bool,
-    pub log_size: bool,
+    pub log_sizes: bool,
     pub auth: Arc<Auth>,
     pub servers: AppServers,
     pub apps_dir: PathBuf,
@@ -247,7 +248,9 @@ impl OrdinaryApiServer {
                         Some(v) => v,
                         None => bail!("data_path not a str"),
                     },
-                    &saferlmdb::open::Flags::empty(),
+                    &(saferlmdb::open::Flags::NORDAHEAD
+                        | saferlmdb::open::Flags::WRITEMAP
+                        | saferlmdb::open::Flags::MAPASYNC),
                     0o600,
                 )?
             });
@@ -334,7 +337,7 @@ impl OrdinaryApiServer {
         secure_cookies: bool,
         log_headers: bool,
         log_ips: bool,
-        log_size: bool,
+        log_sizes: bool,
         redirect_listener: Option<TcpListener>,
         dedicated_ports: bool,
         stored_logs: bool,
@@ -358,7 +361,7 @@ impl OrdinaryApiServer {
             secure_cookies,
             log_headers,
             log_ips,
-            log_size,
+            log_sizes,
             redirect_listener,
             dedicated_ports,
             stored_logs,

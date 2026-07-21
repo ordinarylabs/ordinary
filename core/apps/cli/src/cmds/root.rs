@@ -6,6 +6,7 @@ use crate::cmds::accounts::get_current_account;
 use crate::cmds::logs::{Logs, Sync, print_logs_metadata_table};
 use clap::Subcommand;
 use ordinary_api::client::OrdinaryApiClient;
+use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
 pub enum Root {
@@ -38,6 +39,7 @@ pub enum Root {
 }
 
 impl Root {
+    #[instrument(skip_all, name = "root")]
     pub async fn handle(
         &self,
         api_domain: Option<&str>,
@@ -86,7 +88,7 @@ impl Root {
                         client.root_logs_sync(None, None).await?;
                     }
 
-                    let res = client.root_logs_search(query, format.as_str(), limit)?;
+                    let res = client.root_logs_search(query, format.as_str(), *limit)?;
 
                     print!("{res}");
                 }

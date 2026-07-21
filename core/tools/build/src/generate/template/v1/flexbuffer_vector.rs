@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use heck::{ToPascalCase, ToSnakeCase};
+use heck::ToPascalCase;
 use ordinary_config::{
     AuthConfig, ContentDefinition, ErrorConfig, Global, ModelConfig, TemplateConfig, TemplateRef,
     TemplateRefField, TemplateRefFieldBind,
@@ -54,7 +54,7 @@ fn build_ref_fields(
                                     sub_fields,
                                     fields,
                                     &[],
-                                    &format!("{}.as_vector()", &name),
+                                    &format!("{name}.as_vector()"),
                                     model_map,
                                 );
 
@@ -242,15 +242,15 @@ fn build_content_struct_for_ref(
         match &template_ref.all {
             Some(_) => build_ref_fields(
                 &struct_name,
-                &template_ref.fields,
+                template_ref.fields.as_ref().unwrap_or(&vec![]),
                 &content_def.fields,
                 idx_chain,
-                &format!("{}.as_vector()", &template_ref.name),
+                &format!("{}.as_vector()", template_ref.name),
                 &BTreeMap::new(),
             ),
             None => build_ref_fields(
                 &struct_name,
-                &template_ref.fields,
+                template_ref.fields.as_ref().unwrap_or(&vec![]),
                 &content_def.fields,
                 idx_chain,
                 base_access,
@@ -274,7 +274,7 @@ struct {struct_name}<'a> {{{struct_def_fields}
 }}).collect(),",
             name,
             base_access,
-            &template_ref.name,
+            template_ref.name,
             struct_name.to_pascal_case(),
             struct_instance_fields
         ),
@@ -326,16 +326,16 @@ fn build_model_struct_for_ref(
     let (struct_def_fields, struct_instance_fields, additional_struct_defs) = if is_multi {
         build_ref_fields(
             &struct_name,
-            &template_ref.fields,
+            template_ref.fields.as_ref().unwrap_or(&vec![]),
             &model_fields,
             idx_chain,
-            &format!("{}.as_vector()", &template_ref.name),
+            &format!("{}.as_vector()", template_ref.name),
             model_config_map,
         )
     } else {
         build_ref_fields(
             &struct_name,
-            &template_ref.fields,
+            template_ref.fields.as_ref().unwrap_or(&vec![]),
             &model_fields,
             idx_chain,
             base_access,
@@ -357,9 +357,9 @@ struct {struct_name}<'a> {{{struct_def_fields}
         format!(
             r" {}s: {}.iter().map(|{}| {} {{{}
     }}).collect(),",
-            &template_ref.name,
+            template_ref.name,
             base_access,
-            &template_ref.name,
+            template_ref.name,
             struct_name.to_pascal_case(),
             struct_instance_fields,
         )
@@ -378,20 +378,20 @@ struct {struct_name}<'a> {{{struct_def_fields}
     (struct_name, str_struct_defs, struct_instantiation)
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines, clippy::ref_option)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn generate_template_renderers(
     domain: &str,
     version: &str,
     canonical: &str,
     generator: &str,
     file_name: &str,
-    template_config: TemplateConfig,
+    template_config: &TemplateConfig,
     content_def_map: &BTreeMap<String, ContentDefinition>,
     model_config_map: &BTreeMap<String, ModelConfig>,
     global_vars: &BTreeMap<String, Global>,
-    error_config: &Option<ErrorConfig>,
-    auth_config: &Option<AuthConfig>,
-) -> (String, String) {
+    error_config: Option<&ErrorConfig>,
+    auth_config: Option<&AuthConfig>,
+) -> String {
     let mut structs = vec![];
     let mut top_level_fields = vec![];
     let mut filled_structs = vec![];
@@ -400,51 +400,11 @@ pub fn generate_template_renderers(
 
     let mut special_param_idx = 0;
 
-    if let Some(params) = &template_config.params {
-        let struct_name = format!("{}TemplateParams", template_config.name.to_pascal_case());
-        let mut base_struct_def = format!(
-            r"#[derive(Serialize, Clone)]
-struct {struct_name}<'a> {{"
-        );
-
-        let mut ref_instantiations = String::new();
-
-        for param_ref in params {
-            special_param_idx += 1;
-
-            if idx_set.contains(&param_ref.idx) {
-                tracing::warn!(
-                    "duplicate index '{}'. will cause errors at runtime",
-                    param_ref.idx
-                );
-            }
-            idx_set.insert(param_ref.idx);
-
-            // ?? params are always passed in as strings
-            let base_access = format!("root.as_vector().idx({}).as_str()", param_ref.idx);
-
-            base_struct_def = format!("{}\n{}: &'a str,", base_struct_def, param_ref.name);
-            ref_instantiations = format!(
-                "{}\n{}: {},",
-                ref_instantiations, param_ref.name, base_access
-            );
-        }
-
-        base_struct_def = format!("{base_struct_def}\n}}");
-
-        structs.push(base_struct_def);
-
-        filled_structs.push(format!(
-            r"let params = {struct_name} {{
-    {ref_instantiations}
-}};"
-        ));
-
-        top_level_fields.push(("params".into(), format!("{struct_name}<'a>")));
-    }
+    let template_name = template_config.name_validated();
+    let template_pascal_name = template_name.to_pascal_case();
 
     if let Some(flags) = &template_config.flags {
-        let struct_name = format!("{}TemplateFlags", template_config.name.to_pascal_case());
+        let struct_name = format!("{template_pascal_name}TemplateFlags");
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
@@ -488,7 +448,7 @@ struct {struct_name}<'a> {{"
     }
 
     if let Some(content_refs) = &template_config.content {
-        let struct_name = format!("{}TemplateContent", template_config.name.to_pascal_case());
+        let struct_name = format!("{template_pascal_name}TemplateContent");
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
@@ -513,7 +473,7 @@ struct {struct_name}<'a> {{"
             if let Some(content_def) = content_def_map.get(&content_ref.name) {
                 let (struct_name, str_struct_defs, struct_instantiation) =
                     build_content_struct_for_ref(
-                        &template_config.name,
+                        template_name,
                         content_ref,
                         content_def,
                         &idx_chain,
@@ -550,7 +510,7 @@ struct {struct_name}<'a> {{"
     }
 
     if let Some(model_refs) = &template_config.models {
-        let struct_name = format!("{}TemplateModels", template_config.name.to_pascal_case());
+        let struct_name = format!("{template_pascal_name}TemplateModels");
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
@@ -571,7 +531,7 @@ struct {struct_name}<'a> {{"
 
             let mut is_vec_of = false;
 
-            for field in &model_ref.fields {
+            for field in model_ref.fields.as_ref().unwrap_or(&vec![]) {
                 if let Some(bind) = &field.bind {
                     let exp = match bind {
                         TemplateRefFieldBind::Token {
@@ -581,7 +541,8 @@ struct {struct_name}<'a> {{"
                         | TemplateRefFieldBind::Segment {
                             name: _,
                             expression,
-                        } => expression,
+                        }
+                        | TemplateRefFieldBind::Param { key: _, expression } => expression,
                     };
 
                     if exp.is_some() {
@@ -596,7 +557,7 @@ struct {struct_name}<'a> {{"
             if let Some(model_def) = model_config_map.get(&model_ref.name) {
                 let (struct_name, str_struct_defs, struct_instantiation) =
                     build_model_struct_for_ref(
-                        &template_config.name,
+                        template_name,
                         model_ref,
                         model_def,
                         model_config_map,
@@ -638,10 +599,10 @@ struct {struct_name}<'a> {{"
     }
 
     if let Some(error_config) = error_config
-        && let Some(template_name) = &error_config.template
-        && &template_config.name == template_name
+        && let Some(error_template_name) = &error_config.template
+        && template_name == error_template_name
     {
-        let struct_name = format!("{}TemplateError", template_name.to_pascal_case());
+        let struct_name = format!("{}TemplateError", error_template_name.to_pascal_case());
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
@@ -683,9 +644,9 @@ struct {struct_name}<'a> {{"
 
     if let Some(auth_config) = auth_config
         && let Some(totp_template) = &auth_config.mfa.totp.template
-        && totp_template == &template_config.name
+        && totp_template == template_name
     {
-        let struct_name = format!("{}TemplateTotp", template_config.name.to_pascal_case());
+        let struct_name = format!("{template_pascal_name}TemplateTotp");
         let mut base_struct_def = format!(
             r"#[derive(Serialize, Clone)]
 struct {struct_name}<'a> {{"
@@ -748,22 +709,20 @@ struct {struct_name}<'a> {{"
         "    domain: \"{domain}\",\n   version: \"{version}\",\n   canonical: \"{canonical}\",\n   generator: \"{generator}\",\n   host: {host_access},"
     );
 
-    if let Some(globals) = template_config.globals {
-        let prefix = format!("{}TemplateGlobals", template_config.name.to_pascal_case());
+    if let Some(globals) = &template_config.globals {
+        let prefix = format!("{template_pascal_name}TemplateGlobals");
 
         top_level_fields.push(("globals".to_string(), format!("{prefix}<'a>")));
 
         let mut str_struct_def = format!(
             r"#[derive(Serialize, Clone)]
-struct {}<'a> {{",
-            &prefix
+struct {prefix}<'a> {{"
         );
         let mut str_struct_fill = format!(
             r"
 let globals_bytes = root.as_vector().idx({special_param_idx}).as_blob().0;
 let globals_vec = flexbuffers::Reader::get_root(globals_bytes).unwrap().as_vector();
-let globals = {} {{",
-            &prefix
+let globals = {prefix} {{"
         );
         special_param_idx += 1;
 
@@ -788,22 +747,20 @@ let globals = {} {{",
         filled_structs.push(str_struct_fill);
     }
 
-    if let Some(fields) = template_config.fields {
-        let prefix = format!("{}TemplateFields", template_config.name.to_pascal_case());
+    if let Some(fields) = &template_config.fields {
+        let prefix = format!("{template_pascal_name}TemplateFields");
 
         top_level_fields.push(("template".to_string(), format!("{prefix}<'a>")));
 
         let mut str_struct_def = format!(
             r"#[derive(Serialize, Clone)]
-struct {}<'a> {{",
-            &prefix
+struct {prefix}<'a> {{"
         );
         let mut str_struct_fill = format!(
             r"
 let template_bytes = root.as_vector().idx({special_param_idx}).as_blob().0;
 let template_vec = flexbuffers::Reader::get_root(template_bytes).unwrap().as_vector();
-let template = {} {{",
-            &prefix
+let template = {prefix} {{"
         );
 
         for (i, field) in fields.iter().enumerate() {
@@ -842,79 +799,29 @@ let template = {} {{",
     }
 
     let server = format!(
-        r#"{}
-{}
+        r#"{BASE_SERVER}
+{str_structs}
 
 #[derive(Template)]
-#[template(path = "{}")]
-struct {}Template<'a> {{{}}}
+#[template(path = "{file_name}")]
+struct {template_pascal_name}Template<'a> {{{top_level_interior}}}
 
 fn main() -> Result<(), Box<dyn Error>> {{
     let args = recv_in()?;
     let root = flexbuffers::Reader::get_root(args.unwrap_or(EMPTY))?;
 
-    {}
+    {str_filled_structs}
 
     let mut rendered = Vec::new();
 
-    {}Template {{
-{}
+    {template_pascal_name}Template {{
+{guts}
     }}.write_into(&mut rendered)?;
 
     send_out(Some(rendered))
 }}
 "#,
-        BASE_SERVER,
-        str_structs,
-        file_name,
-        &template_config.name.to_pascal_case(),
-        &top_level_interior,
-        &str_filled_structs,
-        &template_config.name.to_pascal_case(),
-        &guts,
     );
 
-    let client = format!(
-        r#"{}
-
-#[derive(Template)]
-#[template(path = "{}")]
-struct {}Template<'a> {{{}}}
-
-#[wasm_bindgen]
-pub fn render_{}(args: Option<Vec<u8>>) -> Result<String, String> {{
-    let root = match args {{
-        Some(args) => args,
-        None => {{
-            let root = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-            root.view().to_vec()
-        }}
-    }};
-
-    match flexbuffers::Reader::get_root(&root[..]) {{
-        Ok(root) => {{
-            {}
-
-            match ({}Template {{
-                {}
-            }}).render() {{
-                Ok(res) => Ok(res),
-                Err(err) => Err(err.to_string())
-            }}
-        }}
-        Err(err) => Err(err.to_string())
-    }}
-}}
-"#,
-        str_structs,
-        file_name,
-        &template_config.name.to_pascal_case(),
-        &top_level_interior,
-        &template_config.name.to_snake_case(),
-        &str_filled_structs,
-        &template_config.name.to_pascal_case(),
-        &guts,
-    );
-
-    (server, client)
+    server
 }

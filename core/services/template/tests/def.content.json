@@ -1,0 +1,12 @@
+{
+  "idx": 0,
+  "name": "first",
+  "fields": [
+    {
+      "idx": 0,
+      "name": "field_one",
+      "kind": "String",
+      "indexed": true
+    }
+  ]
+}

@@ -12,7 +12,8 @@ use tower::ServiceBuilder;
 use tower_http::timeout::TimeoutLayer;
 use tracing::{Instrument, Span};
 
-use crate::middleware::{ServiceKind, apply_common_middleware, x_via};
+use crate::middleware::{ServiceKind, apply_common_middleware};
+use crate::tcp::Sni;
 use anyhow::anyhow;
 use axum::Router;
 use axum::body::Body;
@@ -45,7 +46,6 @@ use tokio_rustls::{
 use tracing::field::DisplayValue;
 use valuable::{Mappable, Valuable, Value, Visit};
 
-pub const X_VIA: HeaderName = HeaderName::from_static("x-via");
 pub const X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 pub const X_CORRELATION_ID: HeaderName = HeaderName::from_static("x-correlation-id");
 pub const REPORTING_ENDPOINTS: HeaderName = HeaderName::from_static("reporting-endpoints");
@@ -217,7 +217,7 @@ pub fn get_bearer_token_as_bytes(headers: &HeaderMap) -> anyhow::Result<Vec<u8>>
     }
 }
 
-pub fn get_host(headers: &HeaderMap, uri: &Uri) -> Option<String> {
+pub fn get_host_fwd(headers: &HeaderMap, uri: &Uri, sni: Option<&Sni>) -> Option<String> {
     if let Some(forwarded_values) = headers.get(header::FORWARDED)
         && let Ok(forwarded_values_str) = forwarded_values.to_str()
         && let Some(first_value) = forwarded_values_str.split(',').next()
@@ -243,6 +243,10 @@ pub fn get_host(headers: &HeaderMap, uri: &Uri) -> Option<String> {
         .and_then(|host| host.to_str().ok())
     {
         return Some(host.to_owned());
+    }
+
+    if let Some(sni) = sni {
+        return Some(sni.0.clone());
     }
 
     if let Some(authority) = uri.authority() {
@@ -424,7 +428,7 @@ pub fn acme_task(
 
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 pub fn redirect_service<H, T, S>(
-    span_clone: Span,
+    span_clone: &Span,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     log_ips: bool,
     log_headers: bool,
@@ -452,12 +456,8 @@ where
         ServiceKind::Redirect,
         Some(api_domain.unwrap_or("redirect".to_owned())),
     )
-    .layer(
-        ServiceBuilder::new()
-            .layer(TimeoutLayer::with_status_code(
-                StatusCode::REQUEST_TIMEOUT,
-                Duration::from_secs(5),
-            ))
-            .layer(axum::middleware::from_fn(x_via)),
-    )
+    .layer(ServiceBuilder::new().layer(TimeoutLayer::with_status_code(
+        StatusCode::REQUEST_TIMEOUT,
+        Duration::from_secs(5),
+    )))
 }

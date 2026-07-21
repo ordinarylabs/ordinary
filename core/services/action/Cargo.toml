@@ -17,12 +17,17 @@ license = "AGPL-3.0-only"
 readme = "README.md"
 categories = ["wasm", "web-programming"]
 
+[features]
+default = ["build"]
+
+build = []
+
 [dependencies]
 ordinary-integration.workspace = true
 ordinary-types.workspace = true
 ordinary-config.workspace = true
 ordinary-storage.workspace = true
-ordinary-auth = { workspace = true, features = ["core"] }
+ordinary-auth = { workspace = true, features = ["server"] }
 ordinary-utils.workspace = true
 
 wasi-common.workspace = true
@@ -41,6 +46,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+ordinary-test-utils.workspace = true
 
-[lints.clippy]
-unwrap_used = "deny"
+[lints]
+workspace = true

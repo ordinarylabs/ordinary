@@ -6,6 +6,7 @@ use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
 use ordinary_api::client::OrdinaryApiClient;
 use serde_json::Value;
+use tracing::instrument;
 
 #[derive(Clone, Debug)]
 pub enum UuidVersion {
@@ -69,6 +70,7 @@ pub enum Items {
 }
 
 impl Models {
+    #[instrument(skip_all, name = "models")]
     pub async fn handle(
         &self,
         api_domain: Option<&str>,

@@ -357,7 +357,7 @@ fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
 pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
     let logs_dir = match &cli.commands {
         Commands::App { project, .. } => {
-            let config = OrdinaryConfig::get(project)?;
+            let config = OrdinaryConfig::get(project, true)?;
 
             Path::new(&cli.global_args.data_dir)
                 .join("apps")
@@ -381,7 +381,12 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
         ("ordinary_studio", &log_level_str),      // studio
         ("ordinary_doctor", &log_level_str),      // doctor
         ("ordinary_build", &log_level_str),       // build
+        ("ordinary_build_utils", &log_level_str), // build_utils
+        ("ordinary_test_utils", &log_level_str),  // test_utils
+        ("ordinary_builtins", &log_level_str),    // builtins
+        ("ordinary_assets", &log_level_str),      // assets
         ("ordinary_modify", &log_level_str),      // modify
+        ("ordinary_types", &log_level_str),       // types
         ("ordinary_utils", &log_level_str),       // utils
         ("ordinary_auth", &log_level_str),        // auth
         ("ordinary_api", &log_level_str),         // api
@@ -396,7 +401,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
         ("axum::serve", &log_level_str),          // http
     ];
 
-    let mut directives_string = format!("ordinaryd={}", &log_level_str);
+    let mut directives_string = format!("ordinaryd={log_level_str}");
 
     for (lib, lvl) in directives {
         directives_string = format!("{directives_string},{lib}={lvl}");
@@ -466,7 +471,7 @@ pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()
             project,
             domain_override,
         } => {
-            cmds::app::run(
+            Box::pin(cmds::app::run(
                 project,
                 domain_override,
                 &cli.global_args.data_dir,
@@ -479,7 +484,7 @@ pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()
                 app_api.redirect_port,
                 &app_api.provision,
                 app_api.danger_dns_no_verify,
-            )
+            ))
             .await?;
         }
         Commands::Init {

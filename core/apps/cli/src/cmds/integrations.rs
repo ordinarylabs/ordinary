@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use clap::Subcommand;
+use tracing::instrument;
 
 #[derive(Clone, Debug)]
 pub enum Protocol {
@@ -45,6 +46,7 @@ pub enum Integrations {
 }
 
 impl Integrations {
+    #[instrument(skip_all, name = "integrations")]
     pub fn handle(&self, project: &str) -> anyhow::Result<()> {
         match self {
             Self::Add {

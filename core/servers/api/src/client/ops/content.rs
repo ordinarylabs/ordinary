@@ -11,14 +11,14 @@ use std::path::Path;
 pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let correlation_id = api_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     if let Some(content) = config.content {
         if let Some(update_config) = &content.update
             && let Some(lifecycle) = &update_config.lifecycle
             && let Some(before) = &lifecycle.before
         {
-            OrdinaryConfig::exec_lifecycle_script(
+            OrdinaryConfig::exec_script(
                 Path::new(proj_path),
                 &None,
                 "content update",
@@ -59,7 +59,7 @@ pub async fn update(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyh
             && let Some(lifecycle) = &update_config.lifecycle
             && let Some(after) = &lifecycle.after
         {
-            OrdinaryConfig::exec_lifecycle_script(
+            OrdinaryConfig::exec_script(
                 Path::new(proj_path),
                 &None,
                 "content update",

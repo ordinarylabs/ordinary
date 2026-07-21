@@ -4,7 +4,7 @@
 
 use axum::Json;
 use ordinary_app::server::OrdinaryAppServer;
-use ordinary_auth::{Auth, OsRng};
+use ordinary_auth::Auth;
 use ordinary_config::{OrdinaryConfig, RuntimeMode};
 use ordinary_storage::Storage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
@@ -35,7 +35,7 @@ use crate::server::ops::{
 };
 use crate::server::{Server, WrappedOrdinaryAppServer, WrappedOrdinaryProxyServer};
 use anyhow::{anyhow, bail};
-use getrandom::SysRng;
+use getrandom::{SysRng, rand_core::UnwrapErr};
 use hashbrown::HashMap;
 use ordinary_action::PrivilegedComponents;
 use ordinary_monitor::{LOG_FILE_FORMAT, LogFileMetadata, LogLine};
@@ -329,7 +329,8 @@ pub async fn deploy(
 
                 let cnames = app.config.cnames.clone();
 
-                let static_secret = StaticSecret::random_from_rng(OsRng);
+                let mut rng = UnwrapErr(SysRng);
+                let static_secret = StaticSecret::random_from_rng(&mut rng);
                 let public_key = PublicKey::from(&static_secret);
 
                 let app = Arc::new(WrappedOrdinaryAppServer {
@@ -673,7 +674,8 @@ pub async fn restart(
 
                     let cnames = app.config.cnames.clone();
 
-                    let static_secret = StaticSecret::random_from_rng(OsRng);
+                    let mut rng = UnwrapErr(SysRng);
+                    let static_secret = StaticSecret::random_from_rng(&mut rng);
                     let public_key = PublicKey::from(&static_secret);
 
                     let app = Arc::new(WrappedOrdinaryAppServer {
@@ -950,7 +952,10 @@ async fn inner_dbs(
                 Some(v) => v,
                 None => bail!("data_dir not a str"),
             },
-            &saferlmdb::open::Flags::empty(),
+            // &(saferlmdb::open::Flags::NORDAHEAD
+            //                | saferlmdb::open::Flags::WRITEMAP
+            //                | saferlmdb::open::Flags::MAPASYNC),
+            &saferlmdb::open::Flags::NORDAHEAD,
             0o600,
         )?
     });
@@ -1020,7 +1025,7 @@ async fn inner_dbs(
         storage_key,
         &env,
         data_dir.join("search"),
-        state.log_size,
+        state.log_sizes,
     )?);
 
     let storage_clone = storage.clone();
@@ -1051,7 +1056,7 @@ pub async fn start(
         Arc<OrdinaryAppServer>,
         tokio::sync::watch::Sender<bool>,
         tokio::sync::watch::Receiver<bool>,
-        tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, Span)>,
+        tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, String, Span)>,
         Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
     ),
     &'static str,
@@ -1144,6 +1149,7 @@ pub async fn start(
             let (stream_tx, mut stream_rx) = tokio::sync::mpsc::unbounded_channel::<(
                 StartHandshake<TcpStream>,
                 SocketAddr,
+                String,
                 Span,
             )>();
 
@@ -1239,7 +1245,7 @@ pub async fn start(
                         && let Some(signal_tx) = &signal_tx
                         && let Some(close_rx) = &close_rx
                     {
-                        while let Some((start_handshake, addr, tls_span)) = tokio::select! {
+                        while let Some((start_handshake, addr, sni, tls_span)) = tokio::select! {
                             message = stream_rx.recv() => {
                                 message
                             }
@@ -1279,6 +1285,7 @@ pub async fn start(
                                 if let Err(err) = handle_handshake(
                                     &tls_span,
                                     &acme_span,
+                                    sni,
                                     start_handshake,
                                     app_service,
                                     addr,
@@ -1297,7 +1304,7 @@ pub async fn start(
                             });
                         }
                     } else {
-                        while let Some((_, _, _)) = stream_rx.recv().await {
+                        while let Some((..)) = stream_rx.recv().await {
                             // todo: implement
                         }
                     }

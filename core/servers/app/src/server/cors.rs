@@ -14,17 +14,16 @@ use std::sync::Arc;
 use std::time::Duration;
 use tower_http::cors::{Any, CorsLayer};
 
-#[allow(clippy::ref_option)]
 pub(super) fn apply_to_route(
-    base_cors: &Option<HttpCors>,
-    route_cors: &Option<HttpCors>,
+    base_cors: Option<&HttpCors>,
+    route_cors: Option<&HttpCors>,
     route: MethodRouter<Arc<OrdinaryAppServerState>>,
 ) -> MethodRouter<Arc<OrdinaryAppServerState>> {
-    if let Some(cors_config) = &route_cors {
-        let cors_config = if let Some(base_cors) = &base_cors {
+    if let Some(cors_config) = route_cors {
+        let cors_config = if let Some(base_cors) = base_cors {
             cors_config.overwrite(base_cors)
         } else {
-            cors_config.clone()
+            cors_config.to_owned()
         };
 
         let mut cors_layer = CorsLayer::new();

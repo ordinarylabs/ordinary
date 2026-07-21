@@ -194,19 +194,23 @@ pub fn check_config_against_limits(
             );
         }
 
-        for template in templates {
-            if let Some(timeout) = template.timeout
+        for template_config in templates {
+            let Some(template_name) = &template_config.name else {
+                bail!("template must have an name");
+            };
+
+            if let Some(timeout) = template_config.timeout
                 && timeout > limits.template.max_timeout
             {
                 bail!(
                     "template timeout {} greater than limit {} for {}",
                     timeout,
                     limits.template.max_timeout,
-                    template.name
+                    template_name
                 );
             }
 
-            if let Some(cache) = &template.cache
+            if let Some(cache) = &template_config.cache
                 && let Some(stored_cache) = &cache.stored
             {
                 if let Some(max_size) = stored_cache.max_size
@@ -218,7 +222,7 @@ pub fn check_config_against_limits(
                         max_size,
                         limits.storage.cache.max_size_range.0,
                         limits.storage.cache.max_size_range.1,
-                        template.name
+                        template_name
                     );
                 }
 
@@ -231,7 +235,7 @@ pub fn check_config_against_limits(
                         max_count,
                         limits.storage.cache.max_count_range.0,
                         limits.storage.cache.max_count_range.1,
-                        template.name
+                        template_name
                     );
                 }
 
@@ -245,7 +249,7 @@ pub fn check_config_against_limits(
                             clean_interval_min,
                             limits.storage.cache.clean_interval_ranges.0.0,
                             limits.storage.cache.clean_interval_ranges.0.1,
-                            template.name
+                            template_name
                         );
                     }
 
@@ -257,7 +261,7 @@ pub fn check_config_against_limits(
                             clean_interval_max,
                             limits.storage.cache.clean_interval_ranges.1.0,
                             limits.storage.cache.clean_interval_ranges.1.1,
-                            template.name
+                            template_name
                         );
                     }
                 }

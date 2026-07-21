@@ -23,16 +23,16 @@ use uuid::Uuid;
 
 pub type ProxyServices = HashMap<String, (Router, Option<u16>)>;
 
-#[allow(clippy::ref_option, clippy::too_many_lines, clippy::too_many_arguments)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 pub fn setup_services(
     secure: bool,
     log_headers: bool,
     log_ips: bool,
-    server_span: &Option<Span>,
+    server_span: Option<&Span>,
     redacted_hash: &Arc<Option<WrappedRedactedHashingAlg>>,
     config: &Arc<OrdinaryConfig>,
     state: &Arc<OrdinaryAppServerState>,
-    api_domain: &Option<String>,
+    api_domain: Option<&str>,
 ) -> anyhow::Result<(ProxyServices, OrdinaryAppRouter)> {
     let mut proxy_services =
         HashMap::with_capacity(config.proxies.as_ref().map(Vec::len).unwrap_or_default());
@@ -65,7 +65,7 @@ pub fn setup_services(
                 let proxy_domain_clone = proxy_domain.clone();
                 let forwarded_by_clone = forwarded_by.clone();
                 let forwarded_proto_clone = forwarded_proto.clone();
-                let api_domain = api_domain.clone();
+                let api_domain = api_domain.map(ToOwned::to_owned);
                 let api_domain_clone = api_domain.clone();
 
                 let proxy_domain_clone2 = config.domain.clone();
@@ -161,7 +161,7 @@ pub fn setup_services(
                         proxy_domain_clone2,
                         forwarded_by_clone2,
                         forwarded_proto_clone2,
-                        api_domain_clone2,
+                        api_domain_clone2.as_deref(),
                     );
                 }
 
@@ -170,14 +170,12 @@ pub fn setup_services(
                 let domain = domain.clone();
                 let domain_clone = domain.clone();
                 let proxy_domain = domain.clone();
-                let api_domain = api_domain.clone();
+                let api_domain = api_domain.map(ToOwned::to_owned);
 
                 let forwarded_by_clone = forwarded_by.clone();
                 let forwarded_proto_clone = forwarded_proto.clone();
                 let proxy_domain_clone = domain.clone();
                 let api_domain_clone = api_domain.clone();
-
-                let server_span = server_span.clone();
 
                 let redacted_hash = redacted_hash.clone();
 
@@ -227,7 +225,7 @@ pub fn setup_services(
                         proxy_domain_clone,
                         forwarded_by_clone,
                         forwarded_proto_clone,
-                        api_domain_clone,
+                        api_domain_clone.as_deref(),
                     );
                 }
 
@@ -253,8 +251,7 @@ pub fn setup_services(
 #[allow(
     clippy::too_many_lines,
     clippy::similar_names,
-    clippy::too_many_arguments,
-    clippy::ref_option
+    clippy::too_many_arguments
 )]
 #[instrument(name = "fwd", fields(host, port, path, query), skip_all)]
 async fn send_proxy_req(

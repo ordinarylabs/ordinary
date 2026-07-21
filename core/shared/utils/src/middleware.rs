@@ -2,9 +2,12 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::json::JsonValuable;
+use crate::response::IsProxy;
+use crate::tcp::Sni;
 use crate::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, SERVER, WrappedRedactedHashingAlg, X_CORRELATION_ID,
-    X_REQUEST_ID, X_VIA, get_host, get_http_version_str, response_for_panic,
+    X_REQUEST_ID, get_http_version_str, response_for_panic,
 };
 use ahash::AHasher;
 use axum::Router;
@@ -17,8 +20,8 @@ use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b6
 use hyper::HeaderMap;
 use hyper::header::LAST_MODIFIED;
 use ordinary_config::{HttpCache, HttpEtagAlgorithm, XXH3Variation};
-use std::hash::Hasher;
-use std::sync::Arc;
+use std::hash::{BuildHasher, Hasher};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use time::UtcDateTime;
 use tower::ServiceBuilder;
@@ -26,11 +29,51 @@ use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::classify::ServerErrorsFailureClass;
 use tower_http::compression::CompressionLayer;
 use tower_http::decompression::RequestDecompressionLayer;
-use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
-use tower_http::set_header::{SetRequestHeaderLayer, SetResponseHeaderLayer};
+use tower_http::request_id::{
+    MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer,
+};
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 use uuid::Uuid;
+
+#[derive(Clone, Debug)]
+pub struct ViaHeader(pub String);
+
+pub enum QueryFmt {
+    String(String),
+    #[cfg(tracing_unstable)]
+    Value(JsonValuable),
+}
+
+impl QueryFmt {
+    #[cfg(tracing_unstable)]
+    #[must_use]
+    pub fn trace_display(&self) -> valuable::Value<'_> {
+        match self {
+            Self::String(s) => tracing::field::valuable(s),
+            #[cfg(tracing_unstable)]
+            Self::Value(json) => tracing::field::valuable(json),
+        }
+    }
+
+    #[cfg(not(tracing_unstable))]
+    pub fn trace_display(&self) -> tracing::field::DebugValue<&String> {
+        match self {
+            Self::String(s) => tracing::field::debug(s),
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct MakeRequestUuidV7;
+
+impl MakeRequestId for MakeRequestUuidV7 {
+    fn make_request_id<B>(&mut self, _: &Request<B>) -> Option<RequestId> {
+        let uuid = Uuid::now_v7().to_string();
+        uuid.parse().ok().map(RequestId::new)
+    }
+}
 
 #[derive(Clone)]
 pub enum ServiceKind {
@@ -44,7 +87,7 @@ pub enum ServiceKind {
 pub fn apply_common_middleware<T>(
     router: Router<T>,
     state: &T,
-    server_span: Option<Span>,
+    server_span: Option<&Span>,
     domain: String,
     log_headers: bool,
     log_ips: bool,
@@ -55,6 +98,7 @@ pub fn apply_common_middleware<T>(
 where
     T: Clone + Send + Sync + 'static,
 {
+    let server_span = server_span.map(ToOwned::to_owned);
     let redacted_hash_clone = redacted_hash.clone();
 
     router
@@ -67,14 +111,14 @@ where
         )
         .layer(
             ServiceBuilder::new()
-                .layer(SetRequestIdLayer::new(X_REQUEST_ID, MakeRequestUuid))
+                .layer(SetRequestIdLayer::new(X_REQUEST_ID, MakeRequestUuidV7))
                 .layer(
                     TraceLayer::new_for_http()
                         .make_span_with(move |req: &axum::http::Request<_>| {
-                            let request_id = req.headers().get(X_REQUEST_ID).and_then(|rid| {
-                                rid.to_str()
+                            let request_id = req.extensions().get::<RequestId>().and_then(|rid| {
+                                rid.header_value()
+                                    .to_str()
                                     .ok()
-                                    .and_then(|rid| Uuid::parse_str(rid).ok())
                                     .map(tracing::field::display)
                             });
 
@@ -86,12 +130,21 @@ where
                                         .map(tracing::field::display)
                                 });
 
-                            let host =
-                                get_host(req.headers(), req.uri()).map(tracing::field::display);
+                            let uri = req.uri();
+
+                            let host = {
+                                if let Some(sni) = req.extensions().get::<Sni>() {
+                                    Some(tracing::field::display(sni.0.as_str()))
+                                } else {
+                                    req.headers()
+                                        .get(header::HOST)
+                                        .and_then(|host| host.to_str().ok())
+                                        .map(tracing::field::display)
+                                }
+                            };
 
                             let ip = crate::get_display_ip(log_ips, req);
-
-                            let query = req.uri().query().map(tracing::field::display);
+                            let query = uri.query().map(tracing::field::display);
 
                             match kind {
                                 ServiceKind::App => {
@@ -104,7 +157,7 @@ where
                                                 ip,
                                                 rid = request_id,
                                                 cid = correlation_id,
-                                                path = %req.uri().path(),
+                                                path = %uri.path(),
                                                 query,
                                             )
                                         })
@@ -116,7 +169,7 @@ where
                                             ip,
                                             rid = request_id,
                                             cid = correlation_id,
-                                            path = %req.uri().path(),
+                                            path = %uri.path(),
                                             query,
                                         )
                                     }
@@ -131,7 +184,7 @@ where
                                                 ip,
                                                 rid = request_id,
                                                 cid = correlation_id,
-                                                path = %req.uri().path(),
+                                                path = %uri.path(),
                                                 query,
                                             )
                                         })
@@ -143,7 +196,7 @@ where
                                             ip,
                                             rid = request_id,
                                             cid = correlation_id,
-                                            path = %req.uri().path(),
+                                            path = %uri.path(),
                                             query,
                                         )
                                     }
@@ -158,7 +211,7 @@ where
                                                 ip,
                                                 rid = request_id,
                                                 cid = correlation_id,
-                                                path = %req.uri().path(),
+                                                path = %uri.path(),
                                                 query,
                                             )
                                         })
@@ -170,7 +223,7 @@ where
                                             ip,
                                             rid = request_id,
                                             cid = correlation_id,
-                                            path = %req.uri().path(),
+                                            path = %uri.path(),
                                             query,
                                         )
                                     }
@@ -184,7 +237,7 @@ where
                                                 ip,
                                                 rid = request_id,
                                                 cid = correlation_id,
-                                                path = %req.uri().path(),
+                                                path = %uri.path(),
                                                 query,
                                             )
                                         })
@@ -195,7 +248,7 @@ where
                                             ip,
                                             rid = request_id,
                                             cid = correlation_id,
-                                            path = %req.uri().path(),
+                                            path = %uri.path(),
                                             query,
                                         )
                                     }
@@ -253,11 +306,23 @@ where
                     header::SERVER,
                     HeaderValue::from_static(SERVER),
                 ))
+                .layer(SetResponseHeaderLayer::overriding(
+                    header::ETAG,
+                    modify_etag_for_encoding,
+                ))
                 .option_layer(via_domain.map(|domain| {
-                    SetRequestHeaderLayer::overriding(X_VIA, move |req: &axum::http::Request<_>| {
-                        let req_version = get_http_version_str(req.version());
-                        HeaderValue::from_str(&format!("{req_version} {domain} (ordinaryd)")).ok()
-                    })
+                    ServiceBuilder::new()
+                        .layer(axum::middleware::from_fn(
+                            move |mut req: axum::http::Request<_>, next: Next| {
+                                let req_version = get_http_version_str(req.version());
+                                req.extensions_mut().insert(ViaHeader(format!(
+                                    "{req_version} {domain} (ordinaryd)",
+                                )));
+
+                                next.run(req)
+                            },
+                        ))
+                        .layer(axum::middleware::from_fn(propagate_via))
                 })),
         )
 }
@@ -311,6 +376,8 @@ pub async fn http_cache_middleware(
     (parts, body_bytes).into_response()
 }
 
+static FOLDHASH: OnceLock<foldhash::fast::FixedState> = OnceLock::new();
+
 #[must_use]
 pub fn get_etag_hash(content: &[u8], http_cache: Option<&HttpCache>) -> String {
     if let Some(http_cache) = http_cache
@@ -318,6 +385,11 @@ pub fn get_etag_hash(content: &[u8], http_cache: Option<&HttpCache>) -> String {
         && let Some(etag_alg) = &etag_config.alg
     {
         return match etag_alg {
+            HttpEtagAlgorithm::Foldhash => {
+                let hasher = FOLDHASH.get_or_init(foldhash::fast::FixedState::default);
+                let result = hasher.hash_one(content);
+                b64.encode(result.to_be_bytes())
+            }
             HttpEtagAlgorithm::AHash => {
                 let mut hasher = AHasher::default();
                 hasher.write(content);
@@ -346,13 +418,25 @@ pub fn get_etag_hash(content: &[u8], http_cache: Option<&HttpCache>) -> String {
     b64.encode(hasher.finish().to_be_bytes())
 }
 
-// todo: switch to using request extensions
 #[must_use]
-pub async fn x_via(headers: HeaderMap, request: Request, next: Next) -> Response {
+pub async fn propagate_via(request: Request, next: Next) -> Response {
+    let via_ext = request
+        .extensions()
+        .get::<ViaHeader>()
+        .map(ToOwned::to_owned);
+
     let mut response = next.run(request).await;
 
-    if let Some(x_via) = headers.get(X_VIA) {
-        response.headers_mut().insert(header::VIA, x_via.to_owned());
+    if let Some(is_proxy) = response.extensions().get::<IsProxy>()
+        && is_proxy.0
+    {
+        return response;
+    }
+
+    if let Some(via_ext) = via_ext
+        && let Ok(header_value) = HeaderValue::from_str(&via_ext.0)
+    {
+        response.headers_mut().insert(header::VIA, header_value);
     }
 
     response
@@ -360,6 +444,12 @@ pub async fn x_via(headers: HeaderMap, request: Request, next: Next) -> Response
 
 pub fn modify_etag_for_encoding(res: &Response) -> Option<HeaderValue> {
     let headers = res.headers();
+
+    if let Some(is_proxy) = res.extensions().get::<IsProxy>()
+        && is_proxy.0
+    {
+        return headers.get(header::ETAG).map(ToOwned::to_owned);
+    }
 
     if let Some(curr_etag) = headers.get(header::ETAG)
         && let Ok(curr_etag_str) = curr_etag.to_str()
@@ -385,7 +475,7 @@ pub fn modify_etag_for_encoding(res: &Response) -> Option<HeaderValue> {
                 Err(err) => tracing::error!(%err),
             }
         } else {
-            return Some(curr_etag.clone());
+            return Some(curr_etag.to_owned());
         }
     }
 

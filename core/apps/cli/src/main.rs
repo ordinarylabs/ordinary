@@ -5,6 +5,22 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#[cfg(feature = "mimalloc")]
+use mimalloc::MiMalloc;
+
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
+
+#[cfg(feature = "jemalloc")]
+#[cfg(not(target_env = "msvc"))]
+use tikv_jemallocator::Jemalloc;
+
+#[cfg(feature = "jemalloc")]
+#[cfg(not(target_env = "msvc"))]
+#[global_allocator]
+static GLOBAL: Jemalloc = Jemalloc;
+
 #[allow(clippy::too_many_lines)]
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -86,7 +102,7 @@ async fn main() -> anyhow::Result<()> {
             };
 
             let logger = ordinaryd::setup(&cli)?;
-            ordinaryd::run(&cli, logger).await?;
+            Box::pin(ordinaryd::run(&cli, logger)).await?;
         } else {
             setup(&cli)?;
             run(&cli).await?;

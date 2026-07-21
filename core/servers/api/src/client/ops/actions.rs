@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::client::{OrdinaryApiClient, compress_zstd, ops};
+use crate::client::{OrdinaryApiClient, compress_zstd};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_config::OrdinaryConfig;
@@ -13,7 +13,7 @@ pub async fn install(
     proj_path: &str,
     action_name: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     let correlation_id = api_client
         .correlation_id
@@ -26,19 +26,6 @@ pub async fn install(
                 tracing::error!("no dir_path provided for action");
                 bail!("no dir_path provided for action");
             };
-
-            let access_token = api_client
-                .get_access(None, Some(correlation_id.clone()))
-                .await?;
-
-            ops::assets::write_frontend(
-                api_client,
-                proj_path,
-                &config,
-                &access_token,
-                &correlation_id,
-            )
-            .await?;
 
             let access_token = api_client
                 .get_access(None, Some(correlation_id.clone()))
@@ -88,7 +75,7 @@ pub async fn install_all(
     api_client: &OrdinaryApiClient<'_>,
     proj_path: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     let correlation_id = api_client
         .correlation_id
@@ -96,19 +83,6 @@ pub async fn install_all(
         .to_string();
 
     if let Some(actions) = &config.actions {
-        let access_token = api_client
-            .get_access(None, Some(correlation_id.clone()))
-            .await?;
-
-        ops::assets::write_frontend(
-            api_client,
-            proj_path,
-            &config,
-            &access_token,
-            &correlation_id,
-        )
-        .await?;
-
         for action in actions {
             let Some(dir_path) = &action.dir_path else {
                 tracing::error!("no dir_path provided for action");

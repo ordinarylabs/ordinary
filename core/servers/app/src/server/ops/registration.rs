@@ -8,6 +8,7 @@ use aes_gcm::{
     Aes256Gcm, Key, Nonce,
     aead::{Aead, Generate},
 };
+use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::{Form, State};
 use axum::http::header::CONTENT_TYPE;
@@ -15,11 +16,13 @@ use axum::http::{StatusCode, Uri};
 use axum::response::IntoResponse;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{BufMut, BytesMut};
+use getrandom::{SysRng, rand_core::UnwrapErr};
 use hyper::HeaderMap;
-use ordinary_auth::{AuthClient, OsRng};
+use ordinary_auth::AuthClient;
 use ordinary_config::ClientPasswordHash;
 use ordinary_template::TemplateResult;
-use ordinary_utils::{get_bearer_token_as_bytes, get_host};
+use ordinary_utils::tcp::Sni;
+use ordinary_utils::{get_bearer_token_as_bytes, get_host_fwd};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tracing::Instrument;
@@ -118,13 +121,14 @@ pub struct RegisterForm {
 pub async fn form(
     uri: Uri,
     headers: HeaderMap,
+    sni: Option<Extension<Sni>>,
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     Form(register_form): Form<RegisterForm>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"noscript");
 
     async {
-        let Some(host) = get_host(&headers, &uri) else {
+        let Some(host) = get_host_fwd(&headers, &uri, sni.map(|e| e.0).as_ref()) else {
             tracing::error!("no host");
             return StatusCode::BAD_REQUEST.into_response();
         };
@@ -244,7 +248,9 @@ pub async fn form(
                                                 Ok(account) => {
                                                     match template.render(
                                                         host.as_str(),
-                                                        "/totp".into(),
+                                                        "/totp",
+                                                        None,
+                                                        None,
                                                         None,
                                                         None,
                                                         Some((
@@ -252,8 +258,8 @@ pub async fn form(
                                                             account.to_string(),
                                                             recovery_codes,
                                                         )),
-                                                        &None,
-                                                    ) {
+                                                        None,
+                                                    ).await {
                                                         Ok(res) => {
                                                             return match res {
                                                                 TemplateResult::Result(bytes) => (
@@ -262,8 +268,7 @@ pub async fn form(
                                                                         CONTENT_TYPE,
                                                                         template
                                                                             .config
-                                                                            .mime
-                                                                            .clone(),
+                                                                            .mime_validated(),
                                                                     )],
                                                                     bytes,
                                                                 )
@@ -418,8 +423,9 @@ pub async fn hash_only(
                                                     use aes_gcm::aead::KeyInit;
 
                                                     let public_key = PublicKey::from(public_key);
+                                                    let mut rng = UnwrapErr(SysRng);
                                                     let ephemeral_secret =
-                                                        EphemeralSecret::random_from_rng(OsRng);
+                                                        EphemeralSecret::random_from_rng(&mut rng);
                                                     let ephemeral_public_key =
                                                         PublicKey::from(&ephemeral_secret);
 

@@ -27,16 +27,16 @@ name = "ordinary_studio_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build.workspace = true
 
 [dependencies]
 ordinaryd = { workspace = true, features = ["studio"] }
 ordinary-config.workspace = true
 ordinary-doctor.workspace = true
-ordinary-download.workspace = true
 ordinary-modify.workspace = true
 ordinary-api = { workspace = true, features = ["client", "studio"] }
 ordinary-build.workspace = true
+ordinary-template = { workspace = true, features = ["modify"] }
 
 tokio.workspace = true
 tokio-rustls.workspace = true
@@ -49,9 +49,9 @@ qrcodegen.workspace = true
 fs-err = { workspace = true }
 dotenv.workspace = true
 
-tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
-tauri-plugin-dialog = "2"
+tauri.workspace = true
+tauri-plugin-opener.workspace = true
+tauri-plugin-dialog.workspace = true
 
-[lints.clippy]
-unwrap_used = "deny"
+[lints]
+workspace = true

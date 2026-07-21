@@ -15,7 +15,7 @@ pub async fn items_list(
 ) -> anyhow::Result<String> {
     let correlation_id = api_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path)?;
+    let config = OrdinaryConfig::get(proj_path, true)?;
 
     let mut idx = None;
 

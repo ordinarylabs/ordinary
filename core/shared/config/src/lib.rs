@@ -9,10 +9,17 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#[cfg(feature = "docs")]
+pub mod jsonschema;
+#[cfg(feature = "docs")]
+pub use schemars;
+
 mod api;
+mod app;
 mod validate;
 
 pub use api::*;
+pub use app::*;
 
 pub use crate::validate::DOMAIN_REGEX;
 use crate::validate::validate;
@@ -23,10 +30,10 @@ use arrayvec::ArrayVec;
 use hashbrown::{HashMap, HashSet};
 use ordinary_types::{Field, Kind};
 use serde::{Deserialize, Serialize};
-use std::env;
 use std::fmt::{Display, Formatter, Write};
 use std::path::Path;
 use std::process::Command;
+use std::{env, fs};
 use tracing::instrument;
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -408,10 +415,8 @@ pub enum StoredCachePolicy {
     /// (if set). Will only be evicted if dependencies change and `evict_on_dependency_change`
     /// is set.
     Permanent,
-    /// Prioritize the most Frequently accessed, Recently accessed and smallest Sized items
-    ///
-    /// (`frequency_equality_threshold` (hit count), `recency_equality_threshold` (seconds))
-    FRs(u64, u64),
+    /// uses the [`quick_cache`](https://crates.io/crates/quick_cache) library
+    QuickCache,
 }
 
 /// Render caching policy.
@@ -501,6 +506,7 @@ pub enum HttpEtagAlgorithm {
     XXH3(XXH3Variation),
     Rustc,
     Blake3,
+    Foldhash,
 }
 
 /// HTTP Cache-Control.
@@ -647,329 +653,6 @@ pub struct HttpCache {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub etag: Option<HttpEtag>,
-}
-
-/// Field used within the scope of a single template.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct TemplateField {
-    /// Field name
-    pub name: String,
-    /// Specifies the type of the value.
-    pub kind: Kind,
-    /// JSON value for template field.
-    pub value: serde_json::Value,
-}
-
-/// Query expression to be used in template bindings.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum QueryExpression {
-    Gte,
-    Gt,
-    Lte,
-    Lt,
-    Eq,
-    BeginsWith,
-}
-
-/// Binding options for template field refs.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum TemplateRefFieldBind {
-    /// Bind this property to a token field.
-    Token {
-        /// Name of the field that this property should bind to.
-        /// (i.e "account" if you'd like to have an "/account" route
-        /// that interprets the request based on the logged-in user's
-        /// token claims/fields).
-        field: String,
-        /// Include if the parent field is queryable.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[serde(default)]
-        expression: Option<QueryExpression>,
-    },
-    /// Bind this property to a route segment (i.e /{something})
-    Segment {
-        /// Specifies the name of the route segment that this property is binding to.
-        name: String,
-        /// Include if the parent field is queryable.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[serde(default)]
-        expression: Option<QueryExpression>,
-    },
-}
-
-/// Declaration for which fields from a content definition
-/// or data model to include.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone, Default)]
-pub struct TemplateRefField {
-    /// Specifies index for reference field. Index
-    /// must be unique across fields for a given reference.
-    pub idx: u8,
-    /// Name of field to be included.
-    pub name: String,
-    /// Option to bind this field's value to a route
-    /// segment, querystring parameter or token field.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub bind: Option<TemplateRefFieldBind>,
-    /// List of any nested subfields to include for this field.
-    #[cfg_attr(feature = "utoipa", schema(no_recursion))]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub fields: Option<Vec<TemplateRefField>>,
-}
-
-/// How templates reference Content Definitions
-/// and Data Models, and the specific fields it
-/// wants to include.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct TemplateRef {
-    /// Specifies the index position for the referenced
-    /// data. Index must be unique across flags, params, data models and
-    /// content definitions.
-    pub idx: u8,
-    /// Name of the model or content definition.
-    pub name: String,
-    /// Which fields to include.
-    pub fields: Vec<TemplateRefField>,
-    /// for requesting multiple top-level items
-    ///
-    /// note: only supported for content. models use relationships.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub all: Option<String>,
-}
-
-/// Server flags can only be used in templates whose cache is
-/// set to "Never".
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct TemplateFlagRef {
-    /// Specifies the index position for the referenced
-    /// data. Index must be unique across flags, data models and
-    /// content definitions.
-    pub idx: u8,
-    /// Name of the flag.
-    pub name: String,
-}
-
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct TemplateParamRef {
-    /// Specifies the index position for the referenced
-    /// data. Index must be unique across flags, data models, params, and
-    /// content definitions.
-    pub idx: u8,
-    /// Name of the param.
-    pub name: String,
-}
-
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct TemplateCache {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub stored: Option<StoredCache>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub http: Option<HttpCache>,
-}
-
-/// Corresponds to <https://docs.rs/wasm-opt/latest/wasm_opt/struct.OptimizationOptions.html#impl-OptimizationOptions>.
-///
-/// Certain levels may not work with `wasmtime`/`cranelift`.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum WasmOpt {
-    Size,
-    SizeAggressive,
-    Level0,
-    Level1,
-    Level2,
-    Level3,
-    Level4,
-}
-
-impl WasmOpt {
-    #[must_use]
-    pub fn as_flag(&self) -> &'static str {
-        match self {
-            Self::Size => "-Os",
-            Self::SizeAggressive => "-Oz",
-            Self::Level0 => "-O0",
-            Self::Level1 => "-O1",
-            Self::Level2 => "-O2",
-            Self::Level3 => "-O3",
-            Self::Level4 => "-O4",
-        }
-    }
-}
-
-#[allow(clippy::derivable_impls)]
-impl Default for TemplateFfiVersion {
-    fn default() -> Self {
-        Self::V1
-    }
-}
-
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum TemplateFfiVersion {
-    V1,
-}
-
-#[allow(clippy::derivable_impls)]
-impl Default for TemplateFfiSerialization {
-    fn default() -> Self {
-        Self::FlexBufferVector
-    }
-}
-
-/// Input serialization format. Output is always an array of bytes.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum TemplateFfiSerialization {
-    FlexBufferVector,
-}
-
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone, Default)]
-pub struct TemplateFfi {
-    pub version: TemplateFfiVersion,
-    pub serialization: TemplateFfiSerialization,
-}
-
-/// Template configuration for Ordinary Applications.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone, Default)]
-pub struct TemplateConfig {
-    /// Foreign function interface config
-    pub ffi: TemplateFfi,
-
-    /// Unique index for template.
-    pub idx: u8,
-    /// Template's name.
-    pub name: String,
-    /// Used as the `content-type` header for HTTP responses.
-    /// Validated against file extension (if `path` is present).
-    // todo: switch this to an enum of mime types
-    pub mime: String,
-    /// Specifies whether the content in the file should
-    /// be "minified"/have whitespace removed.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub minify: Option<bool>,
-    /// Relative path to the template file
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub path: Option<String>,
-    /// The route used in the HTTP server to serve this template.
-    /// Can use segments to bind to properties on models or content
-    pub route: String,
-    /// What to check the token fields against. If left blank, route is considered public.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub protected: Option<Check>,
-    /// Used to specify the cache policy for this template.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub cache: Option<TemplateCache>,
-
-    /// HTTP Content Security Policy configuration.
-    ///
-    /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP>
-    ///
-    /// "Base" defaults to `default-src 'self';` and tacks on SHA-256 integrity
-    /// hashes for all inlined scripts and styles (generated at build time) to
-    /// `script-src 'self' sha256-b64` and `style-src 'self' sha256-b64`, respectively.
-    ///
-    /// `https:` is used when not running in `--insecure` mode.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub csp: Option<HttpCsp>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub cors: Option<HttpCors>,
-
-    /// Max duration for the template.
-    ///
-    /// Unit: seconds
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub timeout: Option<u16>,
-
-    /// Used for template-specific variables that don't need to be shared
-    /// beyond the scope of the given template, and don't warrant a content
-    /// object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub fields: Option<Vec<TemplateField>>,
-    /// List of global variables to be included with the compiled template
-    /// binary. Globals are excluded by default and have to be explicitly
-    /// listed in the globals to be accessed from the template.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub globals: Option<Vec<String>>,
-    /// List of flags to be referenced by the template.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub flags: Option<Vec<TemplateFlagRef>>,
-    /// List of params to be referenced by the template.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub params: Option<Vec<TemplateParamRef>>,
-    /// List of models and what fields the template needs from the models.
-    /// This is effectively a query definition.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub models: Option<Vec<TemplateRef>>,
-    /// List of content definitions and the content definition fields
-    /// that this template will use.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub content: Option<Vec<TemplateRef>>,
-
-    /// Specifies which actions this template triggers, and adds
-    /// this template's route pattern to the action's list of valid
-    /// origins.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub actions: Option<Vec<String>>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub wasm_opt: Option<WasmOpt>,
-
-    /// List of build time environment variables.
-    ///
-    /// format in template: `{{ YOUR_VAR }}`
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub variables: Option<Vec<String>>,
-
-    /// list of names of middleware to include for this template
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub middlewares: Option<Vec<String>>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -1674,10 +1357,6 @@ pub struct ActionConfig {
     #[serde(default)]
     pub cors: Option<HttpCors>,
 
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub wasm_opt: Option<WasmOpt>,
-
     /// Whether the action should have bindings for API server interaction.
     ///
     /// Can only be set on applications which have been explicitly
@@ -2328,16 +2007,6 @@ pub struct OrdinaryConfig {
     #[serde(default)]
     pub hide_schema: Option<bool>,
 
-    /// Include template rendering code in the client WASM.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub client_rendering: Option<bool>,
-
-    /// Include E2EE handler code in the client WASM.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub obfuscation: Option<bool>,
-
     /// Include E2EE handler code in the client WASM.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -2430,19 +2099,127 @@ pub struct OrdinaryConfig {
 
 impl OrdinaryConfig {
     /// gets ordinary.json from project path and deserializes to struct.
-    pub fn get(proj_path: impl AsRef<Path>) -> anyhow::Result<OrdinaryConfig> {
+    pub fn get(proj_path: impl AsRef<Path>, load_refs: bool) -> anyhow::Result<OrdinaryConfig> {
         let path = proj_path.as_ref().join("ordinary.json");
         // todo: switch to async
-        let mut config_json = std::fs::read(&path)?;
+        let mut config_json = fs::read(&path)?;
 
         let mut config = match simd_json::from_slice::<OrdinaryConfig>(&mut config_json) {
             Ok(config) => config,
             Err(err) => bail!("{}: {err}", path.display()),
         };
 
+        if load_refs {
+            config.load_refs(proj_path.as_ref())?;
+        }
+
         config.load_internal();
 
+        if let Some(content) = config.content.as_mut() {
+            // todo: sort nested fields
+            content.definitions.sort_by_key(|d| d.idx);
+        }
+
+        if let Some(templates) = config.templates.as_mut() {
+            templates.sort_by_key(|t| t.idx);
+        }
+
+        if let Some(models) = config.models.as_mut() {
+            // todo: sort nested fields
+            models.sort_by_key(|m| m.idx);
+        }
+
+        if let Some(actions) = config.actions.as_mut() {
+            actions.sort_by_key(|a| a.idx);
+        }
+
         Ok(config)
+    }
+
+    pub fn write(&self, proj_path: &Path) -> anyhow::Result<()> {
+        use std::io::Write;
+
+        let ordinary_json = serde_json::to_string_pretty(self)?;
+
+        let mut file = fs::File::create(proj_path.join("ordinary.json"))?;
+        file.write_all(ordinary_json.as_bytes())?;
+
+        Ok(())
+    }
+
+    fn load_refs(&mut self, proj_path: &Path) -> anyhow::Result<()> {
+        if let Some(templates) = self.templates.as_mut() {
+            for base_template in templates {
+                if let Some(reference) = &base_template.r#ref {
+                    let json_path = proj_path.join(reference);
+                    let mut json_bytes = fs_err::read(json_path)?;
+                    let mut ref_template: TemplateConfig =
+                        simd_json::from_slice(json_bytes.as_mut_slice())?;
+
+                    ref_template.load_managed();
+
+                    ref_template.r#ref.clone_from(&base_template.r#ref);
+
+                    if let Some(idx) = base_template.idx {
+                        ref_template.idx = Some(idx);
+                    }
+
+                    if let Some(name) = &base_template.name {
+                        ref_template.name = Some(name.clone());
+                    }
+
+                    if let Some(route) = &base_template.route {
+                        ref_template.route = Some(route.clone());
+                    }
+
+                    if let Some(minify) = base_template.minify {
+                        ref_template.minify = Some(minify);
+                    }
+
+                    if let Some(cache) = &base_template.cache {
+                        ref_template.cache = Some(cache.clone());
+                    }
+
+                    if let Some(cors) = &base_template.cors {
+                        ref_template.cors = Some(cors.clone());
+                    }
+
+                    if let Some(timeout) = base_template.timeout {
+                        ref_template.timeout = Some(timeout);
+                    }
+
+                    *base_template = ref_template;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn content_map(&self) -> HashMap<String, ContentDefinition> {
+        let mut content_map = HashMap::new();
+
+        if let Some(content) = &self.content {
+            for content_def in &content.definitions {
+                content_map.insert(content_def.name.clone(), content_def.clone());
+            }
+        }
+
+        content_map
+    }
+
+    #[must_use]
+    pub fn model_map(&self) -> HashMap<String, ModelConfig> {
+        let mut model_map = HashMap::new();
+
+        if let Some(models) = &self.models {
+            for model_config in models {
+                model_map.insert(model_config.name.clone(), model_config.clone());
+            }
+        }
+
+        model_map
     }
 
     pub fn load_internal(&mut self) {
@@ -2521,15 +2298,16 @@ impl OrdinaryConfig {
 
         if let Some(templates) = config.templates.as_mut() {
             for template in templates {
+                template.r#ref = None;
+                template.build = None;
+                template.bin = None;
                 template.path = None;
-                template.wasm_opt = None;
                 template.minify = None;
             }
         }
 
         if let Some(actions) = config.actions.as_mut() {
             for action in actions {
-                action.wasm_opt = None;
                 action.dir_path = None;
             }
         }
@@ -2585,7 +2363,7 @@ impl OrdinaryConfig {
         check_config_against_limits(self, limits, privileged_domains)
     }
 
-    pub fn exec_lifecycle_script(
+    pub fn exec_script(
         proj_path: &Path,
         argument: &Option<String>,
         name: &str,
@@ -2633,5 +2411,29 @@ impl OrdinaryConfig {
 
             anyhow::Ok(())
         })
+    }
+
+    #[must_use]
+    pub fn get_next_template_idx(&self) -> u8 {
+        if let Some(templates) = &self.templates
+            && let Some(last) = templates.last()
+            && let Some(idx) = last.idx
+        {
+            idx + 1
+        } else {
+            0
+        }
+    }
+
+    pub fn check_template_name_exists(&self, name: &str) -> anyhow::Result<()> {
+        if let Some(templates) = &self.templates {
+            for template in templates {
+                if template.name.as_deref() == Some(name) {
+                    bail!("template with name {name} already exists");
+                }
+            }
+        }
+
+        Ok(())
     }
 }

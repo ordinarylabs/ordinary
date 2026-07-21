@@ -13,6 +13,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary publish`↴](#ordinary-publish)
 * [`ordinary templates`↴](#ordinary-templates)
 * [`ordinary templates add`↴](#ordinary-templates-add)
+* [`ordinary templates eject`↴](#ordinary-templates-eject)
 * [`ordinary templates upload`↴](#ordinary-templates-upload)
 * [`ordinary content`↴](#ordinary-content)
 * [`ordinary content definition`↴](#ordinary-content-definition)
@@ -59,7 +60,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app kill`↴](#ordinary-app-kill)
 * [`ordinary app restart`↴](#ordinary-app-restart)
 * [`ordinary app erase`↴](#ordinary-app-erase)
-* [`ordinary app download`↴](#ordinary-app-download)
 * [`ordinary app logs`↴](#ordinary-app-logs)
 * [`ordinary app logs sync`↴](#ordinary-app-logs-sync)
 * [`ordinary app logs sync info`↴](#ordinary-app-logs-sync-info)
@@ -72,6 +72,9 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app accounts`↴](#ordinary-app-accounts)
 * [`ordinary app accounts list`↴](#ordinary-app-accounts-list)
 * [`ordinary app routes`↴](#ordinary-app-routes)
+* [`ordinary app config`↴](#ordinary-app-config)
+* [`ordinary app config view`↴](#ordinary-app-config-view)
+* [`ordinary app config validate`↴](#ordinary-app-config-validate)
 * [`ordinary secrets`↴](#ordinary-secrets)
 * [`ordinary secrets store`↴](#ordinary-secrets-store)
 * [`ordinary root`↴](#ordinary-root)
@@ -102,7 +105,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary utils markdown to-html`↴](#ordinary-utils-markdown-to-html)
 * [`ordinary utils exif`↴](#ordinary-utils-exif)
 * [`ordinary utils exif tool`↴](#ordinary-utils-exif-tool)
-* [`ordinary utils wasm-opt`↴](#ordinary-utils-wasm-opt)
 
 ## `ordinary`
 
@@ -219,7 +221,7 @@ Note: will load environment variables from `.env`
 
 ###### **Options:**
 
-* `-i`, `--ignore-cache` — build project without checking the cache
+* `-f`, `--force` — build project without checking the cache
 
   Default value: `false`
 
@@ -331,6 +333,7 @@ manage templates in your Ordinary project
 ###### **Subcommands:**
 
 * `add` — add a new template to the Ordinary project
+* `eject` — ejects a managed template into a self-managed state
 * `upload` — upload templates to application running on `ordinaryd` instance
 
 
@@ -349,10 +352,30 @@ add a new template to the Ordinary project
 
 ###### **Options:**
 
-* `-e`, `--error <ERROR>` — whether the template is an error template
+* `--error` — whether the template is an error template
 
-  Possible values: `true`, `false`
+  Default value: `false`
+* `-m`, `--managed <MANAGED>` — [lang]-[engine] slug for template initialization
 
+  Default value: `v2-rust-askama`
+
+  Possible values: `v2-rust-askama`
+
+* `-e`, `--eject` — whether you'd like to immediately eject the managed template into self-managed mode
+
+  Default value: `false`
+
+
+
+## `ordinary templates eject`
+
+ejects a managed template into a self-managed state
+
+**Usage:** `ordinary templates eject <NAME>`
+
+###### **Arguments:**
+
+* `<NAME>` — template name
 
 
 
@@ -913,10 +936,10 @@ manage applications running on `ordinaryd`
 * `kill` — kill a running instance of the application
 * `restart` — restart a running instance of the application
 * `erase` — fully erase all content of the application from the host
-* `download` — download an application as static files
 * `logs` — query application logs
 * `accounts` — manage application accounts
 * `routes` — list all HTTP routes
+* `config` — view and validate the app config
 
 
 
@@ -981,21 +1004,6 @@ restart a running instance of the application
 fully erase all content of the application from the host
 
 **Usage:** `ordinary app erase`
-
-
-
-## `ordinary app download`
-
-download an application as static files
-
-**Usage:** `ordinary app download [OPTIONS]`
-
-###### **Options:**
-
-* `-u`, `--url <URL>` — url override. will use project domain by default
-* `-o`, `--out <OUT>` — where to store downloaded files
-
-  Default value: `out`
 
 
 
@@ -1092,9 +1100,11 @@ read one or all files to stdout
 
 query logs with SQL
 
-stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqlite`
+stored in a `SQLite` file located at `~/.ordinary/logs/<your-domain>/events.sqlite`.
 
-**Usage:** `ordinary app logs query <QUERY>`
+results are logged to stdout as JSON lines.
+
+**Usage:** `ordinary app logs query [OPTIONS] <QUERY>`
 
 ###### **Arguments:**
 
@@ -1107,6 +1117,18 @@ stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqli
    query:
 
    ```sql SELECT file, id, ts, lvl, json(spn), json(fld) FROM events; ```
+
+###### **Options:**
+
+* `-j`, `--json-columns <JSON_COLUMNS>` — which columns should be nested as JSON
+
+   i.e.
+
+   ```sh ordinary app logs query \ 'SELECT file, id, ts, lvl, json(spn) as spn, json(fld) as fld FROM events'  \ --json-columns spn,fld ```
+* `-s`, `--sync <SYNC>` — whether to sync from remote
+
+  Possible values: `true`, `false`
+
 
 
 
@@ -1159,6 +1181,53 @@ list application accounts
 list all HTTP routes
 
 **Usage:** `ordinary app routes`
+
+
+
+## `ordinary app config`
+
+view and validate the app config
+
+**Usage:** `ordinary app config <COMMAND>`
+
+###### **Subcommands:**
+
+* `view` — view the config that will be produced and used by operations that depend on its assembled state
+* `validate` — validate the existing config in an assembled state
+
+
+
+## `ordinary app config view`
+
+view the config that will be produced and used by operations that depend on its assembled state
+
+**Usage:** `ordinary app config view [OPTIONS]`
+
+###### **Options:**
+
+* `-f`, `--for <FOR>`
+
+  Default value: `build`
+
+  Possible values: `build`, `deploy`
+
+
+
+
+## `ordinary app config validate`
+
+validate the existing config in an assembled state
+
+**Usage:** `ordinary app config validate [OPTIONS]`
+
+###### **Options:**
+
+* `-f`, `--for <FOR>`
+
+  Default value: `build`
+
+  Possible values: `build`, `deploy`
+
 
 
 
@@ -1316,9 +1385,11 @@ read one or all files to stdout
 
 query logs with SQL
 
-stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqlite`
+stored in a `SQLite` file located at `~/.ordinary/logs/<your-domain>/events.sqlite`.
 
-**Usage:** `ordinary root logs query <QUERY>`
+results are logged to stdout as JSON lines.
+
+**Usage:** `ordinary root logs query [OPTIONS] <QUERY>`
 
 ###### **Arguments:**
 
@@ -1331,6 +1402,18 @@ stored in a `SQLite` file locally at `~/.ordinary/logs/<your-domain>/events.sqli
    query:
 
    ```sql SELECT file, id, ts, lvl, json(spn), json(fld) FROM events; ```
+
+###### **Options:**
+
+* `-j`, `--json-columns <JSON_COLUMNS>` — which columns should be nested as JSON
+
+   i.e.
+
+   ```sh ordinary app logs query \ 'SELECT file, id, ts, lvl, json(spn) as spn, json(fld) as fld FROM events'  \ --json-columns spn,fld ```
+* `-s`, `--sync <SYNC>` — whether to sync from remote
+
+  Possible values: `true`, `false`
+
 
 
 
@@ -1392,7 +1475,7 @@ ensure that all the correct system components are installed
 
 * `-f`, `--fix <FIX>` — auto fix installs
 
-  Possible values: `all`, `rust`, `wasm`, `wasm-opt`, `exiftool`
+  Possible values: `all`, `rust`, `wasm`, `exiftool`
 
 
 
@@ -1412,7 +1495,6 @@ utility functions for aiding project development
 * `js` — utilities for managing JavaScript files
 * `markdown` — utilities for manipulating Markdown files
 * `exif` — utilities for manipulating exif data
-* `wasm-opt` — [`wasm-opt`](https://github.com/WebAssembly/binaryen#wasm-opt) command
 
 
 
@@ -1594,18 +1676,6 @@ utilities for manipulating exif data
 ###### **Arguments:**
 
 * `<ARGS>` — `exiftool` args: <https://exiftool.org/exiftool_pod.html>
-
-
-
-## `ordinary utils wasm-opt`
-
-[`wasm-opt`](https://github.com/WebAssembly/binaryen#wasm-opt) command
-
-**Usage:** `ordinary utils wasm-opt [ARGS]...`
-
-###### **Arguments:**
-
-* `<ARGS>` — `wasm-opt` args: `ordinary utils wasm-opt -- --help`
 
 
 
