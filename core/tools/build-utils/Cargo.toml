@@ -30,3 +30,11 @@ swc.workspace = true
 swc_html_ast.workspace = true
 
 lightningcss.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]
+rustc-args = ["--cfg", "tracing_unstable"]
+
+[lints]
+workspace = true

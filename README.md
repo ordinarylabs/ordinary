@@ -8,9 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 ---
 
-[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.10.0)
-[![docs.rs](https://img.shields.io/docsrs/ordinary/0.10.0)](https://docs.rs/ordinary/0.10.0)
-[![dependency status](https://deps.rs/crate/ordinary/0.10.0/status.svg)](https://deps.rs/crate/ordinary/0.10.0)
+[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.10.2)
+[![docs.rs](https://img.shields.io/docsrs/ordinary/0.10.2)](https://docs.rs/ordinary/0.10.2)
+[![dependency status](https://deps.rs/crate/ordinary/0.10.2/status.svg)](https://deps.rs/crate/ordinary/0.10.2)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 A web server, CMS, proxy, cache, auth provider, database, edge runtime, and observability platform, all rolled into one.
@@ -130,9 +130,7 @@ In order to build from source you'll need to have `rust`/`cargo` and `esbuild` i
 git clone https://codeberg.org/ordinarylabs/Ordinary.git
 
 ## install CLI
-cargo install --path Ordinary/core/apps/cli/ --debug 
-## `--debug` is optional but will make installation much faster
-## and won't meaningfully impact local development performance
+cargo install --path Ordinary/core/apps/cli/
 
 ## install daemon (can take a bit)
 cargo install --path Ordinary/core/apps/daemon/ 

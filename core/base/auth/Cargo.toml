@@ -62,9 +62,10 @@ qrcodegen = { workspace = true, optional = true }
 [dev-dependencies]
 ordinary-test-utils.workspace = true
 
-[lints]
-workspace = true
-
 [package.metadata.docs.rs]
 all-features = true
-rustdoc-args = ["--cfg", "docsrs"]
+rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]
+rustc-args = ["--cfg", "tracing_unstable"]
+
+[lints]
+workspace = true

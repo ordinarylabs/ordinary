@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#[cfg(tracing_unstable)]
 use crate::json::JsonValuable;
 use axum::Router;
 use axum::http::StatusCode;

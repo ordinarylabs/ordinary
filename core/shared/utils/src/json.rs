@@ -4,12 +4,14 @@
 
 use ref_cast::RefCast;
 use serde_json::{Map, Value as Json};
+#[cfg(tracing_unstable)]
 use valuable::{Listable, Mappable, Valuable, Value, Visit};
 
 #[derive(RefCast)]
 #[repr(transparent)]
 pub struct JsonValuable(pub Json);
 
+#[cfg(tracing_unstable)]
 impl JsonValuable {
     fn new(json: &Json) -> &JsonValuable {
         JsonValuable::ref_cast(json)
@@ -69,6 +71,7 @@ impl Valuable for JsonValuable {
 #[repr(transparent)]
 pub struct JsonValuableMap(pub Map<String, Json>);
 
+#[cfg(tracing_unstable)]
 impl JsonValuableMap {
     fn new(map: &Map<String, Json>) -> &JsonValuableMap {
         JsonValuableMap::ref_cast(map)
@@ -100,6 +103,7 @@ impl Mappable for JsonValuableMap {
 #[repr(transparent)]
 pub struct JsonValuableArray(pub Vec<Json>);
 
+#[cfg(tracing_unstable)]
 impl JsonValuableArray {
     fn new(arr: &Vec<Json>) -> &JsonValuableArray {
         JsonValuableArray::ref_cast(arr)

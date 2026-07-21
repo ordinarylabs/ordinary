@@ -6,6 +6,7 @@ use crate::{OrdinaryTemplate, TemplateResult};
 use bytes::Bytes;
 use http::StatusCode;
 use std::time::Instant;
+#[cfg(tracing_unstable)]
 use valuable::{Mappable, Valuable, Value, Visit};
 use wasmtime::{
     Engine, Store,
@@ -16,6 +17,7 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::ffi::v2::ordinary::host::events::{Host, HostSpan, Level};
 use ordinary_utils::LatencyDisplay;
+#[cfg(tracing_unstable)]
 use ordinary_utils::json::JsonValuable;
 use wasmtime::component::{Component, HasSelf, Resource, ResourceTableError, bindgen};
 
@@ -49,6 +51,28 @@ impl WasiView for ComponentRunStates {
 }
 
 struct GuestFields(pub Vec<(String, String)>);
+
+#[cfg(not(tracing_unstable))]
+impl std::fmt::Display for GuestFields {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use std::fmt::Write;
+
+        f.write_char('{')?;
+
+        let len = self.0.len();
+        let last_i = if len > 0 { len - 1 } else { 0 };
+
+        for (i, (k, v)) in self.0.iter().enumerate() {
+            write!(f, "\"{k}\":\"{v}\"")?;
+
+            if i < last_i {
+                f.write_char(',')?;
+            }
+        }
+
+        f.write_char('}')
+    }
+}
 
 #[cfg(tracing_unstable)]
 impl Mappable for GuestFields {
@@ -86,6 +110,7 @@ fn host_args_to_span(level: Level, name: &str, fields: Vec<(String, String)>) ->
             Level::Error => tracing::error_span!("_n", _n = name),
         }
     } else {
+        #[cfg(tracing_unstable)]
         match level {
             Level::Trace => {
                 tracing::trace_span!(
@@ -123,6 +148,24 @@ fn host_args_to_span(level: Level, name: &str, fields: Vec<(String, String)>) ->
                 )
             }
         }
+        #[cfg(not(tracing_unstable))]
+        match level {
+            Level::Trace => {
+                tracing::trace_span!("_n", _n = name, _f = display(&GuestFields(fields)))
+            }
+            Level::Debug => {
+                tracing::debug_span!("_n", _n = name, _f = display(&GuestFields(fields)))
+            }
+            Level::Info => {
+                tracing::info_span!("_n", _n = name, _f = display(&GuestFields(fields)))
+            }
+            Level::Warn => {
+                tracing::warn_span!("_n", _n = name, _f = display(&GuestFields(fields)))
+            }
+            Level::Error => {
+                tracing::error_span!("_n", _n = name, _f = display(&GuestFields(fields)))
+            }
+        }
     }
 }
 
@@ -136,6 +179,7 @@ fn host_args_to_event(level: Level, message: &str, fields: Vec<(String, String)>
             Level::Error => tracing::error!("{message}"),
         }
     } else {
+        #[cfg(tracing_unstable)]
         match level {
             Level::Trace => tracing::trace!(
                 _f = tracing::field::valuable(&GuestFields(fields)),
@@ -157,6 +201,15 @@ fn host_args_to_event(level: Level, message: &str, fields: Vec<(String, String)>
                 _f = tracing::field::valuable(&GuestFields(fields)),
                 "{message}"
             ),
+        }
+
+        #[cfg(not(tracing_unstable))]
+        match level {
+            Level::Trace => tracing::trace!(_f = display(&GuestFields(fields)), "{message}"),
+            Level::Debug => tracing::debug!(_f = display(&GuestFields(fields)), "{message}"),
+            Level::Info => tracing::info!(_f = display(&GuestFields(fields)), "{message}"),
+            Level::Warn => tracing::warn!(_f = display(&GuestFields(fields)), "{message}"),
+            Level::Error => tracing::error!(_f = display(&GuestFields(fields)), "{message}"),
         }
     }
 }

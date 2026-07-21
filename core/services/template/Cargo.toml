@@ -12,7 +12,16 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
-include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/docs"]
+include = [
+    "/generated",
+    "/src",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    "/docs",
+    "build.rs",
+    "askama.toml"
+]
 description = "Template engine and bindings for Ordinary"
 license = "AGPL-3.0-only"
 readme = "README.md"
@@ -74,9 +83,10 @@ bytesize = { workspace = true, optional = true }
 ordinary-test-utils.workspace = true
 fs-err.workspace = true
 
-[lints]
-workspace = true
-
 [package.metadata.docs.rs]
 all-features = true
-rustdoc-args = ["--cfg", "docsrs"]
+rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]
+rustc-args = ["--cfg", "tracing_unstable"]
+
+[lints]
+workspace = true

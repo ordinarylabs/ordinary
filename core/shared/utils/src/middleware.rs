@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#[cfg(tracing_unstable)]
 use crate::json::JsonValuable;
 use crate::response::IsProxy;
 use crate::tcp::Sni;

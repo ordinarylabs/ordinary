@@ -61,5 +61,10 @@ tracing.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]
+rustc-args = ["--cfg", "tracing_unstable"]
+
 [lints]
 workspace = true

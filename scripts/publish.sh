@@ -22,15 +22,13 @@ set -x
 #    (core|sdks|.cargo|scripts|examples)/**/*(.rs|.toml|.svelte|.js|.ts|.sh|.md|.html|.css) README.md Cargo.toml Dockerfile
 
 # publish
-cargo publish -p ordinary-test-utils --allow-dirty --no-verify
-cargo publish -p ordinary-build-utils --allow-dirty --no-verify
+cargo publish -p ordinary-test-utils --allow-dirty
+cargo publish -p ordinary-build-utils --allow-dirty
 
 cargo publish -p ordinary-types --allow-dirty
 cargo publish -p ordinary-config --allow-dirty
 
 cargo publish -p ordinary-obfuscation --allow-dirty --no-verify
-cargo publish -p ordinary-build --allow-dirty --no-verify
-cargo publish -p ordinary-modify --allow-dirty --no-verify
 cargo publish -p ordinary-doctor --allow-dirty --no-verify
 cargo publish -p ordinary-builtins --allow-dirty
 
@@ -42,9 +40,12 @@ cargo publish -p ordinary-auth --allow-dirty --no-verify
 cargo publish -p ordinary-storage --allow-dirty --no-verify
 cargo publish -p ordinary-integration --allow-dirty --no-verify
 cargo publish -p ordinary-action --allow-dirty --no-verify
-cargo publish -p ordinary-template --allow-dirty --no-verify
+cargo publish -p ordinary-template --allow-dirty
 cargo publish -p ordinary-assets --allow-dirty --no-verify
 cargo publish -p ordinary-proxy --allow-dirty --no-verify
+
+cargo publish -p ordinary-build --allow-dirty
+cargo publish -p ordinary-modify --allow-dirty
 
 cargo publish -p ordinary-app --allow-dirty --no-verify
 cargo publish -p ordinary-api --allow-dirty --no-verify
@@ -52,4 +53,4 @@ cargo publish -p ordinary-api --allow-dirty --no-verify
 cargo publish -p ordinaryd --allow-dirty --no-verify
 cargo publish -p ordinary --allow-dirty --no-verify
 
-cargo publish -p ordinary-studio --allow-dirty --no-verify
+#cargo publish -p ordinary-studio --allow-dirty --no-verify

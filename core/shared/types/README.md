@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 # Ordinary Types
 
-[![crates.io](https://img.shields.io/crates/v/ordinary-types.svg)](https://crates.io/crates/ordinary-types/0.10.0)
-[![docs.rs](https://img.shields.io/docsrs/ordinary-types/0.10.0)](https://docs.rs/ordinary-types/0.10.0)
-[![dependency status](https://deps.rs/crate/ordinary-types/0.10.0/status.svg)](https://deps.rs/crate/ordinary-types/0.10.0)
+[![crates.io](https://img.shields.io/crates/v/ordinary-types.svg)](https://crates.io/crates/ordinary-types/0.10.2)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-types/0.10.2)](https://docs.rs/ordinary-types/0.10.2)
+[![dependency status](https://deps.rs/crate/ordinary-types/0.10.2/status.svg)](https://deps.rs/crate/ordinary-types/0.10.2)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Types for Ordinary.

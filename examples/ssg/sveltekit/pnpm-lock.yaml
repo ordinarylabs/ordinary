@@ -277,7 +277,7 @@ packages:
 
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
-    engines: {node: ^8.16.0 || ^10.10.0 || >=11.0.0}
+    engines: {node: ^8.16.0 || ^10.10.2 || >=11.0.0}
     os: [darwin]
 
   is-reference@3.0.3:
@@ -404,7 +404,7 @@ packages:
 
   source-map-js@1.2.1:
     resolution: {integrity: sha512-UXWMKhLOwVKb728IUtQPXxfYU+usdybtUrK/8uGE8CQMvrhOpwvzDBwj0QhSL7MQc7vIsISBG8VQ8+IDQxpfQA==}
-    engines: {node: '>=0.10.0'}
+    engines: {node: '>=0.10.2'}
 
   svelte@5.55.8:
     resolution: {integrity: sha512-4D6lyrMHmDaZalQOEBMCWCCidyZjSnec14/oPn0k627G6goxcck9xqMwz1tFLlQz+ZFvtTTHfFOlUayuAz0z6Q==}
@@ -595,9 +595,9 @@ snapshots:
       '@standard-schema/spec': 1.1.0
       '@sveltejs/acorn-typescript': 1.0.9(acorn@8.16.0)
       '@sveltejs/vite-plugin-svelte': 7.1.2(svelte@5.55.8)(vite@8.0.13)
-      '@types/cookie': 0.10.0
+      '@types/cookie': 0.10.2
       acorn: 8.16.0
-      cookie: 0.10.0
+      cookie: 0.10.2
       devalue: 5.8.1
       esm-env: 1.2.2
       kleur: 4.1.5
