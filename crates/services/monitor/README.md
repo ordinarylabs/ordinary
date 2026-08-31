@@ -64,4 +64,4 @@ but `event_id`s, `span_id`s and `trace_id`s should all be `UUIDv7`.
 
 Copyright 2026 The Ordinary Authors
 
-Licensed under the [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
+Licensed under [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
