@@ -64,10 +64,10 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 
 ## Documentation
 
-- CLI: [`ordinary`](core/apps/cli/docs/cli-reference.md)
-- Host & Application Servers: [`ordinaryd`](core/apps/daemon/docs/cli-reference.md)
-- App Configuration: [`ordinary.json`](core/shared/config/docs/app-config-reference.md)
-- Multi-tenant Host Configuration: [`ordinaryd.json`](core/shared/config/docs/api-config-reference.md)
+- CLI: [`ordinary`](crates/apps/cli/docs/cli-reference.md)
+- Host & Application Servers: [`ordinaryd`](crates/apps/daemon/docs/cli-reference.md)
+- App Configuration: [`ordinary.json`](crates/shared/config/docs/app-config-reference.md)
+- Multi-tenant Host Configuration: [`ordinaryd.json`](crates/shared/config/docs/api-config-reference.md)
 - Quick Start: [`quick-start.md`](docs/quick-start.md)
 
 ## Getting Started
@@ -75,8 +75,8 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 ### Install
 
 - [Rust](https://rust-lang.org/tools/install/)
-- [CLI](core/apps/cli/README.md#installation)
-- [daemon](core/apps/daemon/README.md#installation)
+- [CLI](crates/apps/cli/README.md#installation)
+- [daemon](crates/apps/daemon/README.md#installation)
 
 ### Build
 
@@ -125,10 +125,10 @@ In order to build from source you'll need to have `rust`/`cargo` and `esbuild` i
 git clone https://codeberg.org/ordinarylabs/Ordinary.git
 
 ## install CLI
-cargo install --path Ordinary/core/apps/cli/
+cargo install --path Ordinary/crates/apps/cli/
 
 ## install daemon (can take a bit)
-cargo install --path Ordinary/core/apps/daemon/ 
+cargo install --path Ordinary/crates/apps/daemon/ 
 ```
 
 ## 'AI' Usage

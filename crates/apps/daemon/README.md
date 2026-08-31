@@ -29,7 +29,7 @@ TypeScript/JavaScript files.
 git clone https://codeberg.org/ordinarylabs/Ordinary.git
 
 ## install (will take awhile)
-cargo install --path Ordinary/core/apps/daemon/ 
+cargo install --path Ordinary/crates/apps/daemon/ 
 ```
 
 ### crates.io

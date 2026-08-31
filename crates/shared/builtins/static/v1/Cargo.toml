@@ -10,7 +10,7 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
-ordinary-types = { path = "../../../../../core/shared/types", version = "0.11.0" }
+ordinary-types = { path = "../../../../shared/types", version = "0.11.0" }
 ordinary-auth = { path = "../../../../services/auth", version = "0.11.0", default-features = false, features = ["client", "wasm"] }
 
 wasm-bindgen = "0.2.127"

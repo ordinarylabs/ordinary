@@ -31,7 +31,7 @@ TypeScript/JavaScript files.
 git clone https://codeberg.org/ordinarylabs/Ordinary.git
 
 ## install
-cargo install --path Ordinary/core/apps/cli/ --debug 
+cargo install --path Ordinary/crates/apps/cli/ --debug 
 ## `--debug` is optional but will make installation much faster
 ## and won't meaningfully impact local development performance
 ```

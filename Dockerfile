@@ -7,7 +7,7 @@ FROM rust:1.98.0-alpine AS builder
 WORKDIR /ordinaryd
 
 COPY .cargo/ ./.cargo
-COPY core/ ./core
+COPY crates/ ./crates
 COPY ./Cargo.toml ./
 
 RUN cargo build --release -p ordinaryd

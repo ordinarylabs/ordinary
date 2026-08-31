@@ -4,11 +4,11 @@
 
 [workspace]
 members = [
-    "core/apps/*",
-    "core/servers/*",
-    "core/services/*",
-    "core/shared/*",
-    "core/tools/*",
+    "crates/apps/*",
+    "crates/servers/*",
+    "crates/services/*",
+    "crates/shared/*",
+    "crates/tools/*",
 ]
 resolver = "3"
 
@@ -26,30 +26,30 @@ rust-version = "1.98.0"
 # internal
 
 ## tools
-ordinary-build = { path = "core/tools/build", version = "0.11.0" }
-ordinary-doctor = { path = "core/tools/doctor", version = "0.11.0" }
-ordinary-modify = { path = "core/tools/modify", version = "0.11.0" }
+ordinary-build = { path = "crates/tools/build", version = "0.11.0" }
+ordinary-doctor = { path = "crates/tools/doctor", version = "0.11.0" }
+ordinary-modify = { path = "crates/tools/modify", version = "0.11.0" }
 
 ## shared
-ordinary-types = { path = "core/shared/types", version = "0.11.0" }
-ordinary-config = { path = "core/shared/config", version = "0.11.0" }
-ordinary-builtins = { path = "core/shared/builtins", version = "0.11.0" }
-ordinary-test-utils = { path = "core/shared/test-utils", version = "0.11.0" }
-ordinary-build-utils = { path = "core/shared/build-utils", version = "0.11.0" }
-ordinary-server-utils = { path = "core/shared/utils", version = "0.11.0" }
+ordinary-types = { path = "crates/shared/types", version = "0.11.0" }
+ordinary-config = { path = "crates/shared/config", version = "0.11.0" }
+ordinary-builtins = { path = "crates/shared/builtins", version = "0.11.0" }
+ordinary-test-utils = { path = "crates/shared/test-utils", version = "0.11.0" }
+ordinary-build-utils = { path = "crates/shared/build-utils", version = "0.11.0" }
+ordinary-server-utils = { path = "crates/shared/utils", version = "0.11.0" }
 
 ## base
-ordinary-auth = { path = "core/services/auth", version = "0.11.0", default-features = false }
-ordinary-monitor = { path = "core/services/monitor", version = "0.11.0", default-features = false }
-ordinary-storage = { path = "core/services/storage", version = "0.11.0" }
-ordinary-function = { path = "core/services/function", version = "0.11.0", default-features = false }
+ordinary-auth = { path = "crates/services/auth", version = "0.11.0", default-features = false }
+ordinary-monitor = { path = "crates/services/monitor", version = "0.11.0", default-features = false }
+ordinary-storage = { path = "crates/services/storage", version = "0.11.0" }
+ordinary-function = { path = "crates/services/function", version = "0.11.0", default-features = false }
 
 ## servers
-ordinary-app = { path = "core/servers/app", version = "0.11.0" }
-ordinary-api = { path = "core/servers/api", version = "0.11.0", default-features = false }
+ordinary-app = { path = "crates/servers/app", version = "0.11.0" }
+ordinary-api = { path = "crates/servers/api", version = "0.11.0", default-features = false }
 
 ## apps
-ordinaryd = { path = "core/apps/daemon", version = "0.11.0" }
+ordinaryd = { path = "crates/apps/daemon", version = "0.11.0" }
 
 # external
 time = { version = "0.3.55", features = ["macros"] }
@@ -145,7 +145,7 @@ hyper = { version = "1.11.1", features = ["full"] }
 hyper-util = { version = "0.1.20", features = ["http2"] }
 tower-service = "0.3.3"
 tower = "0.5.3"
-tower-http = { version = "0.7.0", features = [
+tower-http = { version = "0.7.1", features = [
     "trace",
     "request-id",
     "compression-full",
