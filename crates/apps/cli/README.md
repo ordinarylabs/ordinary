@@ -28,13 +28,7 @@ TypeScript/JavaScript files.
 ### git
 
 ```sh
-## clone
-git clone https://codeberg.org/ordinarylabs/Ordinary.git
-
-## install
-cargo install --path Ordinary/crates/apps/cli/ --debug 
-## `--debug` is optional but will make installation much faster
-## and won't meaningfully impact local development performance
+cargo install ordinary --git https://codeberg.org/ordinarylabs/Ordinary.git 
 ```
 
 ### crates.io

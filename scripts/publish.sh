@@ -25,28 +25,28 @@ find . -name '*.md' -exec sed -i '' -e "s|$HOME/.ordinary|~/.ordinary|g" {} \;
 
 # publish
 cargo publish -p ordinary-test-utils --allow-dirty
-cargo publish -p ordinary-build-utils --allow-dirty
 
 cargo publish -p ordinary-types --allow-dirty
 cargo publish -p ordinary-config --allow-dirty
 
-cargo publish -p ordinary-doctor --allow-dirty --no-verify
+cargo publish -p ordinary-build-utils --allow-dirty
+
+cargo publish -p ordinary-doctor --allow-dirty
 cargo publish -p ordinary-builtins --allow-dirty
 
-cargo publish -p ordinary-auth --allow-dirty --no-verify
-cargo publish -p ordinary-storage --allow-dirty --no-verify
-cargo publish -p ordinary-monitor --allow-dirty --no-verify
+cargo publish -p ordinary-auth --allow-dirty
+cargo publish -p ordinary-storage --allow-dirty
+cargo publish -p ordinary-monitor --allow-dirty
 
 cargo publish -p ordinary-server-utils --allow-dirty
 
-cargo publish -p ordinary-function --allow-dirty --no-verify
-cargo publish -p ordinary-template --allow-dirty
+cargo publish -p ordinary-function --allow-dirty
 
 cargo publish -p ordinary-build --allow-dirty
 cargo publish -p ordinary-modify --allow-dirty
 
-cargo publish -p ordinary-app --allow-dirty --no-verify
-cargo publish -p ordinary-api --allow-dirty --no-verify
+cargo publish -p ordinary-app --allow-dirty
+cargo publish -p ordinary-api --allow-dirty
 
-cargo publish -p ordinaryd --allow-dirty --no-verify
-cargo publish -p ordinary --allow-dirty --no-verify
+cargo publish -p ordinaryd --allow-dirty
+cargo publish -p ordinary --allow-dirty

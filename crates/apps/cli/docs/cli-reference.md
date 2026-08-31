@@ -1348,7 +1348,7 @@ ensure that all the correct system components are installed
 
 * `-f`, `--fix <FIX>` — auto fix installs
 
-  Possible values: `all`, `rust`, `wasm`, `exiftool`
+  Possible values: `all`, `rust`, `wasm`, `go`, `js`, `exiftool`
 
 
 
