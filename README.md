@@ -12,7 +12,7 @@ SPDX-License-Identifier: BSD-3-Clause
 [![docs.rs](https://img.shields.io/docsrs/ordinary/0.11.0)](https://docs.rs/ordinary/0.11.0)
 [![dependency status](https://deps.rs/crate/ordinary/0.11.0/status.svg)](https://deps.rs/crate/ordinary/0.11.0)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue
-)](https://opensource.org/license/BSD-3-Clause)
+)](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
 
 A web server, CMS, proxy, cache, auth provider, database, edge runtime, and observability platform, all rolled into one.
 
@@ -146,7 +146,7 @@ real, human, people.
 
 Copyright 2026 The Ordinary Authors
 
-Licensed under the `BSD-3-Clause`: <https://opensource.org/license/BSD-3-Clause>
+Licensed under the [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
 
 ## Security
 

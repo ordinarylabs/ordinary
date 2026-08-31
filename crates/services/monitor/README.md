@@ -10,7 +10,7 @@ SPDX-License-Identifier: BSD-3-Clause
 [![docs.rs](https://img.shields.io/docsrs/ordinary-monitor/0.11.0)](https://docs.rs/ordinary-monitor/0.11.0)
 [![dependency status](https://deps.rs/crate/ordinary-monitor/0.11.0/status.svg)](https://deps.rs/crate/ordinary-monitor/0.11.0)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue
-)](https://opensource.org/license/BSD-3-Clause)
+)](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
 
 Monitor for Ordinary.
 
@@ -64,4 +64,4 @@ but `event_id`s, `span_id`s and `trace_id`s should all be `UUIDv7`.
 
 Copyright 2026 The Ordinary Authors
 
-Licensed under the `BSD-3-Clause`: <https://opensource.org/license/BSD-3-Clause>
+Licensed under the [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)

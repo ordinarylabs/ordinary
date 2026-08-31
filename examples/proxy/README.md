@@ -59,4 +59,4 @@ Visit `https://localhost:4434` and see that `https://ordinary.host` is being rev
 
 Copyright 2026 The Ordinary Authors
 
-Licensed under the `BSD-3-Clause`: <https://opensource.org/license/BSD-3-Clause>
+Licensed under the [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)

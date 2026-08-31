@@ -30,4 +30,4 @@ View at <http://localhost:4433>.
 
 Copyright 2026 The Ordinary Authors
 
-Licensed under the `BSD-3-Clause`: <https://opensource.org/license/BSD-3-Clause>
+Licensed under the [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
