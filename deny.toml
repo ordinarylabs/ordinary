@@ -109,25 +109,7 @@ allow = [
 confidence-threshold = 0.8
 # Allow 1 or more licenses on a per-crate basis, so that particular licenses
 # aren't accepted for every possible crate as with the normal allow list
-exceptions = [
-    { allow = ["AGPL-3.0-only"], crate = "ordinary" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinaryd" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-api" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-app" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-function" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-auth" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-monitor" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-server-utils" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-builtins" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-test-utils" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-config" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-types" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-storage" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-modify" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-doctor" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-build" },
-    { allow = ["AGPL-3.0-only"], crate = "ordinary-build-utils" },
-]
+exceptions = []
 
 # Some crates don't have (easily) machine readable licensing information,
 # adding a clarification entry for it allows you to manually specify the

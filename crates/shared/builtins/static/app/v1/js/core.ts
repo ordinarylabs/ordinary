@@ -1,6 +1,6 @@
-// Copyright (C) 2026 Ordinary Labs, LLC.
+// Copyright (C) 2026 The Ordinary Authors.
 //
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: BSD-3-Clause
 
 import {cachedFetch, getHeaders} from "../../../v1/js/utils";
 
@@ -58,11 +58,11 @@ export async function getSchema() {
             cookies_enabled: false,
         }
     };
-    
+
     try {
         const res = await cachedFetch(SCHEMA_PATH);
         const json = await res.json();
-        
+
         config = {...DEFAULT_CONFIG, ...json};
 
         if (config.version !== DEFAULT_CONFIG.version) {

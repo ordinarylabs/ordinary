@@ -1,6 +1,6 @@
-# Copyright (C) 2026 Ordinary Labs, LLC.
+# Copyright (C) 2026 The Ordinary Authors.
 #
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 
 [workspace]
 members = [
@@ -14,7 +14,7 @@ resolver = "3"
 
 [workspace.package]
 version = "0.11.0"
-license = "AGPL-3.0-only"
+license = "BSD-3-Clause"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
 edition = "2024"

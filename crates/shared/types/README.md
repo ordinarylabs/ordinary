@@ -1,7 +1,7 @@
 <!--
-Copyright (C) 2026 Ordinary Labs, LLC.
+Copyright (C) 2026 The Ordinary Authors.
 
-SPDX-License-Identifier: AGPL-3.0-only
+SPDX-License-Identifier: BSD-3-Clause
 -->
 
 # Ordinary Types
@@ -9,12 +9,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 [![crates.io](https://img.shields.io/crates/v/ordinary-types.svg)](https://crates.io/crates/ordinary-types/0.11.0)
 [![docs.rs](https://img.shields.io/docsrs/ordinary-types/0.11.0)](https://docs.rs/ordinary-types/0.11.0)
 [![dependency status](https://deps.rs/crate/ordinary-types/0.11.0/status.svg)](https://deps.rs/crate/ordinary-types/0.11.0)
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue
+)](https://opensource.org/license/BSD-3-Clause)
 
 Types for Ordinary.
 
 ## License
 
-Copyright 2026 Ordinary Labs, LLC
+Copyright 2026 The Ordinary Authors
 
-Licensed under the GNU `AGPLv3`: <https://www.gnu.org/licenses/agpl-3.0.html>
+Licensed under the `BSD-3-Clause`: <https://opensource.org/license/BSD-3-Clause>

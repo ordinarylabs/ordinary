@@ -1,6 +1,6 @@
-// Copyright (C) 2026 Ordinary Labs, LLC.
+// Copyright (C) 2026 The Ordinary Authors.
 //
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: BSD-3-Clause
 
 use base64::{Engine as B64Engine, engine::general_purpose::STANDARD as b64};
 use fs_err::create_dir_all;

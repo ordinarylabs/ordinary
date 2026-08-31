@@ -1,7 +1,7 @@
 <!--
-Copyright (C) 2026 Ordinary Labs, LLC.
+Copyright (C) 2026 The Ordinary Authors.
 
-SPDX-License-Identifier: AGPL-3.0-only
+SPDX-License-Identifier: BSD-3-Clause
 -->
 
 # Basic Example
@@ -28,6 +28,6 @@ View at <http://localhost:4433>.
 
 ## License
 
-Copyright 2026 Ordinary Labs, LLC
+Copyright 2026 The Ordinary Authors
 
-Licensed under the GNU `AGPLv3`: <https://www.gnu.org/licenses/agpl-3.0.html>
+Licensed under the `BSD-3-Clause`: <https://opensource.org/license/BSD-3-Clause>

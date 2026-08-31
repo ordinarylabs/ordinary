@@ -1,8 +1,8 @@
 #!/bin/sh
 
-# Copyright (C) 2026 Ordinary Labs, LLC.
+# Copyright (C) 2026 The Ordinary Authors.
 #
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 
 set -e
 set -x
@@ -20,7 +20,7 @@ find . -name '*.md' -exec sed -i '' -e "s|$HOME/.ordinary|~/.ordinary|g" {} \;
 #    --copyright="Ordinary Labs, LLC." \
 #    --copyright-prefix string-c \
 #    --merge-copyrights \
-#    --license="AGPL-3.0-only" \
+#    --license="BSD-3-Clause" \
 #    (core|sdks|.cargo|scripts|examples)/**/*(.rs|.toml|.svelte|.js|.ts|.sh|.md|.html|.css) README.md Cargo.toml Dockerfile
 
 # publish

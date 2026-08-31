@@ -1,6 +1,6 @@
-# Copyright (C) 2026 Ordinary Labs, LLC.
+# Copyright (C) 2026 The Ordinary Authors.
 #
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 
 [package]
 name = "ordinaryd"
@@ -14,7 +14,7 @@ homepage.workspace = true
 
 include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/docs", "build.rs"]
 description = "Ordinary Server"
-license = "AGPL-3.0-only"
+license = "BSD-3-Clause"
 readme = "README.md"
 categories = ["command-line-utilities", "web-programming::http-server", "wasm"]
 

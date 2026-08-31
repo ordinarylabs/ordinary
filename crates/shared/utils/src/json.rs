@@ -1,6 +1,6 @@
-// Copyright (C) 2026 Ordinary Labs, LLC.
+// Copyright (C) 2026 The Ordinary Authors.
 //
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: BSD-3-Clause
 
 use ref_cast::RefCast;
 use serde_json::{Map, Value as Json};
