@@ -20,7 +20,7 @@ pub struct PublicKeyParams {
 
 #[utoipa::path(
     get,
-    path = "/keys/dh/public",
+    path = "/app/keys/dh/public",
     tag = APPLICATION,
     params(PublicKeyParams),
     responses(

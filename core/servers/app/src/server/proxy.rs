@@ -11,13 +11,13 @@ use axum::response::IntoResponse;
 use axum::routing::any;
 use hashbrown::HashMap;
 use ordinary_config::OrdinaryConfig;
-use ordinary_utils::WrappedRedactedHashingAlg;
-use ordinary_utils::headers::{get_request_headers_for_forward, log_request, log_response};
-use ordinary_utils::middleware::{ServiceKind, apply_common_middleware};
-use ordinary_utils::response::get_response_for_forwarded;
+use ordinary_server_utils::WrappedRedactedHashingAlg;
+use ordinary_server_utils::headers::{get_request_headers_for_forward, log_request, log_response};
+use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
+use ordinary_server_utils::response::get_response_for_forwarded;
 use std::sync::Arc;
 use std::time::Instant;
-use tracing::{Span, instrument};
+use tracing::{Instrument, Span};
 use url::Url;
 use uuid::Uuid;
 
@@ -34,11 +34,18 @@ pub fn setup_services(
     state: &Arc<OrdinaryAppServerState>,
     api_domain: Option<&str>,
 ) -> anyhow::Result<(ProxyServices, OrdinaryAppRouter)> {
-    let mut proxy_services =
-        HashMap::with_capacity(config.proxies.as_ref().map(Vec::len).unwrap_or_default());
+    let mut proxy_services = HashMap::with_capacity(
+        config
+            .http
+            .as_ref()
+            .and_then(|http_config| http_config.proxies.as_ref().map(Vec::len))
+            .unwrap_or_default(),
+    );
     let mut proxy_router = Router::new();
 
-    if let Some(proxies) = &config.proxies {
+    if let Some(http_config) = &config.http
+        && let Some(proxies) = &http_config.proxies
+    {
         for proxy in proxies {
             let forwarded_by = format!("_{}", Uuid::now_v7());
             let forwarded_proto = format!("http{}", if secure { "s" } else { "" });
@@ -47,8 +54,6 @@ pub fn setup_services(
             let target_base_has_no_path = parsed_target.path() == "/";
 
             let target_base = proxy.target.clone();
-
-            let proxy_target = proxy.target.clone();
 
             let target_base_without_trailing_slash = match proxy.target.strip_suffix("/") {
                 Some(t) => t.to_string(),
@@ -72,8 +77,6 @@ pub fn setup_services(
                 let forwarded_by_clone2 = forwarded_by.clone();
                 let forwarded_proto_clone2 = forwarded_proto.clone();
                 let api_domain_clone2 = api_domain.clone();
-
-                let proxy_target_clone = proxy_target.clone();
 
                 path_router = path_router.route(
                     route,
@@ -102,7 +105,6 @@ pub fn setup_services(
                                 state.redacted_hash.clone(),
                                 &proxy_domain,
                                 api_domain.as_deref(),
-                                proxy_target_clone.as_str(),
                             )
                             .await
                             .into_response()
@@ -143,7 +145,6 @@ pub fn setup_services(
                                     state.redacted_hash.clone(),
                                     &proxy_domain_clone,
                                     api_domain_clone.as_deref(),
-                                    proxy_target.as_str(),
                                 )
                                 .await
                                 .into_response()
@@ -209,7 +210,6 @@ pub fn setup_services(
                             state.redacted_hash.clone(),
                             &proxy_domain,
                             api_domain.as_deref(),
-                            proxy_target.as_str(),
                         )
                         .await
                         .into_response()
@@ -253,7 +253,6 @@ pub fn setup_services(
     clippy::similar_names,
     clippy::too_many_arguments
 )]
-#[instrument(name = "fwd", fields(host, port, path, query), skip_all)]
 async fn send_proxy_req(
     state: &Arc<OrdinaryAppServerState>,
     req: Request,
@@ -264,10 +263,7 @@ async fn send_proxy_req(
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     proxy_domain: &str,
     api_domain: Option<&str>,
-    proxy_target: &str,
 ) -> impl IntoResponse {
-    Span::current().record("domain", tracing::field::display(proxy_target));
-
     let start = Instant::now();
 
     let via_domain = api_domain.unwrap_or(proxy_domain);
@@ -294,7 +290,7 @@ async fn send_proxy_req(
                 }
             }
             Err(err) => {
-                tracing::error!(%err);
+                tracing::info_span!("fwd", %uri).in_scope(|| tracing::error!(%err));
                 return StatusCode::BAD_REQUEST.into_response();
             }
         }
@@ -302,30 +298,37 @@ async fn send_proxy_req(
 
     let url = req.url();
 
-    Span::current().record("host", url.host().map(tracing::field::display));
-    Span::current().record("port", url.port().map(tracing::field::display));
-    Span::current().record("path", tracing::field::display(url.path()));
-    Span::current().record("query", url.query().map(tracing::field::display));
+    let span = tracing::info_span!(
+        "fwd",
+        host = url.host().map(display),
+        port = url.port().map(display),
+        path = display(url.path()),
+        query = url.query().map(display),
+    );
 
-    log_request(log_headers, req.headers(), &redacted_hash, req.method());
+    async {
+        log_request(log_headers, req.headers(), &redacted_hash, req.method());
 
-    match state.reqwest_client.execute(req).await {
-        Ok(res) => {
-            let status = res.status().as_u16();
-            log_response(
-                status,
-                log_headers,
-                &redacted_hash,
-                start,
-                res.headers(),
-                res.version(),
-            );
+        match state.reqwest_client.execute(req).await {
+            Ok(res) => {
+                let status = res.status().as_u16();
+                log_response(
+                    status,
+                    log_headers,
+                    &redacted_hash,
+                    start,
+                    res.headers(),
+                    res.version(),
+                );
 
-            get_response_for_forwarded(via_domain, res).into_response()
-        }
-        Err(err) => {
-            tracing::error!(%err);
-            StatusCode::BAD_REQUEST.into_response()
+                get_response_for_forwarded(via_domain, res).into_response()
+            }
+            Err(err) => {
+                tracing::error!(%err);
+                StatusCode::BAD_REQUEST.into_response()
+            }
         }
     }
+    .instrument(span)
+    .await
 }

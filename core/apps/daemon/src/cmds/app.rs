@@ -8,18 +8,23 @@ use getrandom::SysRng;
 use getrandom::rand_core::Rng;
 use hashbrown::HashMap;
 use ordinary_app::server::OrdinaryAppServer;
-use ordinary_auth::Auth;
-use ordinary_config::{OrdinaryApiLimits, OrdinaryConfig, TemplateFfiVersion};
+use ordinary_auth::OrdinaryAuth;
+use ordinary_config::{FunctionFfiVersion, OrdinaryApiLimits, OrdinaryConfig};
+use ordinary_server_utils::{SecurityMode, shutdown_signal};
+use ordinary_storage::bytes::Bytes;
 use ordinary_storage::saferlmdb::EnvBuilder;
-use ordinary_storage::{Storage, saferlmdb};
-use ordinary_utils::{SecurityMode, shutdown_signal};
+use ordinary_storage::{OrdinaryStorage, saferlmdb};
+use ordinary_types::json_to_flexbuffer_vec;
+use parking_lot::Mutex;
 use rand_chacha::rand_core::SeedableRng;
 use std::fs::File;
 use std::io::Write;
 use std::net::Ipv6Addr;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::str::FromStr;
+use std::sync::Arc;
 use tokio::net::TcpListener;
+use uuid::Uuid;
 
 #[allow(
     clippy::fn_params_excessive_bools,
@@ -41,7 +46,7 @@ pub async fn run(
     provision: &ProvisionMode,
     danger_dns_no_verify: bool,
 ) -> anyhow::Result<()> {
-    tracing::debug!("installing standalone project...");
+    tracing::debug!("uploading standalone project...");
 
     let project_path = Path::new(&project_dir);
 
@@ -118,7 +123,7 @@ pub async fn run(
 
     tracing::debug!("initializing auth...");
 
-    let auth = Arc::new(Auth::new(
+    let auth = Arc::new(OrdinaryAuth::new(
         config.domain.clone(),
         config.auth.clone(),
         auth_key,
@@ -155,21 +160,15 @@ pub async fn run(
 
     let limits = OrdinaryApiLimits::default();
 
-    let storage = Arc::new(Storage::new(
+    let storage = Arc::new(OrdinaryStorage::new(
         limits.storage.clone(),
-        if let Some(models) = &config.models {
-            models.clone()
-        } else {
-            vec![]
-        },
-        if let Some(content) = &config.content {
-            content.definitions.clone()
+        if let Some(database_config) = &config.database {
+            database_config.models.clone()
         } else {
             vec![]
         },
         storage_key,
         &env,
-        store_path.join("search"),
         log_sizes,
     )?);
 
@@ -187,25 +186,62 @@ pub async fn run(
             Some(tracing::info_span!("server", pid = std::process::id())),
             None,
             None,
-            None,
         )
         .await?,
     );
 
     let app_clone = app.clone();
 
-    tracing::debug!("copying content...");
-    if let Some(content) = config.content {
-        let content_path = Path::new(&content.file_path);
-        let objects_json = std::fs::read_to_string(project_path.join(content_path))?;
+    if let Some(database_config) = &config.database
+        && let Some(seeds_path) = &database_config.seeds_path
+    {
+        tracing::debug!("seeding database...");
+        let seeds_path = project_path.join(seeds_path);
+        let items_json = std::fs::read(&seeds_path)?;
 
-        let objects: Vec<ordinary_types::ContentObject> = serde_json::from_str(&objects_json)?;
+        let read_items: Vec<ordinary_types::JsonDatabaseItem> =
+            serde_json::from_slice(&items_json)?;
+        let model_map = config.database_model_map();
 
-        app.update_content(&objects).await?;
+        let mut write_items = Vec::with_capacity(read_items.len());
+
+        for item in read_items {
+            if let Some(model_config) = model_map.get(&item.instance_of) {
+                let mut item_builder =
+                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+                let mut item_vector = item_builder.start_vector();
+
+                for field in &model_config.fields {
+                    if let Some(value) = item.fields.get(&field.name) {
+                        json_to_flexbuffer_vec(&field.kind, value, &mut item_vector)?;
+                    }
+                }
+
+                item_vector.end_vector();
+
+                let uuid = app.put_item(
+                    model_config.idx,
+                    &Bytes::copy_from_slice(item_builder.view()),
+                    item.uuid
+                        .as_ref()
+                        .and_then(|uuid| Uuid::from_str(uuid).ok()),
+                )?;
+
+                let mut write_item = item.clone();
+                let uuid_string = Uuid::from_slice(uuid.as_ref())?.to_string();
+
+                write_item.uuid = Some(uuid_string);
+                write_items.push(write_item);
+            }
+        }
+
+        let stringified_write_items = serde_json::to_string_pretty(&write_items)?;
+        std::fs::write(seeds_path, stringified_write_items.as_bytes())?;
     }
 
-    tracing::debug!("copying assets...");
     if let Some(assets) = config.assets {
+        tracing::debug!("copying assets...");
+
         let Some(assets_dir_path) = &assets.dir_path else {
             bail!("assets.dir_path cannot be unset");
         };
@@ -222,19 +258,16 @@ pub async fn run(
             } else if let Ok(content) = std::fs::read(&path)
                 && let Ok(path) = path.strip_prefix(parent_path)
                 && let Some(path) = path.to_str()
-                && let Ok(lock) = assets_path_content.lock()
             {
-                let mut lock = lock;
+                let mut lock = assets_path_content.lock();
                 lock.push((path.to_string(), content));
             }
         })?;
 
         let mut assets = vec![];
 
-        if let Ok(lock) = assets_path_content.lock() {
-            for (path, content) in lock.iter() {
-                assets.push((path.clone(), content.clone()));
-            }
+        for (path, content) in assets_path_content.lock().iter() {
+            assets.push((path.clone(), content.clone()));
         }
 
         for (path, content) in &assets {
@@ -242,128 +275,32 @@ pub async fn run(
         }
     }
 
-    if let Some(actions) = config.actions {
-        if !actions.is_empty() {
-            tracing::debug!("installing actions...");
+    if let Some(function_configs) = config.functions {
+        if !function_configs.is_empty() {
+            tracing::debug!("uploading functions...");
         }
 
-        for action_config in actions {
-            let Some(dir_path) = &action_config.dir_path else {
-                tracing::error!("no dir_path provided for action");
-                bail!("no dir_path provided for action");
-            };
+        for mut function_config in function_configs {
+            function_config.load_bindgen();
 
-            let path = project_path
-                .join(dir_path)
-                .join("target/wasm32-wasip1/release/action.wasm");
-            let action_bytes = std::fs::read(path)?;
-
-            app.set_action(action_config.idx, action_bytes.as_slice())
-                .await?;
-        }
-    }
-
-    if let Some(templates) = config.templates {
-        if !templates.is_empty() {
-            tracing::debug!("uploading templates...");
-        }
-
-        for mut template_config in templates {
-            template_config.load_managed();
-
-            let template_name = template_config.name_validated();
-
-            match template_config.ffi_validated().version {
-                TemplateFfiVersion::V1 => {
-                    tracing::warn!(
-                        "V1 template FFI will be deprecated in a future version of ordinary(d). Upgrade to V2."
-                    );
-                    let path = project_path
-                        .join(".ordinary")
-                        .join("gen")
-                        .join("server")
-                        .join(template_name)
-                        .join("target/wasm32-wasip1/release/template.wasm");
-                    let template_bytes = std::fs::read(path)?;
-
-                    let path = project_path
-                        .join(".ordinary")
-                        .join("gen")
-                        .join("hashes")
-                        .join(template_name);
-
-                    let style_path = path.join("style-src.json");
-                    let script_path = path.join("script-src.json");
-
-                    let csp_style_hashes = if style_path.exists() {
-                        let csp_style_hashes: Vec<String> =
-                            serde_json::from_str(&std::fs::read_to_string(style_path)?)?;
-                        Some(csp_style_hashes)
-                    } else {
-                        None
-                    };
-                    let csp_script_hashes = if script_path.exists() {
-                        let csp_script_hashes: Vec<String> =
-                            serde_json::from_str(&std::fs::read_to_string(script_path)?)?;
-                        Some(csp_script_hashes)
-                    } else {
-                        None
-                    };
-
-                    app.set_template(
-                        template_config.idx_validated(),
-                        template_bytes.as_slice(),
-                        csp_style_hashes,
-                        csp_script_hashes,
-                        !insecure,
-                    )
-                    .await?;
-                }
-                TemplateFfiVersion::V2 => {
-                    if let Some(bin) = &template_config.bin {
-                        let (template_bytes, ordinary_dir) = if let Some(reference) =
-                            &template_config.r#ref
-                            && let Some(ref_dir) = Path::new(&reference).parent()
+            let function_bytes = match function_config.ffi_validated().version {
+                FunctionFfiVersion::V1 => {
+                    if let Some(bin) = &function_config.bin {
+                        if let Some(reference) = &function_config.r#ref
+                            && let Some(ref_dir) = project_path.join(reference).parent()
                         {
-                            (std::fs::read(ref_dir.join(bin))?, ref_dir.join(".ordinary"))
+                            std::fs::read(ref_dir.join(bin))?
                         } else {
-                            (std::fs::read(bin)?, project_path.join(".ordinary"))
-                        };
-
-                        // todo: move to helper
-                        let template_dir = ordinary_dir.join(template_name);
-
-                        let style_path = template_dir.join("style-src.json");
-                        let script_path = template_dir.join("script-src.json");
-
-                        let csp_style_hashes = if style_path.exists() {
-                            let csp_style_hashes: Vec<String> =
-                                serde_json::from_str(&std::fs::read_to_string(style_path)?)?;
-                            Some(csp_style_hashes)
-                        } else {
-                            None
-                        };
-                        let csp_script_hashes = if script_path.exists() {
-                            let csp_script_hashes: Vec<String> =
-                                serde_json::from_str(&std::fs::read_to_string(script_path)?)?;
-                            Some(csp_script_hashes)
-                        } else {
-                            None
-                        };
-
-                        app.set_template(
-                            template_config.idx_validated(),
-                            template_bytes.as_slice(),
-                            csp_style_hashes,
-                            csp_script_hashes,
-                            !insecure,
-                        )
-                        .await?;
+                            std::fs::read(bin)?
+                        }
                     } else {
-                        bail!("FFI v2 template cannot be without a 'bin' field");
+                        continue;
                     }
                 }
-            }
+            };
+
+            app.set_function(function_config.name_validated(), function_bytes.as_slice())
+                .await?;
         }
     }
 
@@ -405,9 +342,9 @@ pub async fn run(
             SecurityMode::Secure(
                 Path::new(&data_dir).join(&config.domain).join("certs"),
                 match provision {
-                    ProvisionMode::Localhost => ordinary_utils::ProvisionMode::Localhost,
-                    ProvisionMode::Staging => ordinary_utils::ProvisionMode::Staging,
-                    ProvisionMode::Production => ordinary_utils::ProvisionMode::Production,
+                    ProvisionMode::Localhost => ordinary_server_utils::ProvisionMode::Localhost,
+                    ProvisionMode::Staging => ordinary_server_utils::ProvisionMode::Staging,
+                    ProvisionMode::Production => ordinary_server_utils::ProvisionMode::Production,
                 },
             )
         },

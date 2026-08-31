@@ -14,7 +14,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use hyper::HeaderMap;
 use ordinary_monitor::LogLine;
-use ordinary_utils::response::get_response_for_forwarded;
+use ordinary_server_utils::response::get_response_for_forwarded;
 use serde::Deserialize;
 use std::fmt::{Display, Formatter};
 use std::sync::Arc;

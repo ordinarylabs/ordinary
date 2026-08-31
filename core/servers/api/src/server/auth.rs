@@ -5,9 +5,10 @@
 use crate::server::OrdinaryApiServerState;
 use anyhow::bail;
 use axum::http::{HeaderMap, StatusCode};
-use ordinary_utils::get_bearer_token_as_bytes;
+use ordinary_server_utils::get_bearer_token_as_bytes;
 use saferlmdb::{Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put};
 use std::sync::Arc;
+use tracing::instrument;
 
 pub struct AccountLockManager {
     env: Arc<Environment>,
@@ -62,13 +63,20 @@ impl AccountLockManager {
         Ok(())
     }
 
+    #[instrument(name = "lock", skip_all)]
     pub fn is_locked(&self, account: &str) -> anyhow::Result<bool> {
+        tracing::info!("checking");
+
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
         let is_locked = access
             .get::<[u8], [u8]>(&self.lock_db, account.as_bytes())
             .is_ok();
+
+        if is_locked {
+            tracing::warn!("locked");
+        }
 
         Ok(is_locked)
     }
@@ -87,7 +95,10 @@ pub(crate) fn check(
                 let span = tracing::info_span!("permission", account);
 
                 span.in_scope(|| {
+                    tracing::info!("checking");
+
                     if account == "root" {
+                        tracing::info!(role = "root", "granted");
                         return Ok(account.to_string());
                     }
 
@@ -113,8 +124,8 @@ pub(crate) fn check(
                                     1 => "read",
                                     2 => "write",
                                     3 => "update",
-                                    4 => "upload",
-                                    5 => "install",
+                                    4 => "template",
+                                    5 => "function",
                                     6 => "deploy",
                                     7 => "bridge",
                                     8 => "kill",
@@ -127,7 +138,6 @@ pub(crate) fn check(
                             match state.account_lock_manager.is_locked(account) {
                                 Ok(is_locked) => {
                                     if is_locked {
-                                        tracing::error!(%account, "locked");
                                         return Err(StatusCode::UNAUTHORIZED);
                                     }
                                 }
@@ -147,8 +157,8 @@ pub(crate) fn check(
                             1 => "read",
                             2 => "write",
                             3 => "update",
-                            4 => "upload",
-                            5 => "install",
+                            4 => "template",
+                            5 => "function",
                             6 => "deploy",
                             7 => "bridge",
                             8 => "kill",

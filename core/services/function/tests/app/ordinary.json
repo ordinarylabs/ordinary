@@ -1,0 +1,9 @@
+{
+  "domain": "example.com",
+  "version": "0.0.0",
+  "functions": [
+    {
+      "ref": "function/function.json"
+    }
+  ]
+}

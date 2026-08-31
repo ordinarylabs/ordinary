@@ -6,17 +6,23 @@ use anyhow::{Error, bail};
 use hickory_resolver::TokioResolver;
 use ordinary_config::OrdinaryConfig;
 
+pub fn resolver() -> anyhow::Result<TokioResolver> {
+    Ok(TokioResolver::builder_tokio()?.build()?)
+}
+
 pub async fn custom_domain_lookup(
+    resolver: &TokioResolver,
     config: &OrdinaryConfig,
     domain: &str,
     custom: &str,
     is_proxy: bool,
 ) -> Result<Result<(), Error>, Error> {
+    let query = format!("{custom}.");
+    tracing::info!(%query);
+
     let mut is_valid = false;
 
-    let resolver = TokioResolver::builder_tokio()?.build()?;
-
-    match resolver.txt_lookup(format!("{custom}.")).await {
+    match resolver.txt_lookup(query).await {
         Ok(txt_records) => {
             'outer: for record in txt_records.answers() {
                 if let Some(txt_domain) = record.data.to_string().strip_prefix(if is_proxy {

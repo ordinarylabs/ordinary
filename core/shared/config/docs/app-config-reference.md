@@ -23,13 +23,21 @@ Config definition for an Ordinary Application
 Domain name for the application to be run from the
 deployment environment.
 
+### `version`
+
+
+
+> string
+
+Version of the site build.
+
 ### `cnames`
 
 
 
 > array<string> | null
 
-additional domains with a CNAME or ALIAS records
+additional domains with an ALIAS record
 pointing at the primary `OrdinaryConfig::domain`.
 
 add a TXT record in the following format:
@@ -51,28 +59,9 @@ URL as text on the page itself (i.e. pick one of `example.some.host`, `example.c
 defaults to `domain` if `cnames` is empty. defaults to first `cname` in list if `cnames`
 are not empty.
 
-### `redirects`
+### `http`
 
-> (any of) [Redirects](#redirects) | null
-
-configuration of internal redirects
-
-### `proxies`
-
-
-
-> array<[ProxyConfig](#proxyconfig)> | null
-
-configuration of proxied services
-
-### `middlewares`
-
-
-
-> array<[MiddlewareConfig](#middlewareconfig)> | null
-
-list of middleware configurations that can be applied
-to templates, assets, actions and proxies
+> (any of) [HttpConfig](#httpconfig) | null
 
 ### `contacts`
 
@@ -91,14 +80,6 @@ the application owner or administrators.
 
 whether contacts should be hidden (defaults to `true`)
 
-### `version`
-
-
-
-> string
-
-Version of the site build.
-
 ### `storage_size`
 
 
@@ -106,34 +87,6 @@ Version of the site build.
 > integer | null
 
 Storage size in bytes (rounded up to nearest OS page size).
-
-### `default_timeout`
-
-
-
-> integer | null
-
-Default request timeout.
-
-Unit (seconds).
-
-### `csp`
-
-> (any of) [HttpCsp](#httpcsp) | null
-
-HTTP Content Security Policy configuration.
-
-<https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP>
-
-"Base" defaults to `default-src 'self';` and tacks on SHA-256 integrity
-hashes for all inlined scripts and styles (generated at build time) to
-`script-src 'self' sha256-b64` and `style-src 'self' sha256-b64`, respectively.
-
-`https:` is used when not running in `--insecure` mode.
-
-### `cors`
-
-> (any of) [HttpCors](#httpcors) | null
 
 ### `runtime`
 
@@ -153,7 +106,7 @@ When set to true, `{{ domain }}/.ordinary/schema`
 is not addressable.
 
 Note: this can break applications which depend on
-flags, and `action`/`template` query descriptors.
+flags, and `function`/`template` query descriptors.
 
 ### `client_events`
 
@@ -203,9 +156,9 @@ Auth config for the Ordinary application.
 
 
 
-> array<[Global](#global)> | null
+> object | null
 
-Global constants that can be accessed from templates
+Global constants that can be accessed from functions
 
 ### `secrets`
 
@@ -213,50 +166,21 @@ Global constants that can be accessed from templates
 
 > array<[Secret](#secret)> | null
 
-Secrets that can be used by actions or integrations.
+Secrets that can be used by functions.
 
-### `flags`
+### `database`
 
-
-
-> array<[Flag](#flag)> | null
-
-Feature flags which can be referenced from templates
-to inform application behavior, and run experiments.
-
-### `content`
-
-> (any of) [Content](#content) | null
-
-Definitions for static content "types"/object structure
-that can be used to inform template/page development (i.e.
-one might define a "post" content definition, and then create
-a template for their blog).
-
-### `models`
-
-
-
-> array<[ModelConfig](#modelconfig)> | null
+> (any of) [DatabaseConfig](#databaseconfig) | null
 
 Definitions for the models that will be stored in the Ordinary database.
 
-### `integrations`
+### `functions`
 
 
 
-> array<[IntegrationConfig](#integrationconfig)> | null
+> array<[FunctionConfig](#functionconfig)> | null
 
-Definitions for the external APIs that will be integrated
-into the Ordinary application.
-
-### `actions`
-
-
-
-> array<[ActionConfig](#actionconfig)> | null
-
-IO, access and language configuration for actions that
+IO, access and language configuration for functions that
 are compiled to and executed as WebAssembly modules.
 
 ### `assets`
@@ -266,31 +190,6 @@ are compiled to and executed as WebAssembly modules.
 Specifies the asset directory and per-path configuration
 details for assets that require preprocessing (TypeScript, SCSS,
 JavaScript minification, etc.)
-
-### `fragments`
-
-> (any of) [FragmentsConfig](#fragmentsconfig) | null
-
-Configuration for the template fragments
-
-### `templates`
-
-
-
-> array<[TemplateConfig](#templateconfig)> | null
-
-Configuration for the templates/pages that the application
-will render. Each template is compiled to a WebAssembly module
-which accepts runtime arguments for models/content/integrations, and can be
-executed on either the server or the client.
-
-With the option to render on the client, only the result of the server
-query needs to be sent, in a compact, optimized, format.
-
-Currently, all rendering is happening server-side, and only HTML is being sent.
-
-In an ideal/future state multiple modes will be supported, even up to a full
-'noscript' config.
 
 ## `TopLevelLifecycle`
 
@@ -321,6 +220,593 @@ configure build lifecycle hooks
 
 
 > array<array> | null
+
+## `HttpConfig`
+
+### `routes`
+
+
+
+> array<[HttpRoute](#httproute)> | null
+
+routes for request handling
+
+### `redirects`
+
+> (any of) [Redirects](#redirects) | null
+
+configuration of internal redirects
+
+### `proxies`
+
+
+
+> array<[ProxyConfig](#proxyconfig)> | null
+
+configuration of proxied services
+
+### `middlewares`
+
+
+
+> array<[MiddlewareConfig](#middlewareconfig)> | null
+
+list of middleware configurations that can be applied
+to templates, assets, functions and proxies
+
+### `default_route_config`
+
+> (any of) [HttpRouteConfig](#httprouteconfig) | null
+
+default route config that all can extend from
+
+## `HttpRoute`
+
+### `function`
+
+
+
+> string
+
+Name of the function that will handle incoming requests.
+
+### `path`
+
+
+
+> string
+
+Path for the HTTP route (must start with leading "/").
+
+### `method`
+
+> [HttpMethod](#httpmethod)
+
+HTTP method for this route.
+
+### `config`
+
+> (any of) [HttpRouteConfig](#httprouteconfig) | null
+
+### `middlewares`
+
+
+
+> array<string> | null
+
+## `HttpMethod`
+
+> (one of)
+
+> (enum) PUT | POST | PATCH | QUERY | GET | DELETE
+
+> object
+
+### `Other`
+
+
+
+> string
+
+
+
+## `HttpRouteConfig`
+
+### `csp`
+
+> (any of) [HttpCsp](#httpcsp) | null
+
+HTTP Content Security Policy configuration.
+
+<https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP>
+
+"Base" defaults to `default-src 'self';` and tacks on SHA-256 integrity
+hashes for all inlined scripts and styles (generated at build time) to
+`script-src 'self' sha256-b64` and `style-src 'self' sha256-b64`, respectively.
+
+`https:` is used when not running in `--insecure` mode.
+
+### `cors`
+
+> (any of) [HttpCors](#httpcors) | null
+
+### `cache`
+
+> (any of) [HttpCache](#httpcache) | null
+
+### `timeout`
+
+
+
+> integer | null
+
+Default request timeout.
+
+Unit (seconds).
+
+## `HttpCsp`
+
+### `default_src`
+
+
+
+> string | null
+
+defaults to `'self'` (`default-src ` does not need to be included)
+
+### `script_src`
+
+
+
+> string | null
+
+defaults to unset unless inline hashes are included,
+in which case the directive will start with `'self'` (`script-src ` does not need to be included).
+
+### `style_src`
+
+
+
+> string | null
+
+defaults to unset unless inline hashes are included,
+in which case the directive will start with `'self'` (`style-src ` does not need to be included).
+
+### `font_src`
+
+
+
+> string | null
+
+defaults to unset.
+
+(`font-src ` does not need to be included).
+
+### `img_src`
+
+
+
+> string | null
+
+defaults to unset.
+
+(`img-src ` does not need to be included).
+
+### `frame_src`
+
+
+
+> string | null
+
+defaults to unset.
+
+(`frame-src ` does not need to be included).
+
+### `include_inline_hashes`
+
+
+
+> boolean | null
+
+defaults to `true`.
+
+## `HttpCors`
+
+### `allow_credentials`
+
+
+
+> boolean | null
+
+### `allow_headers`
+
+> (any of) [HttpCorsAllowHeaders](#httpcorsallowheaders) | null
+
+### `max_age`
+
+
+
+> integer | null
+
+unit: Seconds
+
+### `allow_methods`
+
+> (any of) [HttpCorsAllowMethods](#httpcorsallowmethods) | null
+
+### `allow_origin`
+
+> (any of) [HttpCorsAllowOrigin](#httpcorsalloworigin) | null
+
+### `expose_headers`
+
+> (any of) [HttpCorsExposeHeaders](#httpcorsexposeheaders) | null
+
+### `allow_private_network`
+
+
+
+> boolean | null
+
+## `HttpCorsAllowHeaders`
+
+> (one of)
+
+> (enum) Any
+
+> object
+
+<https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Headers>
+
+### `Headers`
+
+
+
+> array<string>
+
+
+
+## `HttpCorsAllowMethods`
+
+> (one of)
+
+> (enum) Any
+
+> object
+
+<https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Methods>
+
+### `Methods`
+
+
+
+> array<string>
+
+
+
+## `HttpCorsAllowOrigin`
+
+> (one of)
+
+> (enum) Any
+
+> object
+
+<https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Origin>
+
+### `Origins`
+
+
+
+> array<string>
+
+
+
+## `HttpCorsExposeHeaders`
+
+> (one of)
+
+> (enum) Any
+
+> object
+
+<https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Expose-Headers>
+
+### `Headers`
+
+
+
+> array<string>
+
+
+
+## `HttpCache`
+
+### `cache_control`
+
+> (any of) [HttpCacheControl](#httpcachecontrol) | null
+
+### `expires`
+
+
+
+> integer | null
+
+Corresponds to the HTTP Expires header.
+<https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Expires>
+
+Unit: seconds.
+
+### `stored`
+
+> (any of) [StoredCache](#storedcache) | null
+
+### `etag`
+
+> (any of) [HttpEtag](#httpetag) | null
+
+## `HttpCacheControl`
+
+HTTP Cache-Control.
+See: <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control>
+
+### `max_age`
+
+
+
+> integer | null
+
+### `s_maxage`
+
+
+
+> integer | null
+
+### `no_cache`
+
+
+
+> boolean | null
+
+### `no_store`
+
+
+
+> boolean | null
+
+### `no_transform`
+
+
+
+> boolean | null
+
+### `must_revalidate`
+
+
+
+> boolean | null
+
+### `proxy_revalidate`
+
+
+
+> boolean | null
+
+### `private`
+
+
+
+> boolean | null
+
+### `public`
+
+
+
+> boolean | null
+
+### `immutable`
+
+
+
+> boolean | null
+
+### `stale_while_revalidate`
+
+
+
+> boolean | null
+
+### `stale_if_error`
+
+
+
+> boolean | null
+
+## `StoredCache`
+
+Render caching policy.
+
+IMPORTANT: Very experimental, may not work as described. `policy: Permanent` is currently
+the most likely to behave correctly.
+
+### `policy`
+
+> [StoredCachePolicy](#storedcachepolicy)
+
+### `compression`
+
+> (any of) [CompressionAlgorithms](#compressionalgorithms) | null
+
+Which compression results should be stored.
+
+if empty or not provided, only `Uncompressed` is cached.
+
+### `content_types`
+
+
+
+> array<string> | null
+
+Which data formats should be stored
+
+If none is supplied, defaults are `text/html` and `application/json`
+
+### `key_on`
+
+> (any of) [KeyOn](#keyon) | null
+
+### `max_size`
+
+
+
+> integer | null
+
+Upper limit on the cumulative size of all cached responses
+for a given resource.
+
+Unit: bytes
+
+### `max_count`
+
+
+
+> integer | null
+
+Upper limit on the number of cached responses stored at
+a given time, for a given resource.
+
+### `evict_on_dependency_change`
+
+
+
+> boolean | null
+
+Whether a cached item should also track the of models and content
+which it depends on, and evict when they are modified.
+
+## `StoredCachePolicy`
+
+> (one of)
+
+No eviction on clean or write. Constrained only by overall storage limit or `max_size`
+(if set). Will only be evicted if dependencies change and `evict_on_dependency_change`
+is set.
+
+> Permanent (string)
+
+uses the [`quick_cache`](https://crates.io/crates/quick_cache) library
+
+> QuickCache (string)
+
+## `CompressionAlgorithms`
+
+
+
+> array<[CompressionAlgorithm](#compressionalgorithm)>
+
+## `CompressionAlgorithm`
+
+> (one of)
+
+> (enum) Uncompressed | Gzip | Brotli | Deflate | All
+
+> object
+
+### `Zstd`
+
+
+
+> object
+
+### `level`
+
+
+
+> integer
+
+
+
+
+
+Compression algorithms
+
+## `KeyOn`
+
+### `path_params`
+
+
+
+> array<string> | null
+
+which params from the `path` to key on.
+
+i.e `/some/path/{key_on_me}` OR `/some/path/{*key_on_me}`
+would use `{ "path_params": ["key_on_me"] }`
+
+### `query_keys`
+
+
+
+> array<string> | null
+
+which keys from the `query` to key on.
+
+i.e `?some=123`
+`{ "query_keys": ["some"] }`
+
+### `body_hash`
+
+
+
+> boolean | null
+
+whether to key on a hash of the incoming
+request body.
+
+### `etag`
+
+
+
+> boolean | null
+
+whether to check/store the `ETag` before everything else.
+
+defaults to `true` if not passed.
+
+## `HttpEtag`
+
+HTTP Cache-Control.
+See: <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control>
+
+### `alg`
+
+> (any of) [HttpEtagAlgorithm](#httpetagalgorithm) | null
+
+## `HttpEtagAlgorithm`
+
+> (one of)
+
+> (enum) AHash | Rustc | Blake3 | Foldhash
+
+> object
+
+### `XXH3`
+
+> [XXH3Variation](#xxh3variation)
+
+
+
+Hashing algorithm options for generating etags.
+
+`AHash` is the default if none is selected.
+
+## `XXH3Variation`
+
+
+
+> string
+
+> (enum) Bit64 | Bit128
 
 ## `Redirects`
 
@@ -608,182 +1094,6 @@ append query string params from the request
 
 
 
-## `HttpCsp`
-
-### `default_src`
-
-
-
-> string | null
-
-defaults to `'self'` (`default-src ` does not need to be included)
-
-### `script_src`
-
-
-
-> string | null
-
-defaults to unset unless inline hashes are included,
-in which case the directive will start with `'self'` (`script-src ` does not need to be included).
-
-### `style_src`
-
-
-
-> string | null
-
-defaults to unset unless inline hashes are included,
-in which case the directive will start with `'self'` (`style-src ` does not need to be included).
-
-### `font_src`
-
-
-
-> string | null
-
-defaults to unset.
-
-(`font-src ` does not need to be included).
-
-### `img_src`
-
-
-
-> string | null
-
-defaults to unset.
-
-(`img-src ` does not need to be included).
-
-### `frame_src`
-
-
-
-> string | null
-
-defaults to unset.
-
-(`frame-src ` does not need to be included).
-
-### `include_inline_hashes`
-
-
-
-> boolean | null
-
-defaults to `true`.
-
-## `HttpCors`
-
-### `allow_credentials`
-
-
-
-> boolean | null
-
-### `allow_headers`
-
-> (any of) [HttpCorsAllowHeaders](#httpcorsallowheaders) | null
-
-### `max_age`
-
-
-
-> integer | null
-
-unit: Seconds
-
-### `allow_methods`
-
-> (any of) [HttpCorsAllowMethods](#httpcorsallowmethods) | null
-
-### `allow_origin`
-
-> (any of) [HttpCorsAllowOrigin](#httpcorsalloworigin) | null
-
-### `expose_headers`
-
-> (any of) [HttpCorsExposeHeaders](#httpcorsexposeheaders) | null
-
-### `allow_private_network`
-
-
-
-> boolean | null
-
-## `HttpCorsAllowHeaders`
-
-> (one of)
-
-> (enum) Any
-
-> object
-
-<https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Headers>
-
-### `Headers`
-
-
-
-> array<string>
-
-
-
-## `HttpCorsAllowMethods`
-
-> (one of)
-
-> (enum) Any
-
-> object
-
-<https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Methods>
-
-### `Methods`
-
-
-
-> array<string>
-
-
-
-## `HttpCorsAllowOrigin`
-
-> (one of)
-
-> (enum) Any
-
-> object
-
-<https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Origin>
-
-### `Origins`
-
-
-
-> array<string>
-
-
-
-## `HttpCorsExposeHeaders`
-
-> (one of)
-
-> (enum) Any
-
-> object
-
-<https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Expose-Headers>
-
-### `Headers`
-
-
-
-> array<string>
-
-
-
 ## `RuntimeMode`
 
 > (one of)
@@ -888,16 +1198,6 @@ sets the max number of events in a given request.
 
 ## `ErrorConfig`
 
-### `template`
-
-
-
-> string | null
-
-Refers to the error template by name.
-
-Note: if set, will override the `asset` field
-
 ### `asset`
 
 
@@ -906,7 +1206,7 @@ Note: if set, will override the `asset` field
 
 Refers to the asset by path.
 
-Note: if `template` is set it will override this field
+Returns as the fallback when a route is missing.
 
 ## `AuthConfig`
 
@@ -945,7 +1245,7 @@ Configuration for access tokens.
 Determines whether cookies should be used
 for browser based template navigation, and form submissions
 
-Note: when set to `false`, `protected` templates, and actions triggered
+Note: when set to `false`, `protected` templates, and functions triggered
 by form submission will fail. Form based registration and login will
 necessarily be disabled, also.
 
@@ -958,6 +1258,10 @@ necessarily be disabled, also.
 > [ClientPasswordHash](#clientpasswordhash)
 
 what algorithm is used to hash passwords and MFA codes
+
+### `registration`
+
+> (any of) [RegistrationConfig](#registrationconfig) | null
 
 ### `invite`
 
@@ -1095,7 +1399,7 @@ Note: `idx` starts at 1 to create space for system claims (id, domain, and accou
 ## `Field`
 
 Fields are used to describe properties on a model,
-IO for actions/integrations and content definitions.
+IO for functions/integrations and content definitions.
 
 ### `idx`
 
@@ -1150,14 +1454,6 @@ Specifies whether field can be queried via Gte/Gt, Lte/Lt, Eq and `BeginsWith`.
 
 !! Important: only `Bool`, `String`, `Url`, `Uuid`, `Timestamp`, `U8/16/32/64`, `I8/16/32/64`,
 !! and `F32/64` kinds can be made queryable.
-
-### `searchable`
-
-
-
-> boolean | null
-
-Specifies whether the field can be searched by any value of the same kind.
 
 ### `mapping`
 
@@ -1327,6 +1623,12 @@ unix timestamp
 
 > [TimeUnit](#timeunit)
 
+### `fmt`
+
+
+
+> string | null
+
 
 
 
@@ -1465,6 +1767,49 @@ hashed with the application name, and account, before transit
 (or in the case of WASM prior to the Opaque client operations
 if Opaque is selected for the `PasswordProtocol`).
 
+## `RegistrationConfig`
+
+### `function`
+
+
+
+> string | null
+
+function used to handle registration side effects
+like application user creation or setting of claims.
+
+the `render()` method of the selected function is called
+and its result is returned for the `form` registration.
+
+functions must accept:
+
+```json
+{
+    "input": {
+        "Object": {
+            "name": "input",
+            "fields": [
+                {
+                    "name": "account",
+                    "idx": 0,
+                    "kind": "String"
+                },
+                {
+                    "name": "qr_code",
+                    "idx": 1,
+                    "kind": "String"
+                },
+                {
+                    "name": "recovery_codes",
+                    "idx": 2,
+                    "kind": { "List": { "kind": "String" } }
+                },
+            ]
+        }
+    }
+}
+```
+
 ## `InviteConfig`
 
 ### `mode`
@@ -1502,13 +1847,13 @@ set default permissions for new accounts.
 
 TODO: in the future, these can also be set in order to pre-validate
 TODO: or constrain `app` account registrations. This will require the
-TODO: use of an `InviteCreate` action trigger (for validating and setting
+TODO: use of an `InviteCreate` function trigger (for validating and setting
 TODO: the invite token claims), and a pre-registration `InviteValidate`,
 TODO: as well as passing the invite token claims to the `Registration` trigger
 TODO: (allowing for the validated invite claims to be used in the account
 TODO: claims setting operation).
 
-Note: `idx` starts at 1 to create space for system claims (id, domain, and account).
+Note: `idx` starts at 1 to create space for default `account` string claim at 0.
 
 ## `InviteMode`
 
@@ -1526,33 +1871,9 @@ anyone who has been invited can invite anyone else
 
 > Viral (string)
 
-## `Global`
-
-Global constant definitions, for use in [`ordinary_template::Template`]s.
-
-### `name`
-
-
-
-> string
-
-Name of the global constant.
-
-### `kind`
-
-> [Kind](#kind)
-
-Type definition for the global variable.
-
-### `value`
-
-
-
-JSON value of the global constant.
-
 ## `Secret`
 
-Mechanism for exposing secrets to `Integration`s.
+Mechanism for leveraging secrets.
 
 ### `name`
 
@@ -1607,191 +1928,33 @@ Where Ordinary will look for the secret.
 
 ## `SecretVisibility`
 
-> (one of)
 
-`Integrations` level visibility runs the risk of unintentionally
-sending a secret to the incorrect endpoint, but does not expose
-secrets to any user defined modules.
 
-> Integrations (string)
+> string
+
+> (enum) Extensions
 
 Where the secret is accessible from.
 
-## `Flag`
+## `DatabaseConfig`
 
-Feature flag definition.
+### `models`
 
-Note: Flags use cookies for non-logged in users,
-and use fields set on their token after they're logged in
-so that users have the ability to configure their preference
-if they have one.
 
-### `idx`
 
+> array<[DatabaseModelConfig](#databasemodelconfig)>
 
+model definitions for the app database
 
-> integer
+### `seeds_path`
 
-Unique index for the feature flag.
 
-### `name`
 
+> string | null
 
+path to JSON formatted seeds file
 
-> string
-
-Name of the feature flag.
-
-### `options`
-
-
-
-> array<[FlagOption](#flagoption)>
-
-Options for this flag. Percentage must
-total 100.
-
-## `FlagOption`
-
-Option for the feature flag.
-
-### `idx`
-
-
-
-> integer
-
-Unique index for this flag option.
-
-### `name`
-
-
-
-> string
-
-Name of this feature flag option.
-
-### `percentage`
-
-
-
-> integer
-
-Percentage of users that will have this
-flag turned on.
-
-## `Content`
-
-Content is used for static values that should be updated
-independent of document structure, stylings or behavior.
-
-Content is stored in a denormalized format for indexed fields
-to optimize for maximum read efficiency.
-
-### `file_path`
-
-
-
-> string
-
-Specifies the path to the JSON file which contains
-the content objects.
-
-### `definitions`
-
-
-
-> array<[ContentDefinition](#contentdefinition)>
-
-Definitions/structure of the content objects in the
-`content.json`.
-
-### `update`
-
-> (any of) [ContentUpdateConfig](#contentupdateconfig) | null
-
-## `ContentDefinition`
-
-### `idx`
-
-
-
-> integer
-
-Unique index for the content definition.
-
-### `name`
-
-
-
-> string
-
-Name of the content definition.
-
-### `fields`
-
-
-
-> array<[Field](#field)>
-
-Fields for the content definition.
-
-Note: only fields with the `String` and `Uuid` kinds can
-be indexed (for now).
-
-### `lifecycle`
-
-> (any of) [ContentObjectLifecycle](#contentobjectlifecycle) | null
-
-configure scripts for responding to object lifecycle events.
-
-## `ContentObjectLifecycle`
-
-### `before_all`
-
-
-
-> array<array> | null
-
-run script before all commands in the set
-
-### `on_add`
-
-> (any of) [LifecycleBeforeAfterScripts](#lifecyclebeforeafterscripts) | null
-
-hook for running scripts before/after an object
-is added via CLI or studio.
-
-`after` receives the stringified JSON object as the
-first stdarg.
-
-### `on_edit`
-
-> (any of) [LifecycleBeforeAfterScripts](#lifecyclebeforeafterscripts) | null
-
-hook for running scripts before/after an object
-is edited via CLI or studio.
-
-`after` receives the stringified JSON object as the
-first stdarg.
-
-### `on_delete`
-
-> (any of) [LifecycleBeforeAfterScripts](#lifecyclebeforeafterscripts) | null
-
-hook for running scripts before/after an object
-is deleted via CLI or studio.
-
-`after` receives the stringified JSON object as the
-first stdarg.
-
-## `ContentUpdateConfig`
-
-### `lifecycle`
-
-> (any of) [LifecycleBeforeAfterScripts](#lifecyclebeforeafterscripts) | null
-
-## `ModelConfig`
+## `DatabaseModelConfig`
 
 Defines a model in the Ordinary Database.
 
@@ -1840,240 +2003,118 @@ be ordered by time, V7 is recommended.
 
 > (enum) V4 | V7
 
-## `IntegrationConfig`
+## `FunctionConfig`
 
-The mechanism for reverse proxying and calling
-out to external APIs.
-
-### `idx`
-
-
-
-> integer
-
-Unique index for integration
-
-### `name`
-
-
-
-> string
-
-Name of the integration.
-
-### `protocol`
-
-> [IntegrationProtocol](#integrationprotocol)
-
-Protocol used for communicating with the external service.
-
-### `endpoint`
-
-
-
-> string
-
-Endpoint that the external service lives at.
-
-### `send`
-
-> [Kind](#kind)
-
-Definition for the parameters of the receiving service.
-
-(Automatically translated to the service's protocol/encoding format).
-
-### `recv`
-
-> [Kind](#kind)
-
-Definition for the returned value of the external service.
-
-(Automatically translated from the service's protocol/encoding format).
-
-### `secrets`
-
-
-
-> array<string> | null
-
-Names of secrets to include
-
-### `timeout`
-
-
-
-> integer | null
-
-Max duration for the template.
-
-Unit: seconds
-
-## `IntegrationProtocol`
-
-> (one of)
-
-> object
-
-For integrating an external HTTP API.
-
-### `Http`
-
-
-
-> object
-
-### `method`
-
-
-
-> string
-
-HTTP method.
-
-### `headers`
-
-
-
-> array<array>
-
-static http headers
-
-### `send_encoding`
-
-> [IntegrationProtocolHttpEncoding](#integrationprotocolhttpencoding)
-
-how to encode the value passed from the action
-
-### `recv_encoding`
-
-> [IntegrationProtocolHttpEncoding](#integrationprotocolhttpencoding)
-
-how to decode the value passed back to the action
-
-
-
-
-
-The protocol for the integration.
-
-## `IntegrationProtocolHttpEncoding`
-
-
-
-> string
-
-> (enum) Json | Text | None
-
-## `ActionConfig`
-
-Configuration parameters for Ordinary Actions.
+Configuration parameters for Ordinary Functions.
 
 ### `ffi`
 
-> [ActionFfi](#actionffi)
+> (any of) [FunctionFfi](#functionffi) | null
 
 Foreign function interface config
 
-### `idx`
-
-
-
-> integer
-
-Unique index value for action.
-
-### `name`
-
-
-
-> string
-
-Action name. Must be unique.
-
-### `lang`
-
-> [ActionLang](#actionlang)
-
-The source language the action is written in.
-
-### `dir_path`
+### `ref`
 
 
 
 > string | null
 
-Relative path to the source directory for the action.
+Refers to the template config in another location
 
-### `protected`
+### `name`
 
-> (any of) [Check](#check) | null
 
-What to check the token fields against. If blank
-action is public.
 
-### `transactional`
+> string | null
+
+Function name. Must be unique.
+
+### `readonly`
 
 
 
 > boolean | null
 
-whether the storage interactions
-are executed under a single transaction.
+### `bindgen`
+
+> (any of) [Bindgen](#bindgen) | null
+
+which language the input binding WebAssembly
+Component should be compiled _from_.
+
+Note: because the bindings are compiled _to_
+a WebAssembly Component, with a companion WIT
+file, the resulting bindings can be used by any
+language that has WIT support.
+
+i.e. bindings compiled from Rust can be plugged
+into a Golang WebAssembly component.
+
+**Important**: if your FFI serialization format
+is JSON, or you are comfortable writing your own
+`FlexBuffer` vector accessors it is not necessary
+to generate the bindings (other than for reference
+in the `FlexBuffer` vector accessing case).
+
+### `toolchain`
+
+> (any of) [FunctionToolchain](#functiontoolchain) | null
+
+language for which the function builds
+
+### `build`
+
+
+
+> array<array> | null
+
+build scripts for ensuring the WebAssembly components
+are composed properly at build time.
+
+### `bin`
+
+
+
+> string | null
+
+path to the WASM component binary
+
+### `protected`
+
+
+
+> boolean | null
+
+What to check the token fields against. If unset
+function is public.
 
 ### `access`
 
 
 
-> array<[ActionAccessPermission](#actionaccesspermission)>
+> array<[FunctionAccessPermission](#functionaccesspermission)> | null
 
-Which Ordinary Application resources the action has access to.
+Which Ordinary Application resources and
+host extensions this function has access to.
 
-### `accepts`
+### `input`
 
-> [Kind](#kind)
+> (any of) [Kind](#kind) | null
 
 Input definition for the action.
 
-### `returns`
+### `output`
 
-> [Kind](#kind)
+> (any of) [Kind](#kind) | null
 
 Output definition for the action.
 
-### `triggered_by`
+### `cache`
 
+> (any of) [StoredCache](#storedcache) | null
 
-
-> array<[ActionTrigger](#actiontrigger)>
-
-How this action is called (i.e. side effect from DB/Auth,
-http API call, browser form submission, etc.)
-
-### `timeout`
-
-
-
-> integer | null
-
-Max duration for the action.
-
-Unit: seconds
-
-### `cors`
-
-> (any of) [HttpCors](#httpcors) | null
-
-### `privileged`
-
-
-
-> boolean | null
-
-Whether the action should have bindings for API server interaction.
-
-Can only be set on applications which have been explicitly
-allow-listed by the API server administrator via their domain.
+Persistent result cache configuration for `readonly`
+functions.
 
 ### `variables`
 
@@ -2085,25 +2126,27 @@ List of build time environment variables.
 
 format in template: `{{ YOUR_VAR }}`
 
-### `middlewares`
+### `timeout`
 
 
 
-> array<string> | null
+> integer | null
 
-list of names of middleware to include for this action
+Max duration for the action.
 
-## `ActionFfi`
+Unit: seconds
+
+## `FunctionFfi`
 
 ### `version`
 
-> [ActionFfiVersion](#actionffiversion)
+> [FunctionFfiVersion](#functionffiversion)
 
 ### `serialization`
 
-> [ActionFfiSerialization](#actionffiserialization)
+> [FunctionFfiSerialization](#functionffiserialization)
 
-## `ActionFfiVersion`
+## `FunctionFfiVersion`
 
 
 
@@ -2111,53 +2154,59 @@ list of names of middleware to include for this action
 
 > (enum) V1
 
-## `ActionFfiSerialization`
+## `FunctionFfiSerialization`
 
 
 
 > string
 
-> (enum) FlexBufferVector
+> (enum) FlexBufferVector | Json
 
 Input/output serialization for module and host functions.
 
-## `ActionLang`
+## `Bindgen`
+
+
+
+> string
+
+> (enum) v1-rust
+
+## `FunctionToolchain`
 
 > (one of)
 
-Action is written in the Rust programming language.
+Function is written in the Rust programming language.
 
-Uses zero-copy `FlexBuffer` vectors for serialization format.
+Templates using [Askama](https://askama.rs/en/stable/).
 
-> Rust (string)
+> rust (string)
 
-Action is written in JavaScript.
+Function is written in JavaScript.
 
-`QuickJS` runtime embedded in a Rust WASM which itself uses
-`FlexBuffer` vectors for FFI serialization, but then translates
-to JSON when communicating across the `QuickJS` runtime barrier.
+> js (string)
 
-> JavaScript (string)
+Function is written in TypeScript.
 
-The language in which the action is written.
+> ts (string)
 
-Many more languages will be supported in the future.
+Function is written in the Go programming language.
 
-## `Check`
+Templates using Go templates.
 
+> go (string)
 
+The language toolchain the function is built with.
 
-> object
-
-## `ActionAccessPermission`
+## `FunctionAccessPermission`
 
 > (one of)
 
 > object
 
-Provides the action access to a given model.
+Provides the function access to a given model.
 
-### `Model`
+### `DatabaseModel`
 
 
 
@@ -2175,9 +2224,9 @@ Name of the model.
 
 
 
-> array<[ActionAccessModelOps](#actionaccessmodelops)>
+> array<[FunctionAccessDatabaseOps](#functionaccessdatabaseops)>
 
-List of allowed operations that the action
+List of allowed operations that the function
 can take on the model.
 
 
@@ -2186,73 +2235,7 @@ can take on the model.
 
 > object
 
-Provides the action access to a given content def.
-
-### `Content`
-
-
-
-> object
-
-### `name`
-
-
-
-> string
-
-Content definition name.
-
-
-
-
-
-> object
-
-Provides the action access to a given integration.
-
-### `Integration`
-
-
-
-> object
-
-### `name`
-
-
-
-> string
-
-Name of the integration the action can access.
-
-
-
-
-
-> object
-
-Provides the action access to another action.
-
-### `Action`
-
-
-
-> object
-
-### `name`
-
-
-
-> string
-
-Name of the other action.
-
-
-
-
-
-> object
-
-Provides the action access to Ordinary Auth.
+Provides the function access to Ordinary Auth.
 
 ### `Auth`
 
@@ -2264,18 +2247,18 @@ Provides the action access to Ordinary Auth.
 
 
 
-> array<[ActionAccessAuthOps](#actionaccessauthops)>
+> array<[FunctionAccessAuthOps](#functionaccessauthops)>
 
-Which operations the action is allowed to take.
+Which operations the function is allowed to take.
 
 
 
 
 
 Defines access permissions that an Ordinary
-Action can configure.
+Function can configure.
 
-## `ActionAccessModelOps`
+## `FunctionAccessDatabaseOps`
 
 > (one of)
 
@@ -2291,10 +2274,6 @@ Can query an item for this model by queryable field.
 
 > Query (string)
 
-Can search an item for this model by searchable field.
-
-> Search (string)
-
 Can update an item for this model.
 
 > Update (string)
@@ -2303,131 +2282,18 @@ Can delete an item for this model.
 
 > Delete (string)
 
-Model operations that an action is allowed to make.
+Model operations that an function is allowed to make.
 
-## `ActionAccessAuthOps`
+## `FunctionAccessAuthOps`
 
 > (one of)
 
-Allows the action the ability to set
+Allows the function the ability to set
 a user's access token fields/claims.
 
-> SetTokenFields (string)
+> SetClaims (string)
 
-Auth operations that an action can make.
-
-## `ActionTrigger`
-
-> (one of)
-
-HTTP request with the Ordinary data format
-
-> Ordinary (string)
-
-> object
-
-JSON formatted API call
-
-### `Json`
-
-
-
-> object
-
-### `route`
-
-
-
-> string
-
-API rout
-
-### `method`
-
-> [HttpMethod](#httpmethod)
-
-HTTP method
-
-
-
-
-
-> object
-
-Web Form Submission
-
-### `Form`
-
-
-
-> object
-
-### `route`
-
-
-
-> string
-
-endpoint the form should point at
-
-### `method`
-
-> [HttpMethod](#httpmethod)
-
-method for the form to use
-
-### `redirect`
-
-
-
-> string
-
-redirect for after submission.
-
-note: it is allowed to use return values in the route
-via {return} or {`return.some_field_name`}
-
-
-
-
-
-Login event from Auth
-
-> Login (string)
-
-Registration event from Auth
-
-> Registration (string)
-
-> object
-
-For when content updates
-
-### `Content`
-
-
-
-> object
-
-### `name`
-
-
-
-> string
-
-
-
-
-
-Action trigger options.
-
-## `HttpMethod`
-
-
-
-> string
-
-> (enum) PUT | POST | GET | DELETE
+Auth operations that a function can make.
 
 ## `AssetsConfig`
 
@@ -2563,824 +2429,6 @@ prior to write.
 > array<string> | null
 
 list of names of middleware to include for the assets
-
-## `HttpCache`
-
-### `cache_control`
-
-> (any of) [HttpCacheControl](#httpcachecontrol) | null
-
-### `expires`
-
-
-
-> integer | null
-
-Corresponds to the HTTP Expires header.
-<https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Expires>
-
-Unit: seconds.
-
-### `etag`
-
-> (any of) [HttpEtag](#httpetag) | null
-
-## `HttpCacheControl`
-
-HTTP Cache-Control.
-See: <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control>
-
-### `max_age`
-
-
-
-> integer | null
-
-### `s_maxage`
-
-
-
-> integer | null
-
-### `no_cache`
-
-
-
-> boolean | null
-
-### `no_store`
-
-
-
-> boolean | null
-
-### `no_transform`
-
-
-
-> boolean | null
-
-### `must_revalidate`
-
-
-
-> boolean | null
-
-### `proxy_revalidate`
-
-
-
-> boolean | null
-
-### `private`
-
-
-
-> boolean | null
-
-### `public`
-
-
-
-> boolean | null
-
-### `immutable`
-
-
-
-> boolean | null
-
-### `stale_while_revalidate`
-
-
-
-> boolean | null
-
-### `stale_if_error`
-
-
-
-> boolean | null
-
-## `HttpEtag`
-
-HTTP Cache-Control.
-See: <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control>
-
-### `alg`
-
-> (any of) [HttpEtagAlgorithm](#httpetagalgorithm) | null
-
-## `HttpEtagAlgorithm`
-
-> (one of)
-
-> (enum) AHash | Rustc | Blake3 | Foldhash
-
-> object
-
-### `XXH3`
-
-> [XXH3Variation](#xxh3variation)
-
-
-
-Hashing algorithm options for generating etags.
-
-`AHash` is the default if none is selected.
-
-## `XXH3Variation`
-
-
-
-> string
-
-> (enum) Bit64 | Bit128
-
-## `CompressionAlgorithms`
-
-
-
-> array<[CompressionAlgorithm](#compressionalgorithm)>
-
-## `CompressionAlgorithm`
-
-> (one of)
-
-> (enum) All | Gzip | Brotli | Deflate
-
-> object
-
-### `Zstd`
-
-
-
-> object
-
-### `level`
-
-
-
-> integer
-
-
-
-
-
-Compression algorithms
-
-## `FragmentsConfig`
-
-### `dir_path`
-
-
-
-> string
-
-Relative path to fragments directory.
-
-## `TemplateConfig`
-
-Template configuration for Ordinary Applications.
-
-### `ffi`
-
-> (any of) [TemplateFfi](#templateffi) | null
-
-Foreign function interface config
-
-### `ref`
-
-
-
-> string | null
-
-Refers to the template config in another location
-
-### `idx`
-
-
-
-> integer | null
-
-Unique index for template.
-
-### `name`
-
-
-
-> string | null
-
-Template's name.
-
-### `managed`
-
-> (any of) [ManagedTemplate](#managedtemplate) | null
-
-Language + Engine for basic templating
-
-If unset, template is in "ejected" state and
-self-managed by user.
-
-### `mime`
-
-
-
-> string | null
-
-Used as the `content-type` header for HTTP responses.
-Validated against file extension (if `path` is present).
-
-### `minify`
-
-
-
-> boolean | null
-
-Specifies whether the content in the file should
-be "minified"/have whitespace removed.
-
-### `build`
-
-
-
-> array<array> | null
-
-build scripts for ensuring the WebAssembly components
-are composed properly at build time.
-
-### `bin`
-
-
-
-> string | null
-
-path to the WASM component binary
-
-### `bindgen`
-
-> (any of) [BindgenLang](#bindgenlang) | null
-
-which language the input binding WebAssembly
-Component should be compiled _from_.
-
-Note: because the bindings are compiled _to_
-a WebAssembly Component, with a companion WIT
-file, the resulting bindings can be used by any
-language that has WIT support.
-
-i.e. bindings compiled from Rust can be plugged
-into a Golang WebAssembly component.
-
-**Important**: if your FFI serialization format
-is JSON, or you are comfortable writing your own
-`FlexBuffer` vector accessors it is not necessary
-to generate the bindings (other than for reference
-in the `FlexBuffer` vector accessing case).
-
-### `path`
-
-
-
-> string | null
-
-Relative path to the template file
-
-### `route`
-
-
-
-> string | null
-
-The route used in the HTTP server to serve this template.
-Can use segments to bind to properties on models or content
-
-### `protected`
-
-> (any of) [Check](#check) | null
-
-What to check the token fields against. If left blank, route is considered public.
-
-### `cache`
-
-> (any of) [TemplateCache](#templatecache) | null
-
-Used to specify the cache policy for this template.
-
-### `csp`
-
-> (any of) [HttpCsp](#httpcsp) | null
-
-HTTP Content Security Policy configuration.
-
-<https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP>
-
-"Base" defaults to `default-src 'self';` and tacks on SHA-256 integrity
-hashes for all inlined scripts and styles (generated at build time) to
-`script-src 'self' sha256-b64` and `style-src 'self' sha256-b64`, respectively.
-
-`https:` is used when not running in `--insecure` mode.
-
-### `cors`
-
-> (any of) [HttpCors](#httpcors) | null
-
-### `timeout`
-
-
-
-> integer | null
-
-Max duration for the template.
-
-Unit: seconds
-
-### `fields`
-
-
-
-> array<[TemplateField](#templatefield)> | null
-
-Used for template-specific variables that don't need to be shared
-beyond the scope of the given template, and don't warrant a content
-object.
-
-### `globals`
-
-
-
-> array<string> | null
-
-List of global variables to be included with the compiled template
-binary. Globals are excluded by default and have to be explicitly
-listed in the globals to be accessed from the template.
-
-### `flags`
-
-
-
-> array<[TemplateFlagRef](#templateflagref)> | null
-
-List of flags to be referenced by the template.
-
-### `models`
-
-
-
-> array<[TemplateRef](#templateref)> | null
-
-List of models and what fields the template needs from the models.
-This is effectively a query definition.
-
-### `content`
-
-
-
-> array<[TemplateRef](#templateref)> | null
-
-List of content definitions and the content definition fields
-that this template will use.
-
-### `actions`
-
-
-
-> array<string> | null
-
-Specifies which actions this template is intended to trigger.
-
-Has no effect at runtime, is only useful for tooling.
-
-### `variables`
-
-
-
-> array<string> | null
-
-List of build time environment variables to be
-replaced directly in the template string.
-
-format in template: `{{ YOUR_VAR }}`
-
-### `middlewares`
-
-
-
-> array<string> | null
-
-list of names of middleware to include for this template
-
-## `TemplateFfi`
-
-### `version`
-
-> [TemplateFfiVersion](#templateffiversion)
-
-### `serialization`
-
-> [TemplateFfiSerialization](#templateffiserialization)
-
-## `TemplateFfiVersion`
-
-
-
-> string
-
-> (enum) V1 | V2
-
-## `TemplateFfiSerialization`
-
-> (one of)
-
-> (enum) FlexBufferVector
-
-only supported for V2 and up
-
-> Json (string)
-
-Input serialization format. Output is always an array of bytes.
-
-## `ManagedTemplate`
-
-> (one of)
-
-Compiles a Rust crate as a `WASIp2` component, containing an
-[Askama](https://askama.rs/en/stable/) template.
-
-> v2-rust-askama (string)
-
-## `BindgenLang`
-
-
-
-> string
-
-> (enum) rust
-
-## `TemplateCache`
-
-### `stored`
-
-> (any of) [StoredCache](#storedcache) | null
-
-### `http`
-
-> (any of) [HttpCache](#httpcache) | null
-
-## `StoredCache`
-
-Render caching policy.
-
-IMPORTANT: Very experimental, may not work as described. `policy: Permanent` is currently
-the most likely to behave correctly.
-
-### `policy`
-
-> [StoredCachePolicy](#storedcachepolicy)
-
-### `compression`
-
-> (any of) [CompressionAlgorithms](#compressionalgorithms) | null
-
-Which compression formats should be stored
-
-### `max_ttl`
-
-
-
-> integer | null
-
-Upper limit on total time a cached item can be stored
-
-Unit: seconds
-
-### `hit_ttl`
-
-
-
-> integer | null
-
-Compared with time since last hit.
-
-Unit: seconds
-
-### `max_size`
-
-
-
-> integer | null
-
-Upper limit on the cumulative size of all cached responses
-for a given template.
-
-Unit: bytes
-
-### `max_count`
-
-
-
-> integer | null
-
-Upper limit on the number of cached responses stored at
-a given time, for a given template.
-
-### `frequency_window`
-
-
-
-> integer | null
-
-How long an LFU "hit" tick is valid for
-
-Unit: seconds
-
-### `clean_interval`
-
-
-
-> array | null
-
-Rate at which the cache is cleaned based on other rules.
-
-Option<(min, max)>
-
-### `evict_on_dependency_change`
-
-
-
-> boolean | null
-
-Whether a cached item should also track the of models and content
-which it depends on, and evict when they are modified.
-
-## `StoredCachePolicy`
-
-> (one of)
-
-No eviction on clean or write. Constrained only by overall storage limit or `max_size`
-(if set). Will only be evicted if dependencies change and `evict_on_dependency_change`
-is set.
-
-> Permanent (string)
-
-uses the [`quick_cache`](https://crates.io/crates/quick_cache) library
-
-> QuickCache (string)
-
-## `TemplateField`
-
-Field used within the scope of a single template.
-
-### `name`
-
-
-
-> string
-
-Field name
-
-### `kind`
-
-> [Kind](#kind)
-
-Specifies the type of the value.
-
-### `value`
-
-
-
-JSON value for template field.
-
-## `TemplateFlagRef`
-
-Server flags can only be used in templates whose cache is
-set to "Never".
-
-### `idx`
-
-
-
-> integer
-
-Specifies the index position for the referenced
-data. Index must be unique across flags, data models and
-content definitions.
-
-### `name`
-
-
-
-> string
-
-Name of the flag.
-
-## `TemplateRef`
-
-How templates reference Content Definitions
-and Data Models, and the specific fields it
-wants to include.
-
-### `idx`
-
-
-
-> integer
-
-Specifies the index position for the referenced
-data. Index must be unique across flags, params, data models and
-content definitions.
-
-### `name`
-
-
-
-> string
-
-Name of the model or content definition.
-
-### `all`
-
-
-
-> string | null
-
-for requesting all top-level content items
-
-note: only supported for content. models use relationships.
-
-### `predicate`
-
-
-
-> array<array> | null
-
-Wires up the request parts (token claims, path segments, query string params)
-to the content or model that is being referenced.
-
-```jsonc
-{
-    // route segment
-    "predicate": [["content_field_name", { "Segment": { "name": "route_segment" } }]]
-}
-```
-
-Is ignored when `all` is set for content.
-
-### `fields`
-
-
-
-> array<[TemplateRefField](#templatereffield)> | null
-
-Which fields to include.
-
-*Note:* If not specified will request all fields.
-
-## `TemplateRefFieldBind`
-
-> (one of)
-
-> object
-
-Bind this property to a token claim field.
-
-### `Token`
-
-
-
-> object
-
-### `field`
-
-
-
-> string
-
-Name of the token claims field that this model/content
-property should bind to.
-
-(i.e "account" if you'd like to have an "/account" route
-that interprets the request based on the logged-in user's
-token claims/fields).
-
-### `expression`
-
-> (any of) [QueryExpression](#queryexpression) | null
-
-Include if this property is queryable.
-
-
-
-
-
-> object
-
-Bind this property to a route segment (i.e /{something})
-
-### `Segment`
-
-
-
-> object
-
-### `name`
-
-
-
-> string
-
-Specifies the name of the route segment that this property is binding to.
-
-### `expression`
-
-> (any of) [QueryExpression](#queryexpression) | null
-
-Include if this property is queryable.
-
-
-
-
-
-> object
-
-Bind this property to a route segment (i.e /{something})
-
-### `Param`
-
-
-
-> object
-
-### `key`
-
-
-
-> string
-
-Specifies the key of the query string param that this property is binding to.
-
-### `expression`
-
-> (any of) [QueryExpression](#queryexpression) | null
-
-Include if this property is queryable.
-
-
-
-
-
-Binding options for template field refs.
-
-## `QueryExpression`
-
-
-
-> string
-
-> (enum) Gte | Gt | Lte | Lt | Eq | BeginsWith
-
-Query expression to be used in template bindings.
-
-## `TemplateRefField`
-
-Declaration for which fields from a content definition
-or data model to include.
-
-### `idx`
-
-
-
-> integer
-
-Specifies index for reference field. Index
-must be unique across fields for a given reference.
-
-### `name`
-
-
-
-> string
-
-Name of field to be included.
-
-### `bind`
-
-> (any of) [TemplateRefFieldBind](#templatereffieldbind) | null
-
-Option to bind this field's value to a route
-segment, querystring parameter or token field.
-
-**IMPORTANT:** this property is being deprecated.
-Switch to using the `TemplateRef::predicate` config
-field, instead.
-
-### `fields`
-
-
-
-> array<[TemplateRefField](#templatereffield)> | null
-
-List of any nested subfields to include for this field.
 
 <hr/>
 

@@ -50,8 +50,8 @@ pub async fn access(
 }
 
 // ?? evaluate creating read-only tokens to be used for templates ('__Host-' sent on every
-// ?? request), and action tokens ('__Secure-' to be sent for only specific paths corresponding
-// ?? to actions).
+// ?? request), and tokens ('__Secure-' to be sent for only specific paths corresponding
+// ?? to functions).
 fn access_token_cookie(
     jar: CookieJar,
     token: &Bytes,

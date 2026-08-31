@@ -3,12 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use ordinary_api::{client::OrdinaryApiClient, server::OrdinaryApiServer};
+use ordinary_server_utils::{SecurityMode, shutdown_signal};
 use ordinary_test_utils::init_tracing_subscriber;
-use ordinary_utils::{SecurityMode, shutdown_signal};
-use reqwest::StatusCode;
 use std::{error::Error, net::SocketAddr, path::Path};
 use tokio::net::TcpListener;
-use totp_rs::{Secret, TOTP};
 
 static USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
@@ -93,17 +91,14 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     let addr = format!("http://{addr}");
 
-    let totp = TOTP::new(
-        totp_rs::Algorithm::SHA1,
-        6,
-        1,
-        30,
-        Secret::Raw(mfa_secret).to_bytes()?,
-        Some("test".into()),
-        "root".into(),
-    )?;
+    let totp = totp_rs::Builder::new()
+        .with_algorithm(totp_rs::Algorithm::SHA1)
+        .with_secret(mfa_secret.as_slice())
+        .with_issuer(Some("test"))
+        .with_account_name("root")
+        .build()?;
 
-    let mfa_code = totp.generate_current()?;
+    let mfa_code = totp.generate_current().to_string();
 
     // !! client clean
 
@@ -128,12 +123,12 @@ async fn admin() -> Result<(), Box<dyn Error>> {
         true,
     )?;
 
-    root_client.login("root_password", &mfa_code).await?;
+    root_client.api_login("root_password", &mfa_code).await?;
 
     // !! `example.com` API account invite
 
     let invite_token = root_client
-        .invite_api_account("test.example.com", "admin", vec![0])
+        .api_invite_account("test.example.com", "admin", vec![0])
         .await?;
 
     // `example.com` API registration
@@ -147,7 +142,9 @@ async fn admin() -> Result<(), Box<dyn Error>> {
         true,
     )?;
 
-    let (totp, recovery_codes_str) = api_client.register("api_password", &invite_token).await?;
+    let (totp, recovery_codes_str) = api_client
+        .api_register("api_password", &invite_token)
+        .await?;
 
     let mut recovery_code1 = String::new();
     let mut recovery_code2 = String::new();
@@ -164,84 +161,84 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // `example.com` API login
 
-    let mfa_code = totp.generate_current()?;
+    let mfa_code = totp.generate_current().to_string();
 
-    api_client.login("api_password", &mfa_code).await?;
+    api_client.api_login("api_password", &mfa_code).await?;
 
     // !! deploy
 
-    api_client.deploy(project, false).await?;
+    api_client.app_deploy(project, false).await?;
 
     // !! deploy x2
 
-    api_client.deploy(project, false).await?;
+    api_client.app_deploy(project, false).await?;
 
     // !! kill
 
-    api_client.kill(project).await?;
+    api_client.app_kill(project).await?;
 
     // !! restart
 
-    api_client.restart(project, false).await?;
+    api_client.app_restart(project, false).await?;
 
     // !! reset password
 
-    let mfa_code = totp.generate_current()?;
+    let mfa_code = totp.generate_current().to_string();
 
     api_client
-        .reset_password("api_password", &mfa_code, "api_password1")
+        .api_reset_password("api_password", &mfa_code, "api_password1")
         .await?;
 
     // !! log in with new password
 
-    let mfa_code = totp.generate_current()?;
+    let mfa_code = totp.generate_current().to_string();
 
-    api_client.login("api_password1", &mfa_code).await?;
+    api_client.api_login("api_password1", &mfa_code).await?;
 
     // !! forgot password
 
     api_client
-        .forgot_password("api_password2", &recovery_code1)
+        .api_forgot_password("api_password2", &recovery_code1)
         .await?;
 
     // !! log in with new password
 
-    let mfa_code = totp.generate_current()?;
+    let mfa_code = totp.generate_current().to_string();
 
-    api_client.login("api_password2", &mfa_code).await?;
+    api_client.api_login("api_password2", &mfa_code).await?;
 
     // !! MFA TOTP reset
 
-    let mfa_code = totp.generate_current()?;
+    let mfa_code = totp.generate_current().to_string();
 
     let totp = api_client
-        .mfa_totp_reset("api_password2", &mfa_code)
+        .api_mfa_totp_reset("api_password2", &mfa_code)
         .await?;
 
     // !! log in with new MFA TOTP
 
-    let mfa_code = totp.generate_current()?;
+    let mfa_code = totp.generate_current().to_string();
 
-    api_client.login("api_password2", &mfa_code).await?;
+    api_client.api_login("api_password2", &mfa_code).await?;
 
     // !! MFA TOTP lost
 
     let totp = api_client
-        .mfa_totp_lost("api_password2", &recovery_code2)
+        .api_mfa_totp_lost("api_password2", &recovery_code2)
         .await?;
 
     // !! log in with new MFA TOTP
 
-    let mfa_code = totp.generate_current()?;
+    let mfa_code = totp.generate_current().to_string();
 
-    api_client.login("api_password2", &mfa_code).await?;
+    api_client.api_login("api_password2", &mfa_code).await?;
 
     // !! recovery codes reset
 
-    let mfa_code = totp.generate_current()?;
+    let mfa_code = totp.generate_current().to_string();
 
     let recovery_codes_str = api_client
-        .recovery_codes_reset("api_password2", &mfa_code)
+        .api_recovery_codes_reset("api_password2", &mfa_code)
         .await?;
 
     let mut recovery_code3 = String::new();
@@ -257,49 +254,28 @@ async fn admin() -> Result<(), Box<dyn Error>> {
     // !! forgot password
 
     api_client
-        .forgot_password("api_password3", &recovery_code3)
+        .api_forgot_password("api_password3", &recovery_code3)
         .await?;
 
     // !! log in with new password
 
-    let mfa_code = totp.generate_current()?;
+    let mfa_code = totp.generate_current().to_string();
 
-    api_client.login("api_password3", &mfa_code).await?;
+    api_client.api_login("api_password3", &mfa_code).await?;
 
     // !! store a secret
 
     api_client
-        .store(project, "TEST_SECRET", &[1, 2, 3, 4])
+        .secrets_store(project, "TEST_SECRET", &[1, 2, 3, 4])
         .await?;
 
     // !! restart
 
-    let app_port = api_client
-        .restart(project, false)
+    let _app_port = api_client
+        .app_restart(project, false)
         .await?
         .app
         .unwrap_or_default();
-
-    // !! 503 for undeployed template
-
-    let status = reqwest::get(format!("http://localhost:{app_port}"))
-        .await?
-        .status();
-
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-
-    // !! 503 for undeployed action
-
-    let client = reqwest::Client::new();
-    let status = client
-        .post(format!("http://localhost:{app_port}/test"))
-        .header("content-type", "application/json")
-        .body("[]")
-        .send()
-        .await?
-        .status();
-
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 
     // todo: more tests
 

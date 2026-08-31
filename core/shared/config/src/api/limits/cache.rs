@@ -10,8 +10,6 @@ use serde::{Deserialize, Serialize};
 pub struct CacheLimits {
     pub max_size_range: (u64, u64),
     pub max_count_range: (usize, usize),
-
-    pub clean_interval_ranges: ((u64, u64), (u64, u64)),
 }
 
 impl Default for CacheLimits {
@@ -19,8 +17,6 @@ impl Default for CacheLimits {
         Self {
             max_size_range: (1_000_000, 10_000_000),
             max_count_range: (100, 500),
-
-            clean_interval_ranges: ((5, 10), (15, 20)),
         }
     }
 }

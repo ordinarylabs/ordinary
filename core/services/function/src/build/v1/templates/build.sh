@@ -1,0 +1,64 @@
+set -e
+set -x
+
+mkdir -p .ordinary/{{ name }}/templates/csp
+
+if [ -d templates ]; then
+  cd templates
+
+  for file in *.html; do
+      if [ -f "$file" ]; then
+          ordinary utils html minify "$file" --out ../.ordinary/{{ name }}/templates/"$file"
+          ordinary utils html csp-hashes ../.ordinary/{{ name }}/templates/"$file" > ../.ordinary/{{ name }}/templates/csp/"$file"
+      fi
+  done
+
+  cd ..
+fi
+
+# build the FFI guest function call bindings to a WASI component
+cargo build --target wasm32-wasip2 --release --manifest-path .ordinary/{{ name }}/guest/Cargo.toml
+# build the FFI application bridge call bindings to a WASI component
+cargo build --target wasm32-wasip2 --release --manifest-path .ordinary/{{ name }}/bridge/Cargo.toml
+
+{% match toolchain %}
+  {% when FunctionToolchain::Rs %}
+# build the userland function WASI component
+cargo build --target wasm32-wasip2 --release
+mv target/wasm32-wasip2/release/function.wasm .ordinary/{{ name }}/function.wasm
+  {% when FunctionToolchain::Js %}
+pnpm install
+jco guest-types .ordinary/{{ name }}/wit --world-name 'ordinary:function/component@1.0.0' --strict -o types/generated
+jco componentize src/component.js --wit .ordinary/{{ name }}/wit --world-name 'ordinary:function/component@1.0.0' --bundle --bundle-config rolldown.config.mjs -o .ordinary/{{ name }}/function.wasm --disable all
+  {% when FunctionToolchain::Ts %}
+pnpm install
+jco guest-types .ordinary/{{ name }}/wit --world-name 'ordinary:function/component@1.0.0' --strict -o types/generated
+jco componentize src/component.ts --wit .ordinary/{{ name }}/wit --world-name 'ordinary:function/component@1.0.0' --bundle --bundle-config rolldown.config.mjs -o .ordinary/{{ name }}/function.wasm --disable all
+  {% when FunctionToolchain::Go %}
+
+rm -rf pkg/imports
+rm -rf pkg/exports/wit_exports
+mkdir -p pkg/exports/wit_exports
+componentize-go -d .ordinary/{{ name }}/wit/ -w 'ordinary:function/component' bindings --output pkg/imports --pkg-name pkg/imports --export-pkg-name pkg/exports --format
+mv pkg/imports/wit_exports pkg/exports
+cd pkg
+go mod tidy
+cd ..
+
+cd component
+go mod tidy
+componentize-go -d ../.ordinary/{{ name }}/wit/ -w 'ordinary:function/component' build -o ../.ordinary/{{ name }}/function.wasm
+cd ..
+{% endmatch %}
+
+# plug the bridge WASI component into the function WASI component
+if wac plug .ordinary/{{ name }}/function.wasm \
+  --plug .ordinary/{{ name }}/bridge/target/wasm32-wasip2/release/bridge.wasm \
+  -o .ordinary/{{ name }}/function.wasm ; then
+    echo no bridged components were used
+fi
+
+# plug the intermediate component created by function/bride into the guest WASI component
+wac plug .ordinary/{{ name }}/guest/target/wasm32-wasip2/release/guest.wasm \
+  --plug .ordinary/{{name}}/function.wasm \
+  -o .ordinary/{{ name }}/function.wasm

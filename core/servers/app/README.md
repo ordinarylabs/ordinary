@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 # Ordinary Application Server
 
-[![crates.io](https://img.shields.io/crates/v/ordinary-app.svg)](https://crates.io/crates/ordinary-app/0.10.2)
-[![docs.rs](https://img.shields.io/docsrs/ordinary-app/0.10.2)](https://docs.rs/ordinary-app/0.10.2)
-[![dependency status](https://deps.rs/crate/ordinary-app/0.10.2/status.svg)](https://deps.rs/crate/ordinary-app/0.10.2)
+[![crates.io](https://img.shields.io/crates/v/ordinary-app.svg)](https://crates.io/crates/ordinary-app/0.11.0)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-app/0.11.0)](https://docs.rs/ordinary-app/0.11.0)
+[![dependency status](https://deps.rs/crate/ordinary-app/0.11.0/status.svg)](https://deps.rs/crate/ordinary-app/0.11.0)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Application server for Ordinary.

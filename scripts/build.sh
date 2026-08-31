@@ -8,20 +8,30 @@ set -e
 set -x
 
 # build artifacts
+
 cargo build --release -p ordinary
 cargo build --release -p ordinaryd
 
+# FreeBSD
+cross build --release --target x86_64-unknown-freebsd -p ordinary
+cross build --release --target x86_64-unknown-freebsd -p ordinaryd
+cross build --release --target aarch64-unknown-freebsd -p ordinary
+cross build --release --target aarch64-unknown-freebsd -p ordinaryd
+
+# Linux GNU
 cross build --release --target x86_64-unknown-linux-gnu -p ordinary
 cross build --release --target x86_64-unknown-linux-gnu -p ordinaryd
 cross build --release --target aarch64-unknown-linux-gnu -p ordinary
 cross build --release --target aarch64-unknown-linux-gnu -p ordinaryd
 
+# Linux MUSL
 cross build --release --target x86_64-unknown-linux-musl -p ordinary
 cross build --release --target x86_64-unknown-linux-musl -p ordinaryd
 cross build --release --target aarch64-unknown-linux-musl -p ordinary
 cross build --release --target aarch64-unknown-linux-musl -p ordinaryd
 
 # copy artifacts to ./release
+
 platform=$(rustc -vV | sed -n 's|host: ||p')
 
 mkdir -p release
@@ -39,7 +49,7 @@ openssl dgst -sha256 -out release/ordinaryd-"$platform".zip.sha256 release/ordin
 rm release/ordinaryd-"$platform"
 
 # ordinary (cli)
-for platform in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+for platform in x86_64-unknown-freebsd aarch64-unknown-freebsd x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 do
   cp target/"$platform"/release/ordinary release/ordinary-"$platform"
   zip -r release/ordinary-"$platform".zip release/ordinary-"$platform"
@@ -48,7 +58,7 @@ do
 done
 
 # ordinaryd (daemon)
-for platform in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+for platform in x86_64-unknown-freebsd aarch64-unknown-freebsd x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 do
   cp target/"$platform"/release/ordinaryd release/ordinaryd-"$platform"
   zip -r release/ordinaryd-"$platform".zip release/ordinaryd-"$platform"

@@ -179,7 +179,7 @@ pub struct GlobalArgs {
     #[arg(long, global = true, default_value_t = false)]
     pub journald_logs: bool,
 
-    // todo: allow setting log levels for api, app, storage, templates, actions and integrations, independently
+    // todo: allow setting log levels for api, app, storage, templates, functions and integrations, independently
     /// base log level for every component
     #[arg(long, global = true, default_value_t = LogLevel::Info)]
     pub log_level: LogLevel,
@@ -377,28 +377,25 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
     let log_level_str = cli.global_args.log_level.to_string();
 
     let directives = [
-        ("ordinary_config", &log_level_str),      // config
-        ("ordinary_studio", &log_level_str),      // studio
-        ("ordinary_doctor", &log_level_str),      // doctor
-        ("ordinary_build", &log_level_str),       // build
-        ("ordinary_build_utils", &log_level_str), // build_utils
-        ("ordinary_test_utils", &log_level_str),  // test_utils
-        ("ordinary_builtins", &log_level_str),    // builtins
-        ("ordinary_assets", &log_level_str),      // assets
-        ("ordinary_modify", &log_level_str),      // modify
-        ("ordinary_types", &log_level_str),       // types
-        ("ordinary_utils", &log_level_str),       // utils
-        ("ordinary_auth", &log_level_str),        // auth
-        ("ordinary_api", &log_level_str),         // api
-        ("ordinary_app", &log_level_str),         // app
-        ("ordinary_template", &log_level_str),    // templates
-        ("ordinary_action", &log_level_str),      // actions
-        ("ordinary_integration", &log_level_str), // integrations
-        ("ordinary_storage", &log_level_str),     // storage
-        ("ordinary_monitor", &log_level_str),     // storage
-        ("tower_http", &log_level_str),           // http
-        ("axum::rejection", &"trace".into()),     // http
-        ("axum::serve", &log_level_str),          // http
+        ("ordinary_config", &log_level_str),       // config
+        ("ordinary_doctor", &log_level_str),       // doctor
+        ("ordinary_build", &log_level_str),        // build
+        ("ordinary_build_utils", &log_level_str),  // build_utils
+        ("ordinary_test_utils", &log_level_str),   // test_utils
+        ("ordinary_builtins", &log_level_str),     // builtins
+        ("ordinary_assets", &log_level_str),       // assets
+        ("ordinary_modify", &log_level_str),       // modify
+        ("ordinary_types", &log_level_str),        // types
+        ("ordinary_server_utils", &log_level_str), // utils
+        ("ordinary_auth", &log_level_str),         // auth
+        ("ordinary_api", &log_level_str),          // api
+        ("ordinary_app", &log_level_str),          // app
+        ("ordinary_function", &log_level_str),     // functions
+        ("ordinary_storage", &log_level_str),      // storage
+        ("ordinary_monitor", &log_level_str),      // storage
+        ("tower_http", &log_level_str),            // http
+        ("axum::rejection", &"trace".into()),      // http
+        ("axum::serve", &log_level_str),           // http
     ];
 
     let mut directives_string = format!("ordinaryd={log_level_str}");

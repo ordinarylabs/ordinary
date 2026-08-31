@@ -1,0 +1,53 @@
+# Copyright (C) 2026 Ordinary Labs, LLC.
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "ordinary-storage"
+
+version.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+description = "Storage for Ordinary"
+license = "AGPL-3.0-only"
+readme = "README.md"
+categories = ["database"]
+
+[dependencies]
+ordinary-types.workspace = true
+ordinary-config.workspace = true
+
+tokio.workspace = true
+async-compression.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+bytes.workspace = true
+flexbuffers.workspace = true
+parking_lot.workspace = true
+saferlmdb.workspace = true
+quick_cache.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+bytesize.workspace = true
+chacha20poly1305.workspace = true
+arrayvec.workspace = true
+zstd.workspace = true
+hashbrown.workspace = true
+rustc-hash.workspace = true
+smallvec.workspace = true
+
+[dev-dependencies]
+ordinary-test-utils.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]
+rustc-args = ["--cfg", "tracing_unstable"]
+
+[lints]
+workspace = true

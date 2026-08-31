@@ -1,0 +1,8 @@
+{
+  "name": "index",
+  "readonly": true,
+  "bindgen": "v1-rust",
+  "toolchain": "rust",
+  "input": "Void",
+  "output": "Void"
+}

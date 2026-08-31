@@ -15,7 +15,8 @@ use tracing::instrument;
 #[derive(Subcommand, Debug)]
 pub enum Ssg {
     /// generate an `ordinary.json` config to deploy your SSG to a running instance of `ordinaryd`
-    Init {
+    #[clap(visible_aliases(["create", "init"]))]
+    New {
         /// project domain
         domain: String,
         /// assets `dir_path`
@@ -43,7 +44,7 @@ impl Ssg {
     #[instrument(skip_all, name = "ssg")]
     pub fn handle(&self, project: &str) -> anyhow::Result<()> {
         match self {
-            Ssg::Init {
+            Ssg::New {
                 domain,
                 dir_path,
                 contacts,
@@ -55,7 +56,6 @@ impl Ssg {
                 let error = if *error_page {
                     Some(ErrorConfig {
                         asset: Some("404.html".into()),
-                        ..Default::default()
                     })
                 } else {
                     None

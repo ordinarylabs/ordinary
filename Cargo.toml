@@ -4,79 +4,91 @@
 
 [workspace]
 members = [
-    "core/apps/cli",
-    "core/apps/daemon",
-    "core/apps/studio/src-tauri",
-    "core/shared/*",
+    "core/apps/*",
     "core/servers/*",
     "core/services/*",
+    "core/shared/*",
     "core/tools/*",
 ]
 resolver = "3"
 
 [workspace.package]
-version = "0.10.2"
+version = "0.11.0"
 license = "AGPL-3.0-only"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
 edition = "2024"
 authors = ["Ordinary Labs LLC"]
-rust-version = "1.97.1"
+rust-version = "1.98.0"
 
 
 [workspace.dependencies]
 # internal
 
 ## tools
-ordinary-test-utils = { path = "core/tools/test-utils", version = "0.10.2" }
-ordinary-build-utils = { path = "core/tools/build-utils", version = "0.10.2" }
-ordinary-build = { path = "core/tools/build", version = "0.10.2" }
-ordinary-doctor = { path = "core/tools/doctor", version = "0.10.2" }
-ordinary-modify = { path = "core/tools/modify", version = "0.10.2" }
+ordinary-build = { path = "core/tools/build", version = "0.11.0" }
+ordinary-doctor = { path = "core/tools/doctor", version = "0.11.0" }
+ordinary-modify = { path = "core/tools/modify", version = "0.11.0" }
 
 ## shared
-ordinary-types = { path = "core/shared/types", version = "0.10.2" }
-ordinary-config = { path = "core/shared/config", version = "0.10.2" }
-ordinary-utils = { path = "core/shared/utils", version = "0.10.2" }
-ordinary-builtins = { path = "core/shared/builtins", version = "0.10.2" }
+ordinary-types = { path = "core/shared/types", version = "0.11.0" }
+ordinary-config = { path = "core/shared/config", version = "0.11.0" }
+ordinary-builtins = { path = "core/shared/builtins", version = "0.11.0" }
+ordinary-test-utils = { path = "core/shared/test-utils", version = "0.11.0" }
+ordinary-build-utils = { path = "core/shared/build-utils", version = "0.11.0" }
+ordinary-server-utils = { path = "core/shared/utils", version = "0.11.0" }
 
 ## base
-ordinary-auth = { path = "core/base/auth", version = "0.10.2", default-features = false }
-ordinary-monitor = { path = "core/base/monitor", version = "0.10.2", default-features = false }
-ordinary-storage = { path = "core/base/storage", version = "0.10.2" }
-
-## services
-ordinary-action = { path = "core/services/action", version = "0.10.2", default-features = false }
-ordinary-assets = { path = "core/services/assets", version = "0.10.2", default-features = false }
-ordinary-proxy = { path = "core/services/proxy", version = "0.10.2" }
-ordinary-middleware = { path = "core/services/middleware", version = "0.10.2" }
-ordinary-template = { path = "core/services/template", version = "0.10.2", default-features = false }
-ordinary-integration = { path = "core/services/integration", version = "0.10.2" }
+ordinary-auth = { path = "core/services/auth", version = "0.11.0", default-features = false }
+ordinary-monitor = { path = "core/services/monitor", version = "0.11.0", default-features = false }
+ordinary-storage = { path = "core/services/storage", version = "0.11.0" }
+ordinary-function = { path = "core/services/function", version = "0.11.0", default-features = false }
 
 ## servers
-ordinary-app = { path = "core/servers/app", version = "0.10.2" }
-ordinary-api = { path = "core/servers/api", version = "0.10.2", default-features = false }
+ordinary-app = { path = "core/servers/app", version = "0.11.0" }
+ordinary-api = { path = "core/servers/api", version = "0.11.0", default-features = false }
 
 ## apps
-ordinaryd = { path = "core/apps/daemon", version = "0.10.2" }
+ordinaryd = { path = "core/apps/daemon", version = "0.11.0" }
 
 # external
-base64 = "0.22.1"
-blake2 = "0.10.6"
+time = { version = "0.3.55", features = ["macros"] }
 bytes = { version = "1.12.1", features = ["serde"] }
-bytesize = "2.4.2"
-chacha20poly1305 = "0.11.0"
+base64 = "0.23.1"
+uuid = { version = "1.26.0", features = ["v7", "v4", "fast-rng", "serde"] }
+regex = "1.13.1"
+heck = "0.5.0"
+
+pulldown-cmark = "0.13.4"
+schemars = { version = "1.2.2", features = ["preserve_order", "smallvec1"] }
+askama = "0.16.0"
+
+anyhow = "1.0.104"
+thiserror = "2.0.20"
+
+hashbrown = "0.17.1"
+arrayvec = { version = "0.7.8", features = ["serde"] }
+smallvec = { version = "1.15.2", features = ["serde"] }
+
+rayon = "1.12.0"
+parking_lot = "0.12.5"
+oneshot = { version = "0.2.1", default-features = false, features = ["std"] }
+crossbeam-channel = "0.5.16"
+
+flexbuffers = { package = "fexbluffers", version = "0.1.3" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_urlencoded = "0.7.1"
+serde_html_form = "0.4.1"
+simd-json = "0.18.1"
+serde_json = "1.0.151"
+
+bytesize = "2.7.0"
+
 saferlmdb = "0.9.35"
 quick_cache = "0.7.0"
-serde = { version = "1.0.229", features = ["derive"] }
-argon2 = "0.5.3"
-parking_lot = "0.12.5"
-uuid = { version = "1.24.0", features = ["v7", "v4", "fast-rng", "serde"] }
-oneshot = { version = "0.2.1", default-features = false, features = ["std"] }
-flexbuffers = { package = "fexbluffers", version = "0.1.3" }
-serde_json = "1.0.151"
-serde_urlencoded = "0.7.1"
-heck = "0.5.0"
+tantivy = "0.26.1"
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+
 tokio = { version = "1.53.1", features = [
     "rt",
     "rt-multi-thread",
@@ -88,18 +100,48 @@ tokio = { version = "1.53.1", features = [
     "parking_lot",
     "signal"
 ] }
-tokio-util = "0.7.18"
+tokio-util = "0.7.19"
+futures-util = "0.3.34"
+sync_wrapper = "1.0.2"
+async-recursion = "1.1.1"
+
 tracing = { version = "0.1.44", features = ["valuable"] }
 tracing-subscriber = { version = "0.3.23", features = ["smallvec", "env-filter", "parking_lot", "json", "valuable", "time"] }
+tracing-core = "0.1.36"
+tracing-serde = { version = "0.2.0", features = ["valuable"] }
+tracing-journald = "0.3.2"
 valuable_crate = { package = "valuable", version = "0.1.0", default-features = false }
 valuable-serde = { version = "0.1.1", default-features = false }
-ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
-qrcodegen = "1.8.0"
+valuable = "0.1.1"
+
+hickory-resolver = "0.26.1"
+reqwest = { version = "0.13.4", default-features = false, features = [
+    "zstd",
+    "gzip",
+    "deflate",
+    "brotli",
+    "json",
+    "charset",
+    "http2",
+    "system-proxy",
+    "rustls-no-provider",
+    "query",
+    "stream",
+    "hickory-dns"
+] }
+
 axum = { version = "0.8.9", features = ["macros", "ws", "http2"] }
 axum-extra = { version = "0.12.6", features = ["cookie", "query"] }
-futures-util = "0.3.33"
-http-body-util = "0.1.4"
-hyper = { version = "1.11.0", features = ["full"] }
+utoipa-swagger-ui = { version = "9.0.2", features = ["axum", "vendored"] }
+utoipa = { version = "5.5.0", features = ["smallvec"] }
+
+http = "1.5.0"
+mime = "0.3.17"
+cookie = "0.18.2"
+url = "2.5.8"
+
+http-body-util = "0.1.5"
+hyper = { version = "1.11.1", features = ["full"] }
 hyper-util = { version = "0.1.20", features = ["http2"] }
 tower-service = "0.3.3"
 tower = "0.5.3"
@@ -116,108 +158,76 @@ tower-http = { version = "0.7.0", features = [
     "propagate-header"
 ] }
 
-wasi-common = "46.0.1"
-wasmtime = "46.0.1"
-wasmtime-wasi = "46.0.1"
+wasmtime = "48.0.1"
+wasmtime-wasi = "48.0.1"
 
-clap = { version = "4.6.3", features = ["derive"] }
+wasm-bindgen = "0.2.127"
+wasm-bindgen-cli = "0.2.127"
+
+clap = { version = "4.6.6", features = ["derive"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 clap-markdown = "0.1.5"
-clap_complete = { version = "4.6.7", features = ["unstable-dynamic"] }
-clap_mangen = "0.3.0"
+clap_complete = { version = "4.6.9", features = ["unstable-dynamic"] }
+clap_mangen = "0.3.3"
 clio = { version = "0.3.5", features = ["clap-parse"] }
+
 zstd = "0.13.3"
+async-compression = { version = "0.4.43", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
+
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
-tokio-rustls = { version = "0.26.4", default-features = false, features = ["tls12", "ring"] }
-rustls-acme = { version = "0.15.3", default-features = false, features = ["tls12", "webpki-roots", "ring"] }
-tantivy = "0.26.1"
-rand_chacha = { version = "0.10.0" }
-hashbrown = "0.17.1"
-arrayvec = "0.7.8"
-smallvec = "1.15.2"
-aes-gcm = "0.11.0"
+ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
+opaque-ke = { version = "4.0.1", features = ["argon2"] }
+rcgen = "0.14.10"
+
+argon2 = "0.6.0"
+blake2 = "0.11.0"
 sha2 = "0.11.0"
-blake3 = "1.8.5"
+
+aes-gcm = "0.11.1"
+chacha20poly1305 = "0.11.0"
+
+tokio-rustls = { version = "0.26.4", default-features = false, features = ["tls12", "ring"] }
+rustls-acme = { version = "0.15.4", default-features = false, features = ["tls12", "webpki-roots", "ring"] }
+
+rand_chacha = { version = "0.10.0" }
+rand = "0.10.2"
+getrandom = { version = "0.4.3", features = ["sys_rng"] }
+
+blake3 = "1.8.7"
 rustc-hash = "2.1.3"
 xxhash-rust = { version = "0.8.18", features = ["xxh3"] }
 ahash = "0.8.12"
 foldhash = "0.2.0"
-time = { version = "0.3.54", features = ["macros"] }
-rand = "0.10.2"
-page_size = "0.6.0"
-http = "1.4.2"
-valuable = "0.1.1"
-criterion = "0.8.2"
-utoipa = "5.5.0"
-getrandom = { version = "0.4.3", features = ["sys_rng"] }
-hickory-resolver = "0.26.1"
-totp-rs = "5.7.2"
-wasm-bindgen = "0.2.126"
-wasm-bindgen-cli = "0.2.126"
-swc_html_minifier = "58.0.0"
-swc_html_parser = "24.0.0"
-swc_common = "24.0.0"
-swc_html_codegen = "25.0.0"
-swc_ecma_minifier = "58.0.1"
-swc = "72.0.1"
-swc_html_ast = "24.0.0"
+
+totp-rs = "6.0.0"
+qrcodegen = "1.8.0"
+
+swc_html_minifier = "61.0.0"
+swc_html_parser = "26.0.0"
+swc_common = "26.0.0"
+swc_html_codegen = "27.0.0"
+swc_ecma_minifier = "61.0.4"
+swc = "75.0.1"
+swc_html_ast = "26.0.0"
+
 lightningcss = "1.0.0-alpha.72"
-anyhow = "1.0.104"
-url = "2.5.8"
-utoipa-swagger-ui = { version = "9.0.2", features = ["axum", "vendored"] }
-mime = "0.3.17"
-cookie = "0.18.1"
-opaque-ke = { version = "4.0.1", features = ["argon2"] }
-reqwest = { version = "0.13.4", default-features = false, features = [
-    "zstd",
-    "gzip",
-    "deflate",
-    "brotli",
-    "json",
-    "charset",
-    "http2",
-    "system-proxy",
-    "rustls-no-provider",
-    "query",
-    "stream",
-    "hickory-dns"
-] }
-rgp = { version = "0.6.1", default-features = false }
-rayon = "1.12.0"
-ref-cast = "1.0.26"
-regex = "1.13.1"
-comfy-table = "7.2.2"
+
+ref-cast = "1.0.27"
+comfy-table = "8.0.0"
 fs-err = "3.3.1"
-dotenv = "0.15.0"
-async-compression = { version = "0.4.42", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
-pulldown-cmark = "0.13.4"
-tracing-core = "0.1.36"
-tracing-serde = { version = "0.2.0", features = ["valuable"] }
-tracing-journald = "0.3.2"
-crossbeam-channel = "0.5.16"
-simd-json = "0.17.3"
+dotenvy = "0.15.7"
 
 mimalloc = "0.1.52"
 tikv-jemallocator = "0.7.0"
 
 sysinfo = "0.39.6"
 num_threads = "0.1.7"
-sync_wrapper = "1.0.2"
-async-recursion = "1.1.1"
+page_size = "0.6.0"
 
-schemars = { version = "1.2.1", features = ["preserve_order"] }
-askama = "0.16.0"
-rusqlite = { version = "0.40.1", features = ["bundled"] }
-
-tauri = "2.11.5"
-tauri-plugin-opener = "2.5.4"
-tauri-plugin-dialog = "2.7.2"
-
-tauri-build = "2.6.3"
+criterion = "0.8.2"
 
 [profile.dev]
 incremental = true
-debug = "line-tables-only" # disable when using step-through debugger
 
 [profile.test]
 incremental = true
@@ -226,7 +236,6 @@ incremental = true
 codegen-units = 1
 lto = "fat"
 strip = "symbols"
-opt-level = "s"
 
 [workspace.lints.clippy]
 ref_option = "deny"

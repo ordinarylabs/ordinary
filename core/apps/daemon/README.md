@@ -6,9 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 # Ordinary Server
 
-[![crates.io](https://img.shields.io/crates/v/ordinaryd.svg)](https://crates.io/crates/ordinaryd/0.10.2)
-[![docs.rs](https://img.shields.io/docsrs/ordinaryd/0.10.2)](https://docs.rs/ordinaryd/0.10.2)
-[![dependency status](https://deps.rs/crate/ordinaryd/0.10.2/status.svg)](https://deps.rs/crate/ordinaryd/0.10.2)
+[![crates.io](https://img.shields.io/crates/v/ordinaryd.svg)](https://crates.io/crates/ordinaryd/0.11.0)
+[![docs.rs](https://img.shields.io/docsrs/ordinaryd/0.11.0)](https://docs.rs/ordinaryd/0.11.0)
+[![dependency status](https://deps.rs/crate/ordinaryd/0.11.0/status.svg)](https://deps.rs/crate/ordinaryd/0.11.0)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Server daemon for Ordinary.
@@ -36,10 +36,10 @@ cargo install --path Ordinary/core/apps/daemon/
 
 ```sh
 ## install with RUSTFLAGS="--cfg tracing_unstable" to get nested JSON in logs
-cargo install ordinaryd@0.10.2
+cargo install ordinaryd@0.11.0
 
 ## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
-cargo binstall ordinaryd@0.10.2
+cargo binstall ordinaryd@0.11.0
 ```
 
 ### Homebrew

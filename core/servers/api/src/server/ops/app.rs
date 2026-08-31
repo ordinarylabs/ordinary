@@ -4,11 +4,10 @@
 
 use axum::Json;
 use ordinary_app::server::OrdinaryAppServer;
-use ordinary_auth::Auth;
+use ordinary_auth::OrdinaryAuth;
 use ordinary_config::{OrdinaryConfig, RuntimeMode};
-use ordinary_storage::Storage;
+use ordinary_storage::OrdinaryStorage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
-use ordinary_types::ContentObject;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
@@ -37,11 +36,10 @@ use crate::server::{Server, WrappedOrdinaryAppServer, WrappedOrdinaryProxyServer
 use anyhow::{anyhow, bail};
 use getrandom::{SysRng, rand_core::UnwrapErr};
 use hashbrown::HashMap;
-use ordinary_action::PrivilegedComponents;
 use ordinary_monitor::{LOG_FILE_FORMAT, LogFileMetadata, LogLine};
-use ordinary_utils::shutdown_signal;
-use ordinary_utils::tcp::handle_handshake;
-use ordinary_utils::{ProvisionMode, SecurityMode};
+use ordinary_server_utils::shutdown_signal;
+use ordinary_server_utils::tcp::handle_handshake;
+use ordinary_server_utils::{ProvisionMode, SecurityMode};
 use std::fs;
 use std::fs::File;
 use std::io::Write;
@@ -152,7 +150,19 @@ pub async fn deploy(
     Json(mut config): Json<OrdinaryConfig>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("app", domain = %config.domain);
-    let span = span.in_scope(|| tracing::info_span!("deploy", version = %config.version));
+
+    let cnames_list = config.cnames.clone().unwrap_or_default();
+
+    let span = span.in_scope(|| {
+        #[cfg(tracing_unstable)]
+        let span =
+            tracing::info_span!("deploy", version = %config.version, cnames = tracing::field::valuable(&cnames_list));
+        #[cfg(not(tracing_unstable))]
+        let span =
+            tracing::info_span!("deploy", version = %config.version, cnames = tracing::field::debug(&cnames_list));
+
+        span
+    });
 
     let domain = config.domain.clone();
 
@@ -208,7 +218,9 @@ pub async fn deploy(
             {
                 let mut additional_domains = config.cnames.clone().unwrap_or_default();
 
-                if let Some(proxies) = &config.proxies {
+                if let Some(http_config) = &config.http
+                    && let Some(proxies) = &http_config.proxies
+                {
                     for proxy in proxies {
                         if let Some(custom_domain) = &proxy.domain {
                             additional_domains.push(custom_domain.clone());
@@ -375,17 +387,13 @@ pub async fn deploy(
 #[derive(Deserialize)]
 pub struct MigrateBody {
     config: OrdinaryConfig,
-    _content: Vec<ContentObject>,
 }
 
 // todo: OpenAPI
 pub async fn migrate(
     State(state): State<Arc<OrdinaryApiServerState>>,
     headers: HeaderMap,
-    Json(MigrateBody {
-        mut config,
-        _content,
-    }): Json<MigrateBody>,
+    Json(MigrateBody { mut config }): Json<MigrateBody>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("app", domain = %config.domain);
     let span = span.in_scope(|| tracing::info_span!("migrate", version = %config.version));
@@ -590,134 +598,140 @@ pub async fn restart(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
 
-    async {
-        match crate::server::auth::check(&state, &headers, 8, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+    Box::pin(
+        async {
+            match crate::server::auth::check(&state, &headers, 8, &domain) {
+                Ok(account) => account,
+                Err(code) => return code.into_response(),
+            };
 
-        let app_path = state.apps_dir.join(&domain);
+            let app_path = state.apps_dir.join(&domain);
 
-        let killed_path = app_path.join("killed");
+            let killed_path = app_path.join("killed");
 
-        if killed_path.exists()
-            && let Err(err) = tokio::fs::remove_file(&killed_path).await
-        {
-            tracing::error!(%err);
-        }
-
-        let config_path = app_path.join("ordinary.json");
-
-        let mut servers = state.servers.write().await;
-        let dbs = state.dbs.lock().await;
-
-        if let Some((_env, auth, storage)) = dbs.get(&domain)
-            && let Ok(mut config_bytes) = tokio::fs::read(&config_path).await
-            && let Ok(config) = simd_json::from_slice::<OrdinaryConfig>(&mut config_bytes[..])
-        {
-            match start(
-                &state,
-                &config,
-                auth.clone(),
-                storage.clone(),
-                match state
-                    .provision_mode
-                    .as_ref()
-                    .unwrap_or(&ProvisionMode::Localhost)
-                {
-                    ProvisionMode::Localhost => ProvisionMode::Localhost,
-                    ProvisionMode::Staging => ProvisionMode::Staging,
-                    ProvisionMode::Production => {
-                        if tls_staging.unwrap_or(false) {
-                            ProvisionMode::Staging
-                        } else {
-                            ProvisionMode::Production
-                        }
-                    }
-                },
-                state.apps_dir.join(&domain).join("certs"),
-                shared_rt,
-                Some(
-                    state
-                        .server_span
-                        .clone()
-                        .in_scope(|| tracing::info_span!("app", domain = %domain)),
-                ),
-            )
-            .await
+            if killed_path.exists()
+                && let Err(err) = tokio::fs::remove_file(&killed_path).await
             {
-                Ok((ports_res, app, terminate_tx, terminate_rx, stream_tx, configs)) => {
-                    if let Some(server) = servers.get(&domain)
-                        && let Server::App(wrapped_app) = server
+                tracing::error!(%err);
+            }
+
+            let config_path = app_path.join("ordinary.json");
+
+            let mut servers = state.servers.write().await;
+            let dbs = state.dbs.lock().await;
+
+            if let Some((_env, auth, storage)) = dbs.get(&domain)
+                && let Ok(mut config_bytes) = tokio::fs::read(&config_path).await
+                && let Ok(config) = simd_json::from_slice::<OrdinaryConfig>(&mut config_bytes[..])
+            {
+                match start(
+                    &state,
+                    &config,
+                    auth.clone(),
+                    storage.clone(),
+                    match state
+                        .provision_mode
+                        .as_ref()
+                        .unwrap_or(&ProvisionMode::Localhost)
                     {
-                        if let Err(err) = wrapped_app.terminate_tx.send(false) {
-                            tracing::error!(%err, "terminate failed");
-                        } else {
-                            tracing::info!(
-                                wrapped_app.port,
-                                version = &wrapped_app.app.config.version,
-                                "killed"
+                        ProvisionMode::Localhost => ProvisionMode::Localhost,
+                        ProvisionMode::Staging => ProvisionMode::Staging,
+                        ProvisionMode::Production => {
+                            if tls_staging.unwrap_or(false) {
+                                ProvisionMode::Staging
+                            } else {
+                                ProvisionMode::Production
+                            }
+                        }
+                    },
+                    state.apps_dir.join(&domain).join("certs"),
+                    shared_rt,
+                    Some(
+                        state
+                            .server_span
+                            .clone()
+                            .in_scope(|| tracing::info_span!("app", domain = %domain)),
+                    ),
+                )
+                .await
+                {
+                    Ok((ports_res, app, terminate_tx, terminate_rx, stream_tx, configs)) => {
+                        if let Some(server) = servers.get(&domain)
+                            && let Server::App(wrapped_app) = server
+                        {
+                            if let Err(err) = wrapped_app.terminate_tx.send(false) {
+                                tracing::error!(%err, "terminate failed");
+                            } else {
+                                tracing::info!(
+                                    wrapped_app.port,
+                                    version = &wrapped_app.app.config.version,
+                                    "killed"
+                                );
+                            }
+                        }
+
+                        for (domain, router) in &*app.proxies {
+                            servers.insert(
+                                domain.clone(),
+                                Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
+                                    service: router.0.clone(),
+                                    terminate_rx: terminate_rx.clone(),
+                                    configs: configs.clone(),
+                                })),
                             );
                         }
-                    }
 
-                    for (domain, router) in &*app.proxies {
-                        servers.insert(
-                            domain.clone(),
-                            Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
-                                service: router.0.clone(),
-                                terminate_rx: terminate_rx.clone(),
-                                configs: configs.clone(),
-                            })),
-                        );
-                    }
+                        let cnames = app.config.cnames.clone();
 
-                    let cnames = app.config.cnames.clone();
+                        let mut rng = UnwrapErr(SysRng);
+                        let static_secret = StaticSecret::random_from_rng(&mut rng);
+                        let public_key = PublicKey::from(&static_secret);
 
-                    let mut rng = UnwrapErr(SysRng);
-                    let static_secret = StaticSecret::random_from_rng(&mut rng);
-                    let public_key = PublicKey::from(&static_secret);
+                        let app = Arc::new(WrappedOrdinaryAppServer {
+                            port: ports_res.app.unwrap_or_default(),
+                            app,
+                            terminate_tx,
+                            stream_tx,
+                            dh_keypair: (static_secret, public_key),
+                        });
 
-                    let app = Arc::new(WrappedOrdinaryAppServer {
-                        port: ports_res.app.unwrap_or_default(),
-                        app,
-                        terminate_tx,
-                        stream_tx,
-                        dh_keypair: (static_secret, public_key),
-                    });
-
-                    if let Some(cnames) = cnames {
-                        for cname in cnames {
-                            servers.insert(cname, Server::App(app.clone()));
+                        if let Some(cnames) = cnames {
+                            for cname in cnames {
+                                servers.insert(cname, Server::App(app.clone()));
+                            }
                         }
+
+                        servers.insert(domain, Server::App(app));
+
+                        if let Some(app_port) = &ports_res.app {
+                            #[cfg(tracing_unstable)]
+                            let proxy_ports = ports_res
+                                .proxies
+                                .as_ref()
+                                .map(|p| tracing::field::valuable(p));
+                            #[cfg(not(tracing_unstable))]
+                            let proxy_ports =
+                                ports_res.proxies.as_ref().map(|p| tracing::field::debug(p));
+
+                            tracing::info!(
+                                app.port = app_port,
+                                proxy.ports = proxy_ports,
+                                "restarted"
+                            );
+                        } else {
+                            tracing::info!("restarted");
+                        }
+
+                        return (StatusCode::OK, Json(ports_res)).into_response();
                     }
-
-                    servers.insert(domain, Server::App(app));
-
-                    if let Some(app_port) = &ports_res.app {
-                        #[cfg(tracing_unstable)]
-                        let proxy_ports = ports_res
-                            .proxies
-                            .as_ref()
-                            .map(|p| tracing::field::valuable(p));
-                        #[cfg(not(tracing_unstable))]
-                        let proxy_ports =
-                            ports_res.proxies.as_ref().map(|p| tracing::field::debug(p));
-
-                        tracing::info!(app.port = app_port, proxy.ports = proxy_ports, "restarted");
-                    } else {
-                        tracing::info!("restarted");
-                    }
-
-                    return (StatusCode::OK, Json(ports_res)).into_response();
+                    Err(err) => tracing::error!(%err, "restart failed"),
                 }
-                Err(err) => tracing::error!(%err, "restart failed"),
             }
-        }
 
-        StatusCode::NOT_FOUND.into_response()
-    }
-    .instrument(span)
+            StatusCode::NOT_FOUND.into_response()
+        }
+        .instrument(span),
+    )
     .await
 }
 
@@ -910,7 +924,7 @@ pub async fn dbs(
     config: &OrdinaryConfig,
     app_path: &std::path::Path,
     app_span: Option<Span>,
-) -> anyhow::Result<(Arc<Auth>, Arc<Storage>)> {
+) -> anyhow::Result<(Arc<OrdinaryAuth>, Arc<OrdinaryStorage>)> {
     if let Some(app_span) = app_span {
         inner_dbs(state, config, app_path)
             .instrument(app_span)
@@ -924,7 +938,7 @@ async fn inner_dbs(
     state: &Arc<OrdinaryApiServerState>,
     config: &OrdinaryConfig,
     app_path: &std::path::Path,
-) -> anyhow::Result<(Arc<Auth>, Arc<Storage>)> {
+) -> anyhow::Result<(Arc<OrdinaryAuth>, Arc<OrdinaryStorage>)> {
     let data_dir = app_path.join("data");
 
     fs::create_dir_all(&data_dir)?;
@@ -982,7 +996,7 @@ async fn inner_dbs(
         auth_key
     };
 
-    let auth = Arc::new(Auth::new(
+    let auth = Arc::new(OrdinaryAuth::new(
         config.domain.clone(),
         config.auth.clone(),
         auth_key,
@@ -1010,21 +1024,15 @@ async fn inner_dbs(
         storage_key
     };
 
-    let storage = Arc::new(Storage::new(
+    let storage = Arc::new(OrdinaryStorage::new(
         state.config.limits.storage.clone(),
-        if let Some(models) = &config.models {
-            models.clone()
-        } else {
-            vec![]
-        },
-        if let Some(content) = &config.content {
-            content.definitions.clone()
+        if let Some(database_config) = &config.database {
+            database_config.models.clone()
         } else {
             vec![]
         },
         storage_key,
         &env,
-        data_dir.join("search"),
         state.log_sizes,
     )?);
 
@@ -1044,8 +1052,8 @@ async fn inner_dbs(
 pub async fn start(
     state: &Arc<OrdinaryApiServerState>,
     config: &OrdinaryConfig,
-    auth: Arc<Auth>,
-    storage: Arc<Storage>,
+    auth: Arc<OrdinaryAuth>,
+    storage: Arc<OrdinaryStorage>,
     provision: ProvisionMode,
     cert_dir_path: PathBuf,
     shared_rt: tokio::runtime::Handle,
@@ -1083,7 +1091,9 @@ pub async fn start(
                 }
             }
 
-            if let Some(proxies) = &config.proxies {
+            if let Some(http_config) = &config.http
+                && let Some(proxies) = &http_config.proxies
+            {
                 for proxy in proxies {
                     if let Some(custom_domain) = &proxy.domain {
                         domains.push(custom_domain);
@@ -1117,16 +1127,6 @@ pub async fn start(
         }
     };
 
-    let privileged_components =
-        state
-            .privileged_domains
-            .contains(&config.domain)
-            .then_some(PrivilegedComponents {
-                auth: state.auth.clone(),
-                app_domains: state.app_domains.clone(),
-                apps_dir: state.apps_dir.clone(),
-            });
-
     match OrdinaryAppServer::new(
         config.clone(),
         state.config.limits.clone(),
@@ -1138,7 +1138,6 @@ pub async fn start(
         state.log_ips,
         Some(state.server_span.clone()),
         app_span.clone(),
-        privileged_components,
         Some(state.config.domain.clone()),
     )
     .await
@@ -1166,13 +1165,15 @@ pub async fn start(
 
             let proxies_list = app_clone
                 .config
-                .proxies
-                .clone()
-                .map(|proxies| {
-                    proxies
-                        .iter()
-                        .filter_map(|p| p.domain.clone())
-                        .collect::<Vec<_>>()
+                .http
+                .as_ref()
+                .and_then(|http_config| {
+                    http_config.proxies.as_ref().map(|proxies| {
+                        proxies
+                            .iter()
+                            .filter_map(|p| p.domain.clone())
+                            .collect::<Vec<_>>()
+                    })
                 })
                 .unwrap_or_default();
 
@@ -1209,22 +1210,22 @@ pub async fn start(
 
                 let acme_span = server_span.in_scope(|| {
                     #[cfg(tracing_unstable)]
-                    let cnames_list = tracing::field::valuable(&cnames_list);
+                    let cnames = tracing::field::valuable(&cnames_list);
                     #[cfg(not(tracing_unstable))]
-                    let cnames_list = tracing::field::debug(&cnames_list);
+                    let cnames = tracing::field::debug(&cnames_list);
 
                     #[cfg(tracing_unstable)]
                     let proxies_list = tracing::field::valuable(&proxies_list);
                     #[cfg(not(tracing_unstable))]
                     let proxies_list = tracing::field::debug(&proxies_list);
 
-                    tracing::info_span!("acme", domain = %domain_clone, cnames = cnames_list, proxies = proxies_list, provision = %provision_str)
+                    tracing::info_span!("acme", domain = %domain_clone, cnames, proxies = proxies_list, provision = %provision_str)
                 });
 
                 if let Some(state) = acme_state
                     && let Some(signal_tx) = &signal_tx
                 {
-                    ordinary_utils::acme_task(
+                    ordinary_server_utils::acme_task(
                         acme_span.clone(),
                         state,
                         signal_tx.clone(),

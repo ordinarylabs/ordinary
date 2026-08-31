@@ -7,8 +7,8 @@ use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::Redirect;
 use hashbrown::{HashMap, HashSet};
 use hyper_util::rt::TokioIo;
-use ordinary_utils::tcp::{handle_handshake, handle_stream};
-use ordinary_utils::{
+use ordinary_server_utils::tcp::{handle_handshake, handle_stream};
+use ordinary_server_utils::{
     ProvisionMode, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd, get_mapped_ip_for_addr,
     redirect_service, rustls_server_config,
 };
@@ -74,7 +74,7 @@ where
 
         tokio::spawn(async move {
             span_clone.in_scope(|| {
-                tracing::info!(domain = %domain, server = %"redirect", addr = %local_addr, provision = %"none", "listening");   
+                tracing::info!(domain = %domain, server = %"redirect", addr = %local_addr, provision = %"none", "listening");
             });
 
             let handler =
@@ -181,7 +181,7 @@ where
                 ProvisionMode::Localhost => {
                     let cert_dir_path = cert_dir_path.as_ref();
 
-                    ordinary_utils::generate_self_signed_localhost_certs(cert_dir_path)?;
+                    ordinary_server_utils::generate_self_signed_localhost_certs(cert_dir_path)?;
 
                     let rustls_config = rustls_server_config(
                         cert_dir_path.join("key.pem"),
@@ -386,7 +386,9 @@ where
                                     domains.push(cname);
                                 }
 
-                                if let Some(proxies) = &server.config.proxies {
+                                if let Some(http_config) = &server.config.http
+                                    && let Some(proxies) = &http_config.proxies
+                                {
                                     for proxy in proxies {
                                         if let Some(custom_domain) = &proxy.domain {
                                             domains.push(custom_domain);
@@ -427,16 +429,23 @@ where
                     };
 
                     let acme_span = span.in_scope(|| {
+                        let cnames_list = server.config.cnames.clone().unwrap_or_default();
+
+                        #[cfg(tracing_unstable)]
+                        let cnames = tracing::field::valuable(&cnames_list);
+                        #[cfg(not(tracing_unstable))]
+                        let cnames = tracing::field::debug(&cnames_list);
+
                         tracing::info_span!(
                             "acme",
                             domain = %server.config.domain,
-                            cnames = ?server.config.cnames.clone().unwrap_or_default(),
+                            cnames,
                             provision = %provision_str
                         )
                     });
 
                     if let Some(state) = state {
-                        ordinary_utils::acme_task(
+                        ordinary_server_utils::acme_task(
                             acme_span.clone(),
                             state,
                             signal_tx.clone(),

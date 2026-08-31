@@ -29,10 +29,10 @@ cargo install --path Ordinary/core/apps/cli/
 
 ```sh
 ## install with RUSTFLAGS="--cfg tracing_unstable" to get nested JSON in logs
-cargo install ordinary@0.10.2
+cargo install ordinary@0.11.0
 
 ## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
-cargo binstall ordinary@0.10.2
+cargo binstall ordinary@0.11.0
 ```
 
 ### Homebrew
@@ -60,46 +60,18 @@ ordinary doctor --fix wasm,exiftool -v
 ## Create an App
 
 ```sh
-ordinary new you.ordinary.host -v
+ordinary app new you.ordinary.host -v
 cd you.ordinary.host
 ```
 
 ## Build the App
 
 ```sh
-ordinary build -i -v
+ordinary app build -vf
 ```
 
 ## Run the App Locally
 
 ```sh
-ordinary start
-```
-
-## Register with API Server
-
-This portion requires you to get an invite token from <https://ordinary.host>, or you can set up
-your own API server by installing and running [`ordinaryd`](../core/apps/daemon/README.md#installation).
-
-**NOTE:** if you're not quite ready to deploy but want to see what else is possible, take a look in
-the [`examples/`](../examples) directory.
-
-```sh
-ordinary accounts register https://api.ordinary.host you --password 'secure.password' --invite 'B64_ENCODED_TOKEN' -v
-```
-
-Use the QR code to store the TOTP MFA code. Store the recovery codes in a password manager.
-
-## Login to the API Server
-
-```sh
-ordinary accounts login https://api.ordinary.host you --password 'secure.password' --mfa 123456 -v
-```
-
-## Publish App
-
-Deploys `ordinary.json`, updates content, writes assets and uploads templates to the API Server.
-
-```sh
-ordinary publish -v
+ordinary app start
 ```

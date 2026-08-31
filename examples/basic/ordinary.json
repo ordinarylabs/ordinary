@@ -1,12 +1,13 @@
 {
   "domain": "static.example.com",
   "version": "0.1.0",
+  "canonical": "static.example.com",
   "contacts": [
     "you@static.example.com"
   ],
+  "storage_size": 1000000,
   "port": 4433,
   "redirect_port": 8080,
-  "storage_size": 1000000,
   "logging": {
     "client": {
       "min_delay": 5,
@@ -16,11 +17,11 @@
     }
   },
   "error": {
-    "template": "error"
+    "asset": "404.html"
   },
   "assets": {
     "dir_path": "./assets",
-    "minify_css": true,
+    "base_route": "/assets",
     "http": {
       "cache_control": {
         "max_age": 3600
@@ -29,45 +30,35 @@
     },
     "precompression": [
       "All"
-    ]
+    ],
+    "minify_css": true
   },
-  "templates": [
-    {
-      "ffi": {
-        "version": "V1",
-        "serialization": "FlexBufferVector"
-      },
-      "idx": 0,
-      "name": "index",
-      "mime": "text/html",
-      "minify": true,
-      "path": "./templates/index.html",
-      "route": "/",
-      "cache": {
-        "http": {
-          "cache_control": {
-            "max_age": 3600
-          },
-          "expires": 3600
-        },
-        "stored": {
-          "policy": "Permanent",
-          "compression": [
-            "All"
-          ]
+  "http": {
+    "routes": [
+      {
+        "function": "index",
+        "path": "/",
+        "method": "GET",
+        "config": {
+          "cache": {
+            "cache_control": {
+              "max_age": 36000
+            },
+            "expires": 36000,
+            "stored": {
+              "policy": "Permanent",
+              "compression": [
+                "All"
+              ]
+            }
+          }
         }
       }
-    },
+    ]
+  },
+  "functions": [
     {
-      "ffi": {
-        "version": "V1",
-        "serialization": "FlexBufferVector"
-      },
-      "idx": 1,
-      "name": "error",
-      "mime": "text/html",
-      "path": "./templates/error.html",
-      "route": "/error"
+      "ref": "functions/index/function.json"
     }
   ]
 }

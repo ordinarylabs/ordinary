@@ -14,7 +14,7 @@ use ordinary_app::server::OrdinaryAppServer;
 #[cfg(feature = "server")]
 use ordinary_config::OrdinaryApiLimits;
 use ordinary_monitor::service::OrdinaryMonitorService;
-use ordinary_storage::Storage;
+use ordinary_storage::OrdinaryStorage;
 use parking_lot::{Mutex, RwLock};
 use rand_chacha::rand_core::Rng;
 use rand_chacha::rand_core::SeedableRng;
@@ -36,7 +36,7 @@ use std::sync::Arc;
 use tokio_rustls::rustls::ServerConfig;
 use tracing::{Instrument, Span};
 
-use ordinary_auth::{Auth, AuthClient};
+use ordinary_auth::{AuthClient, OrdinaryAuth};
 
 use std::fs;
 
@@ -47,10 +47,10 @@ use anyhow::bail;
 use getrandom::SysRng;
 use ordinary_config::{
     AccessTokenConfig, AuthConfig, InviteConfig, InviteMode, MfaConfig, OrdinaryApiConfig,
-    PasswordConfig, ProxiedMetric, RedactedHashAlg, RefreshTokenConfig, TotpConfig,
+    PasswordConfig, ProxiedMetric, RedactedHashAlg, TotpConfig,
 };
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
-use ordinary_utils::{ProvisionMode, SecurityMode};
+use ordinary_server_utils::{ProvisionMode, SecurityMode};
 use sysinfo::{Pid, System};
 use tokio::sync::watch::{Receiver, Sender};
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -71,7 +71,11 @@ pub struct WrappedOrdinaryProxyServer {
     configs: Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
 }
 
-type Dbs = Arc<tokio::sync::Mutex<HashMap<String, (Arc<Environment>, Arc<Auth>, Arc<Storage>)>>>;
+type Dbs = Arc<
+    tokio::sync::Mutex<
+        HashMap<String, (Arc<Environment>, Arc<OrdinaryAuth>, Arc<OrdinaryStorage>)>,
+    >,
+>;
 
 pub enum Server {
     App(Arc<WrappedOrdinaryAppServer>),
@@ -89,7 +93,7 @@ pub struct OrdinaryApiServerState {
     pub log_headers: bool,
     pub log_ips: bool,
     pub log_sizes: bool,
-    pub auth: Arc<Auth>,
+    pub auth: Arc<OrdinaryAuth>,
     pub servers: AppServers,
     pub apps_dir: PathBuf,
     pub dbs: Dbs,
@@ -118,7 +122,7 @@ pub struct OrdinaryApiServerState {
 }
 
 pub struct OrdinaryApiServer {
-    auth: Arc<Auth>,
+    auth: Arc<OrdinaryAuth>,
     env: Arc<Environment>,
     config: OrdinaryApiConfig,
     servers: AppServers,
@@ -206,7 +210,7 @@ impl OrdinaryApiServer {
                 "root".into(),
             )?;
 
-            Ok((totp.get_url(), totp.secret))
+            Ok((totp.to_url()?, totp.secret().to_vec()))
         }
         .instrument(span.clone())
         .await
@@ -277,7 +281,7 @@ impl OrdinaryApiServer {
                 auth_key
             };
 
-            let auth = Arc::new(Auth::new(
+            let auth = Arc::new(OrdinaryAuth::new(
                 config.domain.clone(),
                 Some(AuthConfig {
                     password: PasswordConfig {
@@ -289,7 +293,6 @@ impl OrdinaryApiServer {
                             algorithm: ordinary_config::TotpAlgorithm::Sha1,
                         },
                     },
-                    refresh_token: RefreshTokenConfig::default(),
                     access_token: AccessTokenConfig {
                         claims: api_account_claims(),
                         ..AccessTokenConfig::default()
@@ -303,6 +306,7 @@ impl OrdinaryApiServer {
                         clean_interval: (30, 90),
                         claims: Some(api_invite_claims()),
                     }),
+                    ..Default::default()
                 }),
                 auth_key,
                 env.clone(),

@@ -2,70 +2,68 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-pub mod actions;
 pub mod assets;
 pub mod cors;
+pub mod functions;
 pub mod middleware;
 mod ops;
 mod proxy;
 mod redirects;
 pub mod start;
-pub mod templates;
 
 use hashbrown::HashMap;
 use ordinary_config::{
-    CompressionAlgorithm, HttpCache, HttpEtag, HttpEtagAlgorithm, OrdinaryApiLimits, RedirectMethod,
+    CompressionAlgorithm, HttpCache, HttpEtag, HttpEtagAlgorithm, HttpRouteConfig,
+    OrdinaryApiLimits, RedirectMethod,
 };
 
 use axum::Router;
-use axum::extract::State;
+use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::{get, post};
 use std::collections::BTreeMap;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::{Arc, OnceLock};
 
 use bytes::Bytes;
-use ordinary_auth::Auth;
-use ordinary_integration::Integration;
+use ordinary_auth::OrdinaryAuth;
 
 use axum::http::header::{CONTENT_TYPE, ETAG, EXPIRES, VARY};
-use ordinary_storage::{CacheDependency, Storage};
+use ordinary_storage::{OrdinaryStorage, UpdateError};
 use tokio::net::TcpListener;
 
-use ordinary_action::{Action, Engine, PrivilegedComponents};
 use ordinary_config::OrdinaryConfig;
-use ordinary_template::{OrdinaryTemplate, TemplateResult};
-use ordinary_types::ContentObject;
+use ordinary_function::{Engine, OrdinaryFunction};
 
 use tower::ServiceBuilder;
 use tracing::{Instrument, Span};
 
-use crate::server::ops::assets::get_asset_to_res;
+use crate::server::assets::get_asset_to_res;
 use anyhow::bail;
 use async_compression::Level;
 use axum::middleware::Next;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use blake2::digest::{FixedOutput, Mac};
+use blake2::digest::{FixedOutput, KeyInit, Mac};
 use getrandom::SysRng;
 use hyper::header::{CACHE_CONTROL, CONTENT_ENCODING, LAST_MODIFIED};
-use hyper::{HeaderMap, header};
+use hyper::{HeaderMap, Method, header};
 use mime::Mime;
 use ordinary_builtins::{APP_V1_JS, APP_V1_JS_PX, IMG_PX, V1_WASM};
-use ordinary_utils::compression::{get_compressed, get_compressed_all};
-use ordinary_utils::middleware::{
+use ordinary_server_utils::compression::{get_compressed, get_compressed_all};
+use ordinary_server_utils::middleware::{
     ServiceKind, apply_common_middleware, check_if_none_match, get_etag_hash,
 };
-use ordinary_utils::tcp::Sni;
-use ordinary_utils::{
+use ordinary_server_utils::tcp::Sni;
+use ordinary_server_utils::{
     GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events, get_host_fwd,
     reports,
 };
-use ordinary_utils::{SERVER, dns};
+use ordinary_server_utils::{SERVER, dns};
 use parking_lot::RwLock;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use reqwest::redirect::Policy;
@@ -96,16 +94,10 @@ pub(crate) struct OrdinaryAppServerState {
     schema: Option<String>,
     config: Arc<OrdinaryConfig>,
 
-    auth: Arc<Auth>,
-    storage: Arc<Storage>,
-    templates: Vec<OrdinaryTemplate>,
-    actions: Arc<Vec<Action>>,
-    template_route_map: HashMap<String, usize>,
-    action_route_map: HashMap<String, usize>,
-    registration_actions: Vec<u8>,
-
-    error_template_idx: Option<u8>,
-    mfa_totp_template_idx: Option<u8>,
+    auth: Arc<OrdinaryAuth>,
+    storage: Arc<OrdinaryStorage>,
+    function_route_map: HashMap<(Method, String), (Arc<OrdinaryFunction>, Option<HttpRouteConfig>)>,
+    registration_function: Option<Arc<OrdinaryFunction>>,
 
     html_asset_csp: HeaderValue,
     html_asset_reporting_endpoints: (HeaderName, HeaderValue),
@@ -208,24 +200,39 @@ impl OrdinaryAppServer {
 
     pub async fn verify_custom_domains(config: &OrdinaryConfig) -> anyhow::Result<()> {
         let domain = &config.domain;
+        let resolver = (config
+            .http
+            .as_ref()
+            .and_then(|http_config| http_config.proxies.as_ref())
+            .is_some()
+            || config.cnames.is_some())
+        .then_some(dns::resolver()?);
 
-        if let Some(proxies) = &config.proxies {
+        if let Some(http_config) = &config.http
+            && let Some(proxies) = &http_config.proxies
+            && let Some(resolver) = &resolver
+        {
             for proxy in proxies {
                 if let Some(proxy_domain) = &proxy.domain {
                     let span = tracing::info_span!("lookup", proxy.domain = %proxy_domain);
 
-                    async { dns::custom_domain_lookup(config, domain, proxy_domain, true).await? }
-                        .instrument(span)
-                        .await?;
+                    async {
+                        dns::custom_domain_lookup(resolver, config, domain, proxy_domain, true)
+                            .await?
+                    }
+                    .instrument(span)
+                    .await?;
                 }
             }
         }
 
-        if let Some(cnames) = &config.cnames {
+        if let Some(cnames) = &config.cnames
+            && let Some(resolver) = &resolver
+        {
             for cname in cnames {
                 let span = tracing::info_span!("lookup", %cname);
 
-                async { dns::custom_domain_lookup(config, domain, cname, false).await? }
+                async { dns::custom_domain_lookup(resolver, config, domain, cname, false).await? }
                     .instrument(span)
                     .await?;
             }
@@ -244,15 +251,14 @@ impl OrdinaryAppServer {
     pub async fn new(
         mut config: OrdinaryConfig,
         limits: OrdinaryApiLimits,
-        auth: Arc<Auth>,
-        storage: Arc<Storage>,
+        auth: Arc<OrdinaryAuth>,
+        storage: Arc<OrdinaryStorage>,
         secure: bool,
         secure_cookies: bool,
         log_headers: bool,
         log_ips: bool,
         server_span: Option<Span>,
         app_span: Option<Span>,
-        privileged_components: Option<PrivilegedComponents>,
         api_domain: Option<String>,
     ) -> anyhow::Result<OrdinaryAppServer> {
         let app_span = if let Some(app_span) = app_span {
@@ -321,82 +327,32 @@ impl OrdinaryAppServer {
                 }
             }
 
-            let mut integrations = Vec::with_capacity(match &config.integrations {
-                Some(i) => i.len(),
-                None => 0,
-            });
-
-            if let Some(mut integration_configs) = config.integrations.clone() {
-                integration_configs.sort_by_key(|a| a.idx);
-
-                for (i, integration_config) in integration_configs.iter().enumerate() {
-                    if i != integration_config.idx as usize {
-                        tracing::error!("gap in or duplicate integration indexes");
-                    }
-
-                    if let Ok(integration) = Integration::new(
-                        integration_config.clone(),
-                        storage.clone(),
-                        &secrets,
-                        log_headers,
-                        redacted_hash.clone(),
-                        &config.domain,
-                    ) {
-                        integrations.push(integration);
-                    }
-                }
-            }
-
-            let integrations = Arc::new(integrations);
-
             let engine = Engine::default();
 
-            let model_ct = match &config.models {
-                Some(i) => i.len(),
-                None => 0,
-            };
-            let content_ct = match &config.content {
-                Some(i) => i.definitions.len(),
+            let model_ct = match &config.database {
+                Some(i) => i.models.len(),
                 None => 0,
             };
 
             let mut model_map = HashMap::with_capacity(model_ct);
-            let mut content_map = HashMap::with_capacity(content_ct);
 
-            if let Some(models) = config.models.clone() {
-                for model in models {
-                    model_map.insert(model.name.clone(), model);
+            if let Some(database_config) = &config.database {
+                for model in &database_config.models {
+                    model_map.insert(model.name.clone(), model.clone());
                 }
             }
 
-            if let Some(content) = &config.content {
-                for content_def in content.definitions.clone() {
-                    content_map.insert(content_def.name.clone(), content_def);
-                }
-            }
+            let config = Arc::new(config);
 
-            let (actions, action_route_map, registration_actions) = actions::setup(
-                &mut config,
+            let (function_route_map, registration_function) = functions::setup(
+                &config.clone(),
+                secure,
                 &auth,
                 &storage,
-                privileged_components.as_ref(),
-                &integrations,
                 &engine,
                 &mut model_map,
-                &mut content_map,
-            );
-
-            let (templates, template_route_map, error_template_idx, mfa_totp_template_idx) =
-                templates::setup(
-                    &mut config,
-                    &auth,
-                    &storage,
-                    secure,
-                    &engine,
-                    &mut model_map,
-                    &mut content_map,
-                )
-                .await;
+            )
+            .await;
 
             let html_asset_csp =
                 config
@@ -404,12 +360,21 @@ impl OrdinaryAppServer {
                     .as_ref()
                     .map_or("default-src 'self'".to_string(), |a| {
                         a.html_csp.clone().unwrap_or_default().build_string(
-                            &config.csp.clone().unwrap_or_default(),
-                            None,
+                            &config
+                                .http
+                                .as_ref()
+                                .and_then(|http_config| {
+                                    http_config
+                                        .default_route_config
+                                        .as_ref()
+                                        .map(|drc| drc.csp.clone())
+                                })
+                                .flatten()
+                                .unwrap_or_default(),
                             None,
                             None,
                             secure,
-                            config.has_ordinary_actions() || config.auth.is_some(),
+                            config.auth.is_some(),
                         )
                     });
 
@@ -420,20 +385,14 @@ impl OrdinaryAppServer {
             );
 
             let is_killed = Arc::new(RwLock::new(false));
-            let config = Arc::new(config);
 
             let state = Arc::new(OrdinaryAppServerState {
                 config: config.clone(),
                 schema,
                 auth,
                 storage,
-                templates,
-                template_route_map,
-                action_route_map,
-                registration_actions,
-                actions: Arc::new(actions),
-                error_template_idx,
-                mfa_totp_template_idx,
+                function_route_map,
+                registration_function,
                 secure_cookies,
                 html_asset_csp: HeaderValue::from_str(html_asset_csp.as_str())?,
                 html_asset_reporting_endpoints: (
@@ -481,8 +440,9 @@ impl OrdinaryAppServer {
                 cache_control: None,
                 expires: Some(60 * 60 * 3),
                 etag: Some(HttpEtag {
-                    alg: Some(HttpEtagAlgorithm::AHash),
+                    alg: Some(HttpEtagAlgorithm::Foldhash),
                 }),
+                stored: None,
             });
 
             let shared_last_modified_date = UtcDateTime::now();
@@ -572,7 +532,7 @@ impl OrdinaryAppServer {
                                 move |req_headers: HeaderMap,
                                       request: axum::extract::Request,
                                       next: Next| {
-                                    ordinary_utils::middleware::http_cache_middleware(
+                                    ordinary_server_utils::middleware::http_cache_middleware(
                                         shared_last_modified_date,
                                         shared_last_modified_clone.clone(),
                                         req_headers,
@@ -588,7 +548,7 @@ impl OrdinaryAppServer {
                     ),
                 );
 
-            if state.config.auth.is_some() || state.config.has_ordinary_actions() {
+            if state.config.auth.is_some() {
                 if V1_WASM_COMPRESSION.get().is_none() {
                     let compression_map = get_compressed_all(V1_WASM).await;
                     let _ = V1_WASM_COMPRESSION.set(compression_map);
@@ -737,24 +697,14 @@ impl OrdinaryAppServer {
             let forwarded_by = format!("_{}", Uuid::now_v7());
             let forwarded_proto = format!("http{}", if secure { "s" } else { "" });
 
-            if let Some(actions_router) = actions::setup_router(
+            if let Some(functions_router) = functions::setup_router(
                 &config,
                 &state,
                 api_domain.as_deref(),
                 &forwarded_by,
                 &forwarded_proto,
             ) {
-                router = router.merge(actions_router);
-            }
-
-            if let Some(templates_router) = templates::setup_router(
-                &config,
-                &state,
-                api_domain.as_deref(),
-                &forwarded_by,
-                &forwarded_proto,
-            ) {
-                router = router.merge(templates_router);
+                router = router.merge(functions_router);
             }
 
             if let Some(assets_router) = assets::setup_router(
@@ -768,55 +718,18 @@ impl OrdinaryAppServer {
             }
 
             router = router.fallback(
-                |State(state): State<Arc<OrdinaryAppServerState>>, req: Request<_>| async move {
+                |State(state): State<Arc<OrdinaryAppServerState>>,
+                 _addr: ConnectInfo<SocketAddr>,
+                 req: Request<_>| async move {
                     let headers = req.headers();
-                    let uri = req.uri();
-                    let sni = req.extensions().get::<Sni>();
 
-                    if let Some(idx) = state.error_template_idx
-                        && let Some(err_template) = &state.templates.get(idx as usize)
-                    {
-                        // todo: base this on accept header
-
-                        let Some(host) = get_host_fwd(headers, uri, sni) else {
-                            tracing::error!("no host");
-                            return StatusCode::BAD_REQUEST.into_response();
-                        };
-
-                        match err_template
-                            .render(
-                                host.as_str(),
-                                "/404",
-                                None,
-                                None,
-                                None,
-                                Some(("Not found".into(), 404)),
-                                None,
-                                None,
-                            )
-                            .await
-                        {
-                            Ok(res) => {
-                                if let TemplateResult::Result(bytes) = res {
-                                    return (
-                                        StatusCode::NOT_FOUND,
-                                        [(CONTENT_TYPE, err_template.mime.clone())],
-                                        bytes,
-                                    )
-                                        .into_response();
-                                }
-                            }
-                            Err(err) => tracing::warn!("{err}"),
-                        }
-                    } else if let Some(error_config) = &state.config.error
+                    if let Some(error_config) = &state.config.error
                         && let Some(asset_name) = &error_config.asset
                     {
                         return get_asset_to_res(
                             state.clone(),
                             Some(asset_name.clone()),
-                            uri,
                             headers,
-                            sni,
                             true,
                         )
                         .await
@@ -841,7 +754,8 @@ impl OrdinaryAppServer {
                 Some(api_domain.unwrap_or(domain_clone)),
             );
 
-            if let Some(redirects) = &config.redirects
+            if let Some(http_config) = &config.http
+                && let Some(redirects) = &http_config.redirects
                 && let Some(host_redirects) = &redirects.host
             {
                 let mut redirect_map = HashMap::new();
@@ -956,28 +870,60 @@ impl OrdinaryAppServer {
         self.state.auth.list_accounts()
     }
 
-    pub fn list_items(&self, model_idx: u8, cursor: Option<&[u8]>) -> anyhow::Result<Bytes> {
-        self.state.storage.model.list_model(model_idx, cursor)
+    /// returns item UUID
+    pub fn put_item(
+        &self,
+        model_idx: u8,
+        body: &Bytes,
+        uuid: Option<Uuid>,
+    ) -> anyhow::Result<Bytes> {
+        let uuid = {
+            if let Some(uuid) = uuid {
+                let mut txn = self.state.storage.write_txn()?;
+                let uuid = {
+                    let child_txn = txn.child_tx()?;
+
+                    let uuid = uuid.into_bytes();
+
+                    match self.state.storage.database.update(
+                        model_idx,
+                        uuid,
+                        body.as_ref(),
+                        Some(child_txn),
+                    ) {
+                        Ok(()) => uuid,
+                        Err(err) => {
+                            if let UpdateError::ItemNotFound = err {
+                                let child_txn = txn.child_tx()?;
+
+                                self.state.storage.database.insert(
+                                    model_idx,
+                                    body.as_ref(),
+                                    Some(child_txn),
+                                )?
+                            } else {
+                                tracing::error!(%err);
+                                bail!(err);
+                            }
+                        }
+                    }
+                };
+
+                txn.commit()?;
+                uuid
+            } else {
+                self.state
+                    .storage
+                    .database
+                    .insert(model_idx, body.as_ref(), None)?
+            }
+        };
+
+        Ok(Bytes::copy_from_slice(&uuid[..]))
     }
 
-    pub async fn update_content(&self, objects: &Vec<ContentObject>) -> anyhow::Result<()> {
-        let storage_span = tracing::info_span!("storage");
-        let span = storage_span.in_scope(|| tracing::info_span!("content"));
-
-        span.in_scope(|| self.state.storage.content.update(objects))?;
-
-        let span = storage_span.in_scope(|| tracing::info_span!("cache"));
-        async {
-            self.state
-                .storage
-                .cache
-                .dependency_evict(vec![CacheDependency::Content])
-                .await
-        }
-        .instrument(span)
-        .await?;
-
-        Ok(())
+    pub fn list_items(&self, model_idx: u8, cursor: Option<&[u8]>) -> anyhow::Result<Bytes> {
+        self.state.storage.database.list(model_idx, cursor)
     }
 
     pub fn put_secret(&self, name: &str, secret: &[u8]) -> anyhow::Result<()> {
@@ -1206,44 +1152,26 @@ impl OrdinaryAppServer {
         Ok(())
     }
 
-    pub async fn set_template(
-        &self,
-        pos: u8,
-        bin: &[u8],
-        csp_style: Option<Vec<String>>,
-        csp_script: Option<Vec<String>>,
-        secure: bool,
-    ) -> anyhow::Result<String> {
-        if let Some(template) = self.state.templates.get(pos as usize) {
-            let template_name = template.config.name_validated().to_string();
-            let span = tracing::info_span!("tmp", i = template.config.idx_validated(), nm = %template_name);
-
-            async {
-                template
-                    .set_wasm(bin, &self.config, csp_style, csp_script, secure)
-                    .await
-            }
-            .instrument(span.clone())
-            .await?;
-
-            Ok(template_name)
-        } else {
-            bail!("no template with idx: {pos}")
-        }
+    pub fn delete_assets(&self, skip_list: &Vec<String>) -> anyhow::Result<()> {
+        self.state.storage.asset.delete_all(skip_list)
     }
 
-    pub async fn set_action(&self, pos: u8, bin: &[u8]) -> anyhow::Result<String> {
-        if let Some(action) = self.state.actions.get(pos as usize) {
-            let span = tracing::info_span!("act", i = action.config.idx, nm = %action.config.name);
+    pub async fn set_function(&self, name: &str, bin: &[u8]) -> anyhow::Result<String> {
+        let Some((function, _)) = self
+            .state
+            .function_route_map
+            .get(&(Method::POST, name.to_owned()))
+        else {
+            bail!("no function idx");
+        };
 
-            async { action.set_wasm(bin).await }
-                .instrument(span)
-                .await?;
+        let span = tracing::info_span!("fn", nm = %function.name);
 
-            Ok(action.config.name.clone())
-        } else {
-            bail!("no action with idx: {pos}")
-        }
+        async { function.set_wasm(bin).await }
+            .instrument(span)
+            .await?;
+
+        Ok(function.name.clone())
     }
 
     pub async fn start<P, F>(

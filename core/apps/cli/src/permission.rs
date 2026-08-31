@@ -16,10 +16,8 @@ pub enum Permission {
     Write,
     /// update content
     Update,
-    /// upload templates
-    Upload,
-    /// install actions
-    Install,
+    /// upload functions
+    Functions,
     /// deploy, patch and migrate applications
     Deploy,
     /// bridge applications on two separate instances
@@ -38,8 +36,7 @@ impl Permission {
             Self::Read => 1,
             Self::Write => 2,
             Self::Update => 3,
-            Self::Upload => 4,
-            Self::Install => 5,
+            Self::Functions => 5,
             Self::Deploy => 6,
             Self::Bridge => 7,
             Self::Kill => 8,
@@ -54,8 +51,7 @@ impl Permission {
             1 => Self::Read,
             2 => Self::Write,
             3 => Self::Update,
-            4 => Self::Upload,
-            5 => Self::Install,
+            5 => Self::Functions,
             6 => Self::Deploy,
             7 => Self::Bridge,
             8 => Self::Kill,
@@ -71,8 +67,7 @@ impl Permission {
             Self::Read => "read",
             Self::Write => "write",
             Self::Update => "update",
-            Self::Upload => "upload",
-            Self::Install => "install",
+            Self::Functions => "functions",
             Self::Deploy => "deploy",
             Self::Bridge => "bridge",
             Self::Kill => "kill",
@@ -88,8 +83,7 @@ impl ValueEnum for Permission {
             Self::Read,
             Self::Write,
             Self::Update,
-            Self::Upload,
-            Self::Install,
+            Self::Functions,
             Self::Deploy,
             Self::Bridge,
             Self::Kill,
@@ -103,8 +97,7 @@ impl ValueEnum for Permission {
             Self::Read => Some(PossibleValue::new("read")),
             Self::Write => Some(PossibleValue::new("write")),
             Self::Update => Some(PossibleValue::new("update")),
-            Self::Upload => Some(PossibleValue::new("upload")),
-            Self::Install => Some(PossibleValue::new("install")),
+            Self::Functions => Some(PossibleValue::new("functions")),
             Self::Deploy => Some(PossibleValue::new("deploy")),
             Self::Bridge => Some(PossibleValue::new("bridge")),
             Self::Kill => Some(PossibleValue::new("kill")),

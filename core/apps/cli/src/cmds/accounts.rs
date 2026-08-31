@@ -279,12 +279,12 @@ impl Accounts {
                 let password = password.to_owned().unwrap_or_default();
                 let invite = invite.to_owned().unwrap_or_default();
 
-                let (totp, recovery_codes_str) = client.register(&password, &invite).await?;
+                let (totp, recovery_codes_str) = client.api_register(&password, &invite).await?;
 
-                Self::print_mfa(&totp.get_url())?;
+                Self::print_mfa(&totp.to_url()?)?;
                 Self::print_recovery_codes(&recovery_codes_str);
 
-                println!("\nlog in: `ordinary accounts login --help`");
+                println!("\nlog in: `ordinary host accounts login --help`");
             }
             Self::Login {
                 host,
@@ -305,7 +305,7 @@ impl Accounts {
                 let password = password.to_owned().unwrap_or_default();
                 let mfa = mfa.to_owned().unwrap_or_default();
 
-                client.login(&password, &mfa).await?;
+                client.api_login(&password, &mfa).await?;
                 switch_account(host, api_domain.unwrap_or(host), account)?;
             }
             Self::Logout => {
@@ -327,7 +327,7 @@ impl Accounts {
                         false,
                     )?;
                     let access_token = client
-                        .get_access(min.map(|m| u32::from(m) * 60), None)
+                        .api_get_access(min.map(|m| u32::from(m) * 60), None)
                         .await?;
                     let b64_token = b64.encode(access_token);
 
@@ -361,7 +361,7 @@ impl Accounts {
                         let mfa = mfa.to_owned().unwrap_or_default();
 
                         client
-                            .reset_password(&password, &mfa, &new_password)
+                            .api_reset_password(&password, &mfa, &new_password)
                             .await?;
                     }
                     Password::Forgot {
@@ -387,7 +387,7 @@ impl Accounts {
                         let recovery_code = recovery_code.to_owned().unwrap_or_default();
 
                         client
-                            .forgot_password(&new_password, &recovery_code)
+                            .api_forgot_password(&new_password, &recovery_code)
                             .await?;
                     }
                 }
@@ -412,9 +412,9 @@ impl Accounts {
                         let password = password.to_owned().unwrap_or_default();
                         let mfa = mfa.to_owned().unwrap_or_default();
 
-                        let totp = client.mfa_totp_reset(&password, &mfa).await?;
+                        let totp = client.api_mfa_totp_reset(&password, &mfa).await?;
 
-                        Self::print_mfa(&totp.get_url())?;
+                        Self::print_mfa(&totp.to_url()?)?;
                     }
                     Mfa::Lost {
                         password,
@@ -423,9 +423,9 @@ impl Accounts {
                         let password = password.to_owned().unwrap_or_default();
                         let recovery_code = recovery_code.to_owned().unwrap_or_default();
 
-                        let totp = client.mfa_totp_reset(&password, &recovery_code).await?;
+                        let totp = client.api_mfa_totp_reset(&password, &recovery_code).await?;
 
-                        Self::print_mfa(&totp.get_url())?;
+                        Self::print_mfa(&totp.to_url()?)?;
                     }
                 }
             }
@@ -450,7 +450,7 @@ impl Accounts {
                         let mfa = mfa.to_owned().unwrap_or_default();
 
                         let recovery_codes_str =
-                            client.recovery_codes_reset(&password, &mfa).await?;
+                            client.api_recovery_codes_reset(&password, &mfa).await?;
 
                         Self::print_recovery_codes(&recovery_codes_str);
                     }
@@ -475,7 +475,7 @@ impl Accounts {
                 let password = password.to_owned().unwrap_or_default();
                 let mfa = mfa.to_owned().unwrap_or_default();
 
-                client.delete_account(&password, &mfa).await?;
+                client.api_delete_account(&password, &mfa).await?;
             }
             Self::Invite {
                 account: their_account,
@@ -502,7 +502,7 @@ impl Accounts {
                 }
 
                 let invite_token = client
-                    .invite_api_account(
+                    .api_invite_account(
                         domain,
                         their_account,
                         permissions

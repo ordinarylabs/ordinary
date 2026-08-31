@@ -2,20 +2,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use crate::content::add_obj;
 use anyhow::bail;
 use fs_err::File;
-use ordinary_config::TemplateRefFieldBind::Segment;
 use ordinary_config::{
-    AssetsConfig, Content, ContentDefinition, ContentObjectLifecycle, FragmentsConfig, Global,
-    LifecycleBeforeAfterScripts, ManagedTemplate, OrdinaryConfig, TemplateRef, TemplateRefField,
-    TopLevelLifecycle,
+    AssetsConfig, FunctionToolchain, HttpConfig, HttpMethod, HttpRoute, OrdinaryConfig,
 };
-use ordinary_types::{ContentField, ContentObject, Field, Kind, TimeUnit};
-use serde_json::Value;
 use std::io::Write;
 use std::path::Path;
-use std::time::SystemTime;
 use tracing::instrument;
 
 const GITIGNORE: &[u8] = include_bytes!(concat!(
@@ -28,69 +21,9 @@ const README: &[u8] = include_bytes!(concat!(
     "/static/project/README.md"
 ));
 
-const HOOKS_POSTS_SRC_MAIN_RS: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/hooks/posts/src/main.rs"
-));
-
-const HOOKS_POSTS_CARGO_TOML: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/hooks/posts/Freight.toml"
-));
-
-const TMP_CSS: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/assets/themes/tmp.css"
-));
-
-const FAVICON: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/assets/favicon.svg"
-));
-
-const INDEX: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/templates/index.html"
-));
-
-const POST: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/templates/post.html"
-));
-
-const ERROR: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/templates/error.html"
-));
-
-const SITEMAP: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/templates/sitemap.xml"
-));
-
-const ROBOTS: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/templates/robots.txt"
-));
-
-const RSS: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/templates/rss.xml"
-));
-
-const HEADER: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/fragments/header.html"
-));
-
-const FOOTER: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/project/fragments/footer.html"
-));
-
 #[allow(clippy::too_many_lines)]
 #[instrument(skip_all, err)]
-pub fn new(path: &str, domain: &str, managed_template: &ManagedTemplate) -> anyhow::Result<()> {
+pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
     let path = Path::new(path).join(domain);
 
     if path.exists() {
@@ -100,45 +33,7 @@ pub fn new(path: &str, domain: &str, managed_template: &ManagedTemplate) -> anyh
     tracing::info!("creating project at {:?}", path);
     fs_err::create_dir_all(&path)?;
 
-    let hooks_posts_path = path.join("hooks").join("posts");
-    fs_err::create_dir_all(hooks_posts_path.join("src"))?;
-
-    let mut file = File::create(hooks_posts_path.join("src").join("main.rs"))?;
-    file.write_all(HOOKS_POSTS_SRC_MAIN_RS)?;
-    file.flush()?;
-
-    let mut file = File::create(hooks_posts_path.join("Cargo.toml"))?;
-    file.write_all(HOOKS_POSTS_CARGO_TOML)?;
-    file.flush()?;
-
     let app_config = OrdinaryConfig {
-        lifecycle: Some(TopLevelLifecycle {
-            before_all: Some(vec![
-                [
-                    "cargo",
-                    "build",
-                    "--release",
-                    "--manifest-path",
-                    "hooks/posts/Cargo.toml",
-                ]
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>(),
-            ]),
-            build: Some(LifecycleBeforeAfterScripts {
-                before: Some(vec![
-                    [
-                        "hooks/posts/target/release/posts",
-                        "before_build",
-                        "content/posts",
-                    ]
-                    .iter()
-                    .map(ToString::to_string)
-                    .collect::<Vec<_>>(),
-                ]),
-                after: None,
-            }),
-        }),
         domain: domain.to_string(),
 
         version: "0.1.0".into(),
@@ -148,15 +43,6 @@ pub fn new(path: &str, domain: &str, managed_template: &ManagedTemplate) -> anyh
 
         port: Some(4433),
         redirect_port: Some(8080),
-        globals: Some(vec![Global {
-            name: "author".to_string(),
-            kind: Kind::String,
-            value: "Your Name".into(),
-        }]),
-
-        fragments: Some(FragmentsConfig {
-            dir_path: "fragments".to_string(),
-        }),
         error: None,
         assets: Some(AssetsConfig {
             dir_path: Some("assets".to_string()),
@@ -164,85 +50,6 @@ pub fn new(path: &str, domain: &str, managed_template: &ManagedTemplate) -> anyh
             ..Default::default()
         }),
 
-        content: Some(Content {
-            file_path: "./content.json".to_string(),
-            definitions: vec![ContentDefinition {
-                idx: 0,
-                name: "post".to_string(),
-                fields: vec![
-                    Field {
-                        idx: 0,
-                        name: "slug".to_string(),
-                        kind: Kind::String,
-                        indexed: Some(true),
-                        ..Default::default()
-                    },
-                    Field {
-                        idx: 1,
-                        name: "title".to_string(),
-                        kind: Kind::String,
-                        ..Default::default()
-                    },
-                    Field {
-                        idx: 2,
-                        name: "date".to_string(),
-                        kind: Kind::Timestamp {
-                            unit: TimeUnit::Seconds,
-                        },
-                        ..Default::default()
-                    },
-                    Field {
-                        idx: 3,
-                        name: "body".to_string(),
-                        kind: Kind::Markdown,
-                        ..Default::default()
-                    },
-                ],
-                lifecycle: Some(ContentObjectLifecycle {
-                    before_all: None,
-                    on_add: Some(LifecycleBeforeAfterScripts {
-                        after: Some(vec![
-                            [
-                                "hooks/posts/target/release/posts",
-                                "after_add",
-                                "content/posts",
-                            ]
-                            .iter()
-                            .map(ToString::to_string)
-                            .collect::<Vec<_>>(),
-                        ]),
-                        before: None,
-                    }),
-                    on_edit: Some(LifecycleBeforeAfterScripts {
-                        after: Some(vec![
-                            [
-                                "hooks/posts/target/release/posts",
-                                "after_edit",
-                                "content/posts",
-                            ]
-                            .iter()
-                            .map(ToString::to_string)
-                            .collect::<Vec<_>>(),
-                        ]),
-                        before: None,
-                    }),
-                    on_delete: Some(LifecycleBeforeAfterScripts {
-                        after: Some(vec![
-                            [
-                                "hooks/posts/target/release/posts",
-                                "after_delete",
-                                "content/posts",
-                            ]
-                            .iter()
-                            .map(ToString::to_string)
-                            .collect::<Vec<_>>(),
-                        ]),
-                        before: None,
-                    }),
-                }),
-            }],
-            ..Default::default()
-        }),
         ..Default::default()
     };
 
@@ -252,44 +59,6 @@ pub fn new(path: &str, domain: &str, managed_template: &ManagedTemplate) -> anyh
     file.write_all(ordinary_json.as_bytes())?;
     file.flush()?;
 
-    let mut file = File::create(path.join("content.json"))?;
-    file.write_all(b"[]")?;
-    file.flush()?;
-
-    let first_post_json = serde_json::to_string_pretty(&ContentObject {
-        uuid: uuid::Uuid::new_v4().to_string(),
-        instance_of: "post".to_string(),
-        fields: vec![
-            ContentField {
-                name: "slug".to_string(),
-                value: Value::String("hello-world".to_string()),
-            },
-            ContentField {
-                name: "title".to_string(),
-                value: Value::String("Hello World!".to_string()),
-            },
-            ContentField {
-                name: "date".to_string(),
-                value: Value::Number(
-                    SystemTime::now()
-                        .duration_since(SystemTime::UNIX_EPOCH)?
-                        .as_secs()
-                        .into(),
-                ),
-            },
-            ContentField {
-                name: "body".to_string(),
-                value: Value::String(
-                    "This is your first blog post generated with [Ordinary](https://codeberg.org/ordinarylabs/Ordinary).".to_string(),
-                ),
-            },
-        ],
-    })?;
-
-    if let Some(path_str) = path.to_str() {
-        add_obj(path_str, &first_post_json)?;
-    }
-
     let mut file = File::create(path.join(".gitignore"))?;
     file.write_all(GITIGNORE)?;
     file.flush()?;
@@ -298,209 +67,20 @@ pub fn new(path: &str, domain: &str, managed_template: &ManagedTemplate) -> anyh
     file.write_all(README)?;
     file.flush()?;
 
-    let assets_dir = path.join("assets");
-    let themes_dir = assets_dir.join("themes");
+    ordinary_function::modify::add(&path, "echo", &FunctionToolchain::Rs)?;
 
-    fs_err::create_dir_all(&themes_dir)?;
-
-    let mut file = File::create(themes_dir.join("tmp.css"))?;
-    file.write_all(TMP_CSS)?;
-    file.flush()?;
-
-    let mut file = File::create(assets_dir.join("favicon.svg"))?;
-    file.write_all(FAVICON)?;
-    file.flush()?;
-
-    let templates_span = tracing::info_span!("templates");
-
-    templates_span.in_scope(|| {
-        let fragments_dir = path.join("fragments");
-        fs_err::create_dir_all(&fragments_dir)?;
-
-        let mut header_file = File::create(fragments_dir.join("header.html"))?;
-        header_file.write_all(HEADER)?;
-        header_file.flush()?;
-
-        let mut footer_file = File::create(fragments_dir.join("footer.html"))?;
-        footer_file.write_all(FOOTER)?;
-        footer_file.flush()?;
-
-        let html_globals = Some(vec!["author".to_string()]);
-
-        ordinary_template::modify::add(
-            &path,
-            "index",
-            "/",
-            "text/html",
-            managed_template,
-            false,
-            false,
-            html_globals.clone(),
-            Some(vec![TemplateRef {
-                idx: 0,
-                name: "post".to_string(),
-                fields: Some(vec![
-                    TemplateRefField {
-                        idx: 0,
-                        name: "slug".to_string(),
-                        ..Default::default()
-                    },
-                    TemplateRefField {
-                        idx: 1,
-                        name: "title".to_string(),
-                        ..Default::default()
-                    },
-                    TemplateRefField {
-                        idx: 2,
-                        name: "date".to_string(),
-                        ..Default::default()
-                    },
-                ]),
-                all: Some("posts".to_string()),
-                ..Default::default()
-            }]),
-            Some(INDEX),
-        )?;
-
-        ordinary_template::modify::add(
-            &path,
-            "post",
-            "/posts/{slug}",
-            "text/html",
-            managed_template,
-            false,
-            false,
-            html_globals.clone(),
-            Some(vec![TemplateRef {
-                idx: 0,
-                name: "post".to_string(),
-                predicate: Some(vec![(
-                    "slug".into(),
-                    Segment {
-                        name: "slug".to_string(),
-                        expression: None,
-                    },
-                )]),
-                fields: Some(vec![
-                    TemplateRefField {
-                        idx: 0,
-                        name: "slug".to_string(),
-                        ..Default::default()
-                    },
-                    TemplateRefField {
-                        idx: 1,
-                        name: "title".to_string(),
-                        ..Default::default()
-                    },
-                    TemplateRefField {
-                        idx: 2,
-                        name: "date".to_string(),
-                        ..Default::default()
-                    },
-                    TemplateRefField {
-                        idx: 3,
-                        name: "body".to_string(),
-                        ..Default::default()
-                    },
-                ]),
-                ..Default::default()
-            }]),
-            Some(POST),
-        )?;
-
-        ordinary_template::modify::add(
-            &path,
-            "error",
-            "/error",
-            "text/html",
-            managed_template,
-            false,
-            true,
-            html_globals,
-            None,
-            Some(ERROR),
-        )?;
-
-        ordinary_template::modify::add(
-            &path,
-            "sitemap",
-            "/sitemap.xml",
-            "text/xml",
-            managed_template,
-            false,
-            false,
-            None,
-            Some(vec![TemplateRef {
-                idx: 0,
-                name: "post".to_string(),
-                fields: Some(vec![
-                    TemplateRefField {
-                        idx: 0,
-                        name: "slug".to_string(),
-                        ..Default::default()
-                    },
-                    TemplateRefField {
-                        idx: 1,
-                        name: "date".to_string(),
-                        ..Default::default()
-                    },
-                ]),
-                all: Some("posts".to_string()),
-                ..Default::default()
-            }]),
-            Some(SITEMAP),
-        )?;
-
-        ordinary_template::modify::add(
-            &path,
-            "robots",
-            "/robots.txt",
-            "text/plain",
-            managed_template,
-            false,
-            false,
-            None,
-            None,
-            Some(ROBOTS),
-        )?;
-
-        ordinary_template::modify::add(
-            &path,
-            "rss",
-            "/rss",
-            "application/rss+xml",
-            managed_template,
-            false,
-            false,
-            Some(vec!["author".to_string()]),
-            Some(vec![TemplateRef {
-                idx: 0,
-                name: "post".to_string(),
-                fields: Some(vec![
-                    TemplateRefField {
-                        idx: 0,
-                        name: "slug".to_string(),
-                        ..Default::default()
-                    },
-                    TemplateRefField {
-                        idx: 1,
-                        name: "title".to_string(),
-                        ..Default::default()
-                    },
-                    TemplateRefField {
-                        idx: 2,
-                        name: "date".to_string(),
-                        ..Default::default()
-                    },
-                ]),
-                all: Some("posts".to_string()),
-                ..Default::default()
-            }]),
-            Some(RSS),
-        )?;
-
-        anyhow::Ok(())
-    })?;
+    let mut app_config = OrdinaryConfig::get(&path, false)?;
+    app_config.http = Some(HttpConfig {
+        routes: Some(vec![HttpRoute {
+            function: "echo".into(),
+            path: "/echo".into(),
+            method: HttpMethod::POST,
+            config: None,
+            middlewares: None,
+        }]),
+        ..Default::default()
+    });
+    app_config.write(&path)?;
 
     Ok(())
 }

@@ -11,7 +11,7 @@ use ordinary_builtins::{
     API_CLIENT_JS, API_FAVICON, API_INDEX_HTML_CSP, API_LOGIN_HTML_CSP, API_REGISTER_HTML_CSP,
     API_STYLES_CSS, ApiIndexHtml, ApiLoginHtml, ApiRegisterHtml, V1_WASM,
 };
-use ordinary_utils::SERVER;
+use ordinary_server_utils::SERVER;
 use std::future::ready;
 
 pub fn setup_routes<S>(

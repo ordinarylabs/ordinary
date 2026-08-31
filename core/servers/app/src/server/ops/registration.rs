@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use aes_gcm::{
@@ -10,9 +11,9 @@ use aes_gcm::{
 };
 use axum::Extension;
 use axum::body::Bytes;
-use axum::extract::{Form, State};
+use axum::extract::{ConnectInfo, Form, MatchedPath, Path, State};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{StatusCode, Uri};
+use axum::http::{Method, StatusCode, Uri};
 use axum::response::IntoResponse;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{BufMut, BytesMut};
@@ -20,11 +21,12 @@ use getrandom::{SysRng, rand_core::UnwrapErr};
 use hyper::HeaderMap;
 use ordinary_auth::AuthClient;
 use ordinary_config::ClientPasswordHash;
-use ordinary_template::TemplateResult;
-use ordinary_utils::tcp::Sni;
-use ordinary_utils::{get_bearer_token_as_bytes, get_host_fwd};
+use ordinary_function::RenderMode;
+use ordinary_server_utils::tcp::Sni;
+use ordinary_server_utils::{get_bearer_token_as_bytes, get_host_fwd};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use tower_http::request_id::RequestId;
 use tracing::Instrument;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
@@ -67,46 +69,92 @@ pub async fn start(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn finish(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
+    addr: ConnectInfo<SocketAddr>,
+    matched_path: MatchedPath,
+    Path(path_params): Path<Vec<(String, String)>>,
+    sni: Option<Extension<Sni>>,
+    rid: Option<Extension<RequestId>>,
+    headers: HeaderMap,
+    method: Method,
+    uri: Uri,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.registration_finish(body, None) {
-        Ok((v, account_bytes, _invite_claims)) => {
-            if let Ok(account) = std::str::from_utf8(&account_bytes) {
-                let mut builder =
-                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-                let mut vec_builder = builder.start_vector();
-                vec_builder.push(account);
+    async {
+        let path = uri.path();
+        let query = uri.query().map(ToString::to_string);
 
-                // empty claims
-                vec_builder.push(());
+        let Some(host) = get_host_fwd(&headers, &uri, sni.map(|e| e.0).as_ref()) else {
+            tracing::error!("no host");
+            return StatusCode::BAD_REQUEST.into_response();
+        };
 
-                vec_builder.end_vector();
+        let Some(rid) = rid.and_then(|v| v.0.header_value().to_str().map(ToString::to_string).ok())
+        else {
+            tracing::error!("no rid");
+            return StatusCode::BAD_REQUEST.into_response();
+        };
 
-                for action in &state.registration_actions {
-                    if let Some(action) = state.actions.get(*action as usize) {
-                        let span =
-                            tracing::info_span!("act", i = action.idx, nm = %action.config.name);
+        match state.auth.registration_finish(body, None) {
+            Ok((v, account_bytes, _invite_claims)) => {
+                if let Ok(account) = std::str::from_utf8(&account_bytes) {
+                    let mut builder =
+                        flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+                    let mut builder_vec = builder.start_vector();
 
-                        span.in_scope(|| {
-                            if let Err(err) = action.call(builder.view(), &state.actions) {
+                    let mut args_vec = builder_vec.start_vector();
+
+                    args_vec.push(account);
+                    args_vec.push(""); // empty qr code
+                    let empty_recovery_codes = args_vec.start_vector();
+                    empty_recovery_codes.end_vector();
+
+                    args_vec.end_vector();
+                    builder_vec.end_vector();
+
+                    if let Some(function) = &state.registration_function {
+                        let span = tracing::info_span!("fn", nm = %function.name);
+
+                        async {
+                            if let Err(err) = function
+                                .call(
+                                    Bytes::copy_from_slice(builder.view()),
+                                    None,
+                                    &addr.0.ip(),
+                                    addr.port(),
+                                    &host,
+                                    &method,
+                                    rid.as_str(),
+                                    &headers,
+                                    path,
+                                    matched_path.as_str(),
+                                    path_params.clone(),
+                                    query.as_deref(),
+                                )
+                                .await
+                            {
                                 tracing::error!(%err);
                             }
-                        });
+                        }
+                        .instrument(span)
+                        .await;
                     }
                 }
-            }
 
-            (StatusCode::OK, v)
+                (StatusCode::OK, v).into_response()
+            }
+            Err(err) => {
+                tracing::error!(%err);
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            }
         }
-        Err(e) => {
-            tracing::error!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+    }
+    .instrument(span)
+    .await
 }
 
 #[derive(Deserialize, Debug)]
@@ -116,20 +164,36 @@ pub struct RegisterForm {
     invite_token: Option<String>,
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 /// for <noscript> users
 pub async fn form(
-    uri: Uri,
-    headers: HeaderMap,
-    sni: Option<Extension<Sni>>,
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
+    addr: ConnectInfo<SocketAddr>,
+    matched_path: MatchedPath,
+    Path(path_params): Path<Vec<(String, String)>>,
+    sni: Option<Extension<Sni>>,
+    rid: Option<Extension<RequestId>>,
+    headers: HeaderMap,
+    method: Method,
+    uri: Uri,
     Form(register_form): Form<RegisterForm>,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"noscript");
 
     async {
+        let path = uri.path();
+        let query = uri.query().map(ToString::to_string);
+
         let Some(host) = get_host_fwd(&headers, &uri, sni.map(|e| e.0).as_ref()) else {
             tracing::error!("no host");
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+
+        let Some(rid) = rid
+            .map(|e| e.0)
+            .and_then(|v| v.header_value().to_str().map(ToString::to_string).ok())
+        else {
+            tracing::error!("no rid");
             return StatusCode::BAD_REQUEST.into_response();
         };
 
@@ -210,89 +274,92 @@ pub async fn form(
                                     let mut builder = flexbuffers::Builder::new(
                                         &flexbuffers::BuilderOptions::SHARE_NONE,
                                     );
-                                    let mut vec_builder = builder.start_vector();
-                                    vec_builder.push(account);
+                                    let mut builder_vec = builder.start_vector();
 
-                                    // empty claims
-                                    vec_builder.push(());
+                                    let mut args_vec = builder_vec.start_vector();
+                                    args_vec.push(account);
 
-                                    vec_builder.end_vector();
+                                    match AuthClient::decrypt_totp_mfa_to_qr_svg(
+                                        &res,
+                                        private_key,
+                                        state.config.domain.clone(),
+                                        register_form.account,
+                                    ) {
+                                        Ok((qr_code, recovery_codes)) => {
+                                            args_vec.push(qr_code.as_str());
 
-                                    for action in &state.registration_actions {
-                                        if let Some(action) = state.actions.get(*action as usize) {
-                                            let span = tracing::info_span!("act", i = action.idx, nm = %action.config.name);
+                                            let mut recovery_codes_vec = args_vec.start_vector();
 
-                                            span.in_scope(|| {
-                                                if let Err(err) =
-                                                    action.call(builder.view(), &state.actions)
-                                                {
-                                                    tracing::error!(%err);
+                                            let mut recovery_code = String::new();
+
+                                            for (i, c) in recovery_codes.chars().enumerate() {
+                                                if i != 0 && i % 11 == 0 {
+                                                    recovery_codes_vec.push(recovery_code.as_str());
+                                                    recovery_code.clear();
+                                                } else {
+                                                    recovery_code.push(c);
                                                 }
-                                            });
+                                            }
+
+                                            recovery_codes_vec.end_vector();
+                                        }
+                                        Err(err) => {
+                                            tracing::error!(%err);
+                                            return (
+                                                StatusCode::INTERNAL_SERVER_ERROR,
+                                                [(CONTENT_TYPE, "text/plain".to_string())],
+                                                Bytes::copy_from_slice(b"error!"),
+                                            )
+                                                .into_response();
                                         }
                                     }
-                                }
 
-                                match AuthClient::decrypt_totp_mfa_to_qr_svg(
-                                    &res,
-                                    private_key,
-                                    state.config.domain.clone(),
-                                    register_form.account,
-                                ) {
-                                    Ok((qr_code, recovery_codes)) => {
-                                        if let Some(idx) = state.mfa_totp_template_idx
-                                            && let Some(template) =
-                                                state.templates.get(idx as usize)
-                                        {
-                                            match std::str::from_utf8(&account_bytes) {
-                                                Ok(account) => {
-                                                    match template.render(
-                                                        host.as_str(),
-                                                        "/totp",
-                                                        None,
-                                                        None,
-                                                        None,
-                                                        None,
-                                                        Some((
-                                                            qr_code.clone(),
-                                                            account.to_string(),
-                                                            recovery_codes,
-                                                        )),
-                                                        None,
-                                                    ).await {
-                                                        Ok(res) => {
-                                                            return match res {
-                                                                TemplateResult::Result(bytes) => (
-                                                                    StatusCode::OK,
-                                                                    [(
-                                                                        CONTENT_TYPE,
-                                                                        template
-                                                                            .config
-                                                                            .mime_validated(),
-                                                                    )],
-                                                                    bytes,
-                                                                )
-                                                                    .into_response(),
-                                                                TemplateResult::StatusCode(
-                                                                    code,
-                                                                ) => code.into_response(),
-                                                            };
-                                                        }
-                                                        Err(err) => tracing::error!(%err),
-                                                    }
+                                    args_vec.end_vector();
+                                    builder_vec.end_vector();
+
+                                    if let Some(function) = &state.registration_function {
+                                        let span = tracing::info_span!("fn", nm = %function.name);
+
+                                        async {
+                                            let (res, code, _metadata) = match function
+                                                .render(
+                                                    Bytes::copy_from_slice(builder.view()),
+                                                    RenderMode::Input(None),
+                                                    &addr.0.ip(),
+                                                    addr.port(),
+                                                    &host,
+                                                    &method,
+                                                    rid.as_str(),
+                                                    &headers,
+                                                    path,
+                                                    matched_path.as_str(),
+                                                    path_params,
+                                                    query.as_deref(),
+                                                )
+                                                .await
+                                            {
+                                                Ok(res) => res,
+                                                Err(err) => {
+                                                    tracing::error!(%err);
+                                                    return StatusCode::INTERNAL_SERVER_ERROR
+                                                        .into_response();
                                                 }
-                                                Err(err) => tracing::error!(%err),
+                                            };
+
+                                            match StatusCode::from_u16(code) {
+                                                Ok(status_code) => {
+                                                    (status_code, res).into_response()
+                                                }
+                                                Err(err) => {
+                                                    tracing::error!(%err);
+                                                    StatusCode::INTERNAL_SERVER_ERROR
+                                                        .into_response()
+                                                }
                                             }
                                         }
-
-                                        return (
-                                            StatusCode::OK,
-                                            [(CONTENT_TYPE, "text/html".to_string())],
-                                            Bytes::copy_from_slice(qr_code.as_bytes()),
-                                        )
-                                            .into_response();
+                                        .instrument(span)
+                                        .await;
                                     }
-                                    Err(err) => tracing::error!(%err),
                                 }
                             }
                             Err(err) => tracing::error!(%err),
@@ -318,15 +385,36 @@ pub async fn form(
 
 const ZEROED_KEY: [u8; 32] = [0u8; 32];
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 pub async fn hash_only(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
+    addr: ConnectInfo<SocketAddr>,
+    matched_path: MatchedPath,
+    Path(path_params): Path<Vec<(String, String)>>,
+    sni: Option<Extension<Sni>>,
+    rid: Option<Extension<RequestId>>,
     headers: HeaderMap,
+    method: Method,
+    uri: Uri,
     body: Bytes,
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"js");
 
-    span.in_scope(|| {
+    async {
+        let path = uri.path();
+        let query = uri.query().map(ToString::to_string);
+
+        let Some(host) = get_host_fwd(&headers, &uri, sni.map(|e| e.0).as_ref()) else {
+            tracing::error!("no host");
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+
+        let Some(rid) = rid.and_then(|v| v.0.header_value().to_str().map(ToString::to_string).ok())
+        else {
+            tracing::error!("no rid");
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+
         let invite_token: Vec<u8>;
 
         let checked_claims = if state.auth.config.invite.is_some() {
@@ -389,28 +477,41 @@ pub async fn hash_only(
                                             let mut builder = flexbuffers::Builder::new(
                                                 &flexbuffers::BuilderOptions::SHARE_NONE,
                                             );
-                                            let mut vec_builder = builder.start_vector();
-                                            vec_builder.push(account);
+                                            let mut builder_vec = builder.start_vector();
 
-                                            // empty claims
-                                            vec_builder.push(());
+                                            let mut args_vec = builder_vec.start_vector();
 
-                                            vec_builder.end_vector();
+                                            args_vec.push(account);
+                                            args_vec.push(""); // empty qr code
+                                            let empty_recovery_codes = args_vec.start_vector();
+                                            empty_recovery_codes.end_vector();
 
-                                            for action in &state.registration_actions {
-                                                if let Some(action) =
-                                                    state.actions.get(*action as usize)
-                                                {
-                                                    let span = tracing::info_span!("act", i = action.idx, nm = %action.config.name);
+                                            args_vec.end_vector();
+                                            builder_vec.end_vector();
 
-                                                    span.in_scope(|| {
-                                                        if let Err(err) = action
-                                                            .call(builder.view(), &state.actions)
-                                                        {
-                                                            tracing::error!(%err);
-                                                        }
-                                                    });
-                                                }
+                                            if let Some(function) = &state.registration_function {
+                                                let span = tracing::info_span!("fn", nm = %function.name);
+
+                                                async {
+                                                    if let Err(err) = function
+                                                        .call(
+                                                            Bytes::copy_from_slice(builder.view()),
+                                                            None,
+                                                            &addr.0.ip(),
+                                                            addr.port(),
+                                                            &host,
+                                                            &method,
+                                                            rid.as_str(),
+                                                            &headers,
+                                                            path,
+                                                            matched_path.as_str(),
+                                                            path_params.clone(),
+                                                            query.as_deref(),
+                                                        ).await
+                                                    {
+                                                        tracing::error!(%err);
+                                                    }
+                                                }.instrument(span).await;
                                             }
 
                                             match AuthClient::decrypt_totp_mfa_to_qr_svg(
@@ -433,8 +534,8 @@ pub async fn hash_only(
                                                         .diffie_hellman(&public_key);
                                                     if !shared_secret.was_contributory() {
                                                         tracing::error!(
-                                                            "non-contributory shared secret"
-                                                        );
+                                                        "non-contributory shared secret"
+                                                    );
                                                         return StatusCode::BAD_REQUEST
                                                             .into_response();
                                                     }
@@ -484,5 +585,5 @@ pub async fn hash_only(
         }
 
         StatusCode::INTERNAL_SERVER_ERROR.into_response()
-    })
+    }.instrument(span).await
 }

@@ -1,0 +1,72 @@
+# Copyright (C) 2026 Ordinary Labs, LLC.
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "ordinary-auth"
+
+version.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+description = "Auth for Ordinary"
+license = "AGPL-3.0-only"
+readme = "README.md"
+categories = ["authentication"]
+
+[features]
+default = ["server", "client"]
+client = ["dep:qrcodegen"]
+wasm = ["uuid/js"]
+server = [
+    "dep:saferlmdb",
+    "dep:uuid",
+    "dep:ed25519-dalek",
+    "dep:tracing",
+    "totp-rs/gen_secret",
+]
+
+[dependencies]
+ordinary-config.workspace = true
+
+# core only
+saferlmdb = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+ed25519-dalek = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+
+# shared
+anyhow.workspace = true
+argon2.workspace = true
+blake2.workspace = true
+bytes.workspace = true
+sha2.workspace = true
+chacha20poly1305.workspace = true
+flexbuffers.workspace = true
+x25519-dalek.workspace = true
+totp-rs = { workspace = true, features = ["otpauth"] }
+opaque-ke.workspace = true
+regex.workspace = true
+getrandom.workspace = true
+
+# todo: old versions while we wait for the prefixed names packages to update
+opaque-sha2 = { package = "sha2", version = "0.10.9" }
+opaque-rand = { package = "rand", version = "0.8" }
+opaque-argon2 = { package = "argon2", version = "0.5.3" }
+
+# client only
+qrcodegen = { workspace = true, optional = true }
+
+[dev-dependencies]
+ordinary-test-utils.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]
+rustc-args = ["--cfg", "tracing_unstable"]
+
+[lints]
+workspace = true

@@ -7,9 +7,7 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct ModelLimits {
-    pub search_enabled: bool,
-
+pub struct DatabaseLimits {
     pub max_model_definitions: u8,
     pub max_model_fields: u8,
 
@@ -17,11 +15,9 @@ pub struct ModelLimits {
     pub max_field_size: u64,
 }
 
-impl Default for ModelLimits {
+impl Default for DatabaseLimits {
     fn default() -> Self {
         Self {
-            search_enabled: true,
-
             max_model_definitions: 255,
             max_model_fields: 255,
 

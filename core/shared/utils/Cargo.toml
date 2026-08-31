@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 [package]
-name = "ordinary-utils"
+name = "ordinary-server-utils"
 
 version.workspace = true
 rust-version.workspace = true
@@ -38,7 +38,6 @@ ref-cast.workspace = true
 simd-json.workspace = true
 serde.workspace = true
 
-wasi-common.workspace = true
 wasmtime.workspace = true
 wasmtime-wasi.workspace = true
 
@@ -55,7 +54,7 @@ hickory-resolver.workspace = true
 hyper-util.workspace = true
 hashbrown.workspace = true
 
-rcgen = "0.14.7"
+rcgen.workspace = true
 
 tracing.workspace = true
 serde_json.workspace = true

@@ -13,9 +13,9 @@ use ordinary_config::{
     MiddlewareConfig, MiddlewareMechanism, MiddlewareOperation, MiddlewareValidationComponent,
     MiddlewareValidationRule, OrdinaryConfig,
 };
-use ordinary_utils::WrappedRedactedHashingAlg;
-use ordinary_utils::headers::{get_request_headers_for_forward, log_request, log_response};
-use ordinary_utils::response::get_response_for_forwarded;
+use ordinary_server_utils::WrappedRedactedHashingAlg;
+use ordinary_server_utils::headers::{get_request_headers_for_forward, log_request, log_response};
+use ordinary_server_utils::response::get_response_for_forwarded;
 use std::sync::Arc;
 use std::time::Instant;
 use tower::ServiceBuilder;

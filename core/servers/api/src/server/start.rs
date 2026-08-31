@@ -14,9 +14,9 @@ use hashbrown::{HashMap, HashSet};
 use hyper::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use hyper_util::rt::TokioIo;
 use ordinary_config::RedactedHashAlg;
-use ordinary_utils::middleware::{ServiceKind, apply_common_middleware};
-use ordinary_utils::tcp::{handle_handshake, handle_stream};
-use ordinary_utils::{
+use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
+use ordinary_server_utils::tcp::{handle_handshake, handle_stream};
+use ordinary_server_utils::{
     GMT_FORMAT, REPORTING_ENDPOINTS, SERVER, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd,
     redirect_service, reports, rustls_server_config, shutdown_signal,
 };
@@ -185,7 +185,7 @@ where
     let ordinaryd_resource_layers = ServiceBuilder::new()
         .layer(axum::middleware::from_fn(
             move |req_headers: HeaderMap, request: axum::extract::Request, next: Next| {
-                ordinary_utils::middleware::http_cache_middleware(
+                ordinary_server_utils::middleware::http_cache_middleware(
                     last_modified,
                     last_modified_header.clone(),
                     req_headers,
@@ -294,8 +294,6 @@ where
             "/v1/limits",
             get(ops::builtins::limits).route_layer(ordinaryd_resource_layers.clone()),
         )
-        // keys
-        .route("/v1/keys/dh/public", get(ops::keys::dh_public_key))
         // auth ops
         .route(
             "/v1/accounts/registration/start",
@@ -397,18 +395,24 @@ where
         .route("/v1/app/erase", delete(ops::app::erase))
         .route("/v1/app/logs/metadata", get(ops::app::log_files_metadata))
         .route("/v1/app/logs/files/{file}", get(ops::app::log_files))
-        // template ops
-        .route("/v1/templates", put(ops::templates::upload))
-        // content ops
-        .route("/v1/content", put(ops::content::update))
-        // secret ops
-        .route("/v1/secrets", put(ops::secrets::store))
-        // assets ops
-        .route("/v1/assets", put(ops::assets::write))
-        // action ops
-        .route("/v1/actions", put(ops::actions::install))
-        // models ops
-        .route("/v1/models/items", get(ops::models::items_list))
+        // app key ops
+        .route("/v1/app/keys/dh/public", get(ops::keys::dh_public_key))
+        // app secret ops
+        .route("/v1/app/secrets", put(ops::secrets::store))
+        // app assets ops
+        .route("/v1/app/assets", put(ops::assets::write))
+        .route("/v1/app/assets", delete(ops::assets::delete))
+        // app function ops
+        .route("/v1/app/functions", put(ops::functions::upload))
+        // app database ops
+        .route(
+            "/v1/app/database/models/items",
+            put(ops::database::item_put),
+        )
+        .route(
+            "/v1/app/database/models/items",
+            get(ops::database::items_list),
+        )
         .fallback(|| async { StatusCode::NOT_FOUND });
 
     tracing::debug!("applying common middleware");
@@ -563,7 +567,7 @@ where
                 ProvisionMode::Localhost => {
                     let cert_dir_path = cert_dir_path.as_ref();
 
-                    ordinary_utils::generate_self_signed_localhost_certs(cert_dir_path)?;
+                    ordinary_server_utils::generate_self_signed_localhost_certs(cert_dir_path)?;
 
                     let rustls_config = rustls_server_config(
                         cert_dir_path.join("key.pem"),
@@ -610,7 +614,7 @@ where
                                         Err(err) => {
                                             span.in_scope(|| {
                                                 if log_ips {
-                                                    let ip = ordinary_utils::get_mapped_ip_for_addr(
+                                                    let ip = ordinary_server_utils::get_mapped_ip_for_addr(
                                                         &addr
                                                     );
 
@@ -639,7 +643,9 @@ where
                                 Err(_) => {
                                     span.in_scope(|| {
                                         if log_ips {
-                                            let ip = ordinary_utils::get_mapped_ip_for_addr(&addr);
+                                            let ip = ordinary_server_utils::get_mapped_ip_for_addr(
+                                                &addr,
+                                            );
 
                                             tracing::warn!(%ip, port = addr.port(), "timeout");
                                         } else {
@@ -698,7 +704,7 @@ where
 
                     tracing::debug!("starting apps");
                     crate::server::apps::start(&server.apps_dir, &span, &state).await?;
-                    ordinary_utils::acme_task(
+                    ordinary_server_utils::acme_task(
                         acme_span.clone(),
                         acme_state,
                         signal_tx.clone(),
@@ -754,7 +760,9 @@ where
                                         Err(err) => {
                                             if log_ips {
                                                 let ip =
-                                                    ordinary_utils::get_mapped_ip_for_addr(&addr);
+                                                    ordinary_server_utils::get_mapped_ip_for_addr(
+                                                        &addr,
+                                                    );
 
                                                 let tls_span = span.in_scope(|| {
                                                     tracing::error_span!(
@@ -782,7 +790,7 @@ where
                                     {
                                         let tls_span = span.in_scope(|| {
                                             if log_ips {
-                                                let ip = ordinary_utils::get_mapped_ip_for_addr(
+                                                let ip = ordinary_server_utils::get_mapped_ip_for_addr(
                                                     &addr
                                                 );
 
@@ -883,7 +891,9 @@ where
                                         let tls_span = span.in_scope(|| {
                                             if log_ips {
                                                 let ip =
-                                                    ordinary_utils::get_mapped_ip_for_addr(&addr);
+                                                    ordinary_server_utils::get_mapped_ip_for_addr(
+                                                        &addr,
+                                                    );
 
                                                 tracing::info_span!(
                                                     "tls",
@@ -900,7 +910,8 @@ where
                                 }
                                 Err(_) => {
                                     if log_ips {
-                                        let ip = ordinary_utils::get_mapped_ip_for_addr(&addr);
+                                        let ip =
+                                            ordinary_server_utils::get_mapped_ip_for_addr(&addr);
 
                                         let tls_span = span.in_scope(
                                             || tracing::error_span!("tls", %ip, port = addr.port()),

@@ -10,18 +10,18 @@ Includes:
 
 - Assets
 - Styles
-- Templates
+- Functions
 
 ## Build
 
 ```sh
-ordinary build -p examples/basic -v
+ordinary app build -p examples/basic -vf
 ```
 
 ## Start
 
 ```sh
-ordinary start -p examples/basic
+ordinary app start -p examples/basic
 ```
 
 View at <http://localhost:4433>.

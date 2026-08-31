@@ -21,8 +21,8 @@ use axum::handler::Handler;
 use axum::response::Response;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use blake2::{
-    Blake2bVar,
-    digest::{Update, VariableOutput},
+    Blake2b,
+    digest::{Digest, consts::U32},
 };
 use bytes::Bytes;
 use http_body_util::Full;
@@ -61,6 +61,8 @@ pub enum ProvisionMode {
     Production,
 }
 
+type Blake2bVar = Blake2b<U32>;
+
 #[derive(Clone)]
 pub enum SecurityMode<T: AsRef<Path>> {
     Insecure,
@@ -75,21 +77,10 @@ impl WrappedRedactedHashingAlg {
 
         span.in_scope(|| match self.0 {
             RedactedHashAlg::Blake2 => {
-                let mut out = [0u8; 32];
-
-                let mut hasher = match Blake2bVar::new(32) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        tracing::error!(%err);
-                        return "redacted".into();
-                    }
-                };
+                let mut hasher = Blake2bVar::new();
 
                 hasher.update(header_value.as_bytes());
-                if let Err(err) = hasher.finalize_variable(&mut out) {
-                    tracing::error!(%err);
-                    return "redacted".into();
-                }
+                let out = hasher.finalize();
 
                 b64.encode(&out[0..6])
             }

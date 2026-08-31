@@ -9,13 +9,13 @@ use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 
-use ordinary_auth::{Auth, AuthClient};
+use ordinary_auth::{AuthClient, OrdinaryAuth};
 
 use ordinary_app::{self, server::OrdinaryAppServer};
 use ordinary_config::{AuthConfig, OrdinaryApiLimits, OrdinaryConfig, StorageLimits};
 
+use ordinary_server_utils::shutdown_signal;
 use ordinary_test_utils::init_tracing_subscriber;
-use ordinary_utils::shutdown_signal;
 use std::error::Error;
 
 async fn server() -> Result<SocketAddr, Box<dyn Error>> {
@@ -68,33 +68,27 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         )?
     });
 
-    let auth = Arc::new(Auth::new(
+    let auth = Arc::new(OrdinaryAuth::new(
         config.domain.clone(),
         config.auth.clone(),
         [0u8; 32],
         env.clone(),
     )?);
 
-    let storage = Arc::new(ordinary_storage::Storage::new(
+    let storage = Arc::new(ordinary_storage::OrdinaryStorage::new(
         StorageLimits::default(),
-        if let Some(models) = &config.models {
-            models.clone()
-        } else {
-            vec![]
-        },
-        if let Some(content) = &config.content {
-            content.definitions.clone()
+        if let Some(database_config) = &config.database {
+            database_config.models.clone()
         } else {
             vec![]
         },
         [0u8; 32],
         &env,
-        store_dir.join("search"),
         false,
     )?);
 
     let app = OrdinaryAppServer::new(
-        config, limits, auth, storage, false, false, true, true, None, None, None, None,
+        config, limits, auth, storage, false, false, true, true, None, None, None,
     )
     .await?;
 
@@ -103,7 +97,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
             listener,
             None,
             None,
-            ordinary_utils::SecurityMode::Insecure,
+            ordinary_server_utils::SecurityMode::Insecure,
             None,
             shutdown_signal,
         )

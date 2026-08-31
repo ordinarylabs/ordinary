@@ -1,0 +1,56 @@
+package ordinary:function@1.0.0;
+
+interface utils {
+  get-csp-hashes: func(name: string) -> option<string>;
+}
+
+interface io {
+    {% raw %}use ordinary:guest/types@1.0.0.{%{% endraw %}{{ output_def_name() }}{%- raw %}}{% endraw %};
+    output-to-bytes: func(output: %{{ output_def_name() }}) -> list<u8>;
+}
+
+interface accounts {
+    {% raw %}use ordinary:guest/types@1.0.0.{%{% endraw %}claims{%- raw %}}{% endraw %};
+
+    noop: func();
+
+    {% if can_set_claims %}
+    set-claims: func(account: string, claims: %claims) -> result<_, string>;
+    {% endif %}
+}
+
+interface database {
+    use ordinary:host/database@1.0.0.{expression, tx, uuid};
+
+    {{ database_model_types() }}
+
+    resource db {
+        constructor(tx: tx) -> result<db, string>;
+
+        {% for get in gets %}
+        get-{{ get.model }}-by-{{ get.field }}: func(value: {{ get.index_kind }}) -> result<tuple<uuid, %{{ get.model_kind }}>, string>;
+        {% endfor %}
+        {% for query in queries %}
+        query-{{ query.model }}-by-{{ query.field }}: func(expression: expression, value: {{ query.query_kind }}) -> result<list<tuple<uuid, %{{ query.model_kind }}>>, string>;
+        {% endfor %}
+        {% for insert in inserts %}
+        insert-{{ insert.model }}: func(item: %{{ insert.model_kind }}) -> result<uuid, string>;
+        {% endfor %}
+        {% for update in updates %}
+        update-{{ update.model }}: func(id: uuid, item: %{{ update.model_kind }}) -> result<_, string>;
+        {% endfor %}
+        {% for delete in deletes %}
+        delete-{{ delete.model }}: func(id: uuid) -> result<_, string>;
+        {% endfor %}
+    }
+}
+
+world component {
+    import io;
+    import utils;
+    import accounts;
+    import database;
+
+    import ordinary:host/events@1.0.0;
+    export ordinary:guest/component@1.0.0;
+}

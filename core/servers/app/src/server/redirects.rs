@@ -11,7 +11,8 @@ use regex::Regex;
 use std::sync::Arc;
 
 pub fn setup_routes(config: &Arc<OrdinaryConfig>) -> Option<OrdinaryAppRouter> {
-    if let Some(redirects) = &config.redirects
+    if let Some(http_config) = &config.http
+        && let Some(redirects) = &http_config.redirects
         && let Some(route_redirects) = &redirects.route
     {
         let mut redirect_router = Router::new();

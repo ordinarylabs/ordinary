@@ -34,14 +34,14 @@ pub async fn store(
                 && let SecretSource::Stored = secret_conf.source
             {
                 let access_token = api_client
-                    .get_access(None, Some(correlation_id.clone()))
+                    .api_get_access(None, Some(correlation_id.clone()))
                     .await?;
 
                 tracing::info!("getting public key...");
 
                 let res = api_client
                     .client
-                    .get(format!("{}/v1/keys/dh/public", api_client.addr))
+                    .get(format!("{}/v1/app/keys/dh/public", api_client.addr))
                     .query(&[("d", config.domain.clone())])
                     .header("x-correlation-id", correlation_id.as_str())
                     .header(
@@ -91,7 +91,7 @@ pub async fn store(
                 tracing::info!("storing secret on API server...");
                 let res = api_client
                     .client
-                    .put(format!("{}/v1/secrets", api_client.addr))
+                    .put(format!("{}/v1/app/secrets", api_client.addr))
                     .body(payload)
                     .query(&[("d", config.domain.clone()), ("n", name.to_string())])
                     .header("x-correlation-id", correlation_id.as_str())

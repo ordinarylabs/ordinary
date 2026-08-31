@@ -1,0 +1,70 @@
+{
+  "name": "function",
+  "bindgen": "v1-rust",
+  "access": [],
+  "input": {
+    "Object": {
+      "name": "params",
+      "fields": [
+        {
+          "idx": 0,
+          "name": "name",
+          "kind": "String"
+        },
+        {
+          "idx": 1,
+          "name": "email",
+          "kind": "String"
+        },
+        {
+          "idx": 2,
+          "name": "nested_object",
+          "kind": {
+            "Object": {
+              "name": "nested_obj",
+              "fields": [
+                {
+                  "idx": 0,
+                  "name": "nested_field",
+                  "kind": "String"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "output": {
+    "Object": {
+      "name": "obj_name",
+      "fields": [
+        {
+          "idx": 1,
+          "name": "obj_field1",
+          "kind": {
+            "List": {
+              "kind": {
+                "Object": {
+                  "name": "obj_name2",
+                  "fields": [
+                    {
+                      "idx": 0,
+                      "name": "obj_field3",
+                      "kind": "I8"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "idx": 0,
+          "name": "obj_field0",
+          "kind": "String"
+        }
+      ]
+    }
+  }
+}

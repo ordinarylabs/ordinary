@@ -35,7 +35,7 @@ async fn fetch_log_file(
     tracing::info!("fetching");
 
     let access_token = api_client
-        .get_access(None, Some(correlation_id.to_string()))
+        .api_get_access(None, Some(correlation_id.to_string()))
         .await?;
 
     let file_req = api_client
@@ -97,7 +97,7 @@ pub async fn logs_remote_metadata(
         )];
 
         let access_token = api_client
-            .get_access(None, Some(correlation_id.clone()))
+            .api_get_access(None, Some(correlation_id.clone()))
             .await?;
 
         let metadata_req = api_client

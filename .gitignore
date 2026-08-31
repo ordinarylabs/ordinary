@@ -9,3 +9,4 @@ release
 generated
 *.wasm
 *.d.ts
+**/*/tests/**/*/Cargo.lock

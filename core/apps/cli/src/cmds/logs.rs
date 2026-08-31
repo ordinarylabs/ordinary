@@ -49,6 +49,7 @@ pub enum Logs {
         sync: Sync,
     },
     /// list all log files
+    #[clap(visible_aliases(["ls"]))]
     List,
     /// read one or all files to stdout
     Read {

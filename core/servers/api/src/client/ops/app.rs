@@ -109,7 +109,7 @@ pub async fn deploy(
     check_limits(api_client, &correlation_id, &mut app_config).await?;
 
     let access_token = api_client
-        .get_access(None, Some(correlation_id.clone()))
+        .api_get_access(None, Some(correlation_id.clone()))
         .await?;
 
     let mut query = vec![];
@@ -145,7 +145,9 @@ pub async fn kill(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow
 
     let config = OrdinaryConfig::get(proj_path, true)?;
 
-    let access_token = api_client.get_access(None, correlation_id.clone()).await?;
+    let access_token = api_client
+        .api_get_access(None, correlation_id.clone())
+        .await?;
 
     tracing::info!("killing app...");
     let mut req = api_client
@@ -181,7 +183,9 @@ pub async fn restart(
 
     let config = OrdinaryConfig::get(proj_path, true)?;
 
-    let access_token = api_client.get_access(None, correlation_id.clone()).await?;
+    let access_token = api_client
+        .api_get_access(None, correlation_id.clone())
+        .await?;
 
     let mut query = vec![("d", config.domain)];
 
@@ -214,7 +218,9 @@ pub async fn erase(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyho
 
     let config = OrdinaryConfig::get(proj_path, true)?;
 
-    let access_token = api_client.get_access(None, correlation_id.clone()).await?;
+    let access_token = api_client
+        .api_get_access(None, correlation_id.clone())
+        .await?;
 
     tracing::info!("erasing app...");
     let mut req = api_client
@@ -249,7 +255,9 @@ pub async fn accounts_list(
 
     let config = OrdinaryConfig::get(proj_path, true)?;
 
-    let access_token = api_client.get_access(None, correlation_id.clone()).await?;
+    let access_token = api_client
+        .api_get_access(None, correlation_id.clone())
+        .await?;
 
     tracing::info!("fetching...");
     let mut req = api_client

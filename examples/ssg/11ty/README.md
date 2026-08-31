@@ -4,5 +4,5 @@ title: 11ty Example
 # {{ title }}
 
 ```sh
-ordinary build -v && ordinary start
+ordinary app build -v && ordinary app start
 ```

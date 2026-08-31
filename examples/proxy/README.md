@@ -20,17 +20,19 @@ In the [`ordinary.json`](ordinary.json), you can see that we have two proxy rule
 // ...
 "domain": "proxy.example.com",
 "port": 4433,
-"proxies": [
-    {
-      "path": "/ordinarylabs/{*path}",
-      "target": "https://ordinarylabs.io"
-    },
-    {
-      "domain": "ordinary.proxy.example.com",
-      "port": 4434,
-      "target": "https://ordinary.host"
-    }
-]
+"http": {
+    "proxies": [
+        {
+          "path": "/ordinarylabs/{*path}",
+          "target": "https://ordinarylabs.io"
+        },
+        {
+          "domain": "ordinary.proxy.example.com",
+          "port": 4434,
+          "target": "https://ordinary.host"
+        }
+    ]
+}
 // ...
 ```
 
@@ -43,7 +45,7 @@ or `https://localhost:4434` to `https://ordinary.host`.
 ## Start
 
 ```sh
-ordinary start -p examples/proxy -d --stdio-logs --stdio-logs-fmt concise --log-headers --danger-dns-no-verify
+ordinary app start -p examples/proxy -d --stdio-logs --stdio-logs-fmt concise --log-headers --danger-dns-no-verify
 ```
 
 ```sh

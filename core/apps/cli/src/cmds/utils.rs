@@ -7,6 +7,7 @@ use anyhow::bail;
 use clap::Subcommand;
 use fs_err::File;
 use ordinary_build::PercentageDisplay;
+use std::collections::BTreeMap;
 use std::env::home_dir;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -24,6 +25,7 @@ pub enum Utils {
         v: UuidVersion,
     },
     /// generate a UNIX timestamp for the current time (i.e. `date +%s`)
+    #[clap(visible_aliases(["ts"]))]
     Timestamp {
         /// unit of time
         #[arg(short, long, default_value = "seconds")]
@@ -44,12 +46,13 @@ pub enum Utils {
         #[command(subcommand)]
         css: Css,
     },
-    /// utilities for managing JavaScript files
+    /// utilities for managing JavaScript/TypeScript files
     Js {
         #[command(subcommand)]
         js: Js,
     },
     /// utilities for manipulating Markdown files
+    #[clap(visible_aliases(["md"]))]
     Markdown {
         #[command(subcommand)]
         markdown: Markdown,
@@ -64,21 +67,35 @@ pub enum Utils {
 #[derive(Subcommand, Debug)]
 pub enum Html {
     /// minify HTML files
+    #[clap(visible_aliases(["min"]))]
     Minify {
         /// path to the HTML file
         path: PathBuf,
+        /// destination file for output
+        #[arg(short, long)]
+        out: Option<PathBuf>,
         /// whether it should overwrite the existing file
         #[arg(short, long, default_value_t = false)]
         in_place: bool,
+    },
+    /// generate hashes for a Content-Security-Policy based on
+    /// an HTML file and its inlined scripts/styles.
+    CspHashes {
+        /// path to the HTML file
+        path: PathBuf,
     },
 }
 
 #[derive(Subcommand, Debug)]
 pub enum Css {
     /// minify CSS files
+    #[clap(visible_aliases(["min"]))]
     Minify {
         /// path to the CSS file
         path: PathBuf,
+        /// destination file for output
+        #[arg(short, long)]
+        out: Option<PathBuf>,
         /// whether it should overwrite the existing file
         #[arg(short, long, default_value_t = false)]
         in_place: bool,
@@ -88,9 +105,13 @@ pub enum Css {
 #[derive(Subcommand, Debug)]
 pub enum Js {
     /// minify JavaScript files
+    #[clap(visible_aliases(["min"]))]
     Minify {
         /// path to the JavaScript file
         path: PathBuf,
+        /// destination file for output
+        #[arg(short, long)]
+        out: Option<PathBuf>,
         /// whether it should overwrite the existing file
         #[arg(short, long, default_value_t = false)]
         in_place: bool,
@@ -159,18 +180,57 @@ impl Utils {
                 }
             }
             Self::Html { html } => match html {
-                Html::Minify { path, in_place } => {
-                    minify(path, *in_place, ordinary_build_utils::html::minify)?;
+                Html::Minify {
+                    path,
+                    out,
+                    in_place,
+                } => {
+                    minify(
+                        path,
+                        out.as_deref(),
+                        *in_place,
+                        ordinary_build_utils::html::minify,
+                    )?;
+                }
+                Html::CspHashes { path } => {
+                    let html = fs_err::read_to_string(path)?;
+
+                    let csp_hashes = ordinary_build_utils::csp::for_cli(&html, true, false);
+
+                    let mut map = BTreeMap::new();
+
+                    map.insert("script", csp_hashes.script_src_inline_hashes);
+                    map.insert("style", csp_hashes.style_src_inline_hashes);
+
+                    println!("{}", serde_json::to_string(&map)?);
                 }
             },
             Self::Css { css } => match css {
-                Css::Minify { path, in_place } => {
-                    minify(path, *in_place, ordinary_build_utils::css::minify)?;
+                Css::Minify {
+                    path,
+                    out,
+                    in_place,
+                } => {
+                    minify(
+                        path,
+                        out.as_deref(),
+                        *in_place,
+                        ordinary_build_utils::css::minify,
+                    )?;
                 }
             },
             Self::Js { js } => match js {
-                Js::Minify { path, in_place } => {
-                    minify(path, *in_place, ordinary_build_utils::js::minify)?;
+                Js::Minify {
+                    path,
+                    out,
+                    in_place,
+                } => {
+                    minify(
+                        path,
+                        out.as_deref(),
+                        *in_place,
+                        ordinary_build_utils::js::minify,
+                    )?;
                 }
             },
             Self::Markdown { markdown } => match markdown {
@@ -245,6 +305,7 @@ fn print_output(output: &Output) -> anyhow::Result<()> {
 #[allow(clippy::redundant_else, clippy::cast_precision_loss)]
 fn minify(
     path: &Path,
+    out: Option<&Path>,
     in_place: bool,
     minify: fn(file_str: &str) -> anyhow::Result<String>,
 ) -> anyhow::Result<()> {
@@ -256,19 +317,27 @@ fn minify(
         let file_str = fs_err::read_to_string(&path)?;
         let minified = minify(&file_str)?;
 
-        if !in_place {
-            let ext = if let Some(ext) = path.extension() {
-                format!("min.{}", ext.display())
-            } else {
-                "min".to_string()
-            };
+        if let Some(out) = out {
+            if let Some(parent) = out.parent() {
+                fs_err::create_dir_all(parent)?;
+            }
 
-            path.set_extension(ext);
+            fs_err::write(out, minified.as_bytes())?;
+        } else {
+            if !in_place {
+                let ext = if let Some(ext) = path.extension() {
+                    format!("min.{}", ext.display())
+                } else {
+                    "min".to_string()
+                };
+
+                path.set_extension(ext);
+            }
+
+            let mut file = File::create(path)?;
+            file.write_all(minified.as_bytes())?;
+            file.flush()?;
         }
-
-        let mut file = File::create(path)?;
-        file.write_all(minified.as_bytes())?;
-        file.flush()?;
 
         tracing::info!(
             size.source = %bytesize::ByteSize(file_str.len() as u64).display().si_short(),

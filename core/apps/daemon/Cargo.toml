@@ -23,11 +23,10 @@ default = ["mimalloc"]
 jemalloc = ["dep:tikv-jemallocator"]
 mimalloc = ["dep:mimalloc"]
 docs = ["dep:clap-markdown", "dep:clap_mangen", "dep:clap_complete"]
-studio = ["ordinary-api/studio"]
 
 [dependencies]
 ordinary-api = { workspace = true, features = ["server"] }
-ordinary-utils.workspace = true
+ordinary-server-utils.workspace = true
 ordinary-app.workspace = true
 ordinary-config.workspace = true
 ordinary-storage.workspace = true
@@ -43,6 +42,8 @@ clap_complete = { workspace = true, optional = true }
 clap-markdown = { workspace = true, optional = true }
 clap_mangen = { workspace = true, optional = true }
 
+uuid.workspace = true
+flexbuffers.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
@@ -56,6 +57,7 @@ getrandom.workspace = true
 page_size.workspace = true
 fs-err = { workspace = true }
 hashbrown.workspace = true
+parking_lot.workspace = true
 
 [lints]
 workspace = true

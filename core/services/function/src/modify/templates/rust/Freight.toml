@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "function"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+askama = "0.16.0"
+wit-bindgen = "0.60.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+strip = "symbols"
+lto = "fat"
+opt-level = "z"
+codegen-units = 1
+panic = "abort"

@@ -33,7 +33,7 @@ const ZEROED_KEY: [u8; 32] = [0u8; 32];
 
 #[utoipa::path(
     put,
-    path = "/secrets",
+    path = "/app/secrets",
     tag = APPLICATION,
     request_body(content = [u8], content_type = "application/octet-stream"),
     params(StoreParams),

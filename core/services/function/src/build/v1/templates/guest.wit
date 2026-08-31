@@ -1,0 +1,29 @@
+package ordinary:guest@1.0.0;
+
+interface types {
+    enum void {
+      void,
+    }
+{{ record_claims_defs() }}
+{{ record_input_defs() }}
+{{ record_output_defs() }}
+}
+
+interface component {
+    use ordinary:host/context@1.0.0.{ctx};
+    use ordinary:host/types@1.0.0.{body, code, metadata};
+
+    {% raw %}use types.{%{% endraw %}{{ input_def_name() }}{%- raw %}}{% endraw %};
+    {% raw %}use types.{%{% endraw %}{{ output_def_name() }}{%- raw %}}{% endraw %};
+    {% raw %}use types.{%{% endraw %}claims{%- raw %}}{% endraw %};
+
+    setup: func() -> result<_, string>;
+
+    call: func(ctx: ctx, input: %{{ input_def_name() }}, claims: option<%claims>) -> result<tuple<%{{ output_def_name() }}, code, metadata>, string>;
+    render: func(ctx: ctx, params: %{{ output_def_name() }}, code: code, metadata: metadata) -> result<tuple<body, code, metadata>, string>;
+}
+
+world guest {
+    import component;
+    export ordinary:host/component@1.0.0;
+}

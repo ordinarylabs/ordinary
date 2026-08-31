@@ -15,8 +15,8 @@ pub struct ArtifactLimits {
 impl Default for ArtifactLimits {
     fn default() -> Self {
         Self {
-            max_store_size: 10_000_000,
-            max_artifact_size: 500_000,
+            max_store_size: 25_000_000,
+            max_artifact_size: 15_000_000,
         }
     }
 }

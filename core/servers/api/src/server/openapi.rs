@@ -18,15 +18,15 @@ pub const AUTHENTICATION: &str = "authentication";
         description = "
 ## ordinary-api
 
-[![docs.rs](https://img.shields.io/docsrs/ordinary-api/0.10.2)](https://docs.rs/ordinary-api/0.10.2)
-[![dependency status](https://img.shields.io/deps-rs/ordinary-api/0.10.2)](https://deps.rs/crate/ordinary-api/0.10.2)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-api/0.11.0)](https://docs.rs/ordinary-api/0.11.0)
+[![dependency status](https://img.shields.io/deps-rs/ordinary-api/0.11.0)](https://deps.rs/crate/ordinary-api/0.11.0)
 
 ### Access Token
 
 Use the [Ordinary CLI](https://crates.io/crates/ordinary) to get an access token.
 
 ```sh
-ordinary accounts access get --min 15
+ordinary host accounts access get --min 15
 ```
 ",
         contact(),
@@ -104,13 +104,12 @@ impl Modify for Security {
     ops::app::kill,
     ops::app::restart,
     ops::app::erase,
-    ops::templates::upload,
     ops::secrets::store,
     ops::keys::dh_public_key,
-    ops::content::update,
     ops::assets::write,
-    ops::models::items_list,
-    ops::actions::install,
+    ops::database::items_list,
+    ops::database::item_put,
+    ops::functions::upload,
     ops::builtins::limits,
 ))]
 pub struct OrdinaryV1ApiOpenApi;

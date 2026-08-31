@@ -15,13 +15,13 @@ use ordinary_config::OrdinaryConfig;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use totp_rs::TOTP;
+use totp_rs::Totp;
 
 pub async fn register(
     api_client: &OrdinaryApiClient<'_>,
     password: &str,
     invite_token: &str,
-) -> anyhow::Result<(TOTP, String)> {
+) -> anyhow::Result<(Totp, String)> {
     let correlation_id = api_client
         .correlation_id
         .unwrap_or(uuid::Uuid::new_v4())
@@ -175,7 +175,9 @@ pub async fn login(
         fs_err::remove_file(access_token_path)?;
     }
 
-    api_client.get_access(None, Some(correlation_id)).await?;
+    api_client
+        .api_get_access(None, Some(correlation_id))
+        .await?;
 
     tracing::info!("logged in.");
 
@@ -469,7 +471,7 @@ pub async fn mfa_totp_reset(
     api_client: &OrdinaryApiClient<'_>,
     password: &str,
     mfa_code: &str,
-) -> anyhow::Result<TOTP> {
+) -> anyhow::Result<Totp> {
     let correlation_id = api_client
         .correlation_id
         .unwrap_or(uuid::Uuid::new_v4())
@@ -549,7 +551,7 @@ pub async fn mfa_totp_lost(
     api_client: &OrdinaryApiClient<'_>,
     password: &str,
     recovery_code: &str,
-) -> anyhow::Result<TOTP> {
+) -> anyhow::Result<Totp> {
     let correlation_id = api_client
         .correlation_id
         .unwrap_or(uuid::Uuid::new_v4())
@@ -773,7 +775,7 @@ pub async fn invite_account(
     permissions: Vec<u8>,
 ) -> anyhow::Result<String> {
     let access_token = api_client
-        .get_access(None, api_client.correlation_id.map(|id| id.to_string()))
+        .api_get_access(None, api_client.correlation_id.map(|id| id.to_string()))
         .await?;
 
     tracing::info!("inviting API account...");
@@ -828,7 +830,7 @@ pub async fn accounts_list(
     }
 
     let access_token = api_client
-        .get_access(None, api_client.correlation_id.map(|id| id.to_string()))
+        .api_get_access(None, api_client.correlation_id.map(|id| id.to_string()))
         .await?;
 
     tracing::info!("fetching...");

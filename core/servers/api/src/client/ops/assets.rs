@@ -66,44 +66,9 @@ async fn make_write_req(
             bail!("assets.dir_path cannot be unset");
         };
 
-        let dir_path_components = Path::new(assets_dir_path)
-            .components()
-            .filter(|c| matches!(c, Component::Normal(_)))
-            .collect::<Vec<_>>();
-        let src_path_components = src_path
-            .components()
-            .filter(|c| matches!(c, Component::Normal(_)))
-            .collect::<Vec<_>>();
+        let path = get_remote_path(assets_dir_path, src_path)?;
 
-        let mut path = String::new();
-        let last = src_path_components.len() - 1;
-
-        for (i, component) in src_path_components.iter().enumerate() {
-            if let Some(dir_path_component) = dir_path_components.get(i)
-                && dir_path_component == component
-            {
-                continue;
-            }
-
-            if let Component::Normal(str) = component
-                && let Some(str) = str.to_str()
-            {
-                let escaped: String =
-                    url::form_urlencoded::byte_serialize(str.as_bytes()).collect();
-
-                if str != escaped {
-                    bail!("path component '{str}' is not URL safe and has been skipped.");
-                }
-
-                if i == last {
-                    path = format!("{path}{str}");
-                } else {
-                    path = format!("{path}{str}/");
-                }
-            }
-        }
-
-        tracing::info!(path = %real_path.display(), "writing...");
+        tracing::info!(path.local = %real_path.display(), path.remote = %path, "writing...");
 
         let content = fs_err::read(real_path)?;
 
@@ -135,7 +100,7 @@ async fn make_write_req(
 
         let mut request = api_client
             .client
-            .put(format!("{}/v1/assets", api_client.addr))
+            .put(format!("{}/v1/app/assets", api_client.addr))
             .query(&[("d", config.domain.as_str()), ("p", &path)])
             .header(
                 "Authorization",
@@ -193,7 +158,9 @@ pub async fn write(
 
         let real_path = get_post_process_path(proj_path, asset_path, assets, &path)?;
         let correlation_id = api_client.correlation_id.map(|id| id.to_string());
-        let access_token = api_client.get_access(None, correlation_id.clone()).await?;
+        let access_token = api_client
+            .api_get_access(None, correlation_id.clone())
+            .await?;
 
         if let Err(err) = make_write_req(
             api_client,
@@ -216,7 +183,6 @@ pub async fn write(
 
 pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let config = OrdinaryConfig::get(proj_path, true)?;
-    let paths: Arc<Mutex<Vec<(PathBuf, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
 
     if let Some(assets) = &config.assets {
         let Some(assets_dir_path) = &assets.dir_path else {
@@ -227,23 +193,7 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
 
         let parent_path = Path::new(proj_path).join(assets_dir_path);
 
-        traverse(&parent_path, &|entry| {
-            if let Ok(path) = entry.path().strip_prefix(&parent_path) {
-                // todo: check against all valid asset extensions in limits
-                if path.extension().is_some()
-                    && let Some(path_str) = path.to_str()
-                {
-                    let paths = Arc::clone(&paths);
-                    let mut paths = paths.lock();
-
-                    if let Ok(real_path) =
-                        get_post_process_path(proj_path, path_str, assets, &entry.path())
-                    {
-                        paths.push((path.to_path_buf(), real_path));
-                    }
-                }
-            }
-        })?;
+        let paths = get_all_asset_paths(proj_path, assets, &parent_path)?;
 
         let correlation_id = api_client
             .correlation_id
@@ -251,11 +201,8 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
             .to_string();
 
         let access_token = api_client
-            .get_access(Some(30), Some(correlation_id.clone()))
+            .api_get_access(Some(30), Some(correlation_id.clone()))
             .await?;
-
-        let paths = Arc::clone(&paths);
-        let paths = paths.lock().clone();
 
         for (src_path, real_path) in paths {
             if let Err(err) = make_write_req(
@@ -276,4 +223,184 @@ pub async fn write_all(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> a
     }
 
     Ok(())
+}
+
+pub async fn prune(api_client: &OrdinaryApiClient<'_>, proj_path: &str) -> anyhow::Result<()> {
+    let config = OrdinaryConfig::get(proj_path, true)?;
+
+    if let Some(assets) = &config.assets {
+        let Some(assets_dir_path) = &assets.dir_path else {
+            bail!("assets.dir_path cannot be unset");
+        };
+
+        tracing::info!("gathering asset paths from {}...", assets_dir_path);
+
+        let parent_path = Path::new(proj_path).join(assets_dir_path);
+        let paths = get_all_asset_paths(proj_path, assets, &parent_path)?;
+
+        let mut query = vec![("d", config.domain.clone())];
+
+        let mut skip_list = Vec::with_capacity(paths.len());
+
+        for (src_path, _) in paths {
+            let remote_path = get_remote_path(assets_dir_path, &src_path)?;
+            query.push(("s", remote_path.clone()));
+
+            skip_list.push(remote_path);
+        }
+
+        #[cfg(tracing_unstable)]
+        tracing::info!(preserving = tracing::field::valuable(&skip_list));
+        #[cfg(not(tracing_unstable))]
+        tracing::info!(preserving = tracing::field::debug(&skip_list));
+
+        let correlation_id = api_client
+            .correlation_id
+            .unwrap_or(uuid::Uuid::new_v4())
+            .to_string();
+
+        let access_token = api_client
+            .api_get_access(Some(30), Some(correlation_id.clone()))
+            .await?;
+
+        let request = api_client
+            .client
+            .delete(format!("{}/v1/app/assets", api_client.addr))
+            .query(&query)
+            .header(
+                "Authorization",
+                format!("Bearer {}", b64.encode(access_token)),
+            )
+            .header("x-correlation-id", correlation_id);
+
+        let status = request.send().await?.status();
+
+        if status.is_success() {
+            tracing::info!("prune complete.");
+        } else {
+            tracing::error!(%status, "failed to prune.");
+        }
+    } else {
+        tracing::warn!("no \"assets\" field in ordinary.json");
+    }
+
+    Ok(())
+}
+
+pub async fn delete_all(
+    api_client: &OrdinaryApiClient<'_>,
+    proj_path: &str,
+    skip_list: Vec<String>,
+) -> anyhow::Result<()> {
+    let config = OrdinaryConfig::get(proj_path, true)?;
+
+    if config.assets.is_some() {
+        let mut query = vec![("d", config.domain.clone())];
+
+        for skip in skip_list {
+            query.push(("s", skip));
+        }
+
+        let correlation_id = api_client
+            .correlation_id
+            .unwrap_or(uuid::Uuid::new_v4())
+            .to_string();
+
+        let access_token = api_client
+            .api_get_access(Some(30), Some(correlation_id.clone()))
+            .await?;
+
+        let request = api_client
+            .client
+            .delete(format!("{}/v1/app/assets", api_client.addr))
+            .query(&query)
+            .header(
+                "Authorization",
+                format!("Bearer {}", b64.encode(access_token)),
+            )
+            .header("x-correlation-id", correlation_id);
+
+        let status = request.send().await?.status();
+
+        if status.is_success() {
+            tracing::info!("delete complete.");
+        } else {
+            tracing::error!(%status, "failed to delete.");
+        }
+    } else {
+        tracing::warn!("no \"assets\" field in ordinary.json");
+    }
+
+    Ok(())
+}
+
+fn get_all_asset_paths(
+    proj_path: &str,
+    assets: &AssetsConfig,
+    parent_path: &PathBuf,
+) -> anyhow::Result<Vec<(PathBuf, PathBuf)>> {
+    let paths: Arc<Mutex<Vec<(PathBuf, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
+
+    traverse(parent_path, &|entry| {
+        if let Ok(path) = entry.path().strip_prefix(parent_path) {
+            // todo: check against all valid asset extensions in limits
+            if path.extension().is_some()
+                && let Some(path_str) = path.to_str()
+            {
+                let paths = Arc::clone(&paths);
+                let mut paths = paths.lock();
+
+                if let Ok(real_path) =
+                    get_post_process_path(proj_path, path_str, assets, &entry.path())
+                {
+                    paths.push((path.to_path_buf(), real_path));
+                }
+            }
+        }
+    })?;
+
+    let paths = Arc::clone(&paths);
+    let paths = paths.lock().clone();
+
+    Ok(paths)
+}
+
+fn get_remote_path(assets_dir_path: &String, src_path: &Path) -> anyhow::Result<String> {
+    let dir_path_components = Path::new(assets_dir_path)
+        .components()
+        .filter(|c| matches!(c, Component::Normal(_)))
+        .collect::<Vec<_>>();
+    let src_path_components = src_path
+        .components()
+        .filter(|c| matches!(c, Component::Normal(_)))
+        .collect::<Vec<_>>();
+
+    let mut path = String::new();
+    let last = src_path_components.len() - 1;
+
+    for (i, component) in src_path_components.iter().enumerate() {
+        if let Some(dir_path_component) = dir_path_components.get(i)
+            && dir_path_component == component
+        {
+            continue;
+        }
+
+        if let Component::Normal(str) = component
+            && let Some(str) = str.to_str()
+        {
+            let escaped: String = url::form_urlencoded::byte_serialize(str.as_bytes()).collect();
+
+            if str != escaped {
+                bail!("path component '{str}' is not URL safe and has been skipped.");
+            }
+
+            if i == last {
+                path = format!("{path}{str}");
+            } else {
+                path = format!("{path}{str}/");
+            }
+        }
+    }
+
+    Ok(path)
 }

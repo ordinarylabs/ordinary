@@ -22,24 +22,20 @@ include = ["/src", "LICENSE", "README.md", "SECURITY.md", "build.rs"]
 default = ["server", "client"]
 client = ["ordinary-auth/client"]
 server = ["ordinary-auth/server"]
-studio = ["ordinary-template/studio"]
 
 [dependencies]
 ordinary-storage.workspace = true
-ordinary-action.workspace = true
-ordinary-template.workspace = true
-ordinary-integration.workspace = true
+ordinary-function.workspace = true
 ordinary-auth.workspace = true
-ordinary-utils.workspace = true
+ordinary-server-utils.workspace = true
 ordinary-builtins.workspace = true
 
 anyhow.workspace = true
 async-compression.workspace = true
 futures-util.workspace = true
-serde.workspace = true
 flexbuffers.workspace = true
 sync_wrapper.workspace = true
-serde_json.workspace = true
+
 bytes.workspace = true
 base64.workspace = true
 tracing.workspace = true
@@ -51,6 +47,7 @@ ordinary-types.workspace = true
 ordinary-config.workspace = true
 x25519-dalek.workspace = true
 hashbrown.workspace = true
+foldhash.workspace = true
 time.workspace = true
 arrayvec.workspace = true
 rand_chacha.workspace = true
@@ -80,6 +77,9 @@ cookie.workspace = true
 rustls-acme.workspace = true
 
 simd-json.workspace = true
+serde_html_form.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 reqwest.workspace = true
 

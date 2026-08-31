@@ -23,7 +23,7 @@ client = ["ordinary-auth/client", "ordinary-monitor/client"]
 server = [
     "dep:ordinary-app",
     "dep:ordinary-storage",
-    "dep:ordinary-utils",
+    "dep:ordinary-server-utils",
     "dep:ordinary-builtins",
     "dep:axum-extra",
     "dep:tokio-util",
@@ -34,18 +34,17 @@ server = [
     "dep:utoipa-swagger-ui",
     "dep:saferlmdb",
     "ordinary-auth/server",
-    "ordinary-action",
+    "ordinary-function",
     "ordinary-monitor/service",
     "axum-extra/file-stream"
 ]
-studio = ["ordinary-app/studio", "ordinary-monitor/client"]
 
 [dependencies]
 # server
 ordinary-app = { workspace = true, optional = true }
 ordinary-storage = { workspace = true, optional = true }
-ordinary-utils = { workspace = true, optional = true }
-ordinary-action = { workspace = true, optional = true }
+ordinary-server-utils = { workspace = true, optional = true }
+ordinary-function = { workspace = true, optional = true }
 ordinary-auth = { workspace = true }
 ordinary-builtins = { workspace = true, optional = true }
 ordinary-types.workspace = true

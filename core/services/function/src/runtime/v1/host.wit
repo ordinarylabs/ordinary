@@ -1,0 +1,222 @@
+package ordinary:host@1.0.0;
+
+interface events {
+    enum level {
+        trace,
+        debug,
+        info,
+        warn,
+        error,
+    }
+
+    resource span {
+        constructor(level: level, name: string, fields: list<tuple<string, string>>);
+        nest: func(level: level, name: string, fields: list<tuple<string, string>>) -> span;
+
+        event: func(level: level, message: string, fields: list<tuple<string, string>>);
+        close: func();
+    }
+
+    event: func(level: level, message: string, fields: list<tuple<string, string>>);
+}
+
+interface accounts {
+    raw-set-claims: func(account: string, claims: list<u8>) -> result<_, string>;
+}
+
+interface database {
+    enum tx {
+        none,
+        read,
+        write,
+    }
+
+    enum expression {
+        gte,
+        lte,
+        eq,
+        gt,
+        lt,
+        begins-with,
+    }
+
+    type uuid = list<u8>;
+
+    resource boxed-ref-depth {
+        constructor(init: ref-depth);
+        unbox: func() -> ref-depth;
+    }
+
+    type ref-depth = list<tuple<tuple<u8, u8, option<uuid>>, boxed-ref-depth>>;
+
+    resource raw-db {
+        constructor(tx: tx) -> result<raw-db, string>;
+
+        get: func(model-idx: u8, field-idx: u8, index-value: list<u8>, ref-depth: option<ref-depth>) -> result<list<u8>, string>;
+        query: func(model-idx: u8, field-idx: u8, expression: expression, query-value: list<u8>, ref-depth: option<ref-depth>) -> result<list<u8>, string>;
+
+        insert: func(model-idx: u8, item: list<u8>) -> result<list<u8>, string>;
+        update: func(model-idx: u8, id: uuid, item: list<u8>) -> result<_, string>;
+        delete: func(model-idx: u8, id: uuid) -> result<_, string>;
+    }
+}
+
+interface extensions {
+    use types.{code, metadata};
+    raw-call: func(name: string, operation: u16, input: list<u8>) -> result<tuple<list<u8>, code, metadata>, string>;
+}
+
+interface functions {
+    use context.{ctx};
+    use types.{body, code, metadata, render-mode};
+
+    raw-call: func(name: string, ctx: ctx, input: list<u8>, claims: option<list<u8>>) -> result<tuple<list<u8>, code, metadata>, string>;
+    raw-render: func(name: string, ctx: ctx, params: list<u8>, mode: render-mode) -> result<tuple<body, code, metadata>, string>;
+}
+
+interface context {
+    resource ctx {
+        constructor(app: app, conn: conn, req: req);
+
+        app: func() -> app;
+        conn: func() -> conn;
+        req: func() -> req;
+    }
+
+    resource app {
+        constructor(
+            domain: string,
+            version: string,
+            canonical: string,
+            globals: list<tuple<string, string>>,
+        );
+
+        domain: func() -> string;
+        version: func() -> string;
+        canonical: func() -> string;
+        global: func(name: string) -> option<string>;
+    }
+        
+    resource conn {
+        constructor(
+            ip: ip,
+            port: u16,
+        );
+          
+        ip: func() -> ip;
+        port: func() -> u16;
+    }
+        
+    resource ip {
+        constructor(
+            addr: ip-addr,
+        );
+        
+        to-string: func() -> string;
+    }
+    
+    variant ip-addr {
+        v4(tuple<u8, u8, u8, u8>),
+        v6(tuple<u16, u16, u16, u16, u16, u16, u16, u16>),
+    }
+    
+    resource req {
+        constructor(
+            host: string,
+            id: string,
+            method: method,
+            headers: headers,
+            path: path,
+            query: option<query>,
+        );
+    
+        host: func() -> string;
+        id: func() -> string;
+        method: func() -> method;
+        headers: func() -> headers;
+        path: func() -> path;
+        query: func() -> option<query>;
+    }
+    
+    variant method {
+        get,
+        head,
+        post,
+        put,
+        delete,
+        connect,
+        options,
+        trace,
+        patch,
+        query,
+        other(string),
+    }
+    
+    resource headers {
+        constructor(
+            headers: list<tuple<string, string>>,
+        );
+        
+        get: func(name: string) -> option<string>;
+    }
+    
+    resource path {
+        constructor(
+            raw: string,
+            matched: string,
+            params: list<tuple<string, string>>,
+        );
+    
+        raw: func() -> string;
+        matched: func() -> string;
+        get: func(name: string) -> option<string>;
+    }
+    
+    resource query {
+        constructor(
+            raw: string,
+        );
+    
+        raw: func() -> string;
+        /// uses the [`serde_urlencoded`](https://crates.io/crates/serde_urlencoded)
+        /// crate to create a map of `[string]: string` pairs from the URL query.
+        get: func(name: string) -> option<string>;
+        
+        /// uses the [`serde_html_form`](https://crates.io/crates/serde_html_form)
+        /// crate to create a map of `[string]: string[]` pairs from the URL query.
+        get-list: func(name: string) -> option<list<string>>;
+    }
+}
+
+interface types {
+    use context.{ctx};
+
+    type body = list<u8>;
+    type code = u16;
+    type metadata = list<tuple<string, string>>;
+
+    variant render-mode {
+        input(tuple<ctx, option<list<u8>>>),
+        output(tuple<code, metadata>),
+    }
+}
+
+interface component {
+    use context.{ctx};
+    use types.{body, code, metadata, render-mode};
+
+    raw-setup: func() -> result<_, string>;
+
+    raw-call: func(ctx: ctx, input: list<u8>, claims: option<list<u8>>) -> result<tuple<list<u8>, code, metadata>, string>;
+    raw-render: func(ctx: ctx, params: list<u8>, mode: render-mode) -> result<tuple<body, code, metadata>, string>;
+}
+
+world host {
+    import events;
+    import accounts;
+    import database;
+    import extensions;
+    import functions;
+
+    export component;
+}

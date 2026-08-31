@@ -6,7 +6,7 @@ use crate::ProvisionMode;
 use ordinary_api::server::OrdinaryApiServer;
 use ordinary_config::RedactedHashAlg;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
-use ordinary_utils::{SecurityMode, shutdown_signal};
+use ordinary_server_utils::{SecurityMode, shutdown_signal};
 use std::net::Ipv6Addr;
 use std::path::Path;
 use tokio::net::TcpListener;
@@ -80,9 +80,11 @@ pub async fn run(
                 SecurityMode::Secure(
                     cert_dir_path,
                     match provision {
-                        ProvisionMode::Localhost => ordinary_utils::ProvisionMode::Localhost,
-                        ProvisionMode::Staging => ordinary_utils::ProvisionMode::Staging,
-                        ProvisionMode::Production => ordinary_utils::ProvisionMode::Production,
+                        ProvisionMode::Localhost => ordinary_server_utils::ProvisionMode::Localhost,
+                        ProvisionMode::Staging => ordinary_server_utils::ProvisionMode::Staging,
+                        ProvisionMode::Production => {
+                            ordinary_server_utils::ProvisionMode::Production
+                        }
                     },
                 )
             },

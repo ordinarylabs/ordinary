@@ -18,46 +18,29 @@ use flexbuffers::VectorBuilder;
 use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fmt::{Display, Formatter};
 use std::str::FromStr;
 use url::Url;
 use uuid::Uuid;
 
-/// Struct representation of a field in the `content.json`
+/// Struct representation of an item in the `seeds.json`
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct ContentField {
-    /// field name
-    pub name: String,
-    /// JSON Value for the field. Type will
-    /// be validated when uploaded.
-    pub value: Value,
-}
-
-fn default_uuid() -> String {
-    Uuid::new_v4().to_string()
-}
-
-/// Struct representation of an object in the `content.json`
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct ContentObject {
-    /// used for differentiating between similar content
-    /// in client tools. not enforced or acknowledged by the
-    /// daemon update time.
-    #[serde(default = "default_uuid")]
-    pub uuid: String,
+pub struct JsonDatabaseItem {
+    /// present if already written
+    pub uuid: Option<String>,
     /// specifies which content definition the object should
     /// be validated against.
     pub instance_of: String,
     /// fields to be validated and then stored for consumption
     /// by templates.
-    pub fields: Vec<ContentField>,
+    pub fields: BTreeMap<String, Value>,
 }
 
 /// Fields are used to describe properties on a model,
-/// IO for actions/integrations and content definitions.
+/// IO for functions/integrations and content definitions.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -92,10 +75,6 @@ pub struct Field {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub queryable: Option<bool>,
-    /// Specifies whether the field can be searched by any value of the same kind.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub searchable: Option<bool>,
     /// Used for integrations, so that a property on the external
     /// resource's response can be renamed.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -143,7 +122,6 @@ impl Default for Field {
             kind: Kind::Void,
             indexed: None,
             queryable: None,
-            searchable: None,
             doc: None,
             mapping: None,
             compressed: None,
@@ -170,7 +148,7 @@ pub struct EnumOpt {
 /// Defines the types recognized by this framework.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub enum Kind {
     /// In the case of one-to-many the deletion of the
     /// parent reference causes a cascading delete (i.e if you have a user, chat, message
@@ -190,6 +168,7 @@ pub enum Kind {
         many: Option<bool>,
     },
     /// null/void/undefined/None
+    #[default]
     Void,
     /// boolean/true/false
     Bool,
@@ -222,7 +201,12 @@ pub enum Kind {
     /// must be a valid URL
     Url,
     /// unix timestamp
-    Timestamp { unit: TimeUnit },
+    Timestamp {
+        unit: TimeUnit,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
+        fmt: Option<String>,
+    },
     // todo: Duration,
     /// array of bytes.
     Blob,
@@ -252,6 +236,40 @@ pub enum Kind {
     },
 }
 
+impl Display for Kind {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Ref { .. } => write!(f, "Ref"),
+            Self::Void => write!(f, "Void"),
+            Self::Bool => write!(f, "Bool"),
+            Self::I8 => write!(f, "I8"),
+            Self::I16 => write!(f, "I16"),
+            Self::I32 => write!(f, "I132"),
+            Self::I64 => write!(f, "I164"),
+            Self::U8 => write!(f, "U8"),
+            Self::U16 => write!(f, "U16"),
+            Self::U32 => write!(f, "U32"),
+            Self::U64 => write!(f, "U64"),
+            Self::F32 => write!(f, "F32"),
+            Self::F64 => write!(f, "F64"),
+            Self::Uuid => write!(f, "Uuid"),
+            Self::Url => write!(f, "Url"),
+            Self::Timestamp { unit, .. } => match unit {
+                TimeUnit::Seconds => {
+                    write!(f, "Timestamp (Seconds)")
+                }
+            },
+            Self::Blob => write!(f, "Blob"),
+            Self::String => write!(f, "String"),
+            Self::Json => write!(f, "Json"),
+            Self::Markdown => write!(f, "Markdown"),
+            Self::List { .. } => write!(f, "List"),
+            Self::Enum { .. } => write!(f, "Enum"),
+            Self::Object { .. } => write!(f, "Object"),
+        }
+    }
+}
+
 impl Kind {
     #[must_use]
     pub fn is_object(&self) -> bool {
@@ -261,6 +279,19 @@ impl Kind {
     #[must_use]
     pub fn is_list(&self) -> bool {
         matches!(self, Kind::List { .. })
+    }
+
+    pub fn sort_sub_fields(&mut self) {
+        match self {
+            Self::Object { fields, .. } => {
+                fields.sort_by_key(|f| f.idx);
+                for field in fields {
+                    field.kind.sort_sub_fields();
+                }
+            }
+            Self::List { kind } => kind.sort_sub_fields(),
+            _ => (),
+        }
     }
 
     #[allow(clippy::too_many_lines)]
@@ -386,7 +417,7 @@ impl Kind {
                 let val = src.as_f64();
                 dest.push(val);
             }
-            Self::Timestamp { unit } => match unit {
+            Self::Timestamp { unit, .. } => match unit {
                 TimeUnit::Seconds => {
                     if let Some(size) = size {
                         *size += 8;
@@ -509,7 +540,7 @@ impl Kind {
             Self::U64 => ("u64".to_string(), None),
             Self::F32 => ("f32".to_string(), None),
             Self::F64 => ("f64".to_string(), None),
-            Self::Timestamp { unit } => match unit {
+            Self::Timestamp { unit, .. } => match unit {
                 TimeUnit::Seconds => ("i64".to_string(), None),
             },
             Self::Uuid => ("[u8; 16]".to_string(), None),
@@ -554,7 +585,7 @@ impl Kind {
             Self::U64 => ("u64".to_string(), None),
             Self::F32 => ("f32".to_string(), None),
             Self::F64 => ("f64".to_string(), None),
-            Self::Timestamp { unit } => match unit {
+            Self::Timestamp { unit, .. } => match unit {
                 TimeUnit::Seconds => ("i64".to_string(), None),
             },
             Self::Uuid => ("[u8; 16]".to_string(), None),
@@ -594,7 +625,7 @@ impl Kind {
             Self::U64 => Some(".as_u64()"),
             Self::F32 => Some(".as_f32()"),
             Self::F64 => Some(".as_f64()"),
-            Self::Timestamp { unit } => match unit {
+            Self::Timestamp { unit, .. } => match unit {
                 TimeUnit::Seconds => Some(".as_i64()"),
             },
             Self::Uuid => Some(".as_blob().0.try_into().unwrap_or([0u8; 16])"),
@@ -607,7 +638,10 @@ impl Kind {
     #[must_use]
     pub fn to_wit_type(&self) -> Option<&'static str> {
         match self {
-            Self::Ref { .. } | Self::Void | Self::List { .. } | Self::Object { .. } => None,
+            // todo: determine best way to support no return type for Void
+            // todo: https://component-model.bytecodealliance.org/design/wit.html#built-in-types
+            Self::Ref { .. } | Self::List { .. } | Self::Object { .. } => None,
+            Self::Void => Some("void"),
             Self::Bool => Some("bool"),
             Self::I8 => Some("s8"),
             // todo: actually use the enum type?
@@ -620,7 +654,7 @@ impl Kind {
             Self::U64 => Some("u64"),
             Self::F32 => Some("f32"),
             Self::F64 => Some("f64"),
-            Self::Timestamp { unit } => match unit {
+            Self::Timestamp { unit, .. } => match unit {
                 TimeUnit::Seconds => Some("s64"),
             },
             Self::Uuid | Self::Blob => Some("list<u8>"),
@@ -636,210 +670,386 @@ pub fn json_to_flexbuffer_vec(
     value: &Value,
     vec: &mut VectorBuilder<'_>,
 ) -> anyhow::Result<()> {
-    match &value {
-        Value::Null => {
-            if let Kind::Void = kind {
+    match kind {
+        Kind::Void => {
+            if let Some(()) = value.as_null() {
                 vec.push(());
             } else {
-                bail!("should not be null");
+                tracing::warn!("non 'null' value provided for 'Void'");
+                vec.push(());
             }
         }
-        Value::Bool(v) => {
-            if let Kind::Bool = kind {
-                vec.push(*v);
+        Kind::Bool => {
+            if let Some(bool) = value.as_bool() {
+                vec.push(bool);
             } else {
-                bail!("not a bool");
+                tracing::warn!("non 'boolean' value provided for 'Bool'");
+
+                match value {
+                    Value::Null => vec.push(false),
+                    Value::Number(num) => {
+                        if let Some(num) = num.as_u64()
+                            && num > 0
+                        {
+                            vec.push(true);
+                        } else if let Some(num) = num.as_i64()
+                            && num > 0
+                        {
+                            vec.push(true);
+                        } else if let Some(num) = num.as_f64()
+                            && num > 0.0
+                        {
+                            vec.push(true);
+                        } else {
+                            vec.push(false);
+                        }
+                    }
+                    Value::String(str) => {
+                        if str.is_empty() {
+                            vec.push(false);
+                        } else {
+                            vec.push(true);
+                        }
+                    }
+                    Value::Array(arr) => {
+                        if arr.is_empty() {
+                            vec.push(false);
+                        } else if let Some(last) = arr.last() {
+                            json_to_flexbuffer_vec(kind, last, vec)?;
+                        }
+                    }
+                    Value::Object(obj) => {
+                        if obj.is_empty() {
+                            vec.push(false);
+                        } else {
+                            vec.push(true);
+                        }
+                    }
+                    Value::Bool(_) => unreachable!(),
+                }
             }
         }
-        Value::Number(v) => match kind {
-            Kind::I8 => {
-                if let Some(number) = v.as_i64() {
-                    vec.push(i8::try_from(number)?);
-                } else {
-                    bail!("not a i8");
-                }
+        Kind::U8 => {
+            if let Some(num) = value.as_u64() {
+                vec.push(u8::try_from(num)?);
+            } else if let Some(str) = value.as_str() {
+                let num: u8 = str.parse()?;
+                vec.push(num);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not a u8");
             }
-            Kind::U8 => {
-                if let Some(number) = v.as_u64() {
-                    vec.push(u8::try_from(number)?);
-                } else {
-                    bail!("not a u8");
-                }
+        }
+        Kind::U16 => {
+            if let Some(num) = value.as_u64() {
+                vec.push(u16::try_from(num)?);
+            } else if let Some(str) = value.as_str() {
+                let num: u16 = str.parse()?;
+                vec.push(num);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not a u16");
             }
-            Kind::I16 => {
-                if let Some(number) = v.as_i64() {
-                    vec.push(i16::try_from(number)?);
-                } else {
-                    bail!("not a i16");
-                }
+        }
+        Kind::U32 => {
+            if let Some(num) = value.as_u64() {
+                vec.push(u32::try_from(num)?);
+            } else if let Some(str) = value.as_str() {
+                let num: u32 = str.parse()?;
+                vec.push(num);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not a u32");
             }
-            Kind::U16 => {
-                if let Some(number) = v.as_u64() {
-                    vec.push(u16::try_from(number)?);
-                } else {
-                    bail!("not a u16");
-                }
+        }
+        Kind::U64 => {
+            if let Some(num) = value.as_u64() {
+                vec.push(num);
+            } else if let Some(str) = value.as_str() {
+                let num: u64 = str.parse()?;
+                vec.push(num);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not a u64");
             }
-            Kind::I32 => {
-                if let Some(number) = v.as_i64() {
-                    vec.push(i32::try_from(number)?);
-                } else {
-                    bail!("not a i32");
-                }
+        }
+        Kind::I8 => {
+            if let Some(num) = value.as_i64() {
+                vec.push(i8::try_from(num)?);
+            } else if let Some(str) = value.as_str() {
+                let num: i8 = str.parse()?;
+                vec.push(num);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not a i8");
             }
-            Kind::U32 => {
-                if let Some(number) = v.as_u64() {
-                    vec.push(u32::try_from(number)?);
-                } else {
-                    bail!("not a u32");
-                }
+        }
+        Kind::I16 => {
+            if let Some(num) = value.as_i64() {
+                vec.push(i16::try_from(num)?);
+            } else if let Some(str) = value.as_str() {
+                let num: i16 = str.parse()?;
+                vec.push(num);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not a i16");
             }
-            Kind::I64 => {
-                if let Some(number) = v.as_i64() {
-                    vec.push(number);
-                } else {
-                    bail!("not a i64");
-                }
+        }
+        Kind::I32 => {
+            if let Some(num) = value.as_i64() {
+                vec.push(i32::try_from(num)?);
+            } else if let Some(str) = value.as_str() {
+                let num: i32 = str.parse()?;
+                vec.push(num);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not a i32");
             }
-            Kind::U64 => {
-                if let Some(number) = v.as_u64() {
-                    vec.push(number);
-                } else {
-                    bail!("not a u64");
-                }
+        }
+        Kind::I64 => {
+            if let Some(num) = value.as_i64() {
+                vec.push(num);
+            } else if let Some(str) = value.as_str() {
+                let num: i64 = str.parse()?;
+                vec.push(num);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not a i64");
             }
-            Kind::F32 => {
-                if let Some(number) = v.as_f64() {
-                    if number <= f32::MAX.into() && number >= f32::MIN.into() {
-                        vec.push(number as f32);
-                    }
-                } else {
-                    bail!("not a f32");
+        }
+        Kind::F32 => {
+            if let Some(num) = value.as_f64() {
+                if num <= f32::MAX.into() && num >= f32::MIN.into() {
+                    vec.push(num as f32);
                 }
+            } else if let Some(str) = value.as_str() {
+                let num: f32 = str.parse()?;
+                vec.push(num);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not a f32");
             }
-            Kind::F64 => {
-                if let Some(number) = v.as_f64() {
-                    vec.push(number);
-                } else {
-                    bail!("not a f64");
-                }
+        }
+        Kind::F64 => {
+            if let Some(num) = value.as_f64() {
+                vec.push(num);
+            } else if let Some(str) = value.as_str() {
+                let num: f64 = str.parse()?;
+                vec.push(num);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not a f64");
             }
-            Kind::Timestamp { unit } => match unit {
+        }
+        Kind::Timestamp { unit, fmt } => {
+            match unit {
                 TimeUnit::Seconds => {
-                    if let Some(number) = v.as_i64() {
-                        vec.push(number);
+                    if let Some(_fmt) = fmt {
+                        // todo: handle formatted input (string)
+                    } else if let Some(num) = value.as_i64() {
+                        vec.push(num);
+                    } else if let Some(str) = value.as_str() {
+                        let num: i64 = str.parse()?;
+                        vec.push(num);
+                    } else if let Some(arr) = value.as_array()
+                        && let Some(last) = arr.last()
+                    {
+                        json_to_flexbuffer_vec(kind, last, vec)?;
                     } else {
                         bail!("not a i64");
                     }
                 }
-            },
-            Kind::Enum { name, opts } => {
-                if let Some(v) = v.as_i64() {
-                    for opt in opts {
-                        if v < 256 && v > -1 && v as u8 == opt.idx {
-                            vec.push(opt.idx);
-                            break;
-                        }
-                    }
-                } else {
-                    bail!("not an i64 for {name}");
-                }
             }
-            _ => bail!("not supposed to be a number"),
-        },
-        Value::String(v) => match kind {
-            Kind::String | Kind::Json | Kind::Markdown => {
-                vec.push(v.as_str());
-            }
-            Kind::Url => {
-                let val = v.as_str();
-                Url::parse(val)?;
-                vec.push(val);
-            }
-            Kind::Uuid => {
-                let uuid = Uuid::from_str(v.as_str())?;
-                vec.push(flexbuffers::Blob(uuid.as_ref()));
-            }
-            Kind::Enum { name: _, opts } => {
+        }
+        Kind::Enum { opts, .. } => {
+            if let Some(str) = value.as_str() {
                 for opt in opts {
-                    if v == &opt.name {
+                    if str == opt.name {
                         vec.push(opt.idx);
                         break;
                     }
                 }
+            } else if let Some(num) = value.as_u64()
+                && num < opts.len() as u64
+            {
+                vec.push(num as u8);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not an 'Enum'")
             }
-            _ => bail!("not destined for `kind` String"),
-        },
-        Value::Array(v) => match kind {
-            Kind::List { kind } => {
+        }
+        Kind::Uuid => {
+            if let Some(str) = value.as_str() {
+                let uuid = Uuid::from_str(str)?;
+                vec.push(flexbuffers::Blob(uuid.as_ref()));
+            } else if let Some(arr) = value.as_array() {
+                if let Some(last) = arr.last()
+                    && let Some(str) = last.as_str()
+                {
+                    let uuid = Uuid::from_str(str)?;
+                    vec.push(flexbuffers::Blob(uuid.as_ref()));
+                } else {
+                    let mut uuid_bytes = [0u8; 16];
+
+                    for (i, value) in arr.iter().enumerate() {
+                        if i < 16
+                            && let Some(val) = value.as_u64()
+                        {
+                            let byte = val as u8;
+                            uuid_bytes[i] = byte;
+                        }
+                    }
+
+                    let uuid = Uuid::from_bytes(uuid_bytes);
+                    vec.push(flexbuffers::Blob(uuid.as_ref()));
+                }
+            } else {
+                bail!("not a 'Uuid'")
+            }
+        }
+        Kind::String | Kind::Markdown => {
+            if let Some(str) = value.as_str() {
+                vec.push(str);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not '{kind}'")
+            }
+        }
+        Kind::Url => {
+            if let Some(str) = value.as_str()
+                && Url::parse(str).is_ok()
+            {
+                vec.push(str);
+            } else if let Some(arr) = value.as_array()
+                && let Some(last) = arr.last()
+            {
+                json_to_flexbuffer_vec(kind, last, vec)?;
+            } else {
+                bail!("not a 'Url'")
+            }
+        }
+        Kind::Json => {
+            vec.push(value.to_string().as_str());
+        }
+        Kind::Blob => {
+            if let Some(arr) = value.as_array() {
+                if let Some(last) = arr.last()
+                    && let Some(_str) = last.as_str()
+                {
+                    // todo: decode string (check for header that indicates format)
+                } else {
+                    let mut blob = BytesMut::new();
+
+                    for value in arr {
+                        if let Some(val) = value.as_u64() {
+                            let byte = val as u8;
+                            blob.put_u8(byte);
+                        }
+                    }
+
+                    vec.push(flexbuffers::Blob(blob.as_ref()));
+                }
+            } else if let Some(_str) = value.as_str() {
+                // todo: decode string (check for header that indicates format)
+            } else {
+                bail!("not a '{kind}'")
+            }
+        }
+        Kind::List { kind } => {
+            if let Some(arr) = value.as_array() {
                 let mut vec = vec.start_vector();
 
-                for value in v {
+                for value in arr {
                     json_to_flexbuffer_vec(kind, value, &mut vec)?;
                 }
 
                 vec.end_vector();
-            }
-            Kind::Blob => {
-                let mut blob = BytesMut::new();
+            } else if let Some(obj) = value.as_object() {
+                let mut obj = obj.clone();
+                obj.sort_keys();
 
-                for value in v {
-                    if let Some(val) = value.as_u64() {
-                        let byte = val as u8;
-                        blob.put_u8(byte);
-                    }
+                let mut vec = vec.start_vector();
+
+                for (_k, value) in &obj {
+                    json_to_flexbuffer_vec(kind, value, &mut vec)?;
                 }
 
-                vec.push(flexbuffers::Blob(blob.as_ref()));
+                vec.end_vector();
+            } else {
+                bail!("not a {kind}")
             }
-            Kind::Uuid => {
-                let mut uuid_bytes = [0u8; 16];
-
-                for (i, value) in v.iter().enumerate() {
-                    if i < 16
-                        && let Some(val) = value.as_u64()
-                    {
-                        let byte = val as u8;
-                        uuid_bytes[i] = byte;
-                    }
-                }
-
-                vec.push(flexbuffers::Blob(uuid_bytes.as_slice()));
-            }
-            Kind::Json => {
-                if let Kind::Json = &kind {
-                    let stringified = serde_json::to_string(&v)?;
-                    vec.push(stringified.as_str());
-                }
-            }
-            _ => bail!("not array type"),
-        },
-        Value::Object(v) => {
-            if let Kind::Object { name, fields } = &kind {
-                let mut sorted_fields = fields.clone();
-                sorted_fields.sort_by_key(|a| a.idx);
-
-                let mut object = vec.start_vector();
+        }
+        Kind::Object { name, fields } => {
+            if let Some(obj) = value.as_object() {
+                let mut vec = vec.start_vector();
 
                 for field in fields {
-                    if let Some(val) = v.get(&field.name) {
-                        json_to_flexbuffer_vec(&field.kind, val, &mut object)?;
+                    if let Some(val) = obj.get(&field.name) {
+                        json_to_flexbuffer_vec(&field.kind, val, &mut vec)?;
                     } else {
                         bail!(
-                            "field '{}' doesn't exist on JSON for object '{}'",
-                            field.name,
-                            name
+                            "field '{}' doesn't exist on JSON for object '{name}'",
+                            field.name
                         );
                     }
                 }
 
-                object.end_vector();
-            }
+                vec.end_vector();
+            } else if let Some(arr) = value.as_array() {
+                let mut vec = vec.start_vector();
 
-            if let Kind::Json = &kind {
-                let stringified = serde_json::to_string(&v)?;
-                vec.push(stringified.as_str());
+                for field in fields {
+                    if let Some(val) = arr.get(field.idx as usize) {
+                        json_to_flexbuffer_vec(&field.kind, val, &mut vec)?;
+                    } else {
+                        bail!(
+                            "idx '{}' doesn't exist on JSON for array '{name}'",
+                            field.idx
+                        );
+                    }
+                }
+
+                vec.end_vector();
             }
+        }
+        Kind::Ref { .. } => {
+            bail!("cannot be of kind 'Ref'");
         }
     }
 
@@ -861,7 +1071,7 @@ pub fn flexbuffer_reader_to_string(
         Kind::I32 => format!("{}", val.as_i32()),
         Kind::U64 => format!("{}", val.as_u64()),
         Kind::I64 => format!("{}", val.as_i64()),
-        Kind::Timestamp { unit } => match unit {
+        Kind::Timestamp { unit, .. } => match unit {
             TimeUnit::Seconds => format!("{}", val.as_i64()),
         },
         Kind::F32 => format!("{}", val.as_f32()),
@@ -963,7 +1173,7 @@ pub fn flexbuffer_reader_to_json(
         Kind::I32 => Value::Number(val.as_i32().into()),
         Kind::U64 => Value::Number(val.as_u64().into()),
         Kind::I64 => Value::Number(val.as_i64().into()),
-        Kind::Timestamp { unit } => match unit {
+        Kind::Timestamp { unit, .. } => match unit {
             TimeUnit::Seconds => Value::Number(val.as_i64().into()),
         },
         Kind::F32 => Value::Number(
@@ -1076,7 +1286,7 @@ pub fn flexbuffer_reader_to_path_component(
         Kind::I32 => format!("{}", val.as_i32()),
         Kind::U64 => format!("{}", val.as_u64()),
         Kind::I64 => format!("{}", val.as_i64()),
-        Kind::Timestamp { unit } => match unit {
+        Kind::Timestamp { unit, .. } => match unit {
             TimeUnit::Seconds => format!("{}", val.as_i64()),
         },
         Kind::F32 => format!(

@@ -16,12 +16,12 @@ use ordinary_auth::{validate_account, validate_domain};
 use crate::server::openapi::{ADMIN, AUTHENTICATION, ROOT};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use flexbuffers::VectorReader;
-use ordinary_utils::get_bearer_token_as_bytes;
+use ordinary_server_utils::get_bearer_token_as_bytes;
 use serde::Deserialize;
 use std::sync::Arc;
 use utoipa::IntoParams;
 
-// todo: make this a wasm ordinary action
+// todo: make this a wasm ordinary function
 #[allow(clippy::unnecessary_wraps)]
 fn invite_claims_validator(account: &str, claims: &VectorReader<&[u8]>) -> anyhow::Result<bool> {
     let claims_account = claims.idx(1).as_str();

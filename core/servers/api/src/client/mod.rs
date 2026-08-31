@@ -5,7 +5,7 @@
 mod ops;
 
 use anyhow::bail;
-use bytes::{BufMut, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use fs_err::DirEntry;
 use ordinary_auth::token::{extract_hmac_no_check, get_exp};
 use std::env::home_dir;
@@ -20,7 +20,7 @@ use ordinary_monitor::LogFileMetadata;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use totp_rs::TOTP;
+use totp_rs::Totp;
 use uuid::Uuid;
 
 /// client for interaction with Ordinary API Server
@@ -207,22 +207,22 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// register with API server
     #[instrument(skip_all, err)]
-    pub async fn register(
+    pub async fn api_register(
         &self,
         password: &str,
         invite_code: &str,
-    ) -> anyhow::Result<(TOTP, String)> {
+    ) -> anyhow::Result<(Totp, String)> {
         ops::account::register(self, password, invite_code).await
     }
 
     /// log in to API server
     #[instrument(skip_all, err)]
-    pub async fn login(&self, password: &str, mfa_code: &str) -> anyhow::Result<()> {
+    pub async fn api_login(&self, password: &str, mfa_code: &str) -> anyhow::Result<()> {
         ops::account::login(self, password, mfa_code).await
     }
 
     /// get access token for API server
-    pub async fn get_access(
+    pub async fn api_get_access(
         &self,
         duration_s: Option<u32>,
         correlation_id: Option<String>,
@@ -232,7 +232,7 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// reset API account password
     #[instrument(skip_all, err)]
-    pub async fn reset_password(
+    pub async fn api_reset_password(
         &self,
         old_password: &str,
         mfa_code: &str,
@@ -243,7 +243,7 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// recover forgotten API account password
     #[instrument(skip_all, err)]
-    pub async fn forgot_password(
+    pub async fn api_forgot_password(
         &self,
         new_password: &str,
         recovery_code: &str,
@@ -254,19 +254,23 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// reset MFA TOTP secret for API account
     #[instrument(skip_all, err)]
-    pub async fn mfa_totp_reset(&self, password: &str, mfa_code: &str) -> anyhow::Result<TOTP> {
+    pub async fn api_mfa_totp_reset(&self, password: &str, mfa_code: &str) -> anyhow::Result<Totp> {
         ops::account::mfa_totp_reset(self, password, mfa_code).await
     }
 
     /// recover lost MFA TOTP secret for API account
     #[instrument(skip_all, err)]
-    pub async fn mfa_totp_lost(&self, password: &str, recovery_code: &str) -> anyhow::Result<TOTP> {
+    pub async fn api_mfa_totp_lost(
+        &self,
+        password: &str,
+        recovery_code: &str,
+    ) -> anyhow::Result<Totp> {
         ops::account::mfa_totp_lost(self, password, recovery_code).await
     }
 
     /// reset API account recovery codes
     #[instrument(skip_all, err)]
-    pub async fn recovery_codes_reset(
+    pub async fn api_recovery_codes_reset(
         &self,
         password: &str,
         mfa_code: &str,
@@ -276,13 +280,13 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// delete API account
     #[instrument(skip_all, err)]
-    pub async fn delete_account(&self, password: &str, mfa_code: &str) -> anyhow::Result<()> {
+    pub async fn api_delete_account(&self, password: &str, mfa_code: &str) -> anyhow::Result<()> {
         ops::account::delete(self, password, mfa_code).await
     }
 
     /// invite API account
     #[instrument(skip(self), err)]
-    pub async fn invite_api_account(
+    pub async fn api_invite_account(
         &self,
         app_domain: &str,
         account_name: &str,
@@ -297,9 +301,9 @@ impl<'a> OrdinaryApiClient<'a> {
         ops::account::accounts_list(self, proj_path).await
     }
 
-    /// deploy app to a API server
+    /// deploy app to an API server
     #[instrument(skip(self), err)]
-    pub async fn deploy(
+    pub async fn app_deploy(
         &self,
         proj_path: &str,
         tls_staging: bool,
@@ -309,13 +313,13 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// kill app on API server
     #[instrument(skip(self), err)]
-    pub async fn kill(&self, proj_path: &str) -> anyhow::Result<()> {
+    pub async fn app_kill(&self, proj_path: &str) -> anyhow::Result<()> {
         ops::app::kill(self, proj_path).await
     }
 
     /// restart app on API server
     #[instrument(skip(self), err)]
-    pub async fn restart(
+    pub async fn app_restart(
         &self,
         proj_path: &str,
         tls_staging: bool,
@@ -325,7 +329,7 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// erase app on API server
     #[instrument(skip(self), err)]
-    pub async fn erase(&self, proj_path: &str) -> anyhow::Result<()> {
+    pub async fn app_erase(&self, proj_path: &str) -> anyhow::Result<()> {
         ops::app::erase(self, proj_path).await
     }
 
@@ -489,55 +493,84 @@ impl<'a> OrdinaryApiClient<'a> {
 
     /// list app items by their model index
     #[instrument(skip(self), err)]
-    pub async fn items_list(&self, proj_path: &str, model_name: &str) -> anyhow::Result<String> {
+    pub async fn database_item_put(
+        &self,
+        proj_path: &str,
+        model_name: &str,
+        body: Bytes,
+        item_uuid: Option<&str>,
+    ) -> anyhow::Result<Uuid> {
+        ops::models::item_put(self, proj_path, model_name, body, item_uuid).await
+    }
+
+    /// list app items by their model index
+    #[instrument(skip(self), err)]
+    pub async fn database_items_seed(&self, proj_path: &str) -> anyhow::Result<()> {
+        ops::models::items_seed(self, proj_path).await
+    }
+
+    /// list app items by their model index
+    #[instrument(skip(self), err)]
+    pub async fn database_items_list(
+        &self,
+        proj_path: &str,
+        model_name: &str,
+    ) -> anyhow::Result<String> {
         ops::models::items_list(self, proj_path, model_name).await
     }
 
     /// write a single asset
     #[instrument(skip(self), err)]
-    pub async fn write(&self, proj_path: &str, asset_path: &str) -> anyhow::Result<()> {
+    pub async fn assets_write(&self, proj_path: &str, asset_path: &str) -> anyhow::Result<()> {
         ops::assets::write(self, proj_path, asset_path).await
     }
 
     /// write all assets in assets `dir_path`
     #[instrument(skip(self), err)]
-    pub async fn write_all(&self, proj_path: &str) -> anyhow::Result<()> {
+    pub async fn assets_write_all(&self, proj_path: &str) -> anyhow::Result<()> {
         ops::assets::write_all(self, proj_path).await
     }
 
-    /// upload a single template
+    /// prune all assets that do not exist locally
     #[instrument(skip(self), err)]
-    pub async fn upload(&self, proj_path: &str, template_name: &str) -> anyhow::Result<()> {
-        ops::templates::upload(self, proj_path, template_name).await
+    pub async fn assets_prune(&self, proj_path: &str) -> anyhow::Result<()> {
+        ops::assets::prune(self, proj_path).await
     }
 
-    /// upload all templates
+    /// delete all assets
     #[instrument(skip(self), err)]
-    pub async fn upload_all(&self, proj_path: &str) -> anyhow::Result<()> {
-        ops::templates::upload_all(self, proj_path).await
+    pub async fn assets_delete_all(
+        &self,
+        proj_path: &str,
+        skip: Vec<String>,
+    ) -> anyhow::Result<()> {
+        ops::assets::delete_all(self, proj_path, skip).await
     }
 
-    /// install single action
+    /// upload single function
     #[instrument(skip(self), err)]
-    pub async fn install(&self, proj_path: &str, action_name: &str) -> anyhow::Result<()> {
-        ops::actions::install(self, proj_path, action_name).await
+    pub async fn functions_upload(
+        &self,
+        proj_path: &str,
+        function_name: &str,
+    ) -> anyhow::Result<()> {
+        ops::functions::upload(self, proj_path, function_name).await
     }
 
-    /// install all actions
+    /// upload all functions
     #[instrument(skip(self), err)]
-    pub async fn install_all(&self, proj_path: &str) -> anyhow::Result<()> {
-        ops::actions::install_all(self, proj_path).await
-    }
-
-    /// update content
-    #[instrument(skip(self), err)]
-    pub async fn update(&self, proj_path: &str) -> anyhow::Result<()> {
-        ops::content::update(self, proj_path).await
+    pub async fn functions_upload_all(&self, proj_path: &str) -> anyhow::Result<()> {
+        ops::functions::upload_all(self, proj_path).await
     }
 
     /// store secret
     #[instrument(skip(self, secret), err)]
-    pub async fn store(&self, proj_path: &str, name: &str, secret: &[u8]) -> anyhow::Result<()> {
+    pub async fn secrets_store(
+        &self,
+        proj_path: &str,
+        name: &str,
+        secret: &[u8],
+    ) -> anyhow::Result<()> {
         ops::secrets::store(self, proj_path, name, secret).await
     }
 

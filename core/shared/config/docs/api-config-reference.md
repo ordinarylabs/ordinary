@@ -74,16 +74,6 @@ link to the location where you are able to obtain an invite token
 
 > array<string>
 
-### `max_default_timeout`
-
-
-
-> integer
-
-Max default timeout for all HTTP requests.
-
-Default: 10
-
 ### `proxy`
 
 > [ProxyLimits](#proxylimits)
@@ -92,17 +82,13 @@ Default: 10
 
 > [MiddlewareLimits](#middlewarelimits)
 
-### `action`
+### `function`
 
-> [ActionLimits](#actionlimits)
+> [FunctionLimits](#functionlimits)
 
 ### `auth`
 
 > [AuthLimits](#authlimits)
-
-### `integration`
-
-> [IntegrationLimits](#integrationlimits)
 
 ### `monitor`
 
@@ -111,10 +97,6 @@ Default: 10
 ### `storage`
 
 > [StorageLimits](#storagelimits)
-
-### `template`
-
-> [TemplateLimits](#templatelimits)
 
 ## `ProxyLimits`
 
@@ -154,7 +136,7 @@ max number of proxies per application.
 a list of any internal or external target
 regexes that should be disallowed.
 
-## `ActionLimits`
+## `FunctionLimits`
 
 ### `count`
 
@@ -162,7 +144,7 @@ regexes that should be disallowed.
 
 > integer
 
-Max number of actions per app.
+Max number of functions per app.
 
 ### `max_timeout`
 
@@ -170,7 +152,7 @@ Max number of actions per app.
 
 > integer
 
-Action request timeout.
+Function request timeout.
 
 Unit: seconds.
 
@@ -179,26 +161,6 @@ Unit: seconds.
 
 
 > object
-
-## `IntegrationLimits`
-
-### `count`
-
-
-
-> integer
-
-Max number of integrations per app.
-
-### `max_timeout`
-
-
-
-> integer
-
-Integration request timeout.
-
-Unit: seconds.
 
 ## `MonitorLimits`
 
@@ -244,13 +206,9 @@ Default: 50 MB
 
 > [CacheLimits](#cachelimits)
 
-### `content`
+### `database`
 
-> [ContentLimits](#contentlimits)
-
-### `model`
-
-> [ModelLimits](#modellimits)
+> [DatabaseLimits](#databaselimits)
 
 ### `secrets`
 
@@ -342,57 +300,7 @@ Limit on individual asset size (bytes).
 
 > array
 
-### `clean_interval_ranges`
-
-
-
-> array
-
-## `ContentLimits`
-
-### `search_enabled`
-
-
-
-> boolean
-
-### `max_content_definitions`
-
-
-
-> integer
-
-### `max_content_fields`
-
-
-
-> integer
-
-### `max_store_size`
-
-
-
-> integer
-
-### `max_object_size`
-
-
-
-> integer
-
-### `max_field_size`
-
-
-
-> integer
-
-## `ModelLimits`
-
-### `search_enabled`
-
-
-
-> boolean
+## `DatabaseLimits`
 
 ### `max_model_definitions`
 
@@ -431,26 +339,6 @@ Limit on individual asset size (bytes).
 
 
 > integer
-
-## `TemplateLimits`
-
-### `count`
-
-
-
-> integer
-
-Max number of templates per app.
-
-### `max_timeout`
-
-
-
-> integer
-
-Template request timeout.
-
-Unit: seconds.
 
 ## `ProxiedMetric`
 

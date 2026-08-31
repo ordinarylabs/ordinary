@@ -17,7 +17,6 @@ pub mod reports;
 pub mod response;
 mod server;
 pub mod tcp;
-pub mod wasm;
 
 pub use server::*;
 
@@ -25,19 +24,211 @@ use time::format_description::BorrowedFormatItem;
 use time::macros::format_description;
 use tokio::signal;
 
-#[cfg(target_os = "linux")]
-pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (Linux)");
+#[cfg(tracing_unstable)]
+use crate::json::JsonValuable;
+#[cfg(tracing_unstable)]
+use valuable::{Mappable, Valuable, Value, Visit};
+
 #[cfg(target_os = "macos")]
 pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (macOS)");
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "linux")))]
+#[cfg(target_os = "linux")]
+pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (Linux)");
+#[cfg(target_os = "freebsd")]
+pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (FreeBSD)");
+#[cfg(all(
+    unix,
+    not(target_os = "macos"),
+    not(target_os = "linux"),
+    not(target_os = "freebsd")
+))]
 pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (Unix)");
-
-#[cfg(all(not(unix), not(target_os = "macos"), not(target_os = "linux")))]
+#[cfg(all(
+    not(unix),
+    not(target_os = "macos"),
+    not(target_os = "linux"),
+    not(target_os = "freebsd")
+))]
 pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"));
 
 pub static GMT_FORMAT: &[BorrowedFormatItem<'static>] = format_description!(
     "[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT"
 );
+
+struct GuestFields(pub Vec<(String, String)>);
+
+#[cfg(not(tracing_unstable))]
+impl std::fmt::Display for GuestFields {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use std::fmt::Write;
+
+        f.write_char('{')?;
+
+        let len = self.0.len();
+        let last_i = if len > 0 { len - 1 } else { 0 };
+
+        for (i, (k, v)) in self.0.iter().enumerate() {
+            write!(f, "\"{k}\":\"{v}\"")?;
+
+            if i < last_i {
+                f.write_char(',')?;
+            }
+        }
+
+        f.write_char('}')
+    }
+}
+
+#[cfg(tracing_unstable)]
+impl Mappable for GuestFields {
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.0.len(), Some(self.0.len()))
+    }
+}
+
+#[cfg(tracing_unstable)]
+impl Valuable for GuestFields {
+    fn as_value(&self) -> Value<'_> {
+        Value::Mappable(self)
+    }
+
+    fn visit(&self, visit: &mut dyn Visit) {
+        for (name, value) in &self.0 {
+            let mut value_bytes = value.as_bytes().to_vec();
+
+            if let Ok(parsed) = simd_json::from_slice::<serde_json::Value>(&mut value_bytes) {
+                visit.visit_entry(name.as_value(), JsonValuable(parsed).as_value());
+            } else {
+                visit.visit_entry(name.as_value(), value.as_value());
+            }
+        }
+    }
+}
+
+pub enum Level {
+    Trace,
+    Debug,
+    Info,
+    Warn,
+    Error,
+}
+
+pub fn host_args_to_span(
+    level: &Level,
+    name: &str,
+    fields: Vec<(String, String)>,
+) -> tracing::Span {
+    if fields.is_empty() {
+        match level {
+            Level::Trace => tracing::trace_span!("_n", _n = name),
+            Level::Debug => tracing::debug_span!("_n", _n = name),
+            Level::Info => tracing::info_span!("_n", _n = name),
+            Level::Warn => tracing::warn_span!("_n", _n = name),
+            Level::Error => tracing::error_span!("_n", _n = name),
+        }
+    } else {
+        #[cfg(tracing_unstable)]
+        match level {
+            Level::Trace => {
+                tracing::trace_span!(
+                    "_n",
+                    _n = name,
+                    _f = tracing::field::valuable(&GuestFields(fields))
+                )
+            }
+            Level::Debug => {
+                tracing::debug_span!(
+                    "_n",
+                    _n = name,
+                    _f = tracing::field::valuable(&GuestFields(fields))
+                )
+            }
+            Level::Info => {
+                tracing::info_span!(
+                    "_n",
+                    _n = name,
+                    _f = tracing::field::valuable(&GuestFields(fields))
+                )
+            }
+            Level::Warn => {
+                tracing::warn_span!(
+                    "_n",
+                    _n = name,
+                    _f = tracing::field::valuable(&GuestFields(fields))
+                )
+            }
+            Level::Error => {
+                tracing::error_span!(
+                    "_n",
+                    _n = name,
+                    _f = tracing::field::valuable(&GuestFields(fields))
+                )
+            }
+        }
+        #[cfg(not(tracing_unstable))]
+        match level {
+            Level::Trace => {
+                tracing::trace_span!("_n", _n = name, _f = display(&GuestFields(fields)))
+            }
+            Level::Debug => {
+                tracing::debug_span!("_n", _n = name, _f = display(&GuestFields(fields)))
+            }
+            Level::Info => {
+                tracing::info_span!("_n", _n = name, _f = display(&GuestFields(fields)))
+            }
+            Level::Warn => {
+                tracing::warn_span!("_n", _n = name, _f = display(&GuestFields(fields)))
+            }
+            Level::Error => {
+                tracing::error_span!("_n", _n = name, _f = display(&GuestFields(fields)))
+            }
+        }
+    }
+}
+
+pub fn host_args_to_event(level: &Level, message: &str, fields: Vec<(String, String)>) {
+    if fields.is_empty() {
+        match level {
+            Level::Trace => tracing::trace!("{message}"),
+            Level::Debug => tracing::debug!("{message}"),
+            Level::Info => tracing::info!("{message}"),
+            Level::Warn => tracing::warn!("{message}"),
+            Level::Error => tracing::error!("{message}"),
+        }
+    } else {
+        #[cfg(tracing_unstable)]
+        match level {
+            Level::Trace => tracing::trace!(
+                _f = tracing::field::valuable(&GuestFields(fields)),
+                "{message}"
+            ),
+            Level::Debug => tracing::debug!(
+                _f = tracing::field::valuable(&GuestFields(fields)),
+                "{message}"
+            ),
+            Level::Info => tracing::info!(
+                _f = tracing::field::valuable(&GuestFields(fields)),
+                "{message}"
+            ),
+            Level::Warn => tracing::warn!(
+                _f = tracing::field::valuable(&GuestFields(fields)),
+                "{message}"
+            ),
+            Level::Error => tracing::error!(
+                _f = tracing::field::valuable(&GuestFields(fields)),
+                "{message}"
+            ),
+        }
+
+        #[cfg(not(tracing_unstable))]
+        match level {
+            Level::Trace => tracing::trace!(_f = display(&GuestFields(fields)), "{message}"),
+            Level::Debug => tracing::debug!(_f = display(&GuestFields(fields)), "{message}"),
+            Level::Info => tracing::info!(_f = display(&GuestFields(fields)), "{message}"),
+            Level::Warn => tracing::warn!(_f = display(&GuestFields(fields)), "{message}"),
+            Level::Error => tracing::error!(_f = display(&GuestFields(fields)), "{message}"),
+        }
+    }
+}
 
 #[allow(clippy::missing_panics_doc)]
 pub async fn shutdown_signal() {

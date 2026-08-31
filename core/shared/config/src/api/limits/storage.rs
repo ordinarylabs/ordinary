@@ -25,8 +25,7 @@ pub struct StorageLimits {
     pub assets: AssetsLimits,
     pub artifact: ArtifactLimits,
     pub cache: CacheLimits,
-    pub content: ContentLimits,
-    pub model: ModelLimits,
+    pub database: DatabaseLimits,
     pub secrets: SecretsLimits,
 }
 
@@ -39,8 +38,7 @@ impl Default for StorageLimits {
             assets: AssetsLimits::default(),
             artifact: ArtifactLimits::default(),
             cache: CacheLimits::default(),
-            content: ContentLimits::default(),
-            model: ModelLimits::default(),
+            database: DatabaseLimits::default(),
             secrets: SecretsLimits::default(),
         }
     }

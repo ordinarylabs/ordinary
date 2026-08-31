@@ -21,7 +21,7 @@ pub async fn metrics(
     );
 
     let access_token = api_client
-        .get_access(None, Some(correlation_id.clone()))
+        .api_get_access(None, Some(correlation_id.clone()))
         .await?;
 
     let metrics_req = api_client
@@ -51,7 +51,7 @@ pub async fn info(
     );
 
     let access_token = api_client
-        .get_access(None, Some(correlation_id.clone()))
+        .api_get_access(None, Some(correlation_id.clone()))
         .await?;
 
     let info_req = api_client
@@ -83,7 +83,7 @@ pub async fn set_lock(
     );
 
     let access_token = api_client
-        .get_access(None, Some(correlation_id.clone()))
+        .api_get_access(None, Some(correlation_id.clone()))
         .await?;
 
     vec![("a", account)];

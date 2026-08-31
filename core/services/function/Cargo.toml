@@ -1,0 +1,78 @@
+# Copyright (C) 2026 Ordinary Labs, LLC.
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+
+[package]
+name = "ordinary-function"
+
+version.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+description = "Action bindings and runtime for Ordinary"
+license = "AGPL-3.0-only"
+readme = "README.md"
+categories = ["wasm", "web-programming"]
+
+[features]
+default = ["modify", "build"]
+docs = ["ordinary-config/docs"]
+
+modify = ["build"]
+build = [
+    "dep:askama",
+    "dep:heck",
+    "dep:ordinary-build-utils",
+    "dep:fs-err",
+    "dep:bytesize",
+    "ordinary-config/cli"
+]
+
+[dependencies]
+ordinary-types.workspace = true
+ordinary-config.workspace = true
+ordinary-storage.workspace = true
+ordinary-auth = { workspace = true, features = ["server"] }
+ordinary-server-utils.workspace = true
+
+wasmtime.workspace = true
+wasmtime-wasi.workspace = true
+
+tokio.workspace = true
+anyhow.workspace = true
+hashbrown.workspace = true
+bytes.workspace = true
+flexbuffers.workspace = true
+tracing.workspace = true
+oneshot.workspace = true
+http.workspace = true
+uuid.workspace = true
+simd-json.workspace = true
+serde_json.workspace = true
+crossbeam-channel.workspace = true
+rustc-hash.workspace = true
+serde_urlencoded.workspace = true
+serde_html_form.workspace = true
+
+# build
+ordinary-build-utils = { workspace = true, optional = true }
+
+fs-err = { workspace = true, optional = true }
+askama = { workspace = true, optional = true }
+heck = { workspace = true, optional = true }
+bytesize = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true
+ordinary-test-utils.workspace = true
+
+[lints]
+workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]
+rustc-args = ["--cfg", "tracing_unstable"]

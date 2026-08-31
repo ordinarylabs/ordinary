@@ -14,16 +14,14 @@ use tracing::Instrument;
 use utoipa::IntoParams;
 
 pub mod accounts;
-pub mod actions;
 pub mod app;
 pub mod assets;
 pub mod builtins;
-pub mod content;
+pub mod database;
+pub mod functions;
 pub mod keys;
-pub mod models;
 pub mod root;
 pub mod secrets;
-pub mod templates;
 
 #[derive(Deserialize, IntoParams)]
 pub struct LogMetadataParams {

@@ -1,5 +1,5 @@
 # SvelteKit Example
 
 ```sh
-ordinary build -v && ordinary start
+ordinary app build -v && ordinary app start
 ```

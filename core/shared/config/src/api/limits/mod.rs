@@ -2,80 +2,46 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-pub mod action;
 pub mod artifact;
 pub mod assets;
 pub mod auth;
 pub mod cache;
-pub mod content;
-pub mod integration;
+pub mod function;
 pub mod middleware;
 pub mod model;
 pub mod monitor;
 pub mod proxy;
 pub mod secrets;
 pub mod storage;
-pub mod template;
 
-pub use action::*;
 pub use artifact::*;
 pub use assets::*;
 pub use auth::*;
 pub use cache::*;
-pub use content::*;
-pub use integration::*;
+pub use function::*;
 pub use middleware::*;
 pub use model::*;
 pub use monitor::*;
 pub use proxy::*;
 pub use secrets::*;
 pub use storage::*;
-pub use template::*;
 
 use serde::{Deserialize, Serialize};
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct OrdinaryApiLimits {
     pub app_domains: Vec<String>,
     pub privileged_domains: Vec<String>,
 
-    /// Max default timeout for all HTTP requests.
-    ///
-    /// Default: 10
-    pub max_default_timeout: u16,
-
     pub proxy: ProxyLimits,
     pub middleware: MiddlewareLimits,
 
-    pub action: ActionLimits,
+    pub function: FunctionLimits,
     pub auth: AuthLimits,
-    pub integration: IntegrationLimits,
     pub monitor: MonitorLimits,
     pub storage: StorageLimits,
-    pub template: TemplateLimits,
-}
-
-impl Default for OrdinaryApiLimits {
-    fn default() -> Self {
-        Self {
-            app_domains: vec![],
-            privileged_domains: vec![],
-
-            max_default_timeout: 10,
-
-            proxy: ProxyLimits::default(),
-            middleware: MiddlewareLimits::default(),
-
-            action: ActionLimits::default(),
-            auth: AuthLimits::default(),
-            integration: IntegrationLimits::default(),
-            monitor: MonitorLimits::default(),
-            storage: StorageLimits::default(),
-            template: TemplateLimits::default(),
-        }
-    }
 }
 
 use crate::{MiddlewareMechanism, OrdinaryConfig};
@@ -114,17 +80,9 @@ pub fn check_config_against_limits(
         }
     }
 
-    if let Some(default_timeout) = config.default_timeout
-        && default_timeout > limits.max_default_timeout
+    if let Some(http_config) = &config.http
+        && let Some(proxies) = &http_config.proxies
     {
-        bail!(
-            "default timeout {} greater than limit {}",
-            default_timeout,
-            limits.max_default_timeout
-        );
-    }
-
-    if let Some(proxies) = &config.proxies {
         if proxies.len() > limits.proxy.count as usize {
             bail!(
                 "proxy count {} greater than limit {}",
@@ -153,7 +111,9 @@ pub fn check_config_against_limits(
         }
     }
 
-    if let Some(middlewares) = &config.middlewares {
+    if let Some(http_config) = &config.http
+        && let Some(middlewares) = &http_config.middlewares
+    {
         if middlewares.len() > limits.middleware.count as usize {
             bail!(
                 "middlewares count {} greater than limit {}",
@@ -185,135 +145,24 @@ pub fn check_config_against_limits(
         }
     }
 
-    if let Some(templates) = &config.templates {
-        if templates.len() > limits.template.count as usize {
+    if let Some(function_configs) = &config.functions {
+        if function_configs.len() > limits.function.count as usize {
             bail!(
-                "template count {} greater than limit {}",
-                templates.len(),
-                limits.template.count
+                "function count {} greater than limit {}",
+                function_configs.len(),
+                limits.function.count
             );
         }
 
-        for template_config in templates {
-            let Some(template_name) = &template_config.name else {
-                bail!("template must have an name");
-            };
-
-            if let Some(timeout) = template_config.timeout
-                && timeout > limits.template.max_timeout
+        for function_config in function_configs {
+            if let Some(timeout) = function_config.timeout
+                && timeout > limits.function.max_timeout
             {
                 bail!(
-                    "template timeout {} greater than limit {} for {}",
+                    "function timeout {} greater than limit {} for {}",
                     timeout,
-                    limits.template.max_timeout,
-                    template_name
-                );
-            }
-
-            if let Some(cache) = &template_config.cache
-                && let Some(stored_cache) = &cache.stored
-            {
-                if let Some(max_size) = stored_cache.max_size
-                    && (max_size < limits.storage.cache.max_size_range.0
-                        || max_size > limits.storage.cache.max_size_range.1)
-                {
-                    bail!(
-                        "template cache max_size {} is not within range [{}, {}] for {}",
-                        max_size,
-                        limits.storage.cache.max_size_range.0,
-                        limits.storage.cache.max_size_range.1,
-                        template_name
-                    );
-                }
-
-                if let Some(max_count) = stored_cache.max_count
-                    && (max_count < limits.storage.cache.max_count_range.0
-                        || max_count > limits.storage.cache.max_count_range.1)
-                {
-                    bail!(
-                        "template cache max_count {} is not within range [{}, {}] for {}",
-                        max_count,
-                        limits.storage.cache.max_count_range.0,
-                        limits.storage.cache.max_count_range.1,
-                        template_name
-                    );
-                }
-
-                if let Some((clean_interval_min, clean_interval_max)) = stored_cache.clean_interval
-                {
-                    if clean_interval_min < limits.storage.cache.clean_interval_ranges.0.0
-                        || clean_interval_min > limits.storage.cache.clean_interval_ranges.0.1
-                    {
-                        bail!(
-                            "template cache clean_interval min {} is not within range [{}, {}] for {}",
-                            clean_interval_min,
-                            limits.storage.cache.clean_interval_ranges.0.0,
-                            limits.storage.cache.clean_interval_ranges.0.1,
-                            template_name
-                        );
-                    }
-
-                    if clean_interval_max < limits.storage.cache.clean_interval_ranges.1.0
-                        || clean_interval_max > limits.storage.cache.clean_interval_ranges.1.1
-                    {
-                        bail!(
-                            "template cache clean_interval min {} is not within range [{}, {}] for {}",
-                            clean_interval_max,
-                            limits.storage.cache.clean_interval_ranges.1.0,
-                            limits.storage.cache.clean_interval_ranges.1.1,
-                            template_name
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    if let Some(integrations) = &config.integrations {
-        if integrations.len() > limits.integration.count as usize {
-            bail!(
-                "integration count {} greater than limit {}",
-                integrations.len(),
-                limits.integration.count
-            );
-        }
-
-        for integration in integrations {
-            if let Some(timeout) = integration.timeout
-                && timeout > limits.integration.max_timeout
-            {
-                bail!(
-                    "integration timeout {} greater than limit {} for {}",
-                    timeout,
-                    limits.integration.max_timeout,
-                    integration.name,
-                );
-            }
-        }
-    }
-
-    if let Some(actions) = &config.actions {
-        if actions.len() > limits.action.count as usize {
-            bail!(
-                "action count {} greater than limit {}",
-                actions.len(),
-                limits.action.count
-            );
-        }
-
-        for action in actions {
-            if action.privileged == Some(true) {
-                bail!("action {} is not under a privileged domain", action.name);
-            }
-
-            if let Some(timeout) = action.timeout
-                && timeout > limits.action.max_timeout
-            {
-                bail!(
-                    "action timeout {} greater than limit {} for {}",
-                    timeout,
-                    limits.action.max_timeout,
-                    action.name
+                    limits.function.max_timeout,
+                    function_config.name_validated()
                 );
             }
         }
@@ -325,64 +174,23 @@ pub fn check_config_against_limits(
         bail!("storage size is greater than limit");
     }
 
-    if let Some(content) = &config.content {
-        if content.definitions.len() > limits.storage.content.max_content_definitions as usize {
-            bail!(
-                "content definition count {} greater than limit {}",
-                content.definitions.len(),
-                limits.storage.content.max_content_definitions
-            );
-        }
-
-        for content_def in &content.definitions {
-            if content_def.fields.len() > limits.storage.content.max_content_fields as usize {
-                bail!(
-                    "content field count {} greater than limit {} for {}",
-                    content_def.fields.len(),
-                    limits.storage.content.max_content_fields,
-                    content_def.name,
-                );
-            }
-
-            for field in &content_def.fields {
-                if field.searchable == Some(true) && !limits.storage.content.search_enabled {
-                    bail!(
-                        "content field cannot be 'searchable' for field {} on definition {}",
-                        field.name,
-                        content_def.name,
-                    );
-                }
-            }
-        }
-    }
-
-    if let Some(models) = &config.models {
-        if models.len() > limits.storage.model.max_model_definitions as usize {
+    if let Some(database_config) = &config.database {
+        if database_config.models.len() > limits.storage.database.max_model_definitions as usize {
             bail!(
                 "model definition count {} greater than limit {}",
-                models.len(),
-                limits.storage.model.max_model_definitions
+                database_config.models.len(),
+                limits.storage.database.max_model_definitions
             );
         }
 
-        for model in models {
-            if model.fields.len() > limits.storage.model.max_model_fields as usize {
+        for model in &database_config.models {
+            if model.fields.len() > limits.storage.database.max_model_fields as usize {
                 bail!(
                     "model field count {} greater than limit {} for {}",
                     model.fields.len(),
-                    limits.storage.content.max_content_fields,
+                    limits.storage.database.max_model_fields,
                     model.name,
                 );
-            }
-
-            for field in &model.fields {
-                if field.searchable == Some(true) && !limits.storage.content.search_enabled {
-                    bail!(
-                        "content field cannot be 'searchable' for field {} on definition {}",
-                        field.name,
-                        model.name,
-                    );
-                }
             }
         }
     }

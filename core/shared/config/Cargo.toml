@@ -30,6 +30,7 @@ schemars = { workspace = true, optional = true }
 ordinary-types.workspace = true
 
 arrayvec.workspace = true
+smallvec.workspace = true
 anyhow.workspace = true
 hashbrown.workspace = true
 serde.workspace = true

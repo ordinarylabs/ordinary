@@ -1,0 +1,27 @@
+import type * as Component from "ordinary:guest/component@1.0.0";
+import type {
+  Ctx,
+  Code,
+  Metadata,
+  Input,
+  Output,
+  Body,
+  Claims,
+} from "ordinary:guest/component@1.0.0";
+
+export const component: typeof Component = {
+  setup(): void {},
+  call(_ctx: Ctx, input: Input, _claims?: Claims): [Output, Code, Metadata] {
+    return [input, 0, []];
+  },
+  render(
+    _ctx: Ctx,
+    params: Output,
+    _code: Code,
+    metadata: Metadata,
+  ): [Body, Code, Metadata] {
+    const encoded = new TextEncoder().encode(params);
+    metadata.push(["content-type", "text/plain"]);
+    return [encoded, 200, metadata];
+  },
+};

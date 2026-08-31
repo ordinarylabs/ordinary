@@ -3,15 +3,17 @@
   "domain": "proxy.example.com",
   "port": 4433,
   "redirect_port": 8080,
-  "proxies": [
-    {
-      "path": "/ordinarylabs/{*path}",
-      "target": "https://ordinarylabs.io"
-    },
-    {
-      "domain": "ordinary.proxy.example.com",
-      "port": 4434,
-      "target": "https://ordinary.host"
-    }
-  ]
+  "http": {
+    "proxies": [
+      {
+        "path": "/ordinarylabs/{*path}",
+        "target": "https://ordinarylabs.io"
+      },
+      {
+        "domain": "ordinary.proxy.example.com",
+        "port": 4434,
+        "target": "https://ordinary.host"
+      }
+    ]
+  }
 }

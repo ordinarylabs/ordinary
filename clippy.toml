@@ -1,0 +1,8 @@
+msrv = "1.98.0"
+
+disallowed-methods = [
+    { path = "std::vec::Vec::leak", reason = "no leaking memory" },
+    { path = "std::sync::Mutex::new", reason = "prefer faster & simpler non-poisonable mutex", replacement = "parking_lot::Mutex::new" },
+    { path = "std::collections::HashMap::new", reason = "prefer faster hashbrown::HashMap for most or rustc_hash::FxHashMap for small keys", replacement = "hashbrown::HashMap::new" },
+    { path = "tracing::Span::record", reason = "spans will only record with the fields they have on initialization" },
+]

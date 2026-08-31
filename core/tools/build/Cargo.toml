@@ -20,7 +20,7 @@ categories = []
 [dependencies]
 ordinary-types.workspace = true
 ordinary-config.workspace = true
-ordinary-template = { workspace = true, features = ["build"] }
+ordinary-function = { workspace = true, features = ["build"] }
 ordinary-build-utils = { workspace = true }
 
 heck.workspace = true

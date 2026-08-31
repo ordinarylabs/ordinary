@@ -404,9 +404,10 @@ pub fn get_etag_hash(content: &[u8], http_cache: Option<&HttpCache>) -> String {
         };
     }
 
-    let mut hasher = AHasher::default();
-    hasher.write(content);
-    b64.encode(hasher.finish().to_be_bytes())
+    // default
+    let hasher = FOLDHASH.get_or_init(foldhash::fast::FixedState::default);
+    let result = hasher.hash_one(content);
+    b64.encode(result.to_be_bytes())
 }
 
 #[must_use]

@@ -51,6 +51,7 @@ async fn main() -> anyhow::Result<()> {
     #[cfg(not(feature = "docs"))]
     {
         use clap::{CommandFactory, Parser};
+        use ordinary::App;
         use ordinary::Commands;
         use ordinary::{run, setup};
         use ordinaryd::fmt::StdioLogFmt::Concise;
@@ -67,17 +68,26 @@ async fn main() -> anyhow::Result<()> {
             tracing::error!("failed to get rustls default provider");
         }
 
-        if let Commands::Start {
-            mut app_api,
-            mut global_args,
-            disable_defaults,
-        } = cli.commands
+        let is_start = match &cli.commands {
+            Commands::App { app } => matches!(app, App::Start { .. }),
+            _ => false,
+        };
+
+        if !is_start {
+            setup(&cli)?;
+            run(&cli).await?;
+        } else if let Commands::App { app } = cli.commands
+            && let App::Start {
+                mut app_api,
+                mut global_args,
+                disable_defaults,
+            } = app
         {
             let project = cli.project.to_path_buf();
 
             let env_file = Path::new(&project).join(".env");
             if env_file.exists() {
-                dotenv::from_path(env_file)?;
+                dotenvy::from_path(env_file)?;
             }
 
             if !disable_defaults {
@@ -103,9 +113,6 @@ async fn main() -> anyhow::Result<()> {
 
             let logger = ordinaryd::setup(&cli)?;
             Box::pin(ordinaryd::run(&cli, logger)).await?;
-        } else {
-            setup(&cli)?;
-            run(&cli).await?;
         }
     }
 

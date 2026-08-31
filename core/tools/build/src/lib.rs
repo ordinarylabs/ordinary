@@ -18,7 +18,6 @@ use std::{
     io::Write,
     path::Path,
     process::Command,
-    sync::Arc,
 };
 
 pub struct PercentageDisplay(pub f64);
@@ -29,28 +28,9 @@ impl Display for PercentageDisplay {
     }
 }
 
-mod compile;
-mod generate;
-
-use crate::compile::template::v1::CompileResult;
-use crate::generate::action;
-use ordinary_build_utils::csp::save_inline_hashes;
 use ordinary_build_utils::{css, html, js};
-use ordinary_config::{
-    ActionFfiSerialization, ActionFfiVersion, ActionLang, OrdinaryConfig, TemplateFfiVersion,
-};
-use parking_lot::Mutex;
+use ordinary_config::{FunctionFfiVersion, OrdinaryConfig};
 use tracing::instrument;
-
-const BASE_SERVER_TOML: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/ServerTemplate.toml"
-));
-
-const BASE_ACTION_TOML: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/static/ServerActionGen.toml"
-));
 
 pub(crate) fn before_all(config: &OrdinaryConfig, project: &Path) -> anyhow::Result<()> {
     if let Some(lifecycle_config) = &config.lifecycle
@@ -64,7 +44,7 @@ pub(crate) fn before_all(config: &OrdinaryConfig, project: &Path) -> anyhow::Res
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[instrument(skip_all, err)]
-pub fn build(path: &str, force: bool, generator: &str) -> anyhow::Result<()> {
+pub fn build(path: &str, force: bool, _generator: &str) -> anyhow::Result<()> {
     tracing::info!("building...");
 
     let start_dir = current_dir()?;
@@ -83,8 +63,7 @@ pub fn build(path: &str, force: bool, generator: &str) -> anyhow::Result<()> {
 
     let exiftool_path = bin_path.join("exiftool").join("exiftool");
 
-    let has_wasm = !config.templates.as_ref().unwrap_or(&vec![]).is_empty()
-        && !config.actions.as_ref().unwrap_or(&vec![]).is_empty();
+    let has_wasm = false;
 
     if has_wasm {
         let output = Command::new("cargo").arg("--version").output()?;
@@ -119,242 +98,21 @@ pub fn build(path: &str, force: bool, generator: &str) -> anyhow::Result<()> {
     config.validate()?;
 
     let gen_dir_path = project_dir.join(".ordinary").join("gen");
-
-    let client_dir_path = gen_dir_path.join("client");
-    let server_dir_path = gen_dir_path.join("server");
-    let templates_dir_path = gen_dir_path.join("templates");
-    let hashes_dir_path = gen_dir_path.join("hashes");
-
-    create_dir_all(&client_dir_path)?;
-    create_dir_all(&server_dir_path)?;
-    create_dir_all(&templates_dir_path)?;
-    create_dir_all(&hashes_dir_path)?;
-
-    if let Some(fragments_config) = &config.fragments {
-        let src_path = Path::new(&fragments_config.dir_path);
-        let dest_path = templates_dir_path.join(&fragments_config.dir_path);
-
-        if src_path.exists() {
-            copy_dir_all(src_path, dest_path)?;
-        }
-    }
-
-    let mut content_def_map = BTreeMap::new();
-
-    if let Some(content) = &config.content {
-        for content_def in &content.definitions {
-            content_def_map.insert(content_def.name.clone(), content_def.clone());
-        }
-    }
+    create_dir_all(&gen_dir_path)?;
 
     let mut model_config_map = BTreeMap::new();
 
-    if let Some(models) = &config.models {
-        for model_config in models {
+    if let Some(database_config) = &config.database {
+        for model_config in &database_config.models {
             model_config_map.insert(model_config.name.clone(), model_config.clone());
         }
     }
 
-    let mut integration_config_map = BTreeMap::new();
-
-    if let Some(integrations) = &config.integrations {
-        for integration_config in integrations {
-            integration_config_map
-                .insert(integration_config.name.clone(), integration_config.clone());
-        }
-    }
-
-    if let Some(actions) = &config.actions {
-        for action_config in actions {
-            let cache_dir = gen_dir_path
-                .join("actions")
-                .join("cache")
-                .join(&action_config.name);
-
-            let Some(dir_path) = &action_config.dir_path else {
-                tracing::error!("no dir_path provided for action");
-                bail!("no dir_path provided for action");
-            };
-
-            let input_action_dir = Path::new(dir_path);
-
-            create_dir_all(&cache_dir)?;
-
-            let should_build = Arc::new(Mutex::new(false));
-
-            traverse(input_action_dir, &|entry| {
-                let path = entry.path();
-
-                if let Some(str_path) = path.to_str()
-                    && (str_path.contains(".vscode")
-                        || str_path.contains("target")
-                        || str_path.contains("node_modules"))
-                {
-                    return Ok(());
-                }
-
-                let curr_content = fs_err::read(&path).unwrap_or_else(|_| Vec::new());
-
-                if let Ok(child_path) = path.strip_prefix(input_action_dir) {
-                    if let Some(parent) = child_path.parent()
-                        && let Err(err) = create_dir_all(cache_dir.join(parent))
-                    {
-                        tracing::error!(%err, "failed to create dir");
-                    }
-
-                    let cache_path = cache_dir.join(child_path);
-
-                    let cached_content = fs_err::read(&cache_path).unwrap_or_else(|_| Vec::new());
-
-                    if curr_content != cached_content
-                        && let Ok(mut content_file) = File::create(&cache_path)
-                        && content_file.write_all(&curr_content).is_ok()
-                        && content_file.flush().is_ok()
-                    {
-                        let mut should_build = should_build.lock();
-                        *should_build = true;
-                    }
-                }
-
-                Ok(())
-            })?;
-
-            let should_build = should_build.lock();
-
-            if *should_build || force {
-                let generated_code = match action_config.ffi.version {
-                    ActionFfiVersion::V1 => match action_config.ffi.serialization {
-                        ActionFfiSerialization::FlexBufferVector => {
-                            let (generated_code, extras) =
-                                action::v1::flexbuffer_vector::generate_action_bindings(
-                                    action_config,
-                                    &model_config_map,
-                                    &content_def_map,
-                                    &integration_config_map,
-                                    config.auth.as_ref(),
-                                    &config.domain,
-                                )?;
-
-                            if let Some((main_rs, cargo_toml, type_defs)) = extras {
-                                let path = project_dir.join(dir_path);
-                                create_dir_all(path.join("src"))?;
-
-                                let mut cargo_file = File::create(path.join("Cargo.toml"))?;
-                                cargo_file.write_all(cargo_toml.as_bytes())?;
-                                cargo_file.flush()?;
-
-                                let mut main_file = File::create(path.join("src").join("main.rs"))?;
-                                main_file.write_all(main_rs.as_bytes())?;
-                                main_file.flush()?;
-
-                                match action_config.lang {
-                                    ActionLang::Rust => {}
-                                    ActionLang::JavaScript => {
-                                        let mut type_file = File::create(path.join("index.d.ts"))?;
-                                        type_file.write_all(type_defs.as_bytes())?;
-                                        type_file.flush()?;
-
-                                        let curr_dir = current_dir()?;
-                                        set_current_dir(path)?;
-
-                                        Command::new("pnpm").args(["install"]).output()?;
-                                        Command::new("pnpm").args(["run", "build"]).output()?;
-
-                                        set_current_dir(curr_dir)?;
-                                    }
-                                }
-                            }
-
-                            generated_code
-                        }
-                    },
-                };
-
-                let action_dir_path = gen_dir_path.join("actions").join(&action_config.name);
-
-                create_dir_all(action_dir_path.join("src"))?;
-
-                let cargo = action_dir_path.join("Cargo.toml");
-                let mut cargo_file = File::create(cargo)?;
-                cargo_file.write_all(BASE_ACTION_TOML.as_bytes())?;
-                cargo_file.flush()?;
-
-                let lib = action_dir_path.join("src").join("lib.rs");
-                let mut lib_file = File::create(lib)?;
-                lib_file.write_all(generated_code.as_bytes())?;
-                lib_file.flush()?;
-
-                let path = project_dir.join(dir_path);
-                set_current_dir(path)?;
-
-                let output = Command::new("cargo")
-                    .args(["build", "--release", "--target", "wasm32-wasip1"])
-                    .output()?;
-
-                if output.status.success() {
-                    let action_path = "target/wasm32-wasip1/release/action.wasm";
-                    let action_bytes = fs_err::read(action_path)?;
-
-                    tracing::info!(
-                        name = action_config.name,
-                        language = ?action_config.lang,
-                        size.bin = %bytesize::ByteSize(action_bytes.len() as u64).display().si(),
-                        "action"
-                    );
-                } else {
-                    tracing::error!(
-                        "failed for action '{}'\n\n{}",
-                        action_config.name,
-                        String::from_utf8_lossy(&output.stderr)
-                    );
-                }
-
-                set_current_dir(&project_dir)?;
-            } else {
-                tracing::info!(
-                    name = action_config.name,
-                    "action has not changed; skipping."
-                );
-            }
-        }
-    }
-
-    if let Some(templates) = &config.templates {
-        for template_config in templates {
-            match template_config.ffi_validated().version {
-                TemplateFfiVersion::V1 => {
-                    tracing::warn!(
-                        "V1 template FFI will be deprecated in a future version of ordinary(d). Upgrade to V2."
-                    );
-
-                    let result = compile::template::v1::run(
-                        force,
-                        generator,
-                        &project_dir,
-                        template_config,
-                        &config,
-                        &server_dir_path,
-                        &templates_dir_path,
-                        &hashes_dir_path,
-                        &mut content_def_map,
-                        &mut model_config_map,
-                    )?;
-
-                    match result {
-                        CompileResult::Continue | CompileResult::Done => (),
-                    }
-                }
-                TemplateFfiVersion::V2 => {
-                    ordinary_template::build::v2::build(
-                        template_config,
-                        &project_dir,
-                        config.globals.as_ref(),
-                        &config.content_map(),
-                        &config.model_map(),
-                        config.error.as_ref(),
-                        config.auth.as_ref(),
-                        force,
-                    )?;
+    if let Some(function_configs) = &config.functions {
+        for function_config in function_configs {
+            match function_config.ffi_validated().version {
+                FunctionFfiVersion::V1 => {
+                    ordinary_function::build::v1::build(function_config, &project_dir, force)?;
                 }
             }
         }
@@ -526,20 +284,5 @@ pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry) -> anyhow::Result<()>) -> any
             }
         }
     }
-    Ok(())
-}
-
-fn copy_dir_all(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> anyhow::Result<()> {
-    create_dir_all(&dst)?;
-    for entry in fs_err::read_dir(src.as_ref())? {
-        let entry = entry?;
-
-        if entry.file_type()?.is_dir() {
-            copy_dir_all(entry.path(), dst.as_ref().join(entry.file_name()))?;
-        } else {
-            fs_err::copy(entry.path(), dst.as_ref().join(entry.file_name()))?;
-        }
-    }
-
     Ok(())
 }

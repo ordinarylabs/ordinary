@@ -6,228 +6,24 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-pub mod content;
 pub mod project;
 
 use anyhow::bail;
-use ordinary_config::{
-    ActionConfig, ActionFfi, ActionFfiSerialization, ActionFfiVersion, IntegrationConfig,
-    IntegrationProtocol, ModelConfig, OrdinaryConfig, UuidVersion,
-};
+use ordinary_config::{DatabaseModelConfig, OrdinaryConfig, UuidVersion};
 use std::{io::Write, path::Path};
 use tracing::instrument;
-
-#[instrument(err)]
-#[allow(
-    clippy::too_many_arguments,
-    clippy::used_underscore_binding,
-    clippy::too_many_lines
-)]
-pub fn add_action(
-    path: &str,
-    name: &str,
-    lang: &str,
-    _access: (),
-    _accepts: (),
-    _returns: (),
-    transactional: &Option<bool>,
-    _protected: (),
-) -> anyhow::Result<()> {
-    let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path, false)?;
-
-    let mut actions = app_config.actions.unwrap_or_default();
-
-    if actions.len() <= 225 {
-        let next_idx = actions.len();
-
-        let language = match lang {
-            "Rust" | "rust" | "rs" => ordinary_config::ActionLang::Rust,
-            "JavaScript" | "javascript" | "JS" | "js" => ordinary_config::ActionLang::JavaScript,
-            _ => bail!("language {lang} not yet supported"),
-        };
-
-        let action_dir_path = proj_path.join("actions").join(name);
-        fs_err::create_dir_all(&action_dir_path)?;
-
-        match language {
-            ordinary_config::ActionLang::Rust => {
-                let gitignore = "/target";
-
-                let cargo_toml = format!(
-                    r#"[workspace]
-
-[package]
-name = "action"
-version = "0.1.0"
-edition = "2024"
-
-[dependencies]
-ordinary = {{ path = "../../.ordinary/gen/actions/{name}" }}
-
-[profile.release]
-strip = "symbols"
-lto = "fat"
-opt-level = "z"
-codegen-units = 1
-panic = "abort"
-"#
-                );
-
-                let main_rs = r#"use std::error::Error;
-use ordinary::{recv_in, send_out};
-
-fn main() -> Result<(), Box<dyn Error>> {
-    let _input = recv_in()?;
-
-    ordinary::trace(2, "Hello, Ordinary!")?;
-
-    send_out(())
-}
-"#;
-
-                let mut gitignore_file = fs_err::File::create(action_dir_path.join(".gitignore"))?;
-                gitignore_file.write_all(gitignore.as_bytes())?;
-
-                let mut cargo_toml_file = fs_err::File::create(action_dir_path.join("Cargo.toml"))?;
-                cargo_toml_file.write_all(cargo_toml.as_bytes())?;
-
-                fs_err::create_dir_all(action_dir_path.join("src"))?;
-                let mut main_rs_file =
-                    fs_err::File::create(action_dir_path.join("src").join("main.rs"))?;
-                main_rs_file.write_all(main_rs.as_bytes())?;
-            }
-            ordinary_config::ActionLang::JavaScript => {
-                let gitignore = r"/target
-node_modules";
-
-                let package_json = r#"{
-  "name": "action",
-  "version": "0.1.0",
-  "main": "index.js",
-  "files": [
-    "index.js",
-    "index.d.ts"
-  ],
-  "types": "client.d.ts",
-  "scripts": {
-    "build": "esbuild main.js --bundle --minify --outfile=index.js --target=es2020 --format=iife --global-name=action"
-  },
-  "devDependencies": {
-    "esbuild": "0.25.10"
-  }
-}
-                "#;
-
-                let main_js = r#"export function main(input) {
-    console.log("Hello, Ordinary!");
-}"#;
-
-                let mut gitignore_file = fs_err::File::create(action_dir_path.join(".gitignore"))?;
-                gitignore_file.write_all(gitignore.as_bytes())?;
-
-                let mut package_json_file =
-                    fs_err::File::create(action_dir_path.join("package.json"))?;
-                package_json_file.write_all(package_json.as_bytes())?;
-
-                let mut main_js_file = fs_err::File::create(action_dir_path.join("main.js"))?;
-                main_js_file.write_all(main_js.as_bytes())?;
-            }
-        }
-
-        actions.push(ActionConfig {
-            ffi: ActionFfi {
-                version: ActionFfiVersion::V1,
-                serialization: ActionFfiSerialization::FlexBufferVector,
-            },
-            idx: u8::try_from(next_idx)?,
-            dir_path: Some(format!("./actions/{name}")),
-            name: name.to_string(),
-            lang: language,
-            access: vec![],
-            accepts: ordinary_types::Kind::Void,
-            returns: ordinary_types::Kind::Void,
-            triggered_by: vec![],
-            transactional: *transactional,
-            protected: None,
-            timeout: None,
-            cors: None,
-            privileged: None,
-            variables: None,
-            middlewares: None,
-        });
-
-        app_config.actions = Some(actions);
-
-        let ordinary_json = serde_json::to_string_pretty(&app_config)?;
-
-        let mut file = fs_err::File::create(proj_path.join("ordinary.json"))?;
-        file.write_all(ordinary_json.as_bytes())?;
-    } else {
-        tracing::error!("cannot support more than 255 actions for a single project.");
-    }
-
-    Ok(())
-}
-
-#[instrument(err)]
-pub fn add_integration(
-    path: &str,
-    name: &str,
-    endpoint: &str,
-    protocol: &str,
-) -> anyhow::Result<()> {
-    let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path, false)?;
-
-    let mut integrations = app_config.integrations.unwrap_or_default();
-
-    if integrations.len() <= 255 {
-        let next_idx = integrations.len();
-
-        integrations.push(IntegrationConfig {
-            idx: u8::try_from(next_idx)?,
-            name: name.to_string(),
-            protocol: match protocol {
-                "JSON" => IntegrationProtocol::Http {
-                    method: "GET".to_string(),
-                    headers: vec![],
-                    send_encoding: ordinary_config::IntegrationProtocolHttpEncoding::Text,
-                    recv_encoding: ordinary_config::IntegrationProtocolHttpEncoding::Text,
-                },
-                _ => bail!("invalid protocol"),
-            },
-            endpoint: endpoint.to_string(),
-            send: ordinary_types::Kind::Json,
-            recv: ordinary_types::Kind::Json,
-            secrets: None,
-            timeout: None,
-        });
-
-        app_config.integrations = Some(integrations);
-
-        let ordinary_json = serde_json::to_string_pretty(&app_config)?;
-
-        let mut file = fs_err::File::create(proj_path.join("ordinary.json"))?;
-        file.write_all(ordinary_json.as_bytes())?;
-    } else {
-        tracing::error!("cannot support more than 255 integrations for a single project.");
-    }
-
-    Ok(())
-}
 
 #[instrument(err)]
 pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
     let mut app_config = OrdinaryConfig::get(path, false)?;
 
-    let mut models = app_config.models.unwrap_or_default();
+    let mut database_config = app_config.database.unwrap_or_default();
 
-    if models.len() <= 255 {
-        let next_idx = models.len();
+    if database_config.models.len() < 255 {
+        let next_idx = database_config.models.len();
 
-        models.push(ModelConfig {
+        database_config.models.push(DatabaseModelConfig {
             idx: u8::try_from(next_idx)?,
             name: name.to_string(),
             fields: vec![],
@@ -241,7 +37,7 @@ pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<(
             },
         });
 
-        app_config.models = Some(models);
+        app_config.database = Some(database_config);
 
         let ordinary_json = serde_json::to_string_pretty(&app_config)?;
 

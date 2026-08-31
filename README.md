@@ -8,9 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 ---
 
-[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.10.2)
-[![docs.rs](https://img.shields.io/docsrs/ordinary/0.10.2)](https://docs.rs/ordinary/0.10.2)
-[![dependency status](https://deps.rs/crate/ordinary/0.10.2/status.svg)](https://deps.rs/crate/ordinary/0.10.2)
+[![crates.io](https://img.shields.io/crates/v/ordinary.svg)](https://crates.io/crates/ordinary/0.11.0)
+[![docs.rs](https://img.shields.io/docsrs/ordinary/0.11.0)](https://docs.rs/ordinary/0.11.0)
+[![dependency status](https://deps.rs/crate/ordinary/0.11.0/status.svg)](https://deps.rs/crate/ordinary/0.11.0)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 A web server, CMS, proxy, cache, auth provider, database, edge runtime, and observability platform, all rolled into one.
@@ -18,16 +18,14 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 ### Details
 
 - Storage built atop [LMDB](https://docs.rs/saferlmdb/latest/saferlmdb/) ⚡️
-- API and App servers written in [Rust](https://rust-lang.org) 🦀
-- Guest code execution sandboxed using [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
-- Cross-platform Studio UI implemented with [Tauri](https://tauri.app) & [Svelte](https://svelte.dev) 💻
+- Host and App servers written in [Rust](https://rust-lang.org) 🦀
+- Function execution sandboxed using [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
 - Authentication extends the [OPAQUE](https://docs.rs/opaque-ke/latest/opaque_ke/) protocol 🔐
-- Efficient log indexing/querying via [tantivy](https://docs.rs/tantivy/latest/tantivy/) 🐎
 
 ## Structure
 
 ```
-| API 🛠️ (api.example.com)
+| Host 🛠️ (api.example.com)
     | auth 🔒
     | monitor 📊
     | App(s) 🌐 (you.example.com)
@@ -56,23 +54,20 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 - Automatic TLS with Let's Encrypt
 - Strict Content Security Policy with reports on by default
 - Route-level CSP, CORS, timeout and caching configuration
-- Templates escape runtime string values by default
-- Actions and Templates can only access host fns allocated by the App Server
 - Client-signed tokens for all API interaction
 - Time-based one-time passcode MFA
 - Single or multi-tenant daemon configuration
 - Support for CNAMEs with built-in DNS record validation
-- Templates compiled and validated at build time
-- Rust and JavaScript language support for Actions (more to come)
-- HTTP and pre-compressed, server-side persisted caching
+- Multi-language support for Ordinary Functions (Rust, Go, JavaScript/TypeScript)
+- Pre-compressed, server-side, persisted caching
 - Client-side events using the beacon API
 
 ## Documentation
 
 - CLI: [`ordinary`](core/apps/cli/docs/cli-reference.md)
-- API & Application Servers: [`ordinaryd`](core/apps/daemon/docs/cli-reference.md)
+- Host & Application Servers: [`ordinaryd`](core/apps/daemon/docs/cli-reference.md)
 - App Configuration: [`ordinary.json`](core/shared/config/docs/app-config-reference.md)
-- Multi-tenant API Configuration: [`ordinaryd.json`](core/shared/config/docs/api-config-reference.md)
+- Multi-tenant Host Configuration: [`ordinaryd.json`](core/shared/config/docs/api-config-reference.md)
 - Quick Start: [`quick-start.md`](docs/quick-start.md)
 
 ## Getting Started
@@ -86,13 +81,13 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 ### Build
 
 ```sh
-ordinary build -p examples/basic -v
+ordinary app build -p examples/basic -v
 ```
 
 ### Run
 
 ```sh
-ordinary start -p examples/basic
+ordinary app start -p examples/basic
 ```
 
 View at <http://localhost:8080>.
@@ -102,7 +97,7 @@ View at <http://localhost:8080>.
 Run the help command to see what other flags can be set.
 
 ```sh
-ordinary start --help
+ordinary app start --help
 ```
 
 ## Using Containers
@@ -110,12 +105,12 @@ ordinary start --help
 ### Build
 
 ```sh
-docker build -t ordinaryd .
+docker app build -t ordinaryd .
 ```
 
 ### Run
 
-(after `ordinary build -p examples/basic`).
+(after `ordinary app build -p examples/basic`).
 
 ```sh
 docker run -p 8080:80 -v ./examples/basic:/ordinaryd/project:ro ordinaryd
