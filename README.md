@@ -14,7 +14,7 @@ SPDX-License-Identifier: BSD-3-Clause
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue
 )](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
 
-A web server, CMS, proxy, cache, auth provider, database, edge runtime, and observability platform, all rolled into one.
+An installable platform: web server, HTTP proxy, cache, auth provider, database, runtime, and observability platform, all rolled into one.
 
 ### Details
 
@@ -29,26 +29,24 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 | Host 🛠️ (api.example.com)
     | auth 🔒
     | monitor 📊
-    | App(s) 🌐 (you.example.com)
-        | templates 📄
-        | storage 💾
-            | assets 🖼️
-            | content 🔤
-            | cache ⏳
-            | models 🗄️
-            | secrets 🔑
+    | extensions 🔌
+    | App 🌐 (you.example.com)
         | auth 🔒
-        | actions 🎬
-        | integrations 🔗
-        
-| App Clients 📱
-    | templates 📄
-    | assets 🖼️
-    | events 🪵
-    | flags 🚩
-    | auth 🔒
-    | actions 🎬
+        | functions 🎬
+        | storage 💾
+            | secrets 🔑
+            | database 🗄
+            | assets 🖼️
+            | cache ⏳️
+        | monitor 📊
 ```
+
+## Supported Languages
+
+- Rust
+- C
+- Go
+- JavaScript/TypeScript 
 
 ## Features
 
@@ -59,7 +57,6 @@ A web server, CMS, proxy, cache, auth provider, database, edge runtime, and obse
 - Time-based one-time passcode MFA
 - Single or multi-tenant daemon configuration
 - Support for CNAMEs with built-in DNS record validation
-- Multi-language support for Ordinary Functions (Rust, Go, JavaScript/TypeScript)
 - Pre-compressed, server-side, persisted caching
 - Client-side events using the beacon API
 
