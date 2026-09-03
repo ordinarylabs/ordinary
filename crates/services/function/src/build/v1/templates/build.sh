@@ -26,6 +26,9 @@ cargo build --target wasm32-wasip2 --release --manifest-path .ordinary/{{ name }
 # build the userland function WASI component
 cargo build --target wasm32-wasip2 --release
 mv target/wasm32-wasip2/release/function.wasm .ordinary/{{ name }}/function.wasm
+  {% when FunctionToolchain::C %}
+wit-bindgen c .ordinary/{{ name }}/wit --out-dir .ordinary/{{ name }} 
+~/.ordinary/wasi-sdk/bin/wasm32-wasip2-clang -o '.ordinary/{{ name }}/function.wasm' -mexec-model=reactor main.c .ordinary/{{ name }}/component.c .ordinary/{{ name }}/component_component_type.o
   {% when FunctionToolchain::Js %}
 pnpm install
 jco guest-types .ordinary/{{ name }}/wit --world-name 'ordinary:function/component@1.0.0' --strict -o types/generated

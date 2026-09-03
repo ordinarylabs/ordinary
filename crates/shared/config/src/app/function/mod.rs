@@ -197,6 +197,9 @@ pub enum FunctionToolchain {
     #[default]
     #[serde(rename = "rust")]
     Rs,
+    /// Function is written in the C programming language.
+    #[serde(rename = "c")]
+    C,
     /// Function is written in JavaScript.
     #[serde(rename = "js")]
     Js,
@@ -220,6 +223,7 @@ impl FunctionToolchain {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Rs => "rust",
+            Self::C => "c",
             Self::Js => "js",
             Self::Ts => "ts",
             Self::Go => "go",
@@ -232,6 +236,7 @@ impl std::fmt::Display for FunctionToolchain {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Rs => write!(f, "rust"),
+            Self::C => write!(f, "c"),
             Self::Js => write!(f, "js"),
             Self::Ts => write!(f, "ts"),
             Self::Go => write!(f, "go"),
@@ -242,12 +247,13 @@ impl std::fmt::Display for FunctionToolchain {
 #[cfg(feature = "cli")]
 impl clap::ValueEnum for FunctionToolchain {
     fn value_variants<'a>() -> &'a [Self] {
-        &[Self::Rs, Self::Go, Self::Js, Self::Ts]
+        &[Self::Rs, Self::C, Self::Go, Self::Js, Self::Ts]
     }
 
     fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
         match self {
             Self::Rs => Some(clap::builder::PossibleValue::new("rust")),
+            Self::C => Some(clap::builder::PossibleValue::new("c")),
             Self::Js => Some(clap::builder::PossibleValue::new("js")),
             Self::Ts => Some(clap::builder::PossibleValue::new("ts")),
             Self::Go => Some(clap::builder::PossibleValue::new("go")),

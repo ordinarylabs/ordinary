@@ -19,9 +19,10 @@ use clap::builder::PossibleValue;
 pub enum Fix {
     All,
     Rust,
+    Wasm,
+    C,
     Go,
     Js,
-    Wasm,
     Exiftool,
 }
 
@@ -31,6 +32,7 @@ impl clap::ValueEnum for Fix {
             Self::All,
             Self::Rust,
             Self::Wasm,
+            Self::C,
             Self::Go,
             Self::Js,
             Self::Exiftool,
@@ -42,6 +44,7 @@ impl clap::ValueEnum for Fix {
             Self::All => Some(PossibleValue::new("all")),
             Self::Rust => Some(PossibleValue::new("rust")),
             Self::Wasm => Some(PossibleValue::new("wasm")),
+            Self::C => Some(PossibleValue::new("c")),
             Self::Go => Some(PossibleValue::new("go")),
             Self::Js => Some(PossibleValue::new("js")),
             Self::Exiftool => Some(PossibleValue::new("exiftool")),
@@ -113,6 +116,28 @@ pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
         anyhow::Ok(())
     })?;
     drop(wasm_span);
+
+    let c_span = tracing::info_span!("c");
+    c_span.in_scope(|| {
+        if installed_components.contains(&"wit-bindgen-cli-0.61.1".into()) {
+            tracing::info!("wit-bindgen-cli up to date!");
+        } else if fix.contains(&Fix::C) || fix_all {
+            install_wit_bindgen_cli()?;
+        } else {
+            tracing::error!("wit-bindgen-cli-0.61.1 is not installed");
+        }
+
+        if installed_components.contains(&"wasi-sdk-34.0".into()) {
+            tracing::info!("wasi-sdk up to date!");
+        } else if fix.contains(&Fix::C) || fix_all {
+            install_wasi_sdk()?;
+        } else {
+            tracing::error!("wasi-sdk-34.0 is not installed");
+        }
+
+        anyhow::Ok(())
+    })?;
+    drop(c_span);
 
     let go_span = tracing::info_span!("go");
     go_span.in_scope(|| {
@@ -193,7 +218,7 @@ pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[allow(clippy::missing_panics_doc)]
+#[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
 pub fn installed_components() -> anyhow::Result<Vec<String>> {
     tracing::info!("checking for installed components...");
 
@@ -226,6 +251,25 @@ pub fn installed_components() -> anyhow::Result<Vec<String>> {
                 list.push(format!("target-{target}"));
             }
         }
+    }
+
+    if let Ok(output) = Command::new("wit-bindgen").args(["--version"]).output()
+        && output.status.success()
+        && let Ok(stdout) = std::str::from_utf8(&output.stdout)
+        && let Some(version) = stdout.split(' ').nth(1)
+        && let Some(version) = version.split('\n').next()
+    {
+        list.push(format!("wit-bindgen-cli-{version}"));
+    }
+
+    if let Ok(output) = Command::new("sh")
+        .args(["-c", "cat ~/.ordinary/wasi-sdk/VERSION"])
+        .output()
+        && output.status.success()
+        && let Ok(stdout) = std::str::from_utf8(&output.stdout)
+        && let Some(version) = stdout.split('\n').next()
+    {
+        list.push(format!("wasi-sdk-{version}"));
     }
 
     if let Ok(output) = Command::new("componentize-go").args(["--version"]).output()
@@ -373,6 +417,73 @@ pub fn add_wasm_targets() -> anyhow::Result<()> {
         }
         Err(err) => {
             tracing::error!("failed to install wac-cli: {}", err);
+        }
+    }
+
+    Ok(())
+}
+
+pub fn install_wit_bindgen_cli() -> anyhow::Result<()> {
+    tracing::info!("installing wit-bindgen-cli...");
+
+    match Command::new("cargo")
+        .args(["install", "wit-bindgen-cli"])
+        .output()
+    {
+        Ok(output) => {
+            trace_stdio(&output)?;
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to install wit-bindgen-cli");
+        }
+    }
+
+    Ok(())
+}
+
+const WASI_SDK_VERSION: &str = "34";
+const WASI_SDK_VERSION_FULL: &str = "34.0";
+#[cfg(any(target_arch = "arm", target_arch = "aarch64"))]
+const WASI_SDK_ARCH: &str = "arm64";
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+const WASI_SDK_ARCH: &str = "x86_64";
+#[cfg(target_arch = "riscv64")]
+const WASI_SDK_ARCH: &str = "riscv64";
+#[cfg(all(
+    not(target_arch = "riscv64"),
+    not(target_arch = "x86"),
+    not(target_arch = "x86_64"),
+    not(target_arch = "arm"),
+    not(target_arch = "aarch64")
+))]
+const WASI_SDK_ARCH: &str = "NOT_SUPPORTED";
+#[cfg(target_os = "macos")]
+const WASI_SDK_OS: &str = "macos";
+#[cfg(target_os = "linux")]
+const WASI_SDK_OS: &str = "linux";
+#[cfg(all(not(target_os = "linux"), not(target_os = "macos")))]
+const WASI_SDK_OS: &str = "NOT_SUPPORTED";
+
+pub fn install_wasi_sdk() -> anyhow::Result<()> {
+    tracing::info!("installing wit-bindgen-cli...");
+
+    match Command::new("sh")
+        .args([
+            "-c",
+            &format!(
+                r"
+                curl -LO https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-{WASI_SDK_VERSION}/wasi-sdk-{WASI_SDK_VERSION_FULL}-{WASI_SDK_ARCH}-{WASI_SDK_OS}.tar.gz
+                tar xvf wasi-sdk-{WASI_SDK_VERSION_FULL}-{WASI_SDK_ARCH}-{WASI_SDK_OS}.tar.gz
+                mv wasi-sdk-{WASI_SDK_VERSION_FULL}-{WASI_SDK_ARCH}-{WASI_SDK_OS} ~/.ordinary/wasi-sdk
+                "),
+        ])
+        .output()
+    {
+        Ok(output) => {
+            trace_stdio(&output)?;
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to install wit-bindgen-cli");
         }
     }
 

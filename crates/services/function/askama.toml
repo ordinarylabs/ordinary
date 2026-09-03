@@ -3,4 +3,4 @@ dirs = ["src/build/v1/templates", "src/modify/templates"]
 
 [[escaper]]
 path = "askama::filters::Text"
-extensions = ["trs", "wit", "sh", "toml"]
+extensions = ["trs", "wit", "sh", "toml", "c"]

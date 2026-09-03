@@ -46,6 +46,12 @@ struct RustAskamaToml<'a> {
     name: &'a str,
 }
 
+#[derive(Template)]
+#[template(path = "c/main.c")]
+struct CMainC<'a> {
+    name: &'a str,
+}
+
 pub fn generate_component(
     name: &str,
     toolchain: &FunctionToolchain,
@@ -75,6 +81,12 @@ pub fn generate_component(
             )?;
 
             fs_err::write(function_dir.join("Cargo.toml"), CARGO_TOML.as_bytes())?;
+        }
+        FunctionToolchain::C => {
+            fs_err::write(
+                function_dir.join("main.c"),
+                CMainC { name }.render()?.as_bytes(),
+            )?;
         }
         FunctionToolchain::Js => {
             fs_err::write(function_dir.join(".gitignore"), b"node_modules\n")?;
