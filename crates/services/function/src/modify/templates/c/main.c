@@ -13,7 +13,8 @@ bool exports_ordinary_guest_component_call(exports_ordinary_guest_component_own_
     for (int i = 0; i < output_len; i++) {
         output[i] = input->ptr[i];
     }
-    // set the input to output
+
+    // set the output to input
     ret->f0.len = output_len;
     ret->f0.ptr = output;
     // free the input after it was cloned into output
@@ -36,7 +37,7 @@ bool exports_ordinary_guest_component_render(exports_ordinary_guest_component_ow
         body[i] = params->ptr[i];
     }
 
-    // set the params to body
+    // set the body to params
     ret->f0.len = body_len;
     ret->f0.ptr = body;
     // free the input after it was copied into body

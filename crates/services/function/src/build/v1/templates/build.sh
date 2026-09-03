@@ -27,7 +27,7 @@ cargo build --target wasm32-wasip2 --release --manifest-path .ordinary/{{ name }
 cargo build --target wasm32-wasip2 --release
 mv target/wasm32-wasip2/release/function.wasm .ordinary/{{ name }}/function.wasm
   {% when FunctionToolchain::C %}
-wit-bindgen c .ordinary/{{ name }}/wit --out-dir .ordinary/{{ name }} 
+wit-bindgen c .ordinary/{{ name }}/wit --out-dir .ordinary/{{ name }} --autodrop-borrows yes
 ~/.ordinary/wasi-sdk/bin/wasm32-wasip2-clang -o '.ordinary/{{ name }}/function.wasm' -mexec-model=reactor main.c .ordinary/{{ name }}/component.c .ordinary/{{ name }}/component_component_type.o
   {% when FunctionToolchain::Js %}
 pnpm install
