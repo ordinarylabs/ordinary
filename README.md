@@ -28,17 +28,17 @@ An installable platform: web server, HTTP proxy, cache, auth provider, database,
 ```
 | Host 🛠️ (api.example.com)
     | auth 🔒
-    | monitor 📊
+    | telemetry 📊
     | extensions 🔌
-    | App 🌐 (you.example.com)
-        | auth 🔒
-        | functions 🎬
-        | storage 💾
-            | secrets 🔑
-            | database 🗄
-            | assets 🖼️
-            | cache ⏳️
-        | monitor 📊
+    | deployment 🏗️
+| App 🌐 (you.example.com)
+    | auth 🔒
+    | functions 🎬
+    | storage 💾
+        | secrets 🔑
+        | database 🗄
+        | assets 🖼️
+        | cache ⏳️
 ```
 
 ## Supported Languages
