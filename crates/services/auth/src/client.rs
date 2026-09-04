@@ -498,31 +498,34 @@ impl AuthClient {
 }
 
 fn to_svg_string(qr: &QrCode) -> anyhow::Result<String> {
-    let border: i32 = 4;
+    let dark = false;
     let mut result = String::new();
 
-    if let Some(border) = border.checked_mul(2)
-        && let Some(dimension) = qr.size().checked_add(border)
-    {
-        writeln!(
-            result,
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 {dimension} {dimension}\" stroke=\"none\">"
-        )?;
-        result += "\t<rect width=\"100%\" height=\"100%\" fill=\"#FFFFFF\"/>\n";
-        result += "\t<path d=\"";
-        for y in 0..qr.size() {
-            for x in 0..qr.size() {
-                if qr.get_module(x, y) {
-                    if x != 0 || y != 0 {
-                        result += " ";
-                    }
-                    write!(result, "M{},{}h1v1h-1z", x + border, y + border)?;
+    let dimension = qr.size();
+
+    let background_color = if dark { "#000000" } else { "#FFFFFF" };
+    let code_color = if dark { "#FFFFFF" } else { "#000000" };
+
+    writeln!(
+        result,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 {dimension} {dimension}\" stroke=\"none\">"
+    )?;
+    writeln!(
+        result,
+        "\t<rect width=\"100%\" height=\"100%\" fill=\"{background_color}\"/>\n"
+    )?;
+    result += "\t<path d=\"";
+    for y in 0..dimension {
+        for x in 0..dimension {
+            if qr.get_module(x, y) {
+                if x != 0 || y != 0 {
+                    result += " ";
                 }
+                write!(result, "M{x},{y}h1v1h-1z")?;
             }
         }
-        result += "\" fill=\"#000000\"/>\n";
-        result += "</svg>\n";
     }
+    writeln!(result, "\" fill=\"{code_color}\"/>\n</svg>")?;
 
     Ok(result)
 }

@@ -50,7 +50,7 @@ pub async fn run(
                 mfa_url_file.flush()?;
             } else {
                 let qr: QrCode = QrCode::encode_text(&mfa_url, QrCodeEcc::Medium)?;
-                let border: i32 = 4;
+                let border: i32 = 1;
                 for y in -border..qr.size() + border {
                     for x in -border..qr.size() + border {
                         let c: char = if qr.get_module(x, y) { '█' } else { ' ' };

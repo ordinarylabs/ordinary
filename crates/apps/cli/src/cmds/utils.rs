@@ -4,11 +4,13 @@
 
 use crate::units::{Time, UuidVersion};
 use anyhow::bail;
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
 use fs_err::File;
 use ordinary_build::PercentageDisplay;
+use qrcodegen::{QrCode, QrCodeEcc};
 use std::collections::BTreeMap;
 use std::env::home_dir;
+use std::fmt::Write as _;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -62,6 +64,33 @@ pub enum Utils {
         #[command(subcommand)]
         exif: Exif,
     },
+    /// tool for generating QR codes
+    #[clap(visible_aliases(["qr"]))]
+    QrCode {
+        /// URL the QR code will represent.
+        url: String,
+
+        /// where the file should be saved.
+        ///
+        /// if empty, will log to stdout.
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+
+        /// format of the output file.
+        ///
+        /// if none is passed and `--out` is set, defaults to SVG.
+        #[arg(long)]
+        fmt: Option<QrCodeFmt>,
+
+        /// will make the background black and code color white
+        #[arg(long, default_value_t = false)]
+        dark: bool,
+    },
+}
+
+#[derive(Clone, Debug, ValueEnum)]
+pub enum QrCodeFmt {
+    Svg,
 }
 
 #[derive(Subcommand, Debug)]
@@ -277,6 +306,37 @@ impl Utils {
                     print_output(&output)?;
                 }
             },
+            Self::QrCode {
+                url,
+                out,
+                fmt,
+                dark,
+            } => {
+                let qr: QrCode = QrCode::encode_text(url, QrCodeEcc::Medium)?;
+
+                if let Some(out) = out
+                    && let Some(parent) = out.parent()
+                {
+                    let fmt = fmt.to_owned().unwrap_or(QrCodeFmt::Svg);
+
+                    match fmt {
+                        QrCodeFmt::Svg => {
+                            let svg = to_svg_string(&qr, *dark)?;
+                            fs_err::create_dir_all(parent)?;
+                            fs_err::write(out, svg.as_bytes())?;
+                        }
+                    }
+                } else {
+                    let border: i32 = 1;
+                    for y in -border..qr.size() + border {
+                        for x in -border..qr.size() + border {
+                            let c: char = if qr.get_module(x, y) { '█' } else { ' ' };
+                            print!("{c}{c}");
+                        }
+                        println!();
+                    }
+                }
+            }
         }
 
         Ok(())
@@ -349,4 +409,36 @@ fn minify(
     }
 
     Ok(())
+}
+
+fn to_svg_string(qr: &QrCode, dark: bool) -> anyhow::Result<String> {
+    let mut result = String::new();
+
+    let dimension = qr.size();
+
+    let background_color = if dark { "#000000" } else { "#FFFFFF" };
+    let code_color = if dark { "#FFFFFF" } else { "#000000" };
+
+    writeln!(
+        result,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 {dimension} {dimension}\" stroke=\"none\">"
+    )?;
+    writeln!(
+        result,
+        "\t<rect width=\"100%\" height=\"100%\" fill=\"{background_color}\"/>\n"
+    )?;
+    result += "\t<path d=\"";
+    for y in 0..dimension {
+        for x in 0..dimension {
+            if qr.get_module(x, y) {
+                if x != 0 || y != 0 {
+                    result += " ";
+                }
+                write!(result, "M{x},{y}h1v1h-1z")?;
+            }
+        }
+    }
+    writeln!(result, "\" fill=\"{code_color}\"/>\n</svg>")?;
+
+    Ok(result)
 }
