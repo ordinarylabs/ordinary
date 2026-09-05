@@ -16,8 +16,7 @@ use tracing::instrument;
 #[derive(Debug)]
 pub enum ArtifactKind {
     FunctionWasiP2,
-    TemplateWasiP1,
-    TemplateWasiP2,
+    ExtensionWasiP2,
 }
 
 impl ArtifactKind {
@@ -26,8 +25,7 @@ impl ArtifactKind {
 
         match self {
             ArtifactKind::FunctionWasiP2 => key.put_u8(3),
-            ArtifactKind::TemplateWasiP1 => key.put_u8(1),
-            ArtifactKind::TemplateWasiP2 => key.put_u8(2),
+            ArtifactKind::ExtensionWasiP2 => key.put_u8(4),
         }
 
         key.put(name);

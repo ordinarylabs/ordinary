@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+use crate::HostCallFlags;
 use crate::cmds::accounts::get_current_account;
 use anyhow::bail;
 use clap::Subcommand;
-use ordinary_api::client::OrdinaryApiClient;
 use ordinary_config::{FunctionFfiVersion, FunctionToolchain, OrdinaryConfig};
 use std::path::Path;
 use tracing::instrument;
@@ -35,6 +35,9 @@ pub enum Functions {
     },
     /// upload functions to application running on `ordinaryd` instance
     Upload {
+        #[command(flatten)]
+        host: HostCallFlags,
+
         /// name of a specific function to upload (optional).
         /// will upload all when the `--name` flag is not passed.
         #[arg(short, long)]
@@ -44,13 +47,7 @@ pub enum Functions {
 
 impl Functions {
     #[instrument(skip_all, name = "functions")]
-    pub async fn handle(
-        &self,
-        api_domain: Option<&str>,
-        accept_invalid_certs: bool,
-        project: &str,
-        insecure: bool,
-    ) -> anyhow::Result<()> {
+    pub async fn handle(&self, project: &str) -> anyhow::Result<()> {
         match self {
             Self::Add { name, toolchain } => {
                 ordinary_function::modify::add(Path::new(project), name, toolchain)?;
@@ -100,16 +97,9 @@ impl Functions {
                     }
                 }
             }
-            Self::Upload { name } => {
-                let account = get_current_account(insecure)?;
-                let client = OrdinaryApiClient::new(
-                    &account.host,
-                    &account.name,
-                    api_domain,
-                    accept_invalid_certs,
-                    crate::USER_AGENT,
-                    false,
-                )?;
+            Self::Upload { name, host } => {
+                let account = get_current_account(host.insecure)?;
+                let client = host.client(&account)?;
 
                 if let Some(name) = name {
                     client.functions_upload(project, name).await?;

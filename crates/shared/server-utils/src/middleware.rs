@@ -69,7 +69,7 @@ impl QueryFmt {
 #[derive(Clone)]
 pub enum ServiceKind {
     App,
-    Api,
+    Host,
     Redirect,
     Proxy,
 }
@@ -192,11 +192,11 @@ where
                                         )
                                     }
                                 }
-                                ServiceKind::Api => {
+                                ServiceKind::Host => {
                                     if let Some(server_span) = &server_span {
                                         server_span.in_scope(|| {
                                             tracing::info_span!(
-                                                "api",
+                                                "host",
                                                 %domain,
                                                 host,
                                                 ip,
@@ -208,7 +208,7 @@ where
                                         })
                                     } else {
                                         tracing::info_span!(
-                                            "api",
+                                            "host",
                                             %domain,
                                             host,
                                             ip,

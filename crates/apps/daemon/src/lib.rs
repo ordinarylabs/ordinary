@@ -198,11 +198,11 @@ pub enum Commands {
     /// initialize the environment for an Ordinary API server
     Init {
         #[command(flatten)]
-        api_init: ApiInit,
+        host_init: HostInit,
 
         /// domain name for API console
         #[arg(long)]
-        api_domain: String,
+        host_domain: String,
 
         /// instance user password
         #[arg(long, default_value_t = String::from("password"))]
@@ -214,7 +214,7 @@ pub enum Commands {
 
         /// contacts for the API domain cert provisioning
         #[arg(long, value_delimiter = ',', num_args = 1..)]
-        api_contacts: Vec<String>,
+        host_contacts: Vec<String>,
 
         /// domains that apps can subdomain off of.
         ///
@@ -231,13 +231,13 @@ pub enum Commands {
         #[arg(long, value_delimiter = ',', num_args = 0..)]
         privileged_domains: Option<Vec<String>>,
     },
-    /// start the Ordinary API server
-    Api {
+    /// start the Ordinary Host server
+    Host {
         #[command(flatten)]
-        api_init: ApiInit,
+        host_init: HostInit,
 
         #[command(flatten)]
-        app_api: AppApi,
+        app_host: AppHost,
 
         /// give each app its own port
         #[arg(long, default_value_t = false)]
@@ -256,7 +256,7 @@ pub enum Commands {
     /// start an Ordinary Application server
     App {
         #[command(flatten)]
-        app_api: AppApi,
+        app_host: AppHost,
 
         /// for running a standalone project. (project must already be built)
         #[arg(short, long, default_value = ".")]
@@ -270,7 +270,7 @@ pub enum Commands {
 
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Args)]
-pub struct AppApi {
+pub struct AppHost {
     /// what mode TLS certs should be provisioned in
     #[arg(long, default_value_t = ProvisionMode::Localhost)]
     pub provision: ProvisionMode,
@@ -328,7 +328,7 @@ pub struct AppApi {
 }
 
 #[derive(Debug, Args)]
-pub struct ApiInit {
+pub struct HostInit {
     /// environment (e.g production, development, staging)
     #[arg(long, default_value_t = String::from("staging"))]
     pub environment: String,
@@ -364,10 +364,10 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
                 .join(config.domain)
                 .join("logs")
         }
-        Commands::Init { api_init, .. } | Commands::Api { api_init, .. } => {
+        Commands::Init { host_init, .. } | Commands::Host { host_init, .. } => {
             Path::new(&cli.global_args.data_dir)
                 .join("environments")
-                .join(&api_init.environment)
+                .join(&host_init.environment)
                 .join("logs")
         }
     };
@@ -388,7 +388,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
         ("ordinary_types", &log_level_str),        // types
         ("ordinary_server_utils", &log_level_str), // utils
         ("ordinary_auth", &log_level_str),         // auth
-        ("ordinary_api", &log_level_str),          // api
+        ("ordinary_host", &log_level_str),         // api
         ("ordinary_app", &log_level_str),          // app
         ("ordinary_function", &log_level_str),     // functions
         ("ordinary_storage", &log_level_str),      // storage
@@ -411,15 +411,15 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
     let logger = if cli.global_args.stored_logs || cli.global_args.stdio_logs {
         let mut args = None;
 
-        if let Commands::Api { app_api, .. } = &cli.commands {
-            args = Some(app_api);
+        if let Commands::Host { app_host, .. } = &cli.commands {
+            args = Some(app_host);
         }
 
-        if let Commands::App { app_api, .. } = &cli.commands {
-            args = Some(app_api);
+        if let Commands::App { app_host, .. } = &cli.commands {
+            args = Some(app_host);
         }
 
-        if let Some(AppApi {
+        if let Some(AppHost {
             log_ttl_hours,
             log_rotation_file_size,
             log_rotation_mins,
@@ -464,7 +464,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
 pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()> {
     match &cli.commands {
         Commands::App {
-            app_api,
+            app_host: app_api,
             project,
             domain_override,
         } => {
@@ -485,40 +485,40 @@ pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()
             .await?;
         }
         Commands::Init {
-            api_init,
-            api_domain,
+            host_init,
+            host_domain,
             password,
             mfa_stored,
-            api_contacts,
+            host_contacts,
             app_domains,
             privileged_domains,
         } => {
             cmds::init::run(
-                &api_init.environment,
-                api_domain,
+                &host_init.environment,
+                host_domain,
                 password,
                 &cli.global_args.data_dir,
-                api_init.storage_size,
+                host_init.storage_size,
                 *mfa_stored,
-                api_contacts,
+                host_contacts,
                 app_domains,
                 privileged_domains,
                 logger,
             )
             .await?;
         }
-        Commands::Api {
-            api_init,
-            app_api,
+        Commands::Host {
+            host_init,
+            app_host: app_api,
             dedicated_ports,
             openapi,
             swagger,
             ..
         } => {
             cmds::api::run(
-                &api_init.environment,
+                &host_init.environment,
                 &cli.global_args.data_dir,
-                api_init.storage_size,
+                host_init.storage_size,
                 cli.global_args.log_sizes,
                 app_api.insecure,
                 app_api.insecure_cookies,

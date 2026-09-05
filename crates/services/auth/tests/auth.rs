@@ -420,7 +420,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         env.clone(),
     )?);
 
-    let invite_token = auth.api_invite_get("api.example.com", "root", None)?;
+    let invite_token = auth.host_invite_get("api.example.com", "root", None)?;
 
     // registration start
     let (state, req) = AuthClient::registration_start_req(b"account", b"password")?;

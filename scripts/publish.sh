@@ -46,7 +46,7 @@ cargo publish -p ordinary-build --allow-dirty
 cargo publish -p ordinary-modify --allow-dirty
 
 cargo publish -p ordinary-app --allow-dirty
-cargo publish -p ordinary-api --allow-dirty
+cargo publish -p ordinary-host --allow-dirty
 
 cargo publish -p ordinaryd --allow-dirty
 cargo publish -p ordinary --allow-dirty

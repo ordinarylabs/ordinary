@@ -13,7 +13,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.11.0"
+version = "0.11.1"
 license = "BSD-3-Clause"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -26,30 +26,31 @@ rust-version = "1.98.0"
 # internal
 
 ## tools
-ordinary-build = { path = "crates/tools/build", version = "0.11.0" }
-ordinary-doctor = { path = "crates/tools/doctor", version = "0.11.0" }
-ordinary-modify = { path = "crates/tools/modify", version = "0.11.0" }
+ordinary-build = { path = "crates/tools/build", version = "0.11.1" }
+ordinary-doctor = { path = "crates/tools/doctor", version = "0.11.1" }
+ordinary-modify = { path = "crates/tools/modify", version = "0.11.1" }
 
 ## shared
-ordinary-types = { path = "crates/shared/types", version = "0.11.0" }
-ordinary-config = { path = "crates/shared/config", version = "0.11.0" }
-ordinary-builtins = { path = "crates/shared/builtins", version = "0.11.0" }
-ordinary-test-utils = { path = "crates/shared/test-utils", version = "0.11.0" }
-ordinary-build-utils = { path = "crates/shared/build-utils", version = "0.11.0" }
-ordinary-server-utils = { path = "crates/shared/server-utils", version = "0.11.0" }
+ordinary-types = { path = "crates/shared/types", version = "0.11.1" }
+ordinary-config = { path = "crates/shared/config", version = "0.11.1" }
+ordinary-builtins = { path = "crates/shared/builtins", version = "0.11.1" }
+ordinary-test-utils = { path = "crates/shared/test-utils", version = "0.11.1" }
+ordinary-build-utils = { path = "crates/shared/build-utils", version = "0.11.1" }
+ordinary-server-utils = { path = "crates/shared/server-utils", version = "0.11.1" }
 
-## base
-ordinary-auth = { path = "crates/services/auth", version = "0.11.0", default-features = false }
-ordinary-monitor = { path = "crates/services/monitor", version = "0.11.0", default-features = false }
-ordinary-storage = { path = "crates/services/storage", version = "0.11.0" }
-ordinary-function = { path = "crates/services/function", version = "0.11.0", default-features = false }
+## services
+ordinary-auth = { path = "crates/services/auth", version = "0.11.1", default-features = false }
+ordinary-extension = { path = "crates/services/extension", version = "0.11.1" }
+ordinary-function = { path = "crates/services/function", version = "0.11.1", default-features = false }
+ordinary-monitor = { path = "crates/services/monitor", version = "0.11.1", default-features = false }
+ordinary-storage = { path = "crates/services/storage", version = "0.11.1" }
 
 ## servers
-ordinary-app = { path = "crates/servers/app", version = "0.11.0" }
-ordinary-api = { path = "crates/servers/api", version = "0.11.0", default-features = false }
+ordinary-app = { path = "crates/servers/app", version = "0.11.1" }
+ordinary-host = { path = "crates/servers/host", version = "0.11.1", default-features = false }
 
 ## apps
-ordinaryd = { path = "crates/apps/daemon", version = "0.11.0" }
+ordinaryd = { path = "crates/apps/daemon", version = "0.11.1" }
 
 # external
 time = { version = "0.3.55", features = ["macros"] }
@@ -61,7 +62,7 @@ heck = "0.5.0"
 
 pulldown-cmark = "0.13.4"
 schemars = { version = "1.2.2", features = ["preserve_order", "smallvec1"] }
-askama = "0.16.0"
+askama = "0.16.1"
 
 anyhow = "1.0.104"
 thiserror = "2.0.20"
@@ -73,7 +74,7 @@ smallvec = { version = "1.15.2", features = ["serde"] }
 rayon = "1.12.0"
 parking_lot = "0.12.5"
 oneshot = { version = "0.2.1", default-features = false, features = ["std"] }
-crossbeam-channel = "0.5.16"
+crossbeam-channel = "0.5.17"
 
 flexbuffers = { package = "fexbluffers", version = "0.1.3" }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -114,7 +115,9 @@ valuable_crate = { package = "valuable", version = "0.1.0", default-features = f
 valuable-serde = { version = "0.1.1", default-features = false }
 valuable = "0.1.1"
 
-hickory-resolver = "0.26.1"
+tinyvec = "1.13.2"
+
+hickory-resolver = "0.26.2"
 reqwest = { version = "0.13.4", default-features = false, features = [
     "zstd",
     "gzip",
@@ -161,8 +164,8 @@ tower-http = { version = "0.7.1", features = [
 wasmtime = "48.0.1"
 wasmtime-wasi = "48.0.1"
 
-wasm-bindgen = "0.2.127"
-wasm-bindgen-cli = "0.2.127"
+wasm-bindgen = "0.2.128"
+wasm-bindgen-cli = "0.2.128"
 
 clap = { version = "4.6.6", features = ["derive"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
@@ -171,8 +174,8 @@ clap_complete = { version = "4.6.9", features = ["unstable-dynamic"] }
 clap_mangen = "0.3.3"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 
-zstd = "0.13.3"
-async-compression = { version = "0.4.43", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
+zstd = "=0.13.3"
+async-compression = { version = "0.4.44", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
 
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
 ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
@@ -186,7 +189,7 @@ sha2 = "0.11.0"
 aes-gcm = "0.11.1"
 chacha20poly1305 = "0.11.0"
 
-tokio-rustls = { version = "0.26.4", default-features = false, features = ["tls12", "ring"] }
+tokio-rustls = { version = "0.26.5", default-features = false, features = ["tls12", "ring"] }
 rustls-acme = { version = "0.15.4", default-features = false, features = ["tls12", "webpki-roots", "ring"] }
 
 rand_chacha = { version = "0.10.0" }
@@ -206,8 +209,8 @@ swc_html_minifier = "61.0.0"
 swc_html_parser = "26.0.0"
 swc_common = "26.0.0"
 swc_html_codegen = "27.0.0"
-swc_ecma_minifier = "61.0.4"
-swc = "75.0.1"
+swc_ecma_minifier = "61.0.5"
+swc = "76.0.0"
 swc_html_ast = "26.0.0"
 
 lightningcss = "1.0.0-alpha.72"

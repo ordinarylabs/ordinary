@@ -7,7 +7,7 @@ use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use clap::Subcommand;
 use clap_complete::{ArgValueCompleter, CompletionCandidate};
-use ordinary_api::client::{AccountMeta, OrdinaryApiClient};
+use ordinary_host::client::{AccountMeta, OrdinaryHostClient};
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::env::home_dir;
 use time::UtcDateTime;
@@ -244,7 +244,7 @@ pub fn get_current_account(insecure: bool) -> anyhow::Result<AccountMeta> {
 
     let split_pair = pair.split('@').collect::<Vec<&str>>();
     let mut account_meta =
-        OrdinaryApiClient::get_account(split_pair[2], split_pair[1], split_pair[0])?;
+        OrdinaryHostClient::get_account(split_pair[2], split_pair[1], split_pair[0])?;
 
     account_meta.host = add_http(&account_meta.host, insecure);
     Ok(account_meta)
@@ -255,7 +255,7 @@ impl Accounts {
     #[instrument(skip_all, name = "accounts")]
     pub async fn handle(
         &self,
-        api_domain: Option<&str>,
+        host_domain: Option<&str>,
         accept_invalid_certs: bool,
         insecure: bool,
     ) -> anyhow::Result<()> {
@@ -266,10 +266,10 @@ impl Accounts {
                 password,
                 invite,
             } => {
-                let client = OrdinaryApiClient::new(
+                let client = OrdinaryHostClient::new(
                     host,
                     account,
-                    api_domain,
+                    host_domain,
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
@@ -279,7 +279,7 @@ impl Accounts {
                 let password = password.to_owned().unwrap_or_default();
                 let invite = invite.to_owned().unwrap_or_default();
 
-                let (totp, recovery_codes_str) = client.api_register(&password, &invite).await?;
+                let (totp, recovery_codes_str) = client.host_register(&password, &invite).await?;
 
                 Self::print_mfa(&totp.to_url()?)?;
                 Self::print_recovery_codes(&recovery_codes_str);
@@ -292,10 +292,10 @@ impl Accounts {
                 password,
                 mfa,
             } => {
-                let client = OrdinaryApiClient::new(
+                let client = OrdinaryHostClient::new(
                     host,
                     account,
-                    api_domain,
+                    host_domain,
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
@@ -305,8 +305,8 @@ impl Accounts {
                 let password = password.to_owned().unwrap_or_default();
                 let mfa = mfa.to_owned().unwrap_or_default();
 
-                client.api_login(&password, &mfa).await?;
-                switch_account(host, api_domain.unwrap_or(host), account)?;
+                client.host_login(&password, &mfa).await?;
+                switch_account(host, host_domain.unwrap_or(host), account)?;
             }
             Self::Logout => {
                 println!("todo: logout");
@@ -318,16 +318,16 @@ impl Accounts {
                         name: account,
                         ..
                     } = get_current_account(insecure)?;
-                    let client = OrdinaryApiClient::new(
+                    let client = OrdinaryHostClient::new(
                         &host,
                         &account,
-                        api_domain,
+                        host_domain,
                         accept_invalid_certs,
                         crate::USER_AGENT,
                         false,
                     )?;
                     let access_token = client
-                        .api_get_access(min.map(|m| u32::from(m) * 60), None)
+                        .host_get_access(min.map(|m| u32::from(m) * 60), None)
                         .await?;
                     let b64_token = b64.encode(access_token);
 
@@ -340,10 +340,10 @@ impl Accounts {
                     name: account,
                     ..
                 } = get_current_account(insecure)?;
-                let client = OrdinaryApiClient::new(
+                let client = OrdinaryHostClient::new(
                     &host,
                     &account,
-                    api_domain,
+                    host_domain,
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
@@ -361,7 +361,7 @@ impl Accounts {
                         let mfa = mfa.to_owned().unwrap_or_default();
 
                         client
-                            .api_reset_password(&password, &mfa, &new_password)
+                            .host_reset_password(&password, &mfa, &new_password)
                             .await?;
                     }
                     Password::Forgot {
@@ -373,10 +373,10 @@ impl Accounts {
                             name: account,
                             ..
                         } = get_current_account(insecure)?;
-                        let client = OrdinaryApiClient::new(
+                        let client = OrdinaryHostClient::new(
                             &host,
                             &account,
-                            api_domain,
+                            host_domain,
                             accept_invalid_certs,
                             crate::USER_AGENT,
                             false,
@@ -387,7 +387,7 @@ impl Accounts {
                         let recovery_code = recovery_code.to_owned().unwrap_or_default();
 
                         client
-                            .api_forgot_password(&new_password, &recovery_code)
+                            .host_forgot_password(&new_password, &recovery_code)
                             .await?;
                     }
                 }
@@ -398,10 +398,10 @@ impl Accounts {
                     name: account,
                     ..
                 } = get_current_account(insecure)?;
-                let client = OrdinaryApiClient::new(
+                let client = OrdinaryHostClient::new(
                     &host,
                     &account,
-                    api_domain,
+                    host_domain,
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
@@ -412,7 +412,7 @@ impl Accounts {
                         let password = password.to_owned().unwrap_or_default();
                         let mfa = mfa.to_owned().unwrap_or_default();
 
-                        let totp = client.api_mfa_totp_reset(&password, &mfa).await?;
+                        let totp = client.host_mfa_totp_reset(&password, &mfa).await?;
 
                         Self::print_mfa(&totp.to_url()?)?;
                     }
@@ -423,7 +423,9 @@ impl Accounts {
                         let password = password.to_owned().unwrap_or_default();
                         let recovery_code = recovery_code.to_owned().unwrap_or_default();
 
-                        let totp = client.api_mfa_totp_reset(&password, &recovery_code).await?;
+                        let totp = client
+                            .host_mfa_totp_reset(&password, &recovery_code)
+                            .await?;
 
                         Self::print_mfa(&totp.to_url()?)?;
                     }
@@ -435,10 +437,10 @@ impl Accounts {
                     name: account,
                     ..
                 } = get_current_account(insecure)?;
-                let client = OrdinaryApiClient::new(
+                let client = OrdinaryHostClient::new(
                     &host,
                     &account,
-                    api_domain,
+                    host_domain,
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
@@ -450,7 +452,7 @@ impl Accounts {
                         let mfa = mfa.to_owned().unwrap_or_default();
 
                         let recovery_codes_str =
-                            client.api_recovery_codes_reset(&password, &mfa).await?;
+                            client.host_recovery_codes_reset(&password, &mfa).await?;
 
                         Self::print_recovery_codes(&recovery_codes_str);
                     }
@@ -462,10 +464,10 @@ impl Accounts {
                 password,
                 mfa,
             } => {
-                let client = OrdinaryApiClient::new(
+                let client = OrdinaryHostClient::new(
                     host,
                     account,
-                    api_domain,
+                    host_domain,
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
@@ -475,7 +477,7 @@ impl Accounts {
                 let password = password.to_owned().unwrap_or_default();
                 let mfa = mfa.to_owned().unwrap_or_default();
 
-                client.api_delete_account(&password, &mfa).await?;
+                client.host_delete_account(&password, &mfa).await?;
             }
             Self::Invite {
                 account: their_account,
@@ -488,10 +490,10 @@ impl Accounts {
                     project,
                     ..
                 } = get_current_account(insecure)?;
-                let client = OrdinaryApiClient::new(
+                let client = OrdinaryHostClient::new(
                     &host,
                     &account,
-                    api_domain,
+                    host_domain,
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
@@ -502,7 +504,7 @@ impl Accounts {
                 }
 
                 let invite_token = client
-                    .api_invite_account(
+                    .host_invite_account(
                         domain,
                         their_account,
                         permissions
@@ -516,7 +518,7 @@ impl Accounts {
             }
             Self::Current => {
                 let curr = get_current_account(insecure)?;
-                let accounts = OrdinaryApiClient::list_accounts()?
+                let accounts = OrdinaryHostClient::list_accounts()?
                     .iter()
                     .filter(|&account| account.name == curr.name && account.domain == curr.domain)
                     .cloned()
@@ -525,10 +527,10 @@ impl Accounts {
                 Self::account_meta_to_readable(accounts)?;
             }
             Self::List => {
-                Self::account_meta_to_readable(OrdinaryApiClient::list_accounts()?)?;
+                Self::account_meta_to_readable(OrdinaryHostClient::list_accounts()?)?;
             }
             Self::Switch { domain, account } => {
-                let host = OrdinaryApiClient::get_host(domain, account)?;
+                let host = OrdinaryHostClient::get_host(domain, account)?;
                 switch_account(&host, domain, account)?;
             }
         }
@@ -623,7 +625,7 @@ fn list_domains(current: &std::ffi::OsStr) -> Vec<CompletionCandidate> {
         return vec![];
     };
 
-    let accounts = OrdinaryApiClient::list_accounts();
+    let accounts = OrdinaryHostClient::list_accounts();
     match accounts {
         Ok(accounts) => accounts
             .iter()

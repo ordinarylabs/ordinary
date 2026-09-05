@@ -6,7 +6,7 @@ use crate::Accounts;
 use crate::cmds::accounts::get_current_account;
 use crate::cmds::logs::{Logs, Sync, print_logs_metadata_table};
 use clap::Subcommand;
-use ordinary_api::client::OrdinaryApiClient;
+use ordinary_host::client::OrdinaryHostClient;
 use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
@@ -25,6 +25,21 @@ pub enum Host {
         #[command(subcommand)]
         logs: Logs,
     },
+    /// manage accounts connected to `ordinaryd`
+    #[clap(visible_aliases(["account", "accts", "acct"]))]
+    Accounts {
+        #[command(subcommand)]
+        accounts: Accounts,
+    },
+    /// tools for moderation
+    Moderation {
+        #[command(subcommand)]
+        moderation: Moderation,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Moderation {
     /// lock resources to prevent abuse
     Lock {
         /// account to be locked
@@ -37,27 +52,21 @@ pub enum Host {
         #[arg(short, long)]
         account: String,
     },
-    /// manage accounts connected to `ordinaryd`
-    #[clap(visible_aliases(["account", "accts", "acct"]))]
-    Accounts {
-        #[command(subcommand)]
-        accounts: Accounts,
-    },
 }
 
 impl Host {
     #[instrument(skip_all, name = "host")]
     pub async fn handle(
         &self,
-        api_domain: Option<&str>,
+        host_domain: Option<&str>,
         accept_invalid_certs: bool,
         insecure: bool,
     ) -> anyhow::Result<()> {
         let account = get_current_account(insecure)?;
-        let client = OrdinaryApiClient::new(
+        let client = OrdinaryHostClient::new(
             &account.host,
             &account.name,
-            api_domain,
+            host_domain,
             accept_invalid_certs,
             crate::USER_AGENT,
             false,
@@ -69,8 +78,8 @@ impl Host {
                 println!("{metrics}");
             }
             Self::Info => {
-                let api_info = client.root_get_info().await?;
-                println!("{}", serde_json::to_string(&api_info)?);
+                let host_info = client.root_get_info().await?;
+                println!("{}", serde_json::to_string(&host_info)?);
             }
             Self::Logs { logs } => match logs {
                 Logs::Query {
@@ -122,15 +131,17 @@ impl Host {
                     }
                 },
             },
-            Self::Lock { account } => {
-                client.root_lock_account(account.as_str()).await?;
-            }
-            Self::Unlock { account } => {
-                client.root_unlock_account(account.as_str()).await?;
-            }
+            Self::Moderation { moderation } => match moderation {
+                Moderation::Lock { account } => {
+                    client.root_lock_account(account.as_str()).await?;
+                }
+                Moderation::Unlock { account } => {
+                    client.root_unlock_account(account.as_str()).await?;
+                }
+            },
             Self::Accounts { accounts } => {
                 accounts
-                    .handle(api_domain, accept_invalid_certs, insecure)
+                    .handle(host_domain, accept_invalid_certs, insecure)
                     .await?;
             }
         }

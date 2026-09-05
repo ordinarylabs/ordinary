@@ -77,10 +77,10 @@ pub struct HttpCacheControl {
     pub immutable: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub stale_while_revalidate: Option<bool>,
+    pub stale_while_revalidate: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub stale_if_error: Option<bool>,
+    pub stale_if_error: Option<usize>,
 }
 
 impl HttpCacheControl {
@@ -116,10 +116,11 @@ impl HttpCacheControl {
         {
             write!(cache_control, "proxy-revalidate, ")?;
         }
-        if let Some(stale_while_revalidate) = self.stale_while_revalidate
-            && stale_while_revalidate
-        {
-            write!(cache_control, "stale-while-revalidate, ")?;
+        if let Some(stale_while_revalidate) = self.stale_while_revalidate {
+            write!(
+                cache_control,
+                "stale-while-revalidate={stale_while_revalidate}, "
+            )?;
         }
         if let Some(private) = self.private
             && private
@@ -136,10 +137,8 @@ impl HttpCacheControl {
         {
             write!(cache_control, "immutable, ")?;
         }
-        if let Some(stale_if_error) = self.stale_if_error
-            && stale_if_error
-        {
-            write!(cache_control, "stale-if-error, ")?;
+        if let Some(stale_if_error) = self.stale_if_error {
+            write!(cache_control, "stale-if-error={stale_if_error}, ")?;
         }
 
         if cache_control.is_empty() {

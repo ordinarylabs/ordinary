@@ -1,0 +1,38 @@
+package ordinary:extension@1.0.0;
+
+interface events {
+    enum level {
+        trace,
+        debug,
+        info,
+        warn,
+        error,
+    }
+
+    resource span {
+        constructor(level: level, name: string, fields: list<tuple<string, string>>);
+        nest: func(level: level, name: string, fields: list<tuple<string, string>>) -> span;
+
+        event: func(level: level, message: string, fields: list<tuple<string, string>>);
+        close: func();
+    }
+
+    event: func(level: level, message: string, fields: list<tuple<string, string>>);
+}
+
+interface types {
+    type code = u16;
+    type metadata = list<tuple<string, string>>;
+}
+
+interface component {
+    use types.{code, metadata};
+
+    raw-call: func(operation: u16, input: list<u8>) -> result<tuple<list<u8>, code, metadata>, string>;
+}
+
+world extension {
+    import events;
+  
+    export component;
+}

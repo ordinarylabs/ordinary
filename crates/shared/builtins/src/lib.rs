@@ -25,55 +25,55 @@ pub const V1_WASM: &[u8] = include_bytes!(concat!(
     "/generated/v1/wasm/client.wasm"
 ));
 
-pub const API_FAVICON: &str = include_str!(concat!(
+pub const HOST_FAVICON: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/generated/api/favicon.svg"
 ));
 
-pub const API_CLIENT_JS: &str = include_str!(concat!(
+pub const HOST_CLIENT_JS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/generated/api/js/index.js"
 ));
 
-pub const API_STYLES_CSS: &[u8] = include_bytes!(concat!(
+pub const HOST_STYLES_CSS: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/generated/api/styles.css"
 ));
 
 #[derive(Template)]
 #[template(path = "index.html")]
-pub struct ApiIndexHtml<'a> {
+pub struct HostIndexHtml<'a> {
     pub domain: &'a str,
     pub server: &'a str,
     pub swagger: bool,
 }
 
-pub const API_INDEX_HTML_CSP: &str = include_str!(concat!(
+pub const HOST_INDEX_HTML_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/generated/api/index.html.csp"
 ));
 
 #[derive(Template)]
 #[template(path = "login.html")]
-pub struct ApiLoginHtml<'a> {
+pub struct HostLoginHtml<'a> {
     pub domain: &'a str,
     pub swagger: bool,
 }
 
-pub const API_LOGIN_HTML_CSP: &str = include_str!(concat!(
+pub const HOST_LOGIN_HTML_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/generated/api/login.html.csp"
 ));
 
 #[derive(Template)]
 #[template(path = "register.html")]
-pub struct ApiRegisterHtml<'a> {
+pub struct HostRegisterHtml<'a> {
     pub domain: &'a str,
     pub swagger: bool,
     pub invite_token_link: &'a str,
 }
 
-pub const API_REGISTER_HTML_CSP: &str = include_str!(concat!(
+pub const HOST_REGISTER_HTML_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/generated/api/register.html.csp"
 ));

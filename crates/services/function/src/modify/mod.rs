@@ -4,6 +4,7 @@
 
 use askama::Template;
 use fs_err::create_dir_all;
+use heck::ToKebabCase;
 use ordinary_config::FunctionToolchain;
 use std::env;
 use std::path::Path;
@@ -26,7 +27,11 @@ const SRC_COMPONENT_JS: &str = include_str!("templates/js/src/component.js");
 const SRC_COMPONENT_TS: &str = include_str!("templates/ts/src/component");
 
 // Rust
-const CARGO_TOML: &str = include_str!("templates/rust/Freight.toml");
+#[derive(Template)]
+#[template(path = "rust/Freight.toml")]
+struct RustCargoToml<'a> {
+    name: &'a str,
+}
 
 #[derive(Template)]
 #[template(path = "rust/src/lib.trs")]
@@ -80,7 +85,14 @@ pub fn generate_component(
                 RustAskamaToml { name }.render()?.as_bytes(),
             )?;
 
-            fs_err::write(function_dir.join("Cargo.toml"), CARGO_TOML.as_bytes())?;
+            fs_err::write(
+                function_dir.join("Cargo.toml"),
+                RustCargoToml {
+                    name: &name.to_kebab_case(),
+                }
+                .render()?
+                .as_bytes(),
+            )?;
         }
         FunctionToolchain::C => {
             fs_err::write(

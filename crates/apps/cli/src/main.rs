@@ -81,9 +81,10 @@ async fn main() -> anyhow::Result<()> {
                 mut app_api,
                 mut global_args,
                 disable_defaults,
+                project,
             } = app
         {
-            let project = cli.project.to_path_buf();
+            let project = project.to_path_buf();
 
             let env_file = Path::new(&project).join(".env");
             if env_file.exists() {
@@ -101,7 +102,7 @@ async fn main() -> anyhow::Result<()> {
 
             let cli = ordinaryd::Cli {
                 commands: ordinaryd::Commands::App {
-                    app_api,
+                    app_host: app_api,
                     project: project
                         .to_str()
                         .expect("failed to convert to string")

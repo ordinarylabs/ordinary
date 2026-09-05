@@ -11,10 +11,10 @@ edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
+license.workspace = true
 
 include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/docs", "build.rs"]
 description = "Ordinary Server"
-license = "BSD-3-Clause"
 readme = "README.md"
 categories = ["command-line-utilities", "web-programming::http-server", "wasm"]
 
@@ -25,7 +25,7 @@ mimalloc = ["dep:mimalloc"]
 docs = ["dep:clap-markdown", "dep:clap_mangen", "dep:clap_complete"]
 
 [dependencies]
-ordinary-api = { workspace = true, features = ["server"] }
+ordinary-host = { workspace = true, features = ["server"] }
 ordinary-server-utils.workspace = true
 ordinary-app.workspace = true
 ordinary-config.workspace = true

@@ -24,7 +24,7 @@ pub fn init_tracing_subscriber(name: &str) {
         ("ordinary_doctor", &log_level_str),       // doctor
         ("ordinary_server_utils", &log_level_str), // utils
         ("ordinary_auth", &log_level_str),         // auth
-        ("ordinary_api", &log_level_str),          // api
+        ("ordinary_host", &log_level_str),         // api
         ("ordinary_app", &log_level_str),          // app
         ("ordinary_template", &log_level_str),     // templates
         ("ordinary_function", &log_level_str),     // functions

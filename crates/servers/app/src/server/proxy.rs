@@ -32,7 +32,7 @@ pub fn setup_services(
     redacted_hash: &Arc<Option<WrappedRedactedHashingAlg>>,
     config: &Arc<OrdinaryConfig>,
     state: &Arc<OrdinaryAppServerState>,
-    api_domain: Option<&str>,
+    host_domain: Option<&str>,
 ) -> anyhow::Result<(ProxyServices, OrdinaryAppRouter)> {
     let mut proxy_services = HashMap::with_capacity(
         config
@@ -70,13 +70,13 @@ pub fn setup_services(
                 let proxy_domain_clone = proxy_domain.clone();
                 let forwarded_by_clone = forwarded_by.clone();
                 let forwarded_proto_clone = forwarded_proto.clone();
-                let api_domain = api_domain.map(ToOwned::to_owned);
-                let api_domain_clone = api_domain.clone();
+                let host_domain = host_domain.map(ToOwned::to_owned);
+                let host_domain_clone = host_domain.clone();
 
                 let proxy_domain_clone2 = config.domain.clone();
                 let forwarded_by_clone2 = forwarded_by.clone();
                 let forwarded_proto_clone2 = forwarded_proto.clone();
-                let api_domain_clone2 = api_domain.clone();
+                let host_domain_clone2 = host_domain.clone();
 
                 path_router = path_router.route(
                     route,
@@ -104,7 +104,7 @@ pub fn setup_services(
                                 state.log_headers,
                                 state.redacted_hash.clone(),
                                 &proxy_domain,
-                                api_domain.as_deref(),
+                                host_domain.as_deref(),
                             )
                             .await
                             .into_response()
@@ -144,7 +144,7 @@ pub fn setup_services(
                                     state.log_headers,
                                     state.redacted_hash.clone(),
                                     &proxy_domain_clone,
-                                    api_domain_clone.as_deref(),
+                                    host_domain_clone.as_deref(),
                                 )
                                 .await
                                 .into_response()
@@ -162,7 +162,7 @@ pub fn setup_services(
                         proxy_domain_clone2,
                         forwarded_by_clone2,
                         forwarded_proto_clone2,
-                        api_domain_clone2.as_deref(),
+                        host_domain_clone2.as_deref(),
                     );
                 }
 
@@ -171,12 +171,12 @@ pub fn setup_services(
                 let domain = domain.clone();
                 let domain_clone = domain.clone();
                 let proxy_domain = domain.clone();
-                let api_domain = api_domain.map(ToOwned::to_owned);
+                let host_domain = host_domain.map(ToOwned::to_owned);
 
                 let forwarded_by_clone = forwarded_by.clone();
                 let forwarded_proto_clone = forwarded_proto.clone();
                 let proxy_domain_clone = domain.clone();
-                let api_domain_clone = api_domain.clone();
+                let host_domain_clone = host_domain.clone();
 
                 let redacted_hash = redacted_hash.clone();
 
@@ -209,7 +209,7 @@ pub fn setup_services(
                             state.log_headers,
                             state.redacted_hash.clone(),
                             &proxy_domain,
-                            api_domain.as_deref(),
+                            host_domain.as_deref(),
                         )
                         .await
                         .into_response()
@@ -225,7 +225,7 @@ pub fn setup_services(
                         proxy_domain_clone,
                         forwarded_by_clone,
                         forwarded_proto_clone,
-                        api_domain_clone.as_deref(),
+                        host_domain_clone.as_deref(),
                     );
                 }
 
@@ -262,11 +262,11 @@ async fn send_proxy_req(
     log_headers: bool,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     proxy_domain: &str,
-    api_domain: Option<&str>,
+    host_domain: Option<&str>,
 ) -> impl IntoResponse {
     let start = Instant::now();
 
-    let via_domain = api_domain.unwrap_or(proxy_domain);
+    let via_domain = host_domain.unwrap_or(proxy_domain);
     let method = req.method().clone();
     let headers = get_request_headers_for_forward(&req, forwarded_by, forwarded_proto, via_domain);
 

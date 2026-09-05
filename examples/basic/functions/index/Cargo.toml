@@ -7,10 +7,11 @@ edition = "2024"
 publish = false
 
 [dependencies]
-askama = "0.16.0"
-wit-bindgen = "0.60.0"
+askama = "0.16.1"
+wit-bindgen = "0.61.1"
 
 [lib]
+name = "function"
 crate-type = ["cdylib"]
 
 [profile.release]

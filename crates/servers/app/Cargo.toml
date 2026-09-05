@@ -32,6 +32,7 @@ ordinary-builtins.workspace = true
 
 anyhow.workspace = true
 async-compression.workspace = true
+zstd.workspace = true
 futures-util.workspace = true
 flexbuffers.workspace = true
 sync_wrapper.workspace = true

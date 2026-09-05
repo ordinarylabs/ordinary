@@ -11,7 +11,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app start`↴](#ordinary-app-start)
 * [`ordinary app publish`↴](#ordinary-app-publish)
 * [`ordinary app deploy`↴](#ordinary-app-deploy)
-* [`ordinary app migrate`↴](#ordinary-app-migrate)
 * [`ordinary app kill`↴](#ordinary-app-kill)
 * [`ordinary app restart`↴](#ordinary-app-restart)
 * [`ordinary app erase`↴](#ordinary-app-erase)
@@ -60,8 +59,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary host logs read`↴](#ordinary-host-logs-read)
 * [`ordinary host logs query`↴](#ordinary-host-logs-query)
 * [`ordinary host logs search`↴](#ordinary-host-logs-search)
-* [`ordinary host lock`↴](#ordinary-host-lock)
-* [`ordinary host unlock`↴](#ordinary-host-unlock)
 * [`ordinary host accounts`↴](#ordinary-host-accounts)
 * [`ordinary host accounts register`↴](#ordinary-host-accounts-register)
 * [`ordinary host accounts login`↴](#ordinary-host-accounts-login)
@@ -81,6 +78,9 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary host accounts current`↴](#ordinary-host-accounts-current)
 * [`ordinary host accounts list`↴](#ordinary-host-accounts-list)
 * [`ordinary host accounts switch`↴](#ordinary-host-accounts-switch)
+* [`ordinary host moderation`↴](#ordinary-host-moderation)
+* [`ordinary host moderation lock`↴](#ordinary-host-moderation-lock)
+* [`ordinary host moderation unlock`↴](#ordinary-host-moderation-unlock)
 * [`ordinary doctor`↴](#ordinary-doctor)
 * [`ordinary utils`↴](#ordinary-utils)
 * [`ordinary utils uuid`↴](#ordinary-utils-uuid)
@@ -96,6 +96,7 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary utils markdown to-html`↴](#ordinary-utils-markdown-to-html)
 * [`ordinary utils exif`↴](#ordinary-utils-exif)
 * [`ordinary utils exif tool`↴](#ordinary-utils-exif-tool)
+* [`ordinary utils qr-code`↴](#ordinary-utils-qr-code)
 
 ## `ordinary`
 
@@ -113,16 +114,6 @@ Ordinary CLI
 
 ###### **Options:**
 
-* `-p`, `--project <PROJECT>` — project path
-
-  Default value: `.`
-* `--api-domain <API_DOMAIN>` — should only be necessary with localhost or when addressing by IP
-* `--insecure` — use HTTP instead of HTTPS
-
-  Default value: `false`
-* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
-
-  Default value: `false`
 * `-v`, `--verbose` — Increase logging verbosity
 * `-q`, `--quiet` — Decrease logging verbosity
 * `--pretty` — whether to pretty print events to stdio
@@ -144,7 +135,6 @@ manage applications running on `ordinaryd`
 * `start` — start the app, locally
 * `publish` — combines `build`, `deploy`, `assets write`, and `functions upload`
 * `deploy` — deploy a changes to ordinary.json
-* `migrate` — push a configuration change which will modify the shape of your data stores
 * `kill` — kill a running instance of the application
 * `restart` — restart a deployed/running instance of the application on `ordinaryd`
 * `erase` — fully erase all content of the application from the host
@@ -192,6 +182,9 @@ Note: will load environment variables from `.env`
 * `-f`, `--force` — build project without checking the cache
 
   Default value: `false`
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -275,6 +268,9 @@ start the app, locally
 * `-d`, `--disable-defaults` — disables these defaults set for development: `--stdio-logs` `--stdio-logs-fmt concise` `--insecure` `--insecure-cookies`
 
   Default value: `false`
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -286,6 +282,13 @@ combines `build`, `deploy`, `assets write`, and `functions upload`
 
 ###### **Options:**
 
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 * `-t`, `--tls-staging` — overrides if mode=production. does nothing if mode is localhost or staging
 
    useful for when you're validating that your DNS is configured properly, and you want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
@@ -294,6 +297,9 @@ combines `build`, `deploy`, `assets write`, and `functions upload`
 * `--no-seed` — if `true`, will not seed the app database on publish
 
   Default value: `false`
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -305,6 +311,13 @@ deploy a changes to ordinary.json
 
 ###### **Options:**
 
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 * `-j`, `--json-to-stdout` — whether the result of the operation should be printed to stdout formatted as JSON
 
   Default value: `false`
@@ -313,16 +326,9 @@ deploy a changes to ordinary.json
    useful for when you're validating that your DNS is configured properly, and you want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
 
   Default value: `false`
+* `-p`, `--project <PROJECT>` — project path
 
-
-
-## `ordinary app migrate`
-
-push a configuration change which will modify the shape of your data stores
-
-(i.e. a structural change to model or content definitions)
-
-**Usage:** `ordinary app migrate`
+  Default value: `.`
 
 
 
@@ -330,7 +336,20 @@ push a configuration change which will modify the shape of your data stores
 
 kill a running instance of the application
 
-**Usage:** `ordinary app kill`
+**Usage:** `ordinary app kill [OPTIONS]`
+
+###### **Options:**
+
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -342,6 +361,13 @@ restart a deployed/running instance of the application on `ordinaryd`
 
 ###### **Options:**
 
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 * `-j`, `--json-to-stdout` — whether the result of the operation should be printed to stdout formatted as JSON
 
   Default value: `false`
@@ -350,6 +376,9 @@ restart a deployed/running instance of the application on `ordinaryd`
    useful for when you're validating that your DNS is configured properly, and you want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
 
   Default value: `false`
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -357,7 +386,20 @@ restart a deployed/running instance of the application on `ordinaryd`
 
 fully erase all content of the application from the host
 
-**Usage:** `ordinary app erase`
+**Usage:** `ordinary app erase [OPTIONS]`
+
+###### **Options:**
+
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -365,7 +407,7 @@ fully erase all content of the application from the host
 
 query application logs
 
-**Usage:** `ordinary app logs <COMMAND>`
+**Usage:** `ordinary app logs [OPTIONS] <COMMAND>`
 
 ###### **Subcommands:**
 
@@ -374,6 +416,19 @@ query application logs
 * `read` — read one or all files to stdout
 * `query` — query logs with SQL
 * `search` — search the tantivy index
+
+###### **Options:**
+
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -516,13 +571,19 @@ search the tantivy index
 
 manage assets in your Ordinary project
 
-**Usage:** `ordinary app assets <COMMAND>`
+**Usage:** `ordinary app assets [OPTIONS] <COMMAND>`
 
 ###### **Subcommands:**
 
 * `write` — write assets to application running on `ordinaryd` instance
 * `prune` — prune all assets on the server that are not known locally
 * `delete` — deletes assets on the server
+
+###### **Options:**
+
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -534,6 +595,13 @@ write assets to application running on `ordinaryd` instance
 
 ###### **Options:**
 
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 * `-n`, `--name <NAME>` — name of a specific asset to write (optional). will write all when the `--name` flag is not passed
 
 
@@ -542,7 +610,17 @@ write assets to application running on `ordinaryd` instance
 
 prune all assets on the server that are not known locally
 
-**Usage:** `ordinary app assets prune`
+**Usage:** `ordinary app assets prune [OPTIONS]`
+
+###### **Options:**
+
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 
 
 
@@ -558,6 +636,13 @@ when no flags are passed, all assets are deleted.
 
 ###### **Options:**
 
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 * `--skip <SKIP>` — which items to skip when deleting all
 
 
@@ -566,7 +651,7 @@ when no flags are passed, all assets are deleted.
 
 manage application accounts
 
-**Usage:** `ordinary app accounts <COMMAND>`
+**Usage:** `ordinary app accounts [OPTIONS] <COMMAND>`
 
 **Command Aliases:** `account`, `accts`, `acct`
 
@@ -574,15 +659,31 @@ manage application accounts
 
 * `list` — list application accounts
 
+###### **Options:**
+
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
+
 
 
 ## `ordinary app accounts list`
 
 list application accounts
 
-**Usage:** `ordinary app accounts list`
+**Usage:** `ordinary app accounts list [OPTIONS]`
 
 **Command Alias:** `ls`
+
+###### **Options:**
+
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 
 
 
@@ -590,7 +691,7 @@ list application accounts
 
 manage functions on your Ordinary app
 
-**Usage:** `ordinary app functions <COMMAND>`
+**Usage:** `ordinary app functions [OPTIONS] <COMMAND>`
 
 **Command Aliases:** `fns`, `fn`, `function`
 
@@ -599,6 +700,12 @@ manage functions on your Ordinary app
 * `add` — add a new function to your Ordinary project
 * `build` — build just the functions
 * `upload` — upload functions to application running on `ordinaryd` instance
+
+###### **Options:**
+
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -620,7 +727,7 @@ add a new function to your Ordinary project
 
   Default value: `rust`
 
-  Possible values: `rust`, `go`, `js`, `ts`
+  Possible values: `rust`, `c`, `go`, `js`, `ts`
 
 
 
@@ -650,6 +757,13 @@ upload functions to application running on `ordinaryd` instance
 
 ###### **Options:**
 
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 * `-n`, `--name <NAME>` — name of a specific function to upload (optional). will upload all when the `--name` flag is not passed
 
 
@@ -658,7 +772,7 @@ upload functions to application running on `ordinaryd` instance
 
 manage database models in your Ordinary app
 
-**Usage:** `ordinary app database <COMMAND>`
+**Usage:** `ordinary app database [OPTIONS] <COMMAND>`
 
 **Command Alias:** `db`
 
@@ -668,13 +782,29 @@ manage database models in your Ordinary app
 * `models` — 
 * `items` — manage model items for the application running on an `ordinaryd` instance
 
+###### **Options:**
+
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
+
 
 
 ## `ordinary app database seed`
 
 seed the database if the `seed_path` is set
 
-**Usage:** `ordinary app database seed`
+**Usage:** `ordinary app database seed [OPTIONS]`
+
+###### **Options:**
+
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 
 
 
@@ -730,6 +860,13 @@ list model items for the application running on an `ordinaryd` instance
 
 ###### **Options:**
 
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 * `--json` — for applications that need to consume stdio or pipe to `jq`
 
   Default value: `false`
@@ -740,11 +877,17 @@ list model items for the application running on an `ordinaryd` instance
 
 manage secrets in your Ordinary application
 
-**Usage:** `ordinary app secrets <COMMAND>`
+**Usage:** `ordinary app secrets [OPTIONS] <COMMAND>`
 
 ###### **Subcommands:**
 
 * `store` — store an application secret
+
+###### **Options:**
+
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -754,12 +897,22 @@ store an application secret
 
 Note: currently requires a restart via `ordinary app restart` after being stored.
 
-**Usage:** `ordinary app secrets store <NAME> <SECRET>`
+**Usage:** `ordinary app secrets store [OPTIONS] <NAME> <SECRET>`
 
 ###### **Arguments:**
 
 * `<NAME>` — secret name
 * `<SECRET>` — secret value
+
+###### **Options:**
+
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 
 
 
@@ -767,12 +920,18 @@ Note: currently requires a restart via `ordinary app restart` after being stored
 
 view and validate the app config
 
-**Usage:** `ordinary app config <COMMAND>`
+**Usage:** `ordinary app config [OPTIONS] <COMMAND>`
 
 ###### **Subcommands:**
 
 * `view` — view the config that will be produced and used by operations that depend on its assembled state
 * `validate` — validate the existing config in an assembled state
+
+###### **Options:**
+
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -814,7 +973,13 @@ validate the existing config in an assembled state
 
 list all HTTP routes
 
-**Usage:** `ordinary app routes`
+**Usage:** `ordinary app routes [OPTIONS]`
+
+###### **Options:**
+
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -822,11 +987,17 @@ list all HTTP routes
 
 manage static site configuration
 
-**Usage:** `ordinary ssg <COMMAND>`
+**Usage:** `ordinary ssg [OPTIONS] <COMMAND>`
 
 ###### **Subcommands:**
 
 * `new` — generate an `ordinary.json` config to deploy your SSG to a running instance of `ordinaryd`
+
+###### **Options:**
+
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
 
 
 
@@ -865,16 +1036,25 @@ generate an `ordinary.json` config to deploy your SSG to a running instance of `
 
 manage an `ordinaryd` instance
 
-**Usage:** `ordinary host <COMMAND>`
+**Usage:** `ordinary host [OPTIONS] <COMMAND>`
 
 ###### **Subcommands:**
 
 * `info` — get system and process info for the Ordinary API server
 * `metrics` — get proxied service metrics
 * `logs` — query system and application logs
-* `lock` — lock resources to prevent abuse
-* `unlock` — unlock resources upon resolution
 * `accounts` — manage accounts connected to `ordinaryd`
+* `moderation` — tools for moderation
+
+###### **Options:**
+
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 
 
 
@@ -1046,30 +1226,6 @@ search the tantivy index
 
   Possible values: `true`, `false`
 
-
-
-
-## `ordinary host lock`
-
-lock resources to prevent abuse
-
-**Usage:** `ordinary host lock --account <ACCOUNT>`
-
-###### **Options:**
-
-* `-a`, `--account <ACCOUNT>` — account to be locked
-
-
-
-## `ordinary host unlock`
-
-unlock resources upon resolution
-
-**Usage:** `ordinary host unlock --account <ACCOUNT>`
-
-###### **Options:**
-
-* `-a`, `--account <ACCOUNT>` — account to be unlocked
 
 
 
@@ -1336,6 +1492,43 @@ switch to a different logged in account
 
 
 
+## `ordinary host moderation`
+
+tools for moderation
+
+**Usage:** `ordinary host moderation <COMMAND>`
+
+###### **Subcommands:**
+
+* `lock` — lock resources to prevent abuse
+* `unlock` — unlock resources upon resolution
+
+
+
+## `ordinary host moderation lock`
+
+lock resources to prevent abuse
+
+**Usage:** `ordinary host moderation lock --account <ACCOUNT>`
+
+###### **Options:**
+
+* `-a`, `--account <ACCOUNT>` — account to be locked
+
+
+
+## `ordinary host moderation unlock`
+
+unlock resources upon resolution
+
+**Usage:** `ordinary host moderation unlock --account <ACCOUNT>`
+
+###### **Options:**
+
+* `-a`, `--account <ACCOUNT>` — account to be unlocked
+
+
+
 ## `ordinary doctor`
 
 ensure that all the correct system components are installed
@@ -1348,7 +1541,7 @@ ensure that all the correct system components are installed
 
 * `-f`, `--fix <FIX>` — auto fix installs
 
-  Possible values: `all`, `rust`, `wasm`, `go`, `js`, `exiftool`
+  Possible values: `all`, `rust`, `wasm`, `c`, `go`, `js`, `exiftool`
 
 
 
@@ -1368,6 +1561,7 @@ utility functions for aiding project development
 * `js` — utilities for managing JavaScript/TypeScript files
 * `markdown` — utilities for manipulating Markdown files
 * `exif` — utilities for manipulating exif data
+* `qr-code` — tool for generating QR codes
 
 
 
@@ -1575,6 +1769,35 @@ utilities for manipulating exif data
 ###### **Arguments:**
 
 * `<ARGS>` — `exiftool` args: <https://exiftool.org/exiftool_pod.html>
+
+
+
+## `ordinary utils qr-code`
+
+tool for generating QR codes
+
+**Usage:** `ordinary utils qr-code [OPTIONS] <URL>`
+
+**Command Alias:** `qr`
+
+###### **Arguments:**
+
+* `<URL>` — URL the QR code will represent
+
+###### **Options:**
+
+* `-o`, `--out <OUT>` — where the file should be saved.
+
+   if empty, will log to stdout.
+* `--fmt <FMT>` — format of the output file.
+
+   if none is passed and `--out` is set, defaults to SVG.
+
+  Possible values: `svg`
+
+* `--dark` — will make the background black and code color white
+
+  Default value: `false`
 
 
 

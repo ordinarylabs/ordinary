@@ -431,7 +431,7 @@ pub fn redirect_service<H, T, S>(
     log_headers: bool,
     handler: H,
     state: S,
-    api_domain: Option<String>,
+    host_domain: Option<String>,
 ) -> Router
 where
     H: Handler<T, S>,
@@ -451,7 +451,7 @@ where
         log_ips,
         redacted_hash,
         ServiceKind::Redirect,
-        Some(api_domain.unwrap_or("redirect".to_owned())),
+        Some(host_domain.unwrap_or("redirect".to_owned())),
     )
     .layer(ServiceBuilder::new().layer(TimeoutLayer::with_status_code(
         StatusCode::REQUEST_TIMEOUT,

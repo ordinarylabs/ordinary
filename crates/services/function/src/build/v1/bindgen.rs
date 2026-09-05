@@ -661,7 +661,7 @@ pub fn bindgen(
 
     if let Some(access) = &function_config.access {
         for access in access {
-            if let FunctionAccessPermission::DatabaseModel { name, ops } = access
+            if let FunctionAccessPermission::Database { model: name, ops } = access
                 && let Some(database) = &app_config.database
                 && let Some(model_config) = database.models.iter().find(|mc| mc.name == *name)
             {

@@ -11,9 +11,9 @@ edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
+license.workspace = true
 
-description = "Action bindings and runtime for Ordinary"
-license = "BSD-3-Clause"
+description = "Function bindings and runtime for Ordinary"
 readme = "README.md"
 categories = ["wasm", "web-programming"]
 
@@ -37,6 +37,7 @@ ordinary-config.workspace = true
 ordinary-storage.workspace = true
 ordinary-auth = { workspace = true, features = ["server"] }
 ordinary-server-utils.workspace = true
+ordinary-extension.workspace = true
 
 wasmtime.workspace = true
 wasmtime-wasi.workspace = true

@@ -1378,7 +1378,7 @@ impl OrdinaryAuth {
     }
 
     #[instrument(skip_all, err)]
-    pub fn api_invite_get(
+    pub fn host_invite_get(
         &self,
         inviter_domain: &str,
         inviter_account: &str,
@@ -1421,10 +1421,10 @@ impl OrdinaryAuth {
             let token_uuid_bytes: [u8; 16] = system_claims.idx(0).as_blob().0.try_into()?;
 
             let token_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
-            let api_or_site_domain = system_claims.idx(1).as_str();
+            let host_or_site_domain = system_claims.idx(1).as_str();
             let inviter_account = system_claims.idx(2).as_str();
 
-            if api_or_site_domain == self.domain {
+            if host_or_site_domain == self.domain {
                 match invite_config.mode {
                     InviteMode::Root => {
                         if inviter_account != format!("root@{}", self.domain) {
@@ -1457,7 +1457,7 @@ impl OrdinaryAuth {
                 Ok((claims_vec, claims))
             } else {
                 bail!(
-                    "domain {api_or_site_domain} does not match for invite {token_uuid_str} from user {inviter_account}"
+                    "domain {host_or_site_domain} does not match for invite {token_uuid_str} from user {inviter_account}"
                 )
             }
         } else {

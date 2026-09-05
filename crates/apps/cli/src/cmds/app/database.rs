@@ -2,9 +2,9 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+use crate::HostCallFlags;
 use crate::cmds::accounts::get_current_account;
 use clap::Subcommand;
-use ordinary_api::client::OrdinaryApiClient;
 use serde_json::Value;
 use tracing::instrument;
 
@@ -41,7 +41,10 @@ impl clap::ValueEnum for UuidVersion {
 #[derive(Subcommand, Debug)]
 pub enum Database {
     /// seed the database if the `seed_path` is set
-    Seed,
+    Seed {
+        #[command(flatten)]
+        host: HostCallFlags,
+    },
 
     Models {
         #[command(subcommand)]
@@ -72,6 +75,9 @@ pub enum Items {
     /// list model items for the application running on an `ordinaryd` instance
     #[clap(visible_aliases(["ls"]))]
     List {
+        #[command(flatten)]
+        host: HostCallFlags,
+
         /// name of the model
         name: String,
 
@@ -83,25 +89,12 @@ pub enum Items {
 
 impl Database {
     #[instrument(skip_all, name = "database")]
-    pub async fn handle(
-        &self,
-        api_domain: Option<&str>,
-        accept_invalid_certs: bool,
-        project: &str,
-        insecure: bool,
-    ) -> anyhow::Result<()> {
-        let account = get_current_account(insecure)?;
-        let client = OrdinaryApiClient::new(
-            &account.host,
-            &account.name,
-            api_domain,
-            accept_invalid_certs,
-            crate::USER_AGENT,
-            false,
-        )?;
-
+    pub async fn handle(&self, project: &str) -> anyhow::Result<()> {
         match self {
-            Self::Seed => {
+            Self::Seed { host } => {
+                let account = get_current_account(host.insecure)?;
+                let client = host.client(&account)?;
+
                 client.database_items_seed(project).await?;
             }
             Self::Models { models } => match models {
@@ -114,7 +107,10 @@ impl Database {
                 }
             },
             Self::Items { items: item } => match item {
-                Items::List { name, json } => {
+                Items::List { name, json, host } => {
+                    let account = get_current_account(host.insecure)?;
+                    let client = host.client(&account)?;
+
                     let res = client.database_items_list(project, name).await?;
 
                     if json == &true {

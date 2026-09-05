@@ -11,9 +11,9 @@ edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
+license.workspace = true
 
 description = "Types for Ordinary"
-license = "BSD-3-Clause"
 readme = "README.md"
 categories = ["data-structures"]
 

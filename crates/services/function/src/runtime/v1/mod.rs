@@ -23,7 +23,7 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use http::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE};
 
-use crate::{AllowedDatabaseModelOps, FunctionCallResult, OrdinaryFunction};
+use crate::{AllowedDatabaseModelOps, AllowedExtensionOps, OrdinaryFunction};
 pub use context::{
     Context, CtxApp, CtxConnection, CtxHeaders, CtxIp, CtxPath, CtxQuery, CtxRequest,
 };
@@ -60,6 +60,7 @@ use ordinary::host::types::RenderMode;
 
 use ordinary_auth::OrdinaryAuth;
 use ordinary_config::{FunctionFfi, OrdinaryConfig};
+use ordinary_extension::OrdinaryExtension;
 use ordinary_storage::OrdinaryStorage;
 use ordinary_types::Kind;
 
@@ -111,10 +112,12 @@ impl HostMethod {
 pub struct ComponentRunStates {
     auth: Arc<OrdinaryAuth>,
     storage: Arc<OrdinaryStorage>,
+    extensions: Arc<HashMap<String, OrdinaryExtension>>,
 
     can_set_claims: bool,
 
-    allowed_database_model_ops: AllowedDatabaseModelOps,
+    allowed_database_model_ops: Arc<AllowedDatabaseModelOps>,
+    allowed_extension_ops: Arc<AllowedExtensionOps>,
 
     can_model_access: bool,
 
@@ -218,6 +221,7 @@ async fn build_ctx(
     Ok(ctx)
 }
 
+#[inline]
 #[allow(clippy::too_many_arguments)]
 pub async fn call(
     function: &OrdinaryFunction,
@@ -233,15 +237,17 @@ pub async fn call(
     matched_path: &str,
     path_params: Vec<(String, String)>,
     query: Option<&str>,
-) -> anyhow::Result<FunctionCallResult> {
+) -> anyhow::Result<(Bytes, u16, HashMap<String, String>)> {
     let args = OrdinaryFunction::format_to(&function.ffi, args, &function.input)?;
 
     let mut lock = function.host_v1.lock().await;
 
     {
         let Some((store, host)) = lock.as_mut() else {
-            return Ok(FunctionCallResult::StatusCode(
-                StatusCode::SERVICE_UNAVAILABLE,
+            return Ok((
+                Bytes::new(),
+                StatusCode::SERVICE_UNAVAILABLE.as_u16(),
+                HashMap::new(),
             ));
         };
 
@@ -276,25 +282,34 @@ pub async fn call(
             .await?;
 
         match result {
-            Ok((res, _code, _metadata)) => {
+            Ok((res, code, metadata)) => {
                 let res = OrdinaryFunction::normalize_from(
                     &function.ffi,
                     Bytes::copy_from_slice(res.as_ref()),
                     &function.output,
                 )?;
 
-                Ok(FunctionCallResult::Result(res))
+                let mut map = HashMap::new();
+
+                for (k, v) in metadata {
+                    map.insert(k, v);
+                }
+
+                Ok((res, code, map))
             }
             Err(err) => {
                 tracing::error!(%err);
-                Ok(FunctionCallResult::StatusCode(
-                    StatusCode::INTERNAL_SERVER_ERROR,
+                Ok((
+                    Bytes::new(),
+                    StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
+                    HashMap::new(),
                 ))
             }
         }
     }
 }
 
+#[inline]
 #[allow(clippy::too_many_arguments)]
 pub async fn render(
     function: &OrdinaryFunction,
@@ -406,11 +421,13 @@ pub async fn instantiate(
 
     auth: Arc<OrdinaryAuth>,
     storage: Arc<OrdinaryStorage>,
+    extensions: Arc<HashMap<String, OrdinaryExtension>>,
 
     claims: Kind,
     can_set_claims: bool,
 
-    allowed_database_model_ops: AllowedDatabaseModelOps,
+    allowed_database_model_ops: Arc<AllowedDatabaseModelOps>,
+    allowed_extension_ops: Arc<AllowedExtensionOps>,
 
     can_model_access: bool,
 
@@ -428,10 +445,12 @@ pub async fn instantiate(
 
         auth,
         storage,
+        extensions,
 
         can_set_claims,
 
         allowed_database_model_ops,
+        allowed_extension_ops,
 
         can_model_access,
 

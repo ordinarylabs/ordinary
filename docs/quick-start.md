@@ -25,10 +25,10 @@ cargo install ordinary --git https://codeberg.org/ordinarylabs/Ordinary.git
 
 ```sh
 ## install with RUSTFLAGS="--cfg tracing_unstable" to get nested JSON in logs
-cargo install ordinary@0.11.0
+cargo install ordinary@0.11.1
 
 ## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
-cargo binstall ordinary@0.11.0
+cargo binstall ordinary@0.11.1
 ```
 
 ### Homebrew

@@ -9,7 +9,7 @@ use getrandom::rand_core::Rng;
 use hashbrown::HashMap;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{FunctionFfiVersion, OrdinaryApiLimits, OrdinaryConfig};
+use ordinary_config::{FunctionFfiVersion, OrdinaryConfig, OrdinaryHostLimits};
 use ordinary_server_utils::{SecurityMode, shutdown_signal};
 use ordinary_storage::bytes::Bytes;
 use ordinary_storage::saferlmdb::EnvBuilder;
@@ -158,7 +158,7 @@ pub async fn run(
         storage_key
     };
 
-    let limits = OrdinaryApiLimits::default();
+    let limits = OrdinaryHostLimits::default();
 
     let storage = Arc::new(OrdinaryStorage::new(
         limits.storage.clone(),

@@ -31,12 +31,12 @@ pub(crate) fn apply_custom_to_router<T>(
     forwarding_domain: String,
     forwarded_by: String,
     forwarded_proto: String,
-    api_domain: Option<&str>,
+    host_domain: Option<&str>,
 ) -> Router<T>
 where
     T: Clone + Send + Sync + 'static,
 {
-    let api_domain = api_domain.map(ToOwned::to_owned);
+    let host_domain = host_domain.map(ToOwned::to_owned);
 
     let middleware = if let Some(middlewares) = config.get_middlewares(names) {
         let middlewares = Arc::new(middlewares);
@@ -54,7 +54,7 @@ where
                     state.log_headers,
                     state.redacted_hash.clone(),
                     forwarding_domain.clone(),
-                    api_domain.clone(),
+                    host_domain.clone(),
                 )
             },
         ))
@@ -74,12 +74,12 @@ pub(crate) fn apply_custom_to_method_router<T>(
     forwarding_domain: String,
     forwarded_by: String,
     forwarded_proto: String,
-    api_domain: Option<&str>,
+    host_domain: Option<&str>,
 ) -> MethodRouter<T>
 where
     T: Clone + Send + Sync + 'static,
 {
-    let api_domain = api_domain.map(ToOwned::to_owned);
+    let host_domain = host_domain.map(ToOwned::to_owned);
 
     let middleware = if let Some(middlewares) = config.get_middlewares(names) {
         let middlewares = Arc::new(middlewares);
@@ -97,7 +97,7 @@ where
                     state.log_headers,
                     state.redacted_hash.clone(),
                     forwarding_domain.clone(),
-                    api_domain.clone(),
+                    host_domain.clone(),
                 )
             },
         ))
@@ -119,9 +119,9 @@ async fn run_custom(
     log_headers: bool,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     forwarding_domain: String,
-    api_domain: Option<String>,
+    host_domain: Option<String>,
 ) -> Response {
-    let via_domain = api_domain.unwrap_or(forwarding_domain);
+    let via_domain = host_domain.unwrap_or(forwarding_domain);
 
     for middleware in middlewares.iter() {
         match &middleware.mechanism {

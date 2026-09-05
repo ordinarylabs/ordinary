@@ -12,7 +12,7 @@ use tokio::net::TcpListener;
 use ordinary_auth::{AuthClient, OrdinaryAuth};
 
 use ordinary_app::{self, server::OrdinaryAppServer};
-use ordinary_config::{AuthConfig, OrdinaryApiLimits, OrdinaryConfig, StorageLimits};
+use ordinary_config::{AuthConfig, OrdinaryConfig, OrdinaryHostLimits, StorageLimits};
 
 use ordinary_server_utils::shutdown_signal;
 use ordinary_test_utils::init_tracing_subscriber;
@@ -51,7 +51,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
 
     std::fs::create_dir_all(&store_dir)?;
 
-    let limits = OrdinaryApiLimits::default();
+    let limits = OrdinaryHostLimits::default();
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;

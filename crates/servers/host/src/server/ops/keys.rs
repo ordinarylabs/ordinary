@@ -1,0 +1,66 @@
+// Copyright (C) 2026 The Ordinary Authors.
+//
+// SPDX-License-Identifier: BSD-3-Clause
+
+use crate::server::Server;
+use crate::server::openapi::APPLICATION;
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::IntoResponse;
+use serde::Deserialize;
+use std::sync::Arc;
+use tracing::Instrument;
+use utoipa::IntoParams;
+
+#[derive(Deserialize, IntoParams)]
+pub struct PublicKeyParams {
+    /// project domain
+    d: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/app/keys/dh/public",
+    tag = APPLICATION,
+    params(PublicKeyParams),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "retrieved diffie-hellman public key", body = [u8]),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn dh_public_key(
+    State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
+    Query(PublicKeyParams { d }): Query<PublicKeyParams>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let domain = d;
+
+    let span = tracing::info_span!("app", %domain);
+    let span = span.in_scope(|| tracing::info_span!("keys"));
+    let span = span.in_scope(|| tracing::info_span!("dh"));
+    let span = span.in_scope(|| tracing::info_span!("public"));
+
+    async {
+        let account = match crate::server::auth::check(&state, &headers, 0, &domain) {
+            Ok(account) => account,
+            Err(code) => return code.into_response(),
+        };
+
+        tracing::info!(account, "getting");
+
+        let servers = state.servers.read().await;
+
+        if let Some(server) = servers.get(&domain)
+            && let Server::App(wrapped_app) = server
+        {
+            return (StatusCode::OK, wrapped_app.dh_keypair.1.to_bytes()).into_response();
+        }
+
+        StatusCode::NOT_FOUND.into_response()
+    }
+    .instrument(span)
+    .await
+}

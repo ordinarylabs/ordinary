@@ -21,12 +21,12 @@ fn main() -> anyhow::Result<()> {
         fs_err::write(generated_dir.join("app.config.schema.json"), json)?;
         fs_err::write(docs_dir.join("app-config-reference.md"), markdown)?;
 
-        let schema = schemars::schema_for!(ordinary_config::OrdinaryApiConfig);
+        let schema = schemars::schema_for!(ordinary_config::OrdinaryHostConfig);
         let json = serde_json::to_string_pretty(&schema)?;
         let markdown = jsonschema::to_markdown(&schema, "ordinaryd.json")?;
 
-        fs_err::write(generated_dir.join("api.config.schema.json"), json)?;
-        fs_err::write(docs_dir.join("api-config-reference.md"), markdown)?;
+        fs_err::write(generated_dir.join("host.config.schema.json"), json)?;
+        fs_err::write(docs_dir.join("host-config-reference.md"), markdown)?;
     }
 
     Ok(())

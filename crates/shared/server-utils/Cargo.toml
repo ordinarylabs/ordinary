@@ -38,6 +38,8 @@ ref-cast.workspace = true
 simd-json.workspace = true
 serde.workspace = true
 
+tinyvec.workspace = true
+
 wasmtime.workspace = true
 wasmtime-wasi.workspace = true
 
@@ -49,6 +51,7 @@ blake2.workspace = true
 blake3.workspace = true
 base64.workspace = true
 async-compression.workspace = true
+zstd.workspace = true
 
 hickory-resolver.workspace = true
 hyper-util.workspace = true

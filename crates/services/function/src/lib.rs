@@ -18,11 +18,13 @@ pub use hashbrown::HashMap;
 pub use ordinary_auth::OrdinaryAuth;
 pub use ordinary_config::{DatabaseModelConfig, FunctionConfig};
 pub use ordinary_storage::OrdinaryStorage;
+use std::collections::BTreeSet;
 use std::net::IpAddr;
 pub use wasmtime::Engine;
 
+use anyhow::bail;
 use hashbrown::HashSet;
-use http::{HeaderMap, HeaderValue, StatusCode};
+use http::{HeaderMap, HeaderValue};
 use ordinary_config::{
     FunctionAccessAuthOps, FunctionAccessDatabaseOps, FunctionAccessPermission, FunctionFfi,
     FunctionFfiSerialization, FunctionFfiVersion, OrdinaryConfig,
@@ -35,23 +37,20 @@ use tracing::instrument;
 use wasmtime::Store;
 use wasmtime::component::Component;
 
+use ordinary_extension::OrdinaryExtension;
 use rustc_hash::FxHashMap;
 
 pub enum RenderMode {
     Input(Option<Bytes>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum FunctionCallResult {
-    Result(Bytes),
-    StatusCode(StatusCode),
-}
-
 type HostV1 =
     Arc<tokio::sync::Mutex<Option<(Store<runtime::v1::ComponentRunStates>, runtime::v1::Host_)>>>;
 
 // todo: consider nohash-hasher
-type AllowedDatabaseModelOps = Arc<FxHashMap<u8, (HashSet<FunctionAccessDatabaseOps>, Kind, Kind)>>;
+type AllowedDatabaseModelOps = FxHashMap<u8, (HashSet<FunctionAccessDatabaseOps>, Kind, Kind)>;
+// todo: consider nohash-hasher
+type AllowedExtensionOps = HashMap<String, FxHashMap<u16, (Kind, Kind)>>;
 
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone)]
@@ -74,9 +73,12 @@ pub struct OrdinaryFunction {
 
     auth: Arc<OrdinaryAuth>,
     storage: Arc<OrdinaryStorage>,
+    extensions: Arc<HashMap<String, OrdinaryExtension>>,
 
-    /// idx -> (ops, fields, `read_one_kind`, `read_many_kind`, `write_kind`)
-    allowed_model_ops: AllowedDatabaseModelOps,
+    /// idx -> (ops, fields, `read_one_kind`/`write_kind`, `read_many_kind`)
+    allowed_model_ops: Arc<AllowedDatabaseModelOps>,
+    /// name -> {idx -> (`input_kind`, `output_kind`)}
+    allowed_extension_ops: Arc<AllowedExtensionOps>,
 
     can_auth_set_token_fields: bool,
 
@@ -101,10 +103,12 @@ impl OrdinaryFunction {
         auth: Arc<OrdinaryAuth>,
         storage: Arc<OrdinaryStorage>,
         model_map: &HashMap<String, DatabaseModelConfig>,
+        extensions: Arc<HashMap<String, OrdinaryExtension>>,
     ) -> anyhow::Result<Self> {
         let ffi = fn_config.ffi_validated();
 
-        let mut allowed_model_ops = FxHashMap::default();
+        let mut allowed_model_ops: AllowedDatabaseModelOps = FxHashMap::default();
+        let mut allowed_extension_ops: AllowedExtensionOps = HashMap::new();
 
         let mut can_auth_set_token_fields = false;
 
@@ -127,9 +131,9 @@ impl OrdinaryFunction {
                             }
                         }
                     }
-                    FunctionAccessPermission::DatabaseModel { name, ops } => {
-                        if let Some(model_config) = model_map.get(name)
-                            && model_config.name == *name
+                    FunctionAccessPermission::Database { model, ops } => {
+                        if let Some(model_config) = model_map.get(model)
+                            && model_config.name == *model
                         {
                             let ops = ops.iter().cloned().collect::<HashSet<_>>();
 
@@ -148,14 +152,52 @@ impl OrdinaryFunction {
                             fields.sort_by_key(|a| a.idx);
 
                             let one_kind = Kind::Object {
-                                name: name.clone(),
+                                name: model.clone(),
                                 fields: fields.clone(),
                             };
                             let many_kind = Kind::List {
                                 kind: Box::new(one_kind.clone()),
                             };
 
-                            allowed_model_ops.insert(model_config.idx, (ops, one_kind, many_kind));
+                            if let Some(existing) = allowed_model_ops.get_mut(&model_config.idx) {
+                                for op in &ops {
+                                    existing.0.insert(op.clone());
+                                }
+                            } else {
+                                allowed_model_ops
+                                    .insert(model_config.idx, (ops, one_kind, many_kind));
+                            }
+                        } else {
+                            bail!("model '{model}' does not exist");
+                        }
+                    }
+                    FunctionAccessPermission::Extension { name, ops } => {
+                        if let Some(extension) = extensions.get(name) {
+                            let ops = ops.iter().cloned().collect::<BTreeSet<_>>();
+                            let mut op_map = FxHashMap::default();
+
+                            for op in &ops {
+                                if let Some(id) = extension.operation_id_by_name(op)
+                                    && let Some((input_kind, output_kind)) =
+                                        extension.operation_io_by_name(op)
+                                {
+                                    op_map.insert(id, (input_kind, output_kind));
+                                } else {
+                                    bail!("operation '{op}' does not exist on extension '{name}");
+                                }
+                            }
+
+                            if let Some(existing) = allowed_extension_ops.get_mut(name) {
+                                for (k, (v1, v2)) in &op_map {
+                                    existing.insert(*k, (v1.clone(), v2.clone()));
+                                }
+                            } else {
+                                allowed_extension_ops.insert(name.clone(), op_map);
+                            }
+                        } else {
+                            bail!(
+                                "extension '{name}' does not exist or this application does not have access to it"
+                            );
                         }
                     }
                 }
@@ -163,6 +205,7 @@ impl OrdinaryFunction {
         }
 
         let allowed_model_ops = Arc::new(allowed_model_ops);
+        let allowed_extension_ops = Arc::new(allowed_extension_ops);
 
         let artifact_span = tracing::info_span!("artifact");
 
@@ -202,7 +245,7 @@ impl OrdinaryFunction {
             fields,
         };
 
-        let host_v2 = if let Some(src) = src {
+        let host_v1 = if let Some(src) = src {
             match &ffi.version {
                 FunctionFfiVersion::V1 => {
                     let component = Component::from_binary(&engine, src.as_ref())?;
@@ -212,9 +255,11 @@ impl OrdinaryFunction {
                         &component,
                         auth.clone(),
                         storage.clone(),
+                        extensions.clone(),
                         claims.clone(),
                         can_auth_set_token_fields,
                         allowed_model_ops.clone(),
+                        allowed_extension_ops.clone(),
                         can_model_insert
                             || can_model_update
                             || can_model_delete
@@ -258,12 +303,14 @@ impl OrdinaryFunction {
             reporting_endpoints: HeaderValue::from_str(&reporting_endpoints)?,
 
             engine,
-            host_v1: host_v2,
+            host_v1,
 
             auth,
             storage,
+            extensions,
 
             allowed_model_ops,
+            allowed_extension_ops,
 
             can_auth_set_token_fields,
 
@@ -277,7 +324,7 @@ impl OrdinaryFunction {
     }
 
     #[instrument(skip_all, err)]
-    pub async fn set_wasm(&self, src: &[u8]) -> anyhow::Result<()> {
+    pub async fn set(&self, src: &[u8]) -> anyhow::Result<()> {
         let storage_span = tracing::info_span!("storage");
         let span = storage_span.in_scope(|| tracing::info_span!("artifact"));
 
@@ -299,9 +346,11 @@ impl OrdinaryFunction {
                     &component,
                     self.auth.clone(),
                     self.storage.clone(),
+                    self.extensions.clone(),
                     self.claims.clone(),
                     self.can_auth_set_token_fields,
                     self.allowed_model_ops.clone(),
+                    self.allowed_extension_ops.clone(),
                     self.can_model_insert
                         || self.can_model_update
                         || self.can_model_delete
@@ -372,7 +421,7 @@ impl OrdinaryFunction {
         matched_path: &str,
         path_params: Vec<(String, String)>,
         query: Option<&str>,
-    ) -> anyhow::Result<FunctionCallResult> {
+    ) -> anyhow::Result<(Bytes, u16, HashMap<String, String>)> {
         match self.ffi.version {
             FunctionFfiVersion::V1 => {
                 runtime::v1::call(

@@ -1,0 +1,42 @@
+# Copyright (C) 2026 The Ordinary Authors.
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+[package]
+name = "ordinary-extension"
+
+version.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+license.workspace = true
+
+description = "Extensions for Ordinary"
+readme = "README.md"
+categories = ["wasm"]
+
+[dependencies]
+ordinary-storage.workspace = true
+ordinary-server-utils.workspace = true
+ordinary-types.workspace = true
+
+anyhow.workspace = true
+bytes.workspace = true
+hashbrown.workspace = true
+http.workspace = true
+rustc-hash.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+valuable.workspace = true
+wasmtime.workspace = true
+wasmtime-wasi.workspace = true
+
+[lints]
+workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]
+rustc-args = ["--cfg", "tracing_unstable"]

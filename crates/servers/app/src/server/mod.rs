@@ -14,7 +14,7 @@ pub mod start;
 use hashbrown::HashMap;
 use ordinary_config::{
     CompressionAlgorithm, HttpCache, HttpEtag, HttpEtagAlgorithm, HttpRouteConfig,
-    OrdinaryApiLimits, RedirectMethod,
+    OrdinaryHostLimits, RedirectMethod,
 };
 
 use axum::Router;
@@ -82,7 +82,7 @@ static V1_WASM_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 pub struct OrdinaryAppServer {
     pub config: Arc<OrdinaryConfig>,
     state: Arc<OrdinaryAppServerState>,
-    limits: OrdinaryApiLimits,
+    limits: OrdinaryHostLimits,
     pub service: Router,
     pub proxies: Arc<HashMap<String, (Router, Option<u16>)>>,
     pub log_ips: bool,
@@ -250,7 +250,7 @@ impl OrdinaryAppServer {
     )]
     pub async fn new(
         mut config: OrdinaryConfig,
-        limits: OrdinaryApiLimits,
+        limits: OrdinaryHostLimits,
         auth: Arc<OrdinaryAuth>,
         storage: Arc<OrdinaryStorage>,
         secure: bool,
@@ -259,7 +259,7 @@ impl OrdinaryAppServer {
         log_ips: bool,
         server_span: Option<Span>,
         app_span: Option<Span>,
-        api_domain: Option<String>,
+        host_domain: Option<String>,
     ) -> anyhow::Result<OrdinaryAppServer> {
         let app_span = if let Some(app_span) = app_span {
             app_span
@@ -690,7 +690,7 @@ impl OrdinaryAppServer {
                 &redacted_hash,
                 &config,
                 &state,
-                api_domain.as_deref(),
+                host_domain.as_deref(),
             )?;
             router = router.merge(proxy_router);
 
@@ -700,7 +700,7 @@ impl OrdinaryAppServer {
             if let Some(functions_router) = functions::setup_router(
                 &config,
                 &state,
-                api_domain.as_deref(),
+                host_domain.as_deref(),
                 &forwarded_by,
                 &forwarded_proto,
             ) {
@@ -710,7 +710,7 @@ impl OrdinaryAppServer {
             if let Some(assets_router) = assets::setup_router(
                 &config,
                 &state,
-                api_domain.as_deref(),
+                host_domain.as_deref(),
                 &forwarded_by,
                 &forwarded_proto,
             ) {
@@ -751,7 +751,7 @@ impl OrdinaryAppServer {
                 log_ips,
                 redacted_hash,
                 ServiceKind::App,
-                Some(api_domain.unwrap_or(domain_clone)),
+                Some(host_domain.unwrap_or(domain_clone)),
             );
 
             if let Some(http_config) = &config.http
@@ -857,13 +857,13 @@ impl OrdinaryAppServer {
 
     pub fn get_invite(
         &self,
-        api_domain: &str,
-        api_account: &str,
+        host_domain: &str,
+        host_account: &str,
         custom_claims: Option<Bytes>,
     ) -> anyhow::Result<Bytes> {
         self.state
             .auth
-            .api_invite_get(api_domain, api_account, custom_claims)
+            .host_invite_get(host_domain, host_account, custom_claims)
     }
 
     pub fn list_accounts(&self) -> anyhow::Result<Bytes> {
@@ -1167,9 +1167,7 @@ impl OrdinaryAppServer {
 
         let span = tracing::info_span!("fn", nm = %function.name);
 
-        async { function.set_wasm(bin).await }
-            .instrument(span)
-            .await?;
+        async { function.set(bin).await }.instrument(span).await?;
 
         Ok(function.name.clone())
     }

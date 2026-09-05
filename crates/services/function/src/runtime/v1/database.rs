@@ -341,7 +341,7 @@ impl HostRawDb for ComponentRunStates {
 
         let item = match OrdinaryFunction::normalize_from(
             &self.ffi,
-            Bytes::copy_from_slice(item.as_ref()),
+            Bytes::copy_from_slice(item.as_slice()),
             write_kind,
         ) {
             Ok(c) => c,
@@ -396,7 +396,7 @@ impl HostRawDb for ComponentRunStates {
 
         let item = match OrdinaryFunction::normalize_from(
             &self.ffi,
-            Bytes::copy_from_slice(item.as_ref()),
+            Bytes::copy_from_slice(item.as_slice()),
             write_kind,
         ) {
             Ok(c) => c,

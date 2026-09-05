@@ -11,10 +11,9 @@ mod cmds;
 mod permission;
 mod units;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use clap_verbosity_flag::{Verbosity, WarnLevel};
 use clio::ClioPath;
-use std::path::Path;
 use tracing::{Level, instrument};
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
@@ -26,6 +25,7 @@ use crate::cmds::utils::Utils;
 pub use cmds::app::assets::Assets;
 pub use cmds::app::database::Database;
 pub use cmds::{accounts::Accounts, app::App};
+use ordinary_host::client::{AccountMeta, OrdinaryHostClient};
 pub use permission::Permission;
 
 pub(crate) static USER_AGENT: &str =
@@ -41,28 +41,42 @@ pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
     }
 }
 
+#[derive(Debug, Args, Clone)]
+pub struct HostCallFlags {
+    /// should only be necessary with localhost or when addressing by IP
+    #[arg(long)]
+    pub host_domain: Option<String>,
+
+    /// use HTTP instead of HTTPS
+    #[arg(long, default_value_t = false)]
+    pub insecure: bool,
+
+    /// DANGER: only use when working with self-signed localhost certs
+    #[arg(long, default_value_t = false)]
+    pub danger_accept_invalid_certs: bool,
+}
+
+impl HostCallFlags {
+    fn client<'a>(&'a self, account: &'a AccountMeta) -> anyhow::Result<OrdinaryHostClient<'a>> {
+        let client = OrdinaryHostClient::new(
+            &account.host,
+            &account.name,
+            self.host_domain.as_deref(),
+            self.danger_accept_invalid_certs,
+            USER_AGENT,
+            false,
+        )?;
+
+        Ok(client)
+    }
+}
+
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 #[command(propagate_version = true, arg_required_else_help = true)]
 pub struct Cli {
     #[command(subcommand)]
     pub commands: Commands,
-
-    /// project path
-    #[arg(short, long, global = true, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
-    pub project: ClioPath,
-
-    /// should only be necessary with localhost or when addressing by IP
-    #[arg(long, global = true)]
-    pub api_domain: Option<String>,
-
-    /// use HTTP instead of HTTPS
-    #[arg(long, global = true, default_value_t = false)]
-    pub insecure: bool,
-
-    /// DANGER: only use when working with self-signed localhost certs
-    #[arg(long, global = true, default_value_t = false)]
-    pub danger_accept_invalid_certs: bool,
 
     #[command(flatten)]
     pub verbosity: Verbosity<WarnLevel>,
@@ -81,11 +95,18 @@ pub enum Commands {
     },
     /// manage static site configuration
     Ssg {
+        /// project path
+        #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
+        project: ClioPath,
+
         #[command(subcommand)]
         ssg: Ssg,
     },
     /// manage an `ordinaryd` instance
     Host {
+        #[command(flatten)]
+        flags: HostCallFlags,
+
         #[command(subcommand)]
         host: Host,
     },
@@ -145,7 +166,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
         ("ordinary_doctor", &log_level_str),       // doctor
         ("ordinary_server_utils", &log_level_str), // utils
         ("ordinary_auth", &log_level_str),         // auth
-        ("ordinary_api", &log_level_str),          // api
+        ("ordinary_host", &log_level_str),         // api
         ("ordinary_app", &log_level_str),          // app
         ("ordinary_function", &log_level_str),     // functions
         ("ordinary_storage", &log_level_str),      // storage
@@ -185,34 +206,21 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[instrument(name = "ordinary", skip_all, err)]
 pub async fn run(cli: &Cli) -> anyhow::Result<()> {
-    let api_domain = cli.api_domain.as_deref();
-
-    let project = cli
-        .project
-        .to_str()
-        .expect("failed to get string from path");
-
     match &cli.commands {
-        Commands::Ssg { ssg } => {
+        Commands::Ssg { ssg, project } => {
+            let project = project.to_str().expect("failed to get string from project");
             ssg.handle(project)?;
         }
         Commands::App { app } => {
-            let env_file = Path::new(project).join(".env");
-            if env_file.exists() {
-                dotenvy::from_path(env_file)?;
-            }
-
-            app.handle(
-                api_domain,
-                cli.danger_accept_invalid_certs,
-                project,
-                cli.insecure,
+            app.handle().await?;
+        }
+        Commands::Host { host: root, flags } => {
+            root.handle(
+                flags.host_domain.as_deref(),
+                flags.danger_accept_invalid_certs,
+                flags.insecure,
             )
             .await?;
-        }
-        Commands::Host { host: root } => {
-            root.handle(api_domain, cli.danger_accept_invalid_certs, cli.insecure)
-                .await?;
         }
         Commands::Doctor { fix } => {
             ordinary_doctor::doctor(&fix.clone().unwrap_or(vec![]))?;

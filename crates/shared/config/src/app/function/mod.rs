@@ -295,9 +295,9 @@ pub enum FunctionAccessAuthOps {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum FunctionAccessPermission {
     /// Provides the function access to a given model.
-    DatabaseModel {
+    Database {
         /// Name of the model.
-        name: String,
+        model: String,
         /// List of allowed operations that the function
         /// can take on the model.
         ops: Vec<FunctionAccessDatabaseOps>,
@@ -306,5 +306,13 @@ pub enum FunctionAccessPermission {
     Auth {
         /// Which operations the function is allowed to take.
         ops: Vec<FunctionAccessAuthOps>,
+    },
+    /// provides functions access to Ordinary Extensions
+    /// that its parent app has access to.
+    Extension {
+        /// name of the extension the function has access to
+        name: String,
+        /// names of the ops that the function has access to
+        ops: Vec<String>,
     },
 }

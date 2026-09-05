@@ -11,10 +11,10 @@ edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
+license.workspace = true
 
 include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "/docs", "build.rs"]
 description = "Ordinary CLI"
-license = "BSD-3-Clause"
 readme = "README.md"
 keywords = []
 categories = [
@@ -38,9 +38,9 @@ ordinary-monitor.workspace = true
 ordinary-types.workspace = true
 ordinary-build.workspace = true
 ordinary-build-utils.workspace = true
-ordinary-api = { path = "../../servers/api", default-features = false, features = [
+ordinary-host = { path = "../../servers/host", default-features = false, features = [
     "client",
-], version = "0.11.0" }
+], version = "0.11.1" }
 ordinary-config = { workspace = true, features = ["cli"] }
 ordinary-function = { workspace = true, features = ["modify"] }
 

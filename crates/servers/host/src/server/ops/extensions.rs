@@ -1,0 +1,120 @@
+// Copyright (C) 2026 The Ordinary Authors.
+//
+// SPDX-License-Identifier: BSD-3-Clause
+
+use crate::server::OrdinaryHostServerState;
+use crate::server::openapi::ADMIN;
+use crate::server::openapi::APPLICATION;
+use axum::extract::State;
+use axum::extract::{Path, Query};
+use axum::http::HeaderMap;
+use axum::http::{StatusCode, header};
+use axum::response::IntoResponse;
+use bytes::Bytes;
+use ordinary_config::OrdinaryHostExtensionConfig;
+use serde::Deserialize;
+use std::sync::Arc;
+use tracing::Instrument;
+use utoipa::IntoParams;
+
+#[utoipa::path(
+    get,
+    path = "/extensions",
+    tag = ADMIN,
+    responses(
+        (status = 200, description = "extensions for this instance", body = [OrdinaryHostExtensionConfig]),
+    ),
+)]
+pub async fn list(State(state): State<Arc<OrdinaryHostServerState>>) -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/json")],
+        state.extensions_string.clone(),
+    )
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct DomainParams {
+    d: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/app/extensions",
+    tag = APPLICATION,
+    params(DomainParams),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "extensions for this instance", body = [OrdinaryHostExtensionConfig]),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn app_list(
+    State(state): State<Arc<OrdinaryHostServerState>>,
+    Query(query): Query<DomainParams>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let span = tracing::info_span!("app", domain = %query.d);
+    let span = span.in_scope(|| tracing::info_span!("extensions"));
+
+    async move {
+        match crate::server::auth::check(&state, &headers, 1, query.d.as_str()) {
+            Ok(account) => account,
+            Err(code) => return code.into_response(),
+        };
+
+        tracing::info!("list");
+
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            state.extensions_string.clone(), // todo: only include the extensions the app has access to
+        )
+            .into_response()
+    }
+    .instrument(span)
+    .await
+}
+
+#[utoipa::path(
+    get,
+    path = "/app/extensions/bin/{name}",
+    tag = APPLICATION,
+    params(DomainParams),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "extensions for this instance", body = [u8]),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn app_bin(
+    State(state): State<Arc<OrdinaryHostServerState>>,
+    Path(name): Path<String>,
+    Query(query): Query<DomainParams>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let span = tracing::info_span!("app", domain = %query.d);
+    let span = span.in_scope(|| tracing::info_span!("extensions"));
+
+    async move {
+        match crate::server::auth::check(&state, &headers, 1, query.d.as_str()) {
+            Ok(account) => account,
+            Err(code) => return code.into_response(),
+        };
+
+        tracing::info!(nm = %name, "bin");
+
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/octet-stream")],
+            Bytes::new(), // todo: send down the WASM bytes for the extension
+        )
+            .into_response()
+    }
+    .instrument(span)
+    .await
+}

@@ -72,6 +72,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         {
             Command::new("sh").args(["-c", "esbuild static/app/v1/js/index.js --bundle --minify --outfile=generated/app/v1/js/index.js --target=es2020 --format=esm"]).output()?;
             Command::new("sh").args(["-c", "esbuild static/api/js/index.js --bundle --minify --outfile=generated/api/js/index.js --target=es2020 --format=esm"]).output()?;
+        } else {
+            println!("esbuild is not installed. looking for prebuilt artifact...");
         }
 
         let generated_wasm_dir = Path::new("generated").join("v1").join("wasm");
@@ -91,9 +93,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             v1_img_dir.join("px.png"),
         )?;
 
-        let api_src_dir = Path::new("static").join("api");
-        let api_dest_dir = Path::new("generated").join("api");
-        fs::create_dir_all(&api_dest_dir)?;
+        let host_src_dir = Path::new("static").join("api");
+        let host_dest_dir = Path::new("generated").join("api");
+        fs::create_dir_all(&host_dest_dir)?;
 
         for html_file in [
             "header.html",
@@ -102,7 +104,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "login.html",
             "register.html",
         ] {
-            let html_path = api_src_dir.join(html_file);
+            let html_path = host_src_dir.join(html_file);
             let html_string = read_to_string(&html_path)?;
             let minified = ordinary_build_utils::html::minify(&html_string)?;
 
@@ -115,18 +117,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )
             };
 
-            fs::write(api_dest_dir.join(format!("{html_file}.csp")), csp)?;
-            fs::write(api_dest_dir.join(html_file), minified)?;
+            fs::write(host_dest_dir.join(format!("{html_file}.csp")), csp)?;
+            fs::write(host_dest_dir.join(html_file), minified)?;
         }
 
-        let api_css_path = api_src_dir.join("styles.css");
-        let api_css_string = read_to_string(api_css_path)?;
-        let minified_css = ordinary_build_utils::css::minify(&api_css_string)?;
-        fs::write(api_dest_dir.join("styles.css"), minified_css)?;
+        let host_css_path = host_src_dir.join("styles.css");
+        let host_css_string = read_to_string(host_css_path)?;
+        let minified_css = ordinary_build_utils::css::minify(&host_css_string)?;
+        fs::write(host_dest_dir.join("styles.css"), minified_css)?;
 
         fs::copy(
-            api_src_dir.join("favicon.svg"),
-            api_dest_dir.join("favicon.svg"),
+            host_src_dir.join("favicon.svg"),
+            host_dest_dir.join("favicon.svg"),
         )?;
     }
 

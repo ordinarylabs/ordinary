@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::ProvisionMode;
-use ordinary_api::server::OrdinaryApiServer;
 use ordinary_config::RedactedHashAlg;
+use ordinary_host::server::OrdinaryHostServer;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_server_utils::{SecurityMode, shutdown_signal};
 use std::net::Ipv6Addr;
@@ -42,8 +42,8 @@ pub async fn run(
 
     tracing::debug!("constructing API server...");
 
-    let api_server =
-        OrdinaryApiServer::new(environment, &environment_path, storage_size, logger).await?;
+    let host_server =
+        OrdinaryHostServer::new(environment, &environment_path, storage_size, logger).await?;
 
     let cert_dir_path = environment_path.join("certs");
 
@@ -71,7 +71,7 @@ pub async fn run(
         _ => None,
     };
 
-    api_server
+    host_server
         .start(
             server_span,
             if insecure {

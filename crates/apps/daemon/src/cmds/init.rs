@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use ordinary_api::server::OrdinaryApiServer;
+use ordinary_host::server::OrdinaryHostServer;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::io::Write;
@@ -11,12 +11,12 @@ use std::path::Path;
 #[allow(clippy::too_many_arguments)]
 pub async fn run(
     environment: &str,
-    api_domain: &str,
+    host_domain: &str,
     password: &str,
     data_dir: &str,
     storage_size: usize,
     mfa_stored: bool,
-    api_contacts: &[String],
+    host_contacts: &[String],
     app_domains: &[String],
     privileged_domains: &Option<Vec<String>>,
     logger: Option<OrdinaryLogger>,
@@ -25,13 +25,13 @@ pub async fn run(
 
     let environment_path = Path::new(&data_dir).join("environments").join(environment);
 
-    match OrdinaryApiServer::init(
+    match OrdinaryHostServer::init(
         environment,
-        api_domain,
+        host_domain,
         password,
         &environment_path,
         storage_size,
-        api_contacts,
+        host_contacts,
         app_domains,
         privileged_domains,
         logger,

@@ -185,6 +185,10 @@ Templates using [Askama](https://askama.rs/en/stable/).
 
 > rust (string)
 
+Function is written in the C programming language.
+
+> c (string)
+
 Function is written in JavaScript.
 
 > js (string)
@@ -209,13 +213,13 @@ The language toolchain the function is built with.
 
 Provides the function access to a given model.
 
-### `DatabaseModel`
+### `Database`
 
 
 
 > object
 
-### `name`
+### `model`
 
 
 
@@ -253,6 +257,37 @@ Provides the function access to Ordinary Auth.
 > array<[FunctionAccessAuthOps](#functionaccessauthops)>
 
 Which operations the function is allowed to take.
+
+
+
+
+
+> object
+
+provides functions access to Ordinary Extensions
+that its parent app has access to.
+
+### `Extension`
+
+
+
+> object
+
+### `name`
+
+
+
+> string
+
+name of the extension the function has access to
+
+### `ops`
+
+
+
+> array<string>
+
+names of the ops that the function has access to
 
 
 

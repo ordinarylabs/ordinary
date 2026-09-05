@@ -1,7 +1,7 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![doc = include_str!("../README.md")]
 #![doc = include_str!("../docs/app-config-reference.md")]
-#![doc = include_str!("../docs/api-config-reference.md")]
+#![doc = include_str!("../docs/host-config-reference.md")]
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::missing_errors_doc)]
 
@@ -14,15 +14,15 @@ pub mod jsonschema;
 #[cfg(feature = "docs")]
 pub use schemars;
 
-mod api;
 mod app;
 pub mod auth;
+mod host;
 mod http;
 mod validate;
 
-pub use api::*;
 pub use app::*;
 pub use auth::*;
+pub use host::*;
 pub use http::*;
 
 pub use crate::validate::DOMAIN_REGEX;
@@ -601,7 +601,7 @@ impl OrdinaryConfig {
     #[allow(clippy::too_many_lines)]
     pub fn check_config_against_limits(
         &self,
-        limits: &OrdinaryApiLimits,
+        limits: &OrdinaryHostLimits,
         privileged_domains: &HashSet<String>,
     ) -> anyhow::Result<()> {
         check_config_against_limits(self, limits, privileged_domains)

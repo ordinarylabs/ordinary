@@ -22,7 +22,7 @@ use ordinary_auth::OrdinaryAuth;
 use ordinary_config::{
     CompressionAlgorithm, DatabaseModelConfig, HttpCsp, HttpMethod, HttpRouteConfig, OrdinaryConfig,
 };
-use ordinary_function::{Engine, FunctionCallResult, OrdinaryFunction, RenderMode};
+use ordinary_function::{Engine, OrdinaryFunction, RenderMode};
 use ordinary_server_utils::compression::get_compressed;
 use ordinary_server_utils::middleware::{check_if_none_match, get_etag_hash};
 use ordinary_server_utils::tcp::Sni;
@@ -71,6 +71,7 @@ pub(super) async fn setup(
                 auth.clone(),
                 storage.clone(),
                 model_map,
+                Arc::new(HashMap::new()), // todo: get extensions that the host has made available to this app
             )
             .await
             {
@@ -132,7 +133,7 @@ pub(super) async fn setup(
 pub(crate) fn setup_router(
     config: &Arc<OrdinaryConfig>,
     state: &Arc<OrdinaryAppServerState>,
-    api_domain: Option<&str>,
+    host_domain: Option<&str>,
     forwarded_by: &str,
     forwarded_proto: &str,
 ) -> Option<OrdinaryAppRouter> {
@@ -187,7 +188,7 @@ pub(crate) fn setup_router(
                                 config.domain.clone(),
                                 forwarded_by.to_string(),
                                 forwarded_proto.to_string(),
-                                api_domain,
+                                host_domain,
                             );
                         }
 
@@ -293,7 +294,7 @@ pub(crate) async fn call(
             None
         };
 
-        if let Ok(res) = function
+        match function
             .call(
                 Bytes::copy_from_slice(input_builder.view()),
                 claims,
@@ -310,12 +311,19 @@ pub(crate) async fn call(
             )
             .await
         {
-            match res {
-                FunctionCallResult::Result(res) => (StatusCode::OK, res).into_response(),
-                FunctionCallResult::StatusCode(code) => code.into_response(),
+            Ok((res, code, _metadata)) => {
+                if code == 0 || code == 200 {
+                    (StatusCode::OK, res).into_response()
+                } else if let Ok(code) = StatusCode::from_u16(code) {
+                    (code, res).into_response()
+                } else {
+                    (StatusCode::INTERNAL_SERVER_ERROR, res).into_response()
+                }
             }
-        } else {
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            Err(err) => {
+                tracing::error!(%err);
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            }
         }
     }
     .instrument(span)

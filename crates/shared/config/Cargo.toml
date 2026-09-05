@@ -11,10 +11,10 @@ edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
+license.workspace = true
 
 include = ["/generated", "/src", "LICENSE", "README.md", "/docs"]
 description = "Config for Ordinary"
-license = "BSD-3-Clause"
 readme = "README.md"
 categories = ["config"]
 

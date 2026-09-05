@@ -4,10 +4,10 @@
 
 use bytes::Bytes;
 use hashbrown::HashMap;
-use http::{HeaderMap, StatusCode};
+use http::HeaderMap;
 use ordinary_auth::OrdinaryAuth;
 use ordinary_config::{DatabaseModelConfig, FunctionConfig, OrdinaryConfig};
-use ordinary_function::{FunctionCallResult, OrdinaryFunction, RenderMode};
+use ordinary_function::{OrdinaryFunction, RenderMode};
 use ordinary_storage::OrdinaryStorage;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::json;
@@ -68,6 +68,7 @@ pub async fn test(
         auth.clone(),
         storage.clone(),
         model_map,
+        Arc::new(HashMap::new()),
     )
     .await?;
 
@@ -76,7 +77,7 @@ pub async fn test(
 
     headers.insert("User-Agent", "test-UA".parse()?);
 
-    let call_res = function_v1
+    let (call_res, _code, _metadata) = function_v1
         .call(
             Bytes::copy_from_slice(builder.view()),
             None,
@@ -93,22 +94,15 @@ pub async fn test(
         )
         .await?;
 
-    match call_res {
-        FunctionCallResult::Result(bytes) => {
-            let root = flexbuffers::Reader::get_root(bytes.as_ref())?;
-            let json = flexbuffer_reader_to_json(config_v1.output_validated(), &root)?;
+    let root = flexbuffers::Reader::get_root(call_res.as_ref())?;
+    let json = flexbuffer_reader_to_json(config_v1.output_validated(), &root)?;
 
-            let compare = json!({
-                "obj_field0": "firstname,lastname",
-                "obj_field1": []
-            });
+    let compare = json!({
+        "obj_field0": "firstname,lastname",
+        "obj_field1": []
+    });
 
-            assert_eq!(json, compare);
-        }
-        FunctionCallResult::StatusCode(code) => {
-            assert_eq!(code, StatusCode::INTERNAL_SERVER_ERROR);
-        }
-    }
+    assert_eq!(json, compare);
 
     let (render_res, _code, _metadata) = function_v1
         .render(
