@@ -40,6 +40,7 @@ cargo publish -p ordinary-monitor --allow-dirty
 
 cargo publish -p ordinary-server-utils --allow-dirty
 
+cargo publish -p ordinary-extension --allow-dirty
 cargo publish -p ordinary-function --allow-dirty
 
 cargo publish -p ordinary-build --allow-dirty
