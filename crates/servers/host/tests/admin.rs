@@ -167,11 +167,11 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // !! deploy
 
-    host_client.app_deploy(project, false).await?;
+    host_client.app_deploy(project, false, false).await?;
 
     // !! deploy x2
 
-    host_client.app_deploy(project, false).await?;
+    host_client.app_deploy(project, false, false).await?;
 
     // !! kill
 

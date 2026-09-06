@@ -80,6 +80,10 @@ pub enum App {
         #[arg(short, long, default_value_t = false)]
         tls_staging: bool,
 
+        /// skip the host limits check run locally, prior to sending the `ordinary.json`
+        #[arg(long, default_value_t = false)]
+        skip_limits_check: bool,
+
         /// if `true`, will not seed the app database on publish
         #[arg(long, default_value_t = false)]
         no_seed: bool,
@@ -104,6 +108,10 @@ pub enum App {
         /// want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
         #[arg(short, long, default_value_t = false)]
         tls_staging: bool,
+
+        /// skip the host limits check run locally, prior to sending the `ordinary.json`
+        #[arg(long, default_value_t = false)]
+        skip_limits_check: bool,
 
         /// project path
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
@@ -295,6 +303,7 @@ impl App {
             Self::Publish {
                 tls_staging,
                 no_seed,
+                skip_limits_check,
                 project,
                 host,
             } => {
@@ -312,7 +321,9 @@ impl App {
 
                 let config = OrdinaryConfig::get(project, true)?;
 
-                client.app_deploy(project, *tls_staging).await?;
+                client
+                    .app_deploy(project, *tls_staging, *skip_limits_check)
+                    .await?;
 
                 if !no_seed {
                     client.database_items_seed(project).await?;
@@ -329,6 +340,7 @@ impl App {
             Self::Deploy {
                 json_to_stdout,
                 tls_staging,
+                skip_limits_check,
                 project,
                 host,
             } => {
@@ -341,7 +353,9 @@ impl App {
                     dotenvy::from_path(env_file)?;
                 }
 
-                let ports_res = client.app_deploy(project, *tls_staging).await?;
+                let ports_res = client
+                    .app_deploy(project, *tls_staging, *skip_limits_check)
+                    .await?;
                 tracing::info!("app deployed");
 
                 if *json_to_stdout {

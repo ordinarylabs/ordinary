@@ -12,6 +12,7 @@ use ordinary_config::{OrdinaryConfig, OrdinaryHostLimits};
 use ordinary_types::flexbuffer_reader_to_json;
 use reqwest::Response;
 use serde_json::Value;
+use tracing::instrument;
 use uuid::Uuid;
 
 fn set_contacts(app_config: &mut OrdinaryConfig) -> anyhow::Result<()> {
@@ -34,6 +35,7 @@ add email address(es) to "contacts" array or [comma delimited] to `ORDINARY_CONT
     Ok(())
 }
 
+#[instrument(name = "limits", skip_all)]
 async fn check_limits(
     host_client: &OrdinaryHostClient<'_>,
     correlation_id: &str,
@@ -94,6 +96,7 @@ pub async fn deploy(
     host_client: &OrdinaryHostClient<'_>,
     proj_path: &str,
     tls_staging: bool,
+    skip_limits_check: bool,
 ) -> anyhow::Result<PortsResponse> {
     let correlation_id = host_client
         .correlation_id
@@ -106,7 +109,10 @@ pub async fn deploy(
     app_config = app_config.for_send()?;
 
     set_contacts(&mut app_config)?;
-    check_limits(host_client, &correlation_id, &mut app_config).await?;
+
+    if !skip_limits_check {
+        check_limits(host_client, &correlation_id, &mut app_config).await?;
+    }
 
     let access_token = host_client
         .host_get_access(None, Some(correlation_id.clone()))

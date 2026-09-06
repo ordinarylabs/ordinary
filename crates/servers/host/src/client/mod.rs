@@ -311,8 +311,9 @@ impl<'a> OrdinaryHostClient<'a> {
         &self,
         proj_path: &str,
         tls_staging: bool,
+        skip_limits_check: bool,
     ) -> anyhow::Result<PortsResponse> {
-        ops::app::deploy(self, proj_path, tls_staging).await
+        ops::app::deploy(self, proj_path, tls_staging, skip_limits_check).await
     }
 
     /// kill app on API server
