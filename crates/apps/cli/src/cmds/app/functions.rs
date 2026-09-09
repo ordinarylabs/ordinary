@@ -58,7 +58,7 @@ impl Functions {
                     dotenvy::from_path(env_file)?;
                 }
 
-                let config = OrdinaryConfig::get("../../../../../..", true)?;
+                let config = OrdinaryConfig::get(project, true)?;
                 config.validate()?;
 
                 if let Some(name) = name {

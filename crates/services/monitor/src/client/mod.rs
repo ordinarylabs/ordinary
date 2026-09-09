@@ -88,7 +88,7 @@ impl OrdinaryMonitorClient {
     pub fn new(domain: &str, index_dbs: Vec<IndexDbs>) -> anyhow::Result<Self> {
         let logs_dir = home_dir()
             .expect("home dir doesn't exist")
-            .join("../../../../../.ordinary")
+            .join(".ordinary")
             .join("logs")
             .join(domain);
 
