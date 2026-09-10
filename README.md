@@ -14,7 +14,7 @@ SPDX-License-Identifier: BSD-3-Clause
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue
 )](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
 
-An installable platform: web server, HTTP proxy, cache, auth provider, database, runtime, and observability platform, all rolled into one.
+An installable platform: web server, reverse proxy, cache, auth provider, database, runtime, and observability platform, all rolled into one.
 
 ### Details
 
