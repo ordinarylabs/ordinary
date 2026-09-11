@@ -4198,6 +4198,7 @@ dependencies = [
 name = "ordinary-builtins"
 version = "0.11.1"
 dependencies = [
+ "anyhow",
  "askama",
  "ordinary-build-utils",
  "wasm-bindgen-cli",

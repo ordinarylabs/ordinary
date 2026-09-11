@@ -6,17 +6,19 @@ use std::fs;
 use std::fs::read_to_string;
 use std::path::Path;
 use std::process::Command;
+use anyhow::{Context};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo::rustc-check-cfg=cfg(tracing_unstable)");
 
     if std::env::var("DOCS_RS").is_err() {
-        // ?? running cargo from build.rs blocks when using `cross`
-        if std::env::var("CROSS_TOOLCHAIN_PREFIX").is_err() {
+        // ?? running cargo from build.rs blocks when using `cross
+        if std::env::var("ORDINARY_BUILD_SKIP_WASM32_UNKNOWN_UNKNOWN").is_err() {
             Command::new("rustup")
                 .args(["target", "add", "wasm32-unknown-unknown"])
-                .output()?;
-
+                .output()
+                .with_context(|| "failed to add target wasm32-unknown-unknown")?;
+ 
             Command::new("cargo")
                 .args([
                     "build",
@@ -27,7 +29,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "--manifest-path",
                     "static/v1/Cargo.toml",
                 ])
-                .output()?;
+                .output()
+                .with_context(||"failed to build static/v1 for target wasm32-unknown-unknown")?;
         }
 
         wasm_bindgen_cli::wasm_bindgen::run_cli_with_args([
@@ -66,9 +69,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         if Command::new("esbuild")
             .arg("--version")
-            .output()?
-            .status
-            .success()
+            .output()
+            .is_ok_and(|o| o.status.success())
         {
             Command::new("sh").args(["-c", "esbuild static/app/v1/js/index.js --bundle --minify --outfile=generated/app/v1/js/index.js --target=es2020 --format=esm"]).output()?;
             Command::new("sh").args(["-c", "esbuild static/api/js/index.js --bundle --minify --outfile=generated/api/js/index.js --target=es2020 --format=esm"]).output()?;

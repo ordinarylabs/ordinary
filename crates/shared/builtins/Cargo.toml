@@ -20,6 +20,7 @@ askama.workspace = true
 [build-dependencies]
 wasm-bindgen-cli.workspace = true
 ordinary-build-utils.workspace = true
+anyhow.workspace = true
 
 [package.metadata.docs.rs]
 all-features = true
