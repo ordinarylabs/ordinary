@@ -2,11 +2,11 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+use anyhow::Context;
 use std::fs;
 use std::fs::read_to_string;
 use std::path::Path;
 use std::process::Command;
-use anyhow::{Context};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo::rustc-check-cfg=cfg(tracing_unstable)");
@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .args(["target", "add", "wasm32-unknown-unknown"])
                 .output()
                 .with_context(|| "failed to add target wasm32-unknown-unknown")?;
- 
+
             Command::new("cargo")
                 .args([
                     "build",
@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "static/v1/Cargo.toml",
                 ])
                 .output()
-                .with_context(||"failed to build static/v1 for target wasm32-unknown-unknown")?;
+                .with_context(|| "failed to build static/v1 for target wasm32-unknown-unknown")?;
         }
 
         wasm_bindgen_cli::wasm_bindgen::run_cli_with_args([

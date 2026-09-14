@@ -1,0 +1,24 @@
+[workspace]
+
+[package]
+name = "runtime"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+uuid = { version = "1.26.1", default-features = false }
+mlua = { version = "0.12.1", features = ["lua55", "vendored", "serde", "send"] }
+serde = { version = "1.0.229", features = ["derive"] }
+wit-bindgen = "0.62.0"
+
+[lib]
+name = "function" # must stay set to "function"
+crate-type = ["cdylib"]
+
+[profile.release]
+strip = "symbols"
+lto = "fat"
+opt-level = "z"
+codegen-units = 1
+panic = "abort"

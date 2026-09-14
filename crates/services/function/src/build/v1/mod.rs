@@ -4,11 +4,14 @@
 
 use anyhow::{Error, bail};
 use fs_err::create_dir_all;
-use ordinary_config::{Bindgen, FunctionConfig, OrdinaryConfig};
+use ordinary_config::{Bindgen, FunctionConfig, FunctionToolchain, OrdinaryConfig};
 use std::path::Path;
 
 mod bindgen;
-use crate::build::v1::bindgen::{HARNESS_CARGO_TOML, RustBindgenResult, SYSTEM_CARGO_TOML};
+use crate::build::v1::bindgen::{
+    BRIDGE_CARGO_TOML, BUILDER_CARGO_TOML, BUILDER_SRC_MAIN_RS, HARNESS_CARGO_TOML,
+    RUNTIME_CARGO_TOML, RustBindgenResult,
+};
 use bindgen::{HOST_WIT, bindgen};
 use ordinary_build_utils::should_build;
 
@@ -99,18 +102,50 @@ pub fn generate(
                         bridge_rs,
                         bridge_wit,
                         build_sh,
+                        runtime_rs,
                     } = bindgen(app_config, function_config)?;
+
+                    let generate_lua = if let Some(tc) = &function_config.toolchain {
+                        matches!(tc, FunctionToolchain::Lua)
+                    } else {
+                        false
+                    };
 
                     let guest_dir = function_hidden_dir.join("guest");
                     create_dir_all(&guest_dir)?;
                     let bridge_dir = function_hidden_dir.join("bridge");
                     create_dir_all(&bridge_dir)?;
 
+                    if generate_lua && let Some(runtime_rs) = runtime_rs {
+                        let builder_dir = function_hidden_dir.join("builder");
+                        let builder_src_dir = builder_dir.join("src");
+                        create_dir_all(&builder_src_dir)?;
+
+                        let runtime_dir = function_hidden_dir.join("runtime");
+                        let runtime_src_dir = runtime_dir.join("src");
+                        create_dir_all(&runtime_src_dir)?;
+
+                        fs_err::write(
+                            builder_src_dir.join("main.rs"),
+                            BUILDER_SRC_MAIN_RS.as_bytes(),
+                        )?;
+                        fs_err::write(
+                            builder_dir.join("Cargo.toml"),
+                            BUILDER_CARGO_TOML.as_bytes(),
+                        )?;
+
+                        fs_err::write(runtime_src_dir.join("lib.rs"), runtime_rs.as_bytes())?;
+                        fs_err::write(
+                            runtime_dir.join("Cargo.toml"),
+                            RUNTIME_CARGO_TOML.as_bytes(),
+                        )?;
+                    }
+
                     fs_err::write(guest_dir.join("guest.rs"), guest_rs.as_bytes())?;
                     fs_err::write(guest_dir.join("Cargo.toml"), HARNESS_CARGO_TOML.as_bytes())?;
 
                     fs_err::write(bridge_dir.join("bridge.rs"), bridge_rs.as_bytes())?;
-                    fs_err::write(bridge_dir.join("Cargo.toml"), SYSTEM_CARGO_TOML.as_bytes())?;
+                    fs_err::write(bridge_dir.join("Cargo.toml"), BRIDGE_CARGO_TOML.as_bytes())?;
 
                     let wit_dir = function_hidden_dir.join("wit");
                     let wit_deps_dir = wit_dir.join("deps");

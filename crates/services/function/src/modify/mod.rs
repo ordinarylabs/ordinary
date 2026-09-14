@@ -20,6 +20,9 @@ const ORDINARY_ORDINARY_GO: &str = include_str!("templates/go/pkg/ordinary/ordin
 const COMPONENT_GO_MOD: &str = include_str!("templates/go/component/go.mod");
 const COMPONENT_MAIN_GO: &str = include_str!("templates/go/component/main.go");
 
+// Lua
+const MAIN_LUA: &str = include_str!("templates/lua/main.lua");
+
 // JS
 const SRC_COMPONENT_JS: &str = include_str!("templates/js/src/component.js");
 
@@ -99,6 +102,9 @@ pub fn generate_component(
                 function_dir.join("main.c"),
                 CMainC { name }.render()?.as_bytes(),
             )?;
+        }
+        FunctionToolchain::Lua => {
+            fs_err::write(function_dir.join("main.lua"), MAIN_LUA.as_bytes())?;
         }
         FunctionToolchain::Js => {
             fs_err::write(function_dir.join(".gitignore"), b"node_modules\n")?;

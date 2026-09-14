@@ -1,0 +1,528 @@
+wit_bindgen::generate!({
+    path: "../wit",
+    world: "ordinary:function/component",
+    with: {
+        "ordinary:guest/types@1.0.0": generate,
+        "ordinary:host/database@1.0.0": generate,
+        "ordinary:host/events@1.0.0": generate,
+        "ordinary:host/context@1.0.0": generate,
+        "ordinary:host/types@1.0.0": generate,
+    },
+    additional_type_attributes: {
+        "ordinary:guest/types@1.0.0/void": [#[derive(serde::Serialize, serde::Deserialize)]],
+        {{ additional_type_attrs() }}
+    },
+});
+
+use std::str::FromStr;
+use std::sync::{Arc, OnceLock};
+
+use mlua::{Error as LuaError, ExternalError, Function, Lua, LuaSerdeExt, Table, Value};
+use uuid::Uuid;
+
+use ordinary::host::context::Ctx;
+use ordinary::host::types::{Body, Code, Metadata};
+
+use exports::ordinary::guest::component::Guest;
+use ordinary::guest::types::{Claims, Input, Output};
+
+use ordinary::function::database::{Db, Tx, Expression};
+use ordinary::host::context::Method;
+
+use ordinary::host::events::{Level, event, Span};
+
+const MAIN_LUA: &str = include_str!("../../../../main.lua");
+
+static LUA: OnceLock<Lua> = OnceLock::new();
+static CALL: OnceLock<Function> = OnceLock::new();
+static RENDER: OnceLock<Function> = OnceLock::new();
+
+struct Component;
+
+impl Guest for Component {
+    fn setup() -> Result<(), String> {
+        let lua = Lua::new();
+        lua.load(MAIN_LUA).exec().map_err(|err| err.to_string())?;
+
+        if LUA.set(lua).is_err() {
+            panic!("could not set 'lua'");
+        }
+
+        let Some(lua) = LUA.get() else {
+            panic!("could not get 'lua'");
+        };
+
+        let globals = lua.globals();
+
+        let setup: Function = globals.get("setup").map_err(|err| err.to_string())?;
+        setup.call::<()>(()).map_err(|err| err.to_string())?;
+
+        let call: Function = globals.get("call").map_err(|err| err.to_string())?;
+
+        if CALL.set(call).is_err() {
+            panic!("could not set 'call'");
+        }
+
+        let render: Function = globals.get("render").map_err(|err| err.to_string())?;
+
+        if RENDER.set(render).is_err() {
+            panic!("could not set 'render'");
+        }
+
+        let ordinary_table = lua.create_table().map_err(|err| err.to_string())?;
+
+        let event = lua.create_function(|_, (level, message, fields): (String, String, Table)| {
+            let mut out_fields = vec![];
+            fields.for_each(|k: String, v: String| {
+                out_fields.push((k, v));
+                Ok(())
+            })?;
+
+            let lvl = match level.as_str() {
+                "WARN" | "Warn" | "warn" | "w" => Level::Warn,
+                "ERROR" | "Error" | "error" | "e" => Level::Error,
+                "TRACE" | "Trace" | "trace" | "t" => Level::Trace,
+                "DEBUG" | "Debug" | "debug" | "d" => Level::Debug,
+                _ => Level::Info,
+            };
+
+            event(lvl, &message, &out_fields);
+            Ok(())
+        }).map_err(|err| err.to_string())?;
+
+        ordinary_table.set("event", event).map_err(|err| err.to_string())?;
+
+        let span = lua.create_function(|lua, (level, name, fields): (String, String, Table)| {
+            Ok(create_span(lua, level, &name, fields, None)?)
+        }).map_err(|err| err.to_string())?;
+
+        ordinary_table.set("span", span).map_err(|err| err.to_string())?;
+
+        {% if can_set_claims %}
+        let set_claims = lua.create_function(|lua, (account, claims): (String, Value)| {
+            let claims: ordinary::function::accounts::Claims = lua.from_value(claims)?;
+            ordinary::function::accounts::set_claims(&account, claims).map_err(|err| err.into_lua_err())?;
+            Ok(())
+        }).map_err(|err| err.to_string())?;
+
+        let accounts_table = lua.create_table().map_err(|err| err.to_string())?;
+        accounts_table.set("set_claims", set_claims).map_err(|err| err.to_string())?;
+
+        ordinary_table.set("accounts", accounts_table).map_err(|err| err.to_string())?;
+        {% endif %}
+
+        let uuid_table = lua.create_table().map_err(|err| err.to_string())?;
+
+        let uuid_string_to_bytes = lua.create_function(|_, uuid_string: String| {
+            let uuid = Uuid::from_str(&uuid_string).map_err(|err| err.into_lua_err())?;
+            Ok(uuid.as_bytes().to_vec())
+        }).map_err(|err| err.to_string())?;
+
+        uuid_table.set("string_to_bytes", uuid_string_to_bytes).map_err(|err| err.to_string())?;
+
+        let uuid_bytes_to_string = lua.create_function(|_, uuid_bytes: Vec<u8>| {
+            let uuid = Uuid::from_slice(&uuid_bytes).map_err(|err| err.into_lua_err())?;
+            Ok(uuid.to_string())
+        }).map_err(|err| err.to_string())?;
+
+        uuid_table.set("bytes_to_string", uuid_bytes_to_string).map_err(|err| err.to_string())?;
+
+        ordinary_table.set("uuid", uuid_table).map_err(|err| err.to_string())?;
+
+        let db = lua.create_function(|lua, tx_string: String| {
+            let db_table = lua.create_table()?;
+
+            let tx = match tx_string.as_str() {
+                "Read" | "READ" | "read" | "r" => Tx::Read,
+                "Write" | "WRITE" | "write" | "w" => Tx::Write,
+                _ => Tx::None,
+            };
+
+            let db = Arc::new(Db::new(tx).map_err(|err| err.into_lua_err())?);
+
+            {% for get in gets %}
+            let db_clone = db.clone();
+            let get_{{ get.model }}_by_{{ get.field }} = lua.create_function(move |lua, value: {{ get.index_kind }}| {
+                let (uuid, {{ get.model }}) = db_clone.get_{{ get.model }}_by_{{ get.field }}({% if !get.dont_borrow_field %}&{% endif %}value).map_err(|err| err.into_lua_err())?;
+                Ok((uuid, lua.to_value(&{{ get.model }})))
+            })?;
+
+            db_table.set("get_{{ get.model }}_by_{{ get.field }}", get_{{ get.model }}_by_{{ get.field }})?;
+            {% endfor %}
+
+            {% for query in queries %}
+            let db_clone = db.clone();
+            let query_{{ query.model }}_by_{{ query.field }} = lua.create_function(move |lua, (exp, value): (String, {{ query.query_kind }})| {
+                let exp = match exp.as_str() {
+                    "gte" | "GTE" | "Gte" => Expression::Gte,
+                    "lte" | "LTE" | "Lte" => Expression::Lte,
+                    "gt" | "GT" | "Gt" => Expression::Gt,
+                    "lt" | "LT" | "Lt" => Expression::Lt,
+                    "begins_with" | "BEGINS_WITH" | "BeginsWith" | "beginsWith" | "begins-with" | "bw" | "BW" => Expression::BeginsWith,
+                    _ => Expression::Eq,
+                };
+
+                let res = db_clone.query_{{ query.model }}_by_{{ query.field }}(exp, {% if !query.dont_borrow_field %}&{% endif %}value).map_err(|err| err.into_lua_err())?;
+
+                let res_table = lua.create_table()?;
+
+                for (uuid, {{ query.model }}) in res {
+                    let item_table = lua.create_table()?;
+                    item_table.push(uuid)?;
+                    item_table.push(lua.to_value(&{{ query.model }})?)?;
+
+                    res_table.push(item_table)?;
+                }
+
+                Ok(res_table)
+            })?;
+
+            db_table.set("query_{{ query.model }}_by_{{ query.field }}", query_{{ query.model }}_by_{{ query.field }})?;
+            {% endfor %}
+
+            {% for insert in inserts %}
+            let db_clone = db.clone();
+            let insert_{{ insert.model }} = lua.create_function(move |lua, item: Value| {
+                let item: ordinary::function::database::{{ insert.model_kind }} = lua.from_value(item)?;
+                let uuid = db_clone.insert_{{ insert.model }}(&item).map_err(|err| err.into_lua_err())?;
+                Ok(uuid)
+            })?;
+
+            db_table.set("insert_{{ insert.model }}", insert_{{ insert.model }})?;
+            {% endfor %}
+
+            {% for update in updates %}
+            let db_clone = db.clone();
+            let update_{{ update.model }} = lua.create_function(move |lua, (uuid, item): (Vec<u8>, Value)| {
+                let item: ordinary::function::database::{{ update.model_kind }} = lua.from_value(item)?;
+                let uuid = db_clone.update_{{ update.model }}(&uuid, &item).map_err(|err| err.into_lua_err())?;
+                Ok(uuid)
+            })?;
+
+            db_table.set("update_{{ update.model }}", update_{{ update.model }})?;
+            {% endfor %}
+
+            {% for delete in deletes %}
+            let db_clone = db.clone();
+            let delete_{{ delete.model }} = lua.create_function(move |_, uuid: Vec<u8>| {
+                db_clone.delete_{{ delete.model }}(&uuid).map_err(|err| err.into_lua_err())?;
+                Ok(())
+            })?;
+
+            db_table.set("delete_{{ delete.model }}", delete_{{ delete.model }})?;
+            {% endfor %}
+
+            Ok(db_table)
+        }).map_err(|err| err.to_string())?;
+
+        ordinary_table.set("db", db).map_err(|err| err.to_string())?;
+        globals.set("ordinary", ordinary_table).map_err(|err| err.to_string())?;
+
+        Ok(())
+    }
+
+    fn call(
+        ctx: Ctx,
+        input: Input,
+        claims: Option<Claims>,
+    ) -> Result<(Output, Code, Metadata), String> {
+        let Some(lua) = LUA.get() else {
+            return Err("'lua' does not exist".into());
+        };
+
+        let Some(call) = CALL.get() else {
+            return Err("'call' does not exist".into());
+        };
+
+        let ctx = build_ctx(&lua, ctx)?;
+        let claims = lua.to_value(&claims).map_err(|err| err.to_string())?;
+        let input = lua.to_value(&input).map_err(|err| err.to_string())?;
+
+        let (output, code, metadata_table) = call
+            .call::<(Output, Code, Table)>((ctx, input, claims))
+            .map_err(|err| err.to_string())?;
+
+        let mut metadata_vec = vec![];
+
+        metadata_table
+            .for_each(|k: String, v: String| {
+                metadata_vec.push((k, v));
+                Ok(())
+            })
+            .map_err(|err| err.to_string())?;
+
+        Ok((output, code, metadata_vec))
+    }
+
+    fn render(
+        ctx: Ctx,
+        params: Output,
+        code: Code,
+        metadata: Metadata,
+    ) -> Result<(Body, Code, Metadata), String> {
+        let Some(lua) = LUA.get() else {
+            return Err("'lua' does not exist".into());
+        };
+
+        let Some(render) = RENDER.get() else {
+            return Err("'render' does not exist".into());
+        };
+
+        let ctx = build_ctx(&lua, ctx)?;
+        let params = lua.to_value(&params).map_err(|err| err.to_string())?;
+
+        let metadata_table = lua.create_table().map_err(|err| err.to_string())?;
+
+        for (k, v) in metadata {
+            metadata_table.set(k, v).map_err(|err| err.to_string())?;
+        }
+
+        let (output, code, metadata_table) = render
+            .call::<(Value, Code, Table)>((ctx, params, code, metadata_table))
+            .map_err(|err| err.to_string())?;
+
+        let mut metadata_vec = vec![];
+
+        metadata_table
+            .for_each(|k: String, v: String| {
+                metadata_vec.push((k, v));
+                Ok(())
+            })
+            .map_err(|err| err.to_string())?;
+
+        if let Some(string) = output.as_string() {
+            Ok((string.as_bytes().to_vec(), code, metadata_vec))
+        } else if let Some(table) = output.as_table() {
+            let mut output = vec![];
+
+            table
+                .for_each(|_: usize, v: u8| {
+                    output.push(v);
+                    Ok(())
+                })
+                .map_err(|err| err.to_string())?;
+
+            Ok((output, code, metadata_vec))
+        } else {
+            Ok((vec![], code, metadata_vec))
+        }
+    }
+}
+
+export!(Component);
+
+fn create_span(lua: &Lua, level: String, name: &String, fields: Table, span: Option<Arc<Span>>) -> Result<Table, LuaError> {
+    let mut out_fields = vec![];
+    fields.for_each(|k: String, v: String| {
+        out_fields.push((k, v));
+        Ok(())
+    })?;
+
+    let lvl = match level.as_str() {
+        "WARN" | "Warn" | "warn" | "w" => Level::Warn,
+        "ERROR" | "Error" | "error" | "e" => Level::Error,
+        "TRACE" | "Trace" | "trace" | "t" => Level::Trace,
+        "DEBUG" | "Debug" | "debug" | "d" => Level::Debug,
+        _ => Level::Info,
+    };
+
+    let span = match span {
+        Some(span) => span,
+        None => Arc::new(Span::new(lvl, &name, &out_fields))
+    };
+
+    let span_table = lua.create_table()?;
+
+    let span_clone = span.clone();
+    let nest = lua.create_function(move |lua, (level, name, fields): (String, String, Table)| {
+        Ok(create_span(lua, level, &name, fields, Some(span_clone.clone()))?)
+    })?;
+
+    let span_clone = span.clone();
+    let event = lua.create_function(move |_, (level, message, fields): (String, String, Table)| {
+        let mut out_fields = vec![];
+        fields.for_each(|k: String, v: String| {
+            out_fields.push((k, v));
+            Ok(())
+        })?;
+
+        let lvl = match level.as_str() {
+            "WARN" | "Warn" | "warn" | "w" => Level::Warn,
+            "ERROR" | "Error" | "error" | "e" => Level::Error,
+            "TRACE" | "Trace" | "trace" | "t" => Level::Trace,
+            "DEBUG" | "Debug" | "debug" | "d" => Level::Debug,
+            _ => Level::Info,
+        };
+
+        span_clone.event(lvl, &message, &out_fields);
+        Ok(())
+    })?;
+
+    let close = lua.create_function(move |_, ()| {
+        span.close();
+        Ok(())
+    })?;
+
+    span_table.set("nest", nest)?;
+    span_table.set("event", event)?;
+    span_table.set("close", close)?;
+
+    Ok(span_table)
+}
+
+#[inline]
+fn build_ctx(lua: &Lua, ctx: Ctx) -> Result<Table, String> {
+    let ctx = Arc::new(ctx);
+    let ctx_clone = ctx.clone();
+
+    let lua_ctx = lua.create_table().map_err(|err| err.to_string())?;
+
+    let lua_app = lua
+        .create_function(move |lua, ()| {
+            let lua_app_table = lua.create_table()?;
+
+            let app = ctx_clone.app();
+
+            lua_app_table.set("domain", app.domain())?;
+            lua_app_table.set("canonical", app.canonical())?;
+            lua_app_table.set("version", app.version())?;
+
+            let global = lua.create_function(move |_, name: String| Ok(app.global(&name)))?;
+
+            lua_app_table.set("global", global)?;
+
+            Ok(lua_app_table)
+        })
+        .map_err(|err| err.to_string())?;
+
+    let ctx_clone = ctx.clone();
+
+    let lua_conn = lua
+        .create_function(move |lua, ()| {
+            let lua_conn_table = lua.create_table()?;
+
+            let conn = Arc::new(ctx_clone.conn());
+            let conn_clone = conn.clone();
+
+            let lua_ip = lua.create_function(move |lua, ()| {
+                let lua_ip_table = lua.create_table()?;
+                let ip = conn_clone.ip();
+
+                let ip_to_string = lua.create_function(move |_, ()| Ok(ip.to_string()))?;
+                lua_ip_table.set("to_string", ip_to_string)?;
+
+                Ok(())
+            })?;
+
+            lua_conn_table.set("ip", lua_ip)?;
+            lua_conn_table.set("port", conn.port())?;
+
+            Ok(lua_conn_table)
+        })
+        .map_err(|err| err.to_string())?;
+
+    let lua_req = lua
+        .create_function(move |lua, ()| {
+            let lua_req_table = lua.create_table()?;
+
+            let req = Arc::new(ctx.req());
+            let req_clone = req.clone();
+
+            let lua_headers = lua.create_function(move |lua, ()| {
+                let headers = req_clone.headers();
+                let lua_headers_table = lua.create_table()?;
+
+                let get = lua.create_function(move |_, name: String| Ok(headers.get(&name)))?;
+
+                lua_headers_table.set("get", get)?;
+
+                Ok(lua_headers_table)
+            })?;
+
+            let req_clone = req.clone();
+
+            let lua_path = lua.create_function(move |lua, ()| {
+                let path = req_clone.path();
+                let lua_path_table = lua.create_table()?;
+
+                let path = Arc::new(path);
+
+                let path_clone = path.clone();
+                let raw = lua.create_function(move |_, ()| Ok(path_clone.raw()))?;
+
+                let path_clone = path.clone();
+                let matched = lua.create_function(move |_, ()| Ok(path_clone.matched()))?;
+
+                let get = lua.create_function(move |_, name: String| Ok(path.get(&name)))?;
+
+                lua_path_table.set("raw", raw)?;
+                lua_path_table.set("matched", matched)?;
+                lua_path_table.set("get", get)?;
+
+                Ok(lua_path_table)
+            })?;
+
+            let req_clone = req.clone();
+
+            let lua_query = lua.create_function(move |lua, ()| {
+                let query = req_clone.query();
+
+                if let Some(query) = query {
+                    let lua_query_table = lua.create_table()?;
+
+                    let query = Arc::new(query);
+
+                    let query_clone = query.clone();
+                    let raw = lua.create_function(move |_, ()| Ok(query_clone.raw()))?;
+
+                    let query_clone = query.clone();
+                    let get =
+                        lua.create_function(move |_, name: String| Ok(query_clone.get(&name)))?;
+
+                    let get_list =
+                        lua.create_function(move |_, name: String| Ok(query.get_list(&name)))?;
+
+                    lua_query_table.set("raw", raw)?;
+                    lua_query_table.set("get", get)?;
+                    lua_query_table.set("get_list", get_list)?;
+
+                    Ok(Some(lua_query_table))
+                } else {
+                    Ok(None)
+                }
+            })?;
+
+            lua_req_table.set("headers", lua_headers)?;
+            lua_req_table.set("path", lua_path)?;
+            lua_req_table.set("query", lua_query)?;
+            lua_req_table.set(
+                "method",
+                match req.method() {
+                    Method::Get => "GET".to_string(),
+                    Method::Head => "HEAD".to_string(),
+                    Method::Post => "POST".to_string(),
+                    Method::Put => "PUT".to_string(),
+                    Method::Delete => "DELETE".to_string(),
+                    Method::Connect => "CONNECT".to_string(),
+                    Method::Options => "OPTIONS".to_string(),
+                    Method::Trace => "TRACE".to_string(),
+                    Method::Patch => "PATCH".to_string(),
+                    Method::Query => "Query".to_string(),
+                    Method::Other(other) => other,
+                },
+            )?;
+            lua_req_table.set("host", req.host())?;
+            lua_req_table.set("id", req.id())?;
+
+            Ok(lua_req_table)
+        })
+        .map_err(|err| err.to_string())?;
+
+    lua_ctx.set("app", lua_app).map_err(|err| err.to_string())?;
+    lua_ctx
+        .set("conn", lua_conn)
+        .map_err(|err| err.to_string())?;
+    lua_ctx.set("req", lua_req).map_err(|err| err.to_string())?;
+
+    Ok(lua_ctx)
+}

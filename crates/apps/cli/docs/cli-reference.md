@@ -294,6 +294,9 @@ combines `build`, `deploy`, `assets write`, and `functions upload`
    useful for when you're validating that your DNS is configured properly, and you want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
 
   Default value: `false`
+* `--skip-limits-check` — skip the host limits check run locally, prior to sending the `ordinary.json`
+
+  Default value: `false`
 * `--no-seed` — if `true`, will not seed the app database on publish
 
   Default value: `false`
@@ -324,6 +327,9 @@ deploy a changes to ordinary.json
 * `-t`, `--tls-staging` — overrides if mode=production. does nothing if mode is localhost or staging
 
    useful for when you're validating that your DNS is configured properly, and you want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
+
+  Default value: `false`
+* `--skip-limits-check` — skip the host limits check run locally, prior to sending the `ordinary.json`
 
   Default value: `false`
 * `-p`, `--project <PROJECT>` — project path
@@ -727,7 +733,7 @@ add a new function to your Ordinary project
 
   Default value: `rust`
 
-  Possible values: `rust`, `c`, `go`, `js`, `ts`
+  Possible values: `rust`, `c`, `go`, `lua`, `js`, `ts`
 
 
 
@@ -1541,7 +1547,7 @@ ensure that all the correct system components are installed
 
 * `-f`, `--fix <FIX>` — auto fix installs
 
-  Possible values: `all`, `rust`, `wasm`, `c`, `go`, `js`, `exiftool`
+  Possible values: `all`, `rust`, `wasm`, `c`, `go`, `lua`, `js`, `exiftool`
 
 
 

@@ -189,6 +189,10 @@ Function is written in the C programming language.
 
 > c (string)
 
+Function is written in the Lua programming language.
+
+> lua (string)
+
 Function is written in JavaScript.
 
 > js (string)

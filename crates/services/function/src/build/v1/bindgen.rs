@@ -12,12 +12,17 @@ use ordinary_config::{
     FunctionAccessPermission, FunctionConfig, FunctionToolchain, OrdinaryConfig,
 };
 use ordinary_types::{Field, Kind, TimeUnit};
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
 pub const HOST_WIT: &str = include_str!("../../runtime/v1/host.wit");
 pub const HARNESS_CARGO_TOML: &str = include_str!("templates/guest/Freight.toml");
-pub const SYSTEM_CARGO_TOML: &str = include_str!("templates/bridge/Freight.toml");
+pub const BRIDGE_CARGO_TOML: &str = include_str!("templates/bridge/Freight.toml");
+pub const BUILDER_CARGO_TOML: &str = include_str!("templates/builder/Freight.toml");
+pub const BUILDER_SRC_MAIN_RS: &str = include_str!("templates/builder/src/main.trs");
+pub const RUNTIME_CARGO_TOML: &str = include_str!("templates/runtime/Freight.toml");
 
+#[derive(Clone)]
 struct Get {
     model: String,
     field: String,
@@ -26,8 +31,10 @@ struct Get {
     model_idx: u8,
     field_idx: u8,
     to_bytes_transform: String,
+    dont_borrow_field: bool,
 }
 
+#[derive(Clone)]
 struct Query {
     model: String,
     field: String,
@@ -37,20 +44,24 @@ struct Query {
     model_idx: u8,
     field_idx: u8,
     to_bytes_transform: String,
+    dont_borrow_field: bool,
 }
 
+#[derive(Clone)]
 struct Insert {
     model: String,
     model_idx: u8,
     model_kind: String,
 }
 
+#[derive(Clone)]
 struct Update {
     model: String,
     model_idx: u8,
     model_kind: String,
 }
 
+#[derive(Clone)]
 struct Delete {
     model: String,
     model_idx: u8,
@@ -83,15 +94,15 @@ trait WitTemplate {
             let fields = auth.access_token.claims;
 
             let input_field = Field {
-                name: "claims".to_string(),
+                name: "inner_claims".to_string(),
                 kind: Kind::Object {
-                    name: "claims".into(),
+                    name: "inner_claims".into(),
                     fields,
                 },
                 ..Default::default()
             };
 
-            field_to_wit_records(&mut out, &input_field, None);
+            field_to_wit_records(&mut out, &input_field, Some("claims"));
         } else {
             let _ = writeln!(out, "type %claims = void;");
         }
@@ -625,6 +636,100 @@ impl RsTemplate for BridgeRsTemplate<'_> {
     }
 }
 
+#[derive(Template)]
+#[template(path = "runtime/src/lib.trs")]
+struct RuntimeSrcLibRs<'a> {
+    config: OrdinaryConfig,
+    input: &'a Kind,
+    output: &'a Kind,
+    can_set_claims: bool,
+    gets: Vec<Get>,
+    queries: Vec<Query>,
+    inserts: Vec<Insert>,
+    updates: Vec<Update>,
+    deletes: Vec<Delete>,
+}
+
+impl RuntimeSrcLibRs<'_> {
+    fn additional_type_attrs(&self) -> String {
+        let mut out = String::new();
+        let mut input_output_set = BTreeSet::new();
+        let mut claims_set = BTreeSet::new();
+        let mut model_set = BTreeSet::new();
+
+        Self::traverse_object_names(self.input, &mut input_output_set);
+        Self::traverse_object_names(self.output, &mut input_output_set);
+
+        if let Some(auth) = &self.config.auth {
+            for field in &auth.access_token.claims {
+                Self::traverse_object_names(&field.kind, &mut claims_set);
+            }
+        }
+
+        for get in &self.gets {
+            model_set.insert(get.model.clone());
+        }
+
+        for query in &self.queries {
+            model_set.insert(query.model.clone());
+        }
+
+        for insert in &self.inserts {
+            model_set.insert(insert.model.clone());
+        }
+
+        for update in &self.updates {
+            model_set.insert(update.model.clone());
+        }
+
+        for delete in &self.deletes {
+            model_set.insert(delete.model.clone());
+        }
+
+        for name in input_output_set {
+            let name = name.to_kebab_case();
+            let _ = writeln!(
+                out,
+                r#""ordinary:guest/types@1.0.0/{name}": [#[derive(serde::Serialize, serde::Deserialize)]],"#
+            );
+        }
+
+        for name in claims_set {
+            let name = name.to_kebab_case();
+            let _ = writeln!(
+                out,
+                r#""ordinary:guest/types@1.0.0/{name}": [#[derive(serde::Serialize, serde::Deserialize)]],"#
+            );
+        }
+
+        for model in model_set {
+            let name = model.to_kebab_case();
+            let _ = writeln!(
+                out,
+                r#""ordinary:function/database@1.0.0/{name}": [#[derive(serde::Serialize, serde::Deserialize)]],"#
+            );
+        }
+
+        out
+    }
+
+    fn traverse_object_names(kind: &Kind, set: &mut BTreeSet<String>) {
+        match kind {
+            Kind::List { kind } => {
+                Self::traverse_object_names(kind, set);
+            }
+            Kind::Object { name, fields } => {
+                set.insert(name.clone());
+
+                for field in fields {
+                    Self::traverse_object_names(&field.kind, set);
+                }
+            }
+            _ => (),
+        }
+    }
+}
+
 pub struct RustBindgenResult {
     pub function_wit: String,
     pub guest_rs: String,
@@ -632,6 +737,7 @@ pub struct RustBindgenResult {
     pub bridge_rs: String,
     pub bridge_wit: String,
     pub build_sh: String,
+    pub runtime_rs: Option<String>,
 }
 
 #[allow(clippy::too_many_lines)]
@@ -731,6 +837,30 @@ pub fn bindgen(
         }
     }
 
+    let runtime_rs = if let Some(tc) = &function_config.toolchain
+        && matches!(tc, FunctionToolchain::Lua)
+    {
+        Some(
+            RuntimeSrcLibRs {
+                config: app_config.clone(),
+
+                input: function_config.input_validated(),
+                output: function_config.output_validated(),
+
+                can_set_claims,
+
+                gets: rs_gets.clone(),
+                queries: rs_queries.clone(),
+                inserts: rs_inserts.clone(),
+                updates: rs_updates.clone(),
+                deletes: rs_deletes.clone(),
+            }
+            .render()?,
+        )
+    } else {
+        None
+    };
+
     let function_wit = FunctionWitTemplate {
         config: app_config.clone(),
 
@@ -795,6 +925,7 @@ pub fn bindgen(
         bridge_rs,
         bridge_wit,
         build_sh,
+        runtime_rs,
     })
 }
 
@@ -805,6 +936,19 @@ fn push_gets(
     model_config: &DatabaseModelConfig,
     field: &Field,
 ) -> anyhow::Result<()> {
+    let dont_borrow_field = matches!(
+        field.kind,
+        Kind::U8
+            | Kind::U16
+            | Kind::U32
+            | Kind::U64
+            | Kind::I8
+            | Kind::I16
+            | Kind::I32
+            | Kind::I64
+            | Kind::Timestamp { .. }
+    );
+
     let (mut rs_index_kind, _) = field.kind.to_stringified_type("");
     let Some(wit_index_kind) = field.kind.to_wit_type() else {
         bail!("no wit type for kind");
@@ -824,6 +968,7 @@ fn push_gets(
         field_idx: field.idx,
         model_idx: model_config.idx,
         to_bytes_transform: to_bytes_transform.into(),
+        dont_borrow_field,
     });
 
     wit_gets.push(Get {
@@ -834,6 +979,7 @@ fn push_gets(
         field_idx: field.idx,
         model_idx: model_config.idx,
         to_bytes_transform: to_bytes_transform.into(),
+        dont_borrow_field,
     });
 
     Ok(())
@@ -846,6 +992,19 @@ fn push_queries(
     model_config: &DatabaseModelConfig,
     field: &Field,
 ) -> anyhow::Result<()> {
+    let dont_borrow_field = matches!(
+        field.kind,
+        Kind::U8
+            | Kind::U16
+            | Kind::U32
+            | Kind::U64
+            | Kind::I8
+            | Kind::I16
+            | Kind::I32
+            | Kind::I64
+            | Kind::Timestamp { .. }
+    );
+
     let (mut rs_index_kind, _) = field.kind.to_stringified_type("");
     let Some(wit_index_kind) = field.kind.to_wit_type() else {
         bail!("no wit type for kind");
@@ -865,6 +1024,7 @@ fn push_queries(
         field_idx: field.idx,
         model_idx: model_config.idx,
         to_bytes_transform: to_bytes_transform.into(),
+        dont_borrow_field,
     });
 
     wit_queries.push(Query {
@@ -875,6 +1035,7 @@ fn push_queries(
         field_idx: field.idx,
         model_idx: model_config.idx,
         to_bytes_transform: to_bytes_transform.into(),
+        dont_borrow_field,
     });
 
     Ok(())

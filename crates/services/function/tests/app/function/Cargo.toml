@@ -7,7 +7,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-wit-bindgen = "0.61.1"
+wit-bindgen = "0.62.0"
 
 [lib]
 crate-type = ["cdylib"]

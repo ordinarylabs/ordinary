@@ -33,7 +33,6 @@ pub fn add(proj_path: &Path, name: &str, toolchain: &FunctionToolchain) -> anyho
         bindgen: Some(Bindgen::V1Rust),
         toolchain: Some(toolchain.clone()),
         name: Some(name.to_owned()),
-        readonly: Some(true),
         input: Some(Kind::String),
         output: Some(Kind::String),
         ..Default::default()

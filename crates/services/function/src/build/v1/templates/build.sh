@@ -21,14 +21,18 @@ cargo build --target wasm32-wasip2 --release --manifest-path .ordinary/{{ name }
 # build the FFI application bridge call bindings to a WASI component
 cargo build --target wasm32-wasip2 --release --manifest-path .ordinary/{{ name }}/bridge/Cargo.toml
 
+# build the function WASI component
 {% match toolchain %}
   {% when FunctionToolchain::Rs %}
-# build the userland function WASI component
 cargo build --target wasm32-wasip2 --release --target-dir .ordinary/{{ name }}
 mv .ordinary/{{ name }}/wasm32-wasip2/release/function.wasm .ordinary/{{ name }}/function.wasm
   {% when FunctionToolchain::C %}
 wit-bindgen c .ordinary/{{ name }}/wit --out-dir .ordinary/{{ name }} --autodrop-borrows yes
 ~/.ordinary/wasi-sdk/bin/wasm32-wasip2-clang -o '.ordinary/{{ name }}/function.wasm' -mexec-model=reactor main.c .ordinary/{{ name }}/component.c .ordinary/{{ name }}/component_component_type.o
+  {% when FunctionToolchain::Lua %}
+CC_wasm32_wasip2=~/.ordinary/wasi-sdk/bin/clang CFLAGS_wasm32_wasip2=-fPIC CARGO_TARGET_WASM32_WASIP2_LINKER=~/.ordinary/wasi-sdk/bin/clang CARGO_TARGET_WASM32_WASIP2_RUSTFLAGS="-Clink-arg=-shared -Clink-self-contained=n" cargo build --manifest-path .ordinary/{{ name }}/runtime/Cargo.toml --target wasm32-wasip2 --release --target-dir .ordinary/{{ name }}
+mv .ordinary/{{ name }}/wasm32-wasip2/release/function.wasm .ordinary/{{ name }}/function.wasm
+ORDINARY_FUNCTION_NAME={{ name }} cargo run --release --manifest-path .ordinary/{{ name }}/builder/Cargo.toml
   {% when FunctionToolchain::Js %}
 pnpm install
 jco guest-types .ordinary/{{ name }}/wit --world-name 'ordinary:function/component@1.0.0' --strict -o types/generated
@@ -38,7 +42,6 @@ pnpm install
 jco guest-types .ordinary/{{ name }}/wit --world-name 'ordinary:function/component@1.0.0' --strict -o types/generated
 jco componentize src/component.ts --wit .ordinary/{{ name }}/wit --world-name 'ordinary:function/component@1.0.0' --bundle --bundle-config rolldown.config.mjs -o .ordinary/{{ name }}/function.wasm --disable all
   {% when FunctionToolchain::Go %}
-
 rm -rf pkg/imports
 rm -rf pkg/exports/wit_exports
 mkdir -p pkg/exports/wit_exports
@@ -47,7 +50,6 @@ mv pkg/imports/wit_exports pkg/exports
 cd pkg
 go mod tidy
 cd ..
-
 cd component
 go mod tidy
 componentize-go -d ../.ordinary/{{ name }}/wit/ -w 'ordinary:function/component' build -o ../.ordinary/{{ name }}/function.wasm
@@ -61,7 +63,7 @@ if wac plug .ordinary/{{ name }}/function.wasm \
     echo no bridged components were used
 fi
 
-# plug the intermediate component created by function/bride into the guest WASI component
+# plug the merged function<-bridge WASI component into the guest WASI component
 wac plug .ordinary/{{ name }}/guest/target/wasm32-wasip2/release/guest.wasm \
   --plug .ordinary/{{name}}/function.wasm \
   -o .ordinary/{{ name }}/function.wasm

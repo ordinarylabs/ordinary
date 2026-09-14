@@ -12,10 +12,10 @@ interface io {
 interface accounts {
     {% raw %}use ordinary:guest/types@1.0.0.{%{% endraw %}claims{%- raw %}}{% endraw %};
 
-    noop: func();
-
     {% if can_set_claims %}
     set-claims: func(account: string, claims: %claims) -> result<_, string>;
+    {% else %}
+    noop: func();
     {% endif %}
 }
 

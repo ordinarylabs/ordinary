@@ -22,6 +22,7 @@ pub enum Fix {
     Wasm,
     C,
     Go,
+    Lua,
     Js,
     Exiftool,
 }
@@ -34,6 +35,7 @@ impl clap::ValueEnum for Fix {
             Self::Wasm,
             Self::C,
             Self::Go,
+            Self::Lua,
             Self::Js,
             Self::Exiftool,
         ]
@@ -46,6 +48,7 @@ impl clap::ValueEnum for Fix {
             Self::Wasm => Some(PossibleValue::new("wasm")),
             Self::C => Some(PossibleValue::new("c")),
             Self::Go => Some(PossibleValue::new("go")),
+            Self::Lua => Some(PossibleValue::new("lua")),
             Self::Js => Some(PossibleValue::new("js")),
             Self::Exiftool => Some(PossibleValue::new("exiftool")),
         }
@@ -62,6 +65,8 @@ pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
 
     let mut wasm32_wasip2_installed = false;
     let mut wasm32_unknown_unknown_installed = false;
+
+    let mut wasi_sdk_installed = false;
 
     for component in &installed_components {
         if component.contains("rustup") {
@@ -127,10 +132,12 @@ pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
             tracing::error!("wit-bindgen-cli-0.61.1 is not installed");
         }
 
-        if installed_components.contains(&"wasi-sdk-34.0".into()) {
+        if wasi_sdk_installed || installed_components.contains(&"wasi-sdk-34.0".into()) {
             tracing::info!("wasi-sdk up to date!");
+            wasi_sdk_installed = true;
         } else if fix.contains(&Fix::C) || fix_all {
             install_wasi_sdk()?;
+            wasi_sdk_installed = true;
         } else {
             tracing::error!("wasi-sdk-34.0 is not installed");
         }
@@ -168,6 +175,22 @@ pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
         anyhow::Ok(())
     })?;
     drop(go_span);
+
+    let lua_span = tracing::info_span!("lua");
+    lua_span.in_scope(|| {
+        if wasi_sdk_installed || installed_components.contains(&"wasi-sdk-34.0".into()) {
+            tracing::info!("wasi-sdk up to date!");
+            wasi_sdk_installed = true;
+        } else if fix.contains(&Fix::Lua) || fix_all {
+            install_wasi_sdk()?;
+            wasi_sdk_installed = true;
+        } else {
+            tracing::error!("wasi-sdk-34.0 is not installed");
+        }
+
+        anyhow::Ok(())
+    })?;
+    drop(lua_span);
 
     let js_span = tracing::info_span!("js");
     js_span.in_scope(|| {

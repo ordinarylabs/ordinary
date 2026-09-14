@@ -56,7 +56,7 @@ ordinaryd = { path = "crates/apps/daemon", version = "0.11.1" }
 time = { version = "0.3.55", features = ["macros"] }
 bytes = { version = "1.12.1", features = ["serde"] }
 base64 = "0.23.1"
-uuid = { version = "1.26.0", features = ["v7", "v4", "fast-rng", "serde"] }
+uuid = { version = "1.26.1", features = ["v7", "v4", "fast-rng", "serde"] }
 regex = "1.13.1"
 heck = "0.5.0"
 
@@ -115,10 +115,10 @@ valuable_crate = { package = "valuable", version = "0.1.0", default-features = f
 valuable-serde = { version = "0.1.1", default-features = false }
 valuable = "0.1.1"
 
-tinyvec = "1.13.2"
+tinyvec = "1.13.3"
 
-hickory-resolver = "0.26.2"
-reqwest = { version = "0.13.4", default-features = false, features = [
+hickory-resolver = "0.26.3"
+reqwest = { version = "0.13.5", default-features = false, features = [
     "zstd",
     "gzip",
     "deflate",
@@ -175,7 +175,7 @@ clap_mangen = "0.3.3"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 
 zstd = "=0.13.3"
-async-compression = { version = "0.4.44", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
+async-compression = { version = "=0.4.44", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
 
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
 ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
@@ -209,8 +209,8 @@ swc_html_minifier = "61.0.0"
 swc_html_parser = "26.0.0"
 swc_common = "26.0.0"
 swc_html_codegen = "27.0.0"
-swc_ecma_minifier = "61.0.5"
-swc = "76.0.0"
+swc_ecma_minifier = "=61.0.5"
+swc = "=76.0.0"
 swc_html_ast = "26.0.0"
 
 lightningcss = "1.0.0-alpha.72"

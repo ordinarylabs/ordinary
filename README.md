@@ -46,6 +46,7 @@ An installable platform: web server, reverse proxy, cache, auth provider, databa
 - Rust
 - C
 - Go
+- Lua
 - JavaScript/TypeScript 
 
 ## Features

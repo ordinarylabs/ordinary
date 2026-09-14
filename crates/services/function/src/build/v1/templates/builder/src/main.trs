@@ -1,0 +1,40 @@
+use anyhow::bail;
+use fs_err::{read, write};
+use std::env;
+use std::env::home_dir;
+
+fn main() -> anyhow::Result<()> {
+    let name = env::var("ORDINARY_FUNCTION_NAME")?;
+
+    let function_wasm = read(&format!(".ordinary/{name}/function.wasm"))?;
+
+    let Some(home_dir) = home_dir() else {
+        bail!("no home dir");
+    };
+
+    let wasi_sdk = home_dir
+        .join(".ordinary")
+        .join("wasi-sdk/share/wasi-sysroot/lib")
+        .join("wasm32-wasip2");
+
+    let libc_so = read(wasi_sdk.join("libc.so"))?;
+    let libsetjmp_so = read(wasi_sdk.join("libsetjmp.so"))?;
+    let libwasi_emulated_signal_so = read(wasi_sdk.join("libwasi-emulated-signal.so"))?;
+
+    let mut linker = wit_component::Linker::default();
+    linker
+        .library("libc.so", &libc_so, false)?
+        .library("libsetjmp.so", &libsetjmp_so, false)?
+        .library(
+            "libwasi-emulated-signal.so",
+            &libwasi_emulated_signal_so,
+            false,
+        )?
+        .library("function.wasm", &function_wasm, false)?;
+
+    let result = linker.encode()?;
+
+    write(&format!(".ordinary/{name}/function.wasm"), &result)?;
+
+    Ok(())
+}
