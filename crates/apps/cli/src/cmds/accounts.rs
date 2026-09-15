@@ -45,11 +45,11 @@ pub enum Accounts {
         account: String,
 
         /// password for your existing account
-        #[arg(long)]
+        #[arg(long, required = true)]
         password: Option<String>,
 
         /// 6 digit TOTP MFA code
-        #[arg(long)]
+        #[arg(long, required = true)]
         mfa: Option<String>,
     },
     /// log out of a logged in account
