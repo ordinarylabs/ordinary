@@ -17,7 +17,7 @@ ordinary app start --log-headers
 ## Test the Function
 
 ```sh
-curl -d "hello friend" http://localhost:4433/echo -v --header "Accept: text/html"
+curl -d "hello friend" http://localhost:8443/echo -v --header "Accept: text/html"
 ```
 
 ## CLI Documentation

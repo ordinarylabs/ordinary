@@ -9,7 +9,7 @@ use getrandom::rand_core::Rng;
 use hashbrown::HashMap;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{FunctionFfiVersion, OrdinaryConfig, OrdinaryHostLimits};
+use ordinary_config::{FunctionFfiVersion, OrdinaryConfig, OrdinaryHostLimits, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
 use ordinary_server_utils::{SecurityMode, shutdown_signal};
 use ordinary_storage::bytes::Bytes;
 use ordinary_storage::saferlmdb::EnvBuilder;
@@ -305,9 +305,9 @@ pub async fn run(
     }
 
     let port = if insecure {
-        port.unwrap_or(config.port.unwrap_or(80))
+        port.unwrap_or(config.port.unwrap_or(STANDARD_HTTP_PORT))
     } else {
-        port.unwrap_or(config.port.unwrap_or(443))
+        port.unwrap_or(config.port.unwrap_or(STANDARD_HTTPS_PORT))
     };
 
     let mut proxy_listeners = HashMap::new();
@@ -325,7 +325,7 @@ pub async fn run(
     let redirect_listener = if insecure {
         None
     } else {
-        let redirect_port = redirect_port.unwrap_or(config.redirect_port.unwrap_or(80));
+        let redirect_port = redirect_port.unwrap_or(config.redirect_port.unwrap_or(STANDARD_HTTP_PORT));
 
         Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, redirect_port)).await?)
     };

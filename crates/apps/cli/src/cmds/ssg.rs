@@ -4,10 +4,7 @@
 
 use anyhow::bail;
 use clap::Subcommand;
-use ordinary_config::{
-    AssetsConfig, CompressionAlgorithm, CompressionAlgorithms, ErrorConfig, HttpCache,
-    HttpCacheControl, HttpCsp, OrdinaryConfig,
-};
+use ordinary_config::{AssetsConfig, CompressionAlgorithm, CompressionAlgorithms, ErrorConfig, HttpCache, HttpCacheControl, HttpCsp, OrdinaryConfig, DEFAULT_ALT_HTTPS_PORT};
 use std::io::Write;
 use std::path::Path;
 use tracing::instrument;
@@ -88,7 +85,7 @@ impl Ssg {
                     domain: domain.to_owned(),
                     contacts: contacts.to_owned(),
                     version: "0.1.0".into(),
-                    port: Some(4433),
+                    port: Some(DEFAULT_ALT_HTTPS_PORT),
                     storage_size: Some(10_000_000),
 
                     error,

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::ProvisionMode;
-use ordinary_config::RedactedHashAlg;
+use ordinary_config::{RedactedHashAlg, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
 use ordinary_host::server::OrdinaryHostServer;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_server_utils::{SecurityMode, shutdown_signal};
@@ -48,9 +48,9 @@ pub async fn run(
     let cert_dir_path = environment_path.join("certs");
 
     let port = if insecure {
-        port.unwrap_or(80)
+        port.unwrap_or(STANDARD_HTTP_PORT)
     } else {
-        port.unwrap_or(443)
+        port.unwrap_or(STANDARD_HTTPS_PORT)
     };
 
     let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
@@ -58,7 +58,7 @@ pub async fn run(
     let redirect_listener = if insecure {
         None
     } else {
-        let redirect_port = redirect_port.unwrap_or(80);
+        let redirect_port = redirect_port.unwrap_or(STANDARD_HTTP_PORT);
 
         Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, redirect_port)).await?)
     };

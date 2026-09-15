@@ -24,7 +24,7 @@ ordinary app build -p examples/basic -vf
 ordinary app start -p examples/basic
 ```
 
-View at <http://localhost:4433>.
+View at <http://localhost:8443>.
 
 ## License
 

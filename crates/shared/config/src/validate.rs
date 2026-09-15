@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::{MiddlewareMechanism, OrdinaryConfig};
+use crate::{MiddlewareMechanism, OrdinaryConfig, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
 use anyhow::bail;
 use hashbrown::HashSet;
 use regex::Regex;
@@ -16,8 +16,8 @@ pub static DOMAIN_REGEX: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|
 
 #[allow(clippy::too_many_lines)]
 pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
-    let port = config.port.unwrap_or(433);
-    let redirect_port = config.redirect_port.unwrap_or(80);
+    let port = config.port.unwrap_or(STANDARD_HTTPS_PORT);
+    let redirect_port = config.redirect_port.unwrap_or(STANDARD_HTTP_PORT);
 
     if port == redirect_port {
         bail!("port and redirect_port cannot be same value {port}");

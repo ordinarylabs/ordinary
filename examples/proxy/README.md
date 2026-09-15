@@ -19,7 +19,7 @@ In the [`ordinary.json`](ordinary.json), you can see that we have two proxy rule
 // ordinary.json
 // ...
 "domain": "proxy.example.com",
-"port": 4433,
+"port": 8443,
 "http": {
     "proxies": [
         {
@@ -36,7 +36,7 @@ In the [`ordinary.json`](ordinary.json), you can see that we have two proxy rule
 // ...
 ```
 
-The first points all traffic from `https://localhost:4433/ordinarylabs/{*path}` or 
+The first points all traffic from `https://localhost:8443/ordinarylabs/{*path}` or 
 `https://proxy.example.com/ordinarylabs/{*path}` to `https://ordinarylabs.io`.
 
 The second one points all traffic from `https://ordinary.proxy.example.com` 
@@ -50,7 +50,7 @@ ordinary app start -p examples/proxy -d --stdio-logs --stdio-logs-fmt concise --
 
 ```sh
 ## -k is to not verify the self-signed cert that is used in --provision=localhost mode
-curl -k https://localhost:4433/ordinarylabs/.ordinary/schema
+curl -k https://localhost:8443/ordinarylabs/.ordinary/schema
 ```
 
 Visit `https://localhost:4434` and see that `https://ordinary.host` is being reverse proxied.

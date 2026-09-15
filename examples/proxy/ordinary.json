@@ -1,7 +1,7 @@
 {
   "version": "0.1.0",
   "domain": "proxy.example.com",
-  "port": 4433,
+  "port": 8443,
   "redirect_port": 8080,
   "http": {
     "proxies": [

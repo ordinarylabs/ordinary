@@ -71,7 +71,7 @@ ordinaryd api \
     --environment development \
     --provision localhost \
     --insecure \
-    --port 4433 \
+    --port 8443 \
     --redirect-port 8080 \
     --storage-size 10000000 \
     --stdio-logs \

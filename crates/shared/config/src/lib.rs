@@ -39,6 +39,11 @@ use std::process::Command;
 use std::{env, fs};
 use tracing::instrument;
 
+pub const STANDARD_HTTP_PORT: u16 = 80;
+pub const STANDARD_HTTPS_PORT: u16 = 443;
+pub const DEFAULT_ALT_HTTP_PORT: u16 = 8080;
+pub const DEFAULT_ALT_HTTPS_PORT: u16 = 8443;
+
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]

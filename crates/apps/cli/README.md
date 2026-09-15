@@ -70,7 +70,7 @@ ordinary app new example.com
 ordinary app build -p example.com
 ```
 
-Run new project at <http://localhost:4433>.
+Run new project at <http://localhost:8443>.
 
 ```sh
 ordinary app start -p example.com --insecure --stdio-logs

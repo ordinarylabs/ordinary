@@ -12,7 +12,7 @@ use tokio::net::TcpListener;
 use ordinary_auth::{AuthClient, OrdinaryAuth};
 
 use ordinary_app::{self, server::OrdinaryAppServer};
-use ordinary_config::{AuthConfig, OrdinaryConfig, OrdinaryHostLimits, StorageLimits};
+use ordinary_config::{AuthConfig, OrdinaryConfig, OrdinaryHostLimits, StorageLimits, DEFAULT_ALT_HTTP_PORT};
 
 use ordinary_server_utils::shutdown_signal;
 use ordinary_test_utils::init_tracing_subscriber;
@@ -33,7 +33,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         version: "0.1.0".into(),
         contacts: None,
         storage_size: Some(10_000_000),
-        port: Some(8080),
+        port: Some(DEFAULT_ALT_HTTP_PORT),
         auth: Some(AuthConfig {
             ..Default::default()
         }),

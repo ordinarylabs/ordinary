@@ -4,9 +4,7 @@
 
 use anyhow::bail;
 use fs_err::File;
-use ordinary_config::{
-    AssetsConfig, FunctionToolchain, HttpConfig, HttpMethod, HttpRoute, OrdinaryConfig,
-};
+use ordinary_config::{AssetsConfig, FunctionToolchain, HttpConfig, HttpMethod, HttpRoute, OrdinaryConfig, DEFAULT_ALT_HTTPS_PORT, DEFAULT_ALT_HTTP_PORT};
 use std::io::Write;
 use std::path::Path;
 use tracing::instrument;
@@ -41,8 +39,8 @@ pub fn new(path: &str, domain: &str) -> anyhow::Result<()> {
 
         storage_size: Some(5_000_000),
 
-        port: Some(4433),
-        redirect_port: Some(8080),
+        port: Some(DEFAULT_ALT_HTTPS_PORT),
+        redirect_port: Some(DEFAULT_ALT_HTTP_PORT),
         error: None,
         assets: Some(AssetsConfig {
             dir_path: Some("assets".to_string()),
