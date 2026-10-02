@@ -111,16 +111,6 @@ impl AuthClient {
             Err(err) => bail!("{err}"),
         };
 
-        // let totp = Totp::new(
-        //     Algorithm::SHA1,
-        //     6,
-        //     1,
-        //     30,
-        //     Secret::Raw(secret).to_bytes()?,
-        //     Some(app_name),
-        //     account,
-        // )?;
-
         let totp = totp_rs::Builder::new()
             .with_algorithm(Algorithm::SHA1)
             .with_secret(secret.as_slice())

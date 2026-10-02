@@ -14,7 +14,7 @@ fn main() -> anyhow::Result<()> {
         let docs_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs");
         std::fs::create_dir_all(&docs_dir)?;
 
-        let schema = schemars::schema_for!(ordinary_config::OrdinaryConfig);
+        let schema = schemars::schema_for!(ordinary_config::OrdinaryAppConfig);
         let json = serde_json::to_string_pretty(&schema)?;
         let markdown = jsonschema::to_markdown(&schema, "ordinary.json")?;
 

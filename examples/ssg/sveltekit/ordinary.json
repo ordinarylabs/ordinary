@@ -1,11 +1,15 @@
 {
-  "domain": "sveltekit.example.com",
+  "hosts": {
+    "host.example.com": {
+      "domain": "sveltekit.example.com",
+      "https_port": 8443,
+      "http_port": 8080
+    }
+  },
   "contacts": [
     "support@ordinarylabs.io"
   ],
   "version": "0.1.0",
-  "port": 8443,
-  "redirect_port": 8080,
   "storage_size": 10000000,
   "lifecycle": {
     "build": {

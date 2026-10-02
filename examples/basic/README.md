@@ -21,7 +21,7 @@ ordinary app build -p examples/basic -vf
 ## Start
 
 ```sh
-ordinary app start -p examples/basic
+ordinary app start -p examples/basic -v
 ```
 
 View at <http://localhost:8443>.

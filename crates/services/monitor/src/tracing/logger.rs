@@ -154,6 +154,7 @@ impl OrdinaryLogger {
         domain: &str,
         file_name: &str,
     ) -> anyhow::Result<(tokio::fs::File, bool)> {
+        // sanitizes
         if let Some(file_name) = Path::new(file_name).file_name()
             && let Some(file_name_str) = file_name.to_str()
         {

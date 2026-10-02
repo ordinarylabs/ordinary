@@ -38,8 +38,6 @@ use tracing::{Instrument, Span};
 
 use ordinary_auth::{AuthClient, OrdinaryAuth};
 
-use std::fs;
-
 use crate::server::auth::AccountLockManager;
 use crate::server::start::start;
 use crate::{host_account_claims, host_invite_claims};
@@ -51,6 +49,8 @@ use ordinary_config::{
 };
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_server_utils::{ProvisionMode, SecurityMode};
+use std::fs;
+use std::fs::File;
 use sysinfo::{Pid, System};
 use tokio::sync::watch::{Receiver, Sender};
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -94,10 +94,11 @@ pub struct OrdinaryHostServerState {
     pub log_ips: bool,
     pub log_sizes: bool,
     pub auth: Arc<OrdinaryAuth>,
+    pub storage: Arc<OrdinaryStorage>,
     pub servers: AppServers,
+    pub host_dir: PathBuf,
     pub apps_dir: PathBuf,
     pub dbs: Dbs,
-    pub env_name: String,
     pub provision_mode: Option<ProvisionMode>,
     pub dedicated_ports: bool,
     pub server_span: Span,
@@ -105,7 +106,7 @@ pub struct OrdinaryHostServerState {
     pub stored_logs: bool,
     pub limits_string: String,
     pub extensions_string: String,
-    pub config: OrdinaryHostConfig,
+    pub config: Arc<tokio::sync::RwLock<OrdinaryHostConfig>>,
     pub proxied_metrics: HashMap<String, ProxiedMetric>,
     pub reqwest_client: reqwest::Client,
 
@@ -124,9 +125,11 @@ pub struct OrdinaryHostServerState {
 
 pub struct OrdinaryHostServer {
     auth: Arc<OrdinaryAuth>,
+    storage: Arc<OrdinaryStorage>,
     env: Arc<Environment>,
     config: OrdinaryHostConfig,
     servers: AppServers,
+    host_dir: PathBuf,
     apps_dir: PathBuf,
     monitor: Arc<Option<OrdinaryMonitorService>>,
 }
@@ -135,17 +138,17 @@ pub struct OrdinaryHostServer {
 impl OrdinaryHostServer {
     #[allow(clippy::similar_names, clippy::too_many_arguments)]
     pub async fn init(
-        env_name: &str,
         domain: &str,
         password: &str,
-        env_path: impl AsRef<Path>,
+        data_dir: impl AsRef<Path>,
         storage_size: usize,
         host_contacts: &[String],
         app_domains: &[String],
         privileged_domains: &Option<Vec<String>>,
         logger: Option<OrdinaryLogger>,
+        log_sizes: bool,
     ) -> anyhow::Result<(String, Vec<u8>)> {
-        let span = tracing::info_span!("init", env = %env_name, pid = process::id());
+        let span = tracing::info_span!("init", pid = process::id());
 
         let mut limits = OrdinaryHostLimits::default();
         if let Some(pd) = privileged_domains {
@@ -156,28 +159,29 @@ impl OrdinaryHostServer {
         async {
             let config = OrdinaryHostConfig {
                 domain: domain.into(),
-                contacts: host_contacts.to_vec(),
-                // todo: pass in as a flag
-                public_dns_ip: None,
-                env_name: env_name.to_string(),
+                contacts: Some(host_contacts.to_vec()),
                 limits,
                 proxied_metrics: vec![],
                 console: false,
-                invite_token_link: "/".to_string(),
+                invite_token_link: Some("/".to_string()),
                 extensions: vec![],
+                ..Default::default()
             };
-            let config_file = serde_json::to_string_pretty(&config)?;
 
-            let data_path = env_path.as_ref().join("data");
+            let config_file = serde_json::to_string_pretty(&config)?;
+            let host_dir = data_dir.as_ref().join("hosts").join(&config.domain);
+
+            let data_path = host_dir.join("data");
 
             if data_path.exists() {
-                bail!("environment already initialized");
+                bail!("already initialized");
             }
 
-            fs::write(env_path.as_ref().join("ordinaryd.json"), config_file)?;
+            fs::create_dir_all(&host_dir)?;
+            fs::write(host_dir.join("ordinaryd.json"), config_file)?;
 
             let host_server =
-                OrdinaryHostServer::new(env_name, env_path, storage_size, logger).await?;
+                OrdinaryHostServer::new(config, data_dir, storage_size, logger, log_sizes).await?;
 
             let mut input = domain.as_bytes().to_vec();
             input.extend_from_slice(b"root");
@@ -209,7 +213,7 @@ impl OrdinaryHostServer {
             let (totp, _recovery_codes) = AuthClient::decrypt_totp_mfa(
                 &reg_finish_res,
                 private_key,
-                env_name.to_string(),
+                domain.to_string(),
                 "root".into(),
             )?;
 
@@ -221,19 +225,18 @@ impl OrdinaryHostServer {
 
     #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
     pub async fn new(
-        env_name: &str,
-        env_path: impl AsRef<Path>,
+        config: OrdinaryHostConfig,
+        data_dir: impl AsRef<Path>,
         storage_size: usize,
         logger: Option<OrdinaryLogger>,
+        log_sizes: bool,
     ) -> anyhow::Result<OrdinaryHostServer> {
-        let span = tracing::info_span!("setup", env = %env_name, pid = process::id());
+        let span = tracing::info_span!("setup", pid = process::id());
+
+        let host_dir = data_dir.as_ref().join("hosts").join(&config.domain);
 
         async {
-            let config: OrdinaryHostConfig = serde_json::from_str(&fs_err::read_to_string(
-                env_path.as_ref().join("ordinaryd.json"),
-            )?)?;
-
-            let data_path = env_path.as_ref().join("data");
+            let data_path = host_dir.join("data");
 
             fs_err::create_dir_all(&data_path)?;
 
@@ -249,7 +252,7 @@ impl OrdinaryHostServer {
                 let mut env_builder = EnvBuilder::new()?;
                 env_builder.set_maxreaders(126)?;
                 env_builder.set_mapsize(mapsize)?;
-                env_builder.set_maxdbs(13)?;
+                env_builder.set_maxdbs(12)?;
                 env_builder.open(
                     match data_path.to_str() {
                         Some(v) => v,
@@ -262,7 +265,7 @@ impl OrdinaryHostServer {
                 )?
             });
 
-            let keys_dir = env_path.as_ref().join("keys");
+            let keys_dir = host_dir.join("keys");
             fs_err::create_dir_all(&keys_dir)?;
 
             let auth_key_path = keys_dir.join("auth");
@@ -315,7 +318,41 @@ impl OrdinaryHostServer {
                 env.clone(),
             )?);
 
-            let apps_dir = env_path.as_ref().join("apps");
+            let storage_key_path = keys_dir.join("storage");
+
+            let storage_key: [u8; 32] = if storage_key_path.exists() && storage_key_path.is_file() {
+                let storage_key = fs::read(&storage_key_path)?;
+                let storage_key: [u8; 32] = storage_key[..].try_into()?;
+                storage_key
+            } else {
+                let mut storage_key = [0u8; 32];
+                let mut rng = rand_chacha::ChaCha20Rng::try_from_rng(&mut SysRng)?;
+
+                rng.fill_bytes(&mut storage_key[..]);
+
+                let mut storage_key_file = File::create(storage_key_path)?;
+                storage_key_file.write_all(&storage_key)?;
+                storage_key_file.flush()?;
+
+                storage_key
+            };
+
+            let limits = OrdinaryHostLimits::default();
+
+            let storage = Arc::new(
+                OrdinaryStorage::new(
+                    limits.storage.clone(),
+                    vec![],
+                    storage_key,
+                    &env,
+                    log_sizes,
+                    None,
+                    Some(host_dir.join("extensions")),
+                )
+                .await?,
+            );
+
+            let apps_dir = data_dir.as_ref().join("apps");
             fs_err::create_dir_all(&apps_dir)?;
 
             let monitor = Arc::new(logger.map(|logger| {
@@ -325,8 +362,10 @@ impl OrdinaryHostServer {
             Ok(OrdinaryHostServer {
                 config,
                 auth,
+                storage,
                 env,
                 servers: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
+                host_dir,
                 apps_dir,
                 monitor,
             })

@@ -6,18 +6,22 @@ use crate::client::OrdinaryHostClient;
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::Bytes;
-use ordinary_config::OrdinaryConfig;
+use ordinary_config::OrdinaryAppConfig;
 use ordinary_monitor::LogFileMetadata;
 use ordinary_monitor::client::{IndexDbs, OrdinaryMonitorClient};
 use tracing::Instrument;
 use uuid::Uuid;
 
-pub fn logs_local_metadata(proj_path: &str, is_app: bool) -> anyhow::Result<Vec<LogFileMetadata>> {
-    let config =
-        is_app.then(|| OrdinaryConfig::get(proj_path, true).expect("failed to get config"));
+pub fn logs_local_metadata(
+    proj_path: &str,
+    is_app: bool,
+    host: Option<&str>,
+) -> anyhow::Result<Vec<LogFileMetadata>> {
+    let config = is_app
+        .then(|| OrdinaryAppConfig::get(proj_path, host, true).expect("failed to get config"));
 
     let monitor_client = if let Some(config) = &config {
-        OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
+        OrdinaryMonitorClient::new(&config.domain(host)?, vec![IndexDbs::Tantivy])?
     } else {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     };
@@ -71,6 +75,7 @@ pub async fn logs_remote_metadata(
     proj_path: &str,
     correlation_id: Option<String>,
     is_app: bool,
+    host: Option<&str>,
 ) -> anyhow::Result<Vec<LogFileMetadata>> {
     tracing::info!("fetching logs metadata...");
 
@@ -83,8 +88,8 @@ pub async fn logs_remote_metadata(
 
     tracing::info!("before");
 
-    let config =
-        is_app.then(|| OrdinaryConfig::get(proj_path, true).expect("failed to get config"));
+    let config = is_app
+        .then(|| OrdinaryAppConfig::get(proj_path, host, true).expect("failed to get config"));
 
     tracing::info!("after");
 
@@ -93,7 +98,7 @@ pub async fn logs_remote_metadata(
     async {
         let params = vec![(
             "d",
-            config.map_or("system".to_string(), |c| c.domain.clone()),
+            config.map_or(anyhow::Ok("system".to_string()), |c| c.domain(host))?,
         )];
 
         let access_token = host_client
@@ -132,6 +137,7 @@ pub async fn logs_sync(
     force: Option<bool>,
     file: Option<&str>,
     is_app: bool,
+    host: Option<&str>,
 ) -> anyhow::Result<()> {
     tracing::info!("syncing logs...");
 
@@ -140,10 +146,10 @@ pub async fn logs_sync(
         .unwrap_or(Uuid::new_v4())
         .to_string();
 
-    let config =
-        is_app.then(|| OrdinaryConfig::get(proj_path, true).expect("failed to get config"));
+    let config = is_app
+        .then(|| OrdinaryAppConfig::get(proj_path, host, true).expect("failed to get config"));
     let monitor_client = if let Some(config) = &config {
-        OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
+        OrdinaryMonitorClient::new(&config.domain(host)?, vec![IndexDbs::Tantivy])?
     } else {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     };
@@ -155,7 +161,7 @@ pub async fn logs_sync(
             "d",
             config
                 .as_ref()
-                .map_or("system".to_string(), |c| c.domain.clone()),
+                .map_or(anyhow::Ok("system".to_string()), |c| c.domain(host))?,
         )];
         let span = tracing::info_span!("file", %name, cursor = tracing::field::Empty);
 
@@ -180,15 +186,21 @@ pub async fn logs_sync(
         return Ok(());
     }
 
-    let remote_files_metadata =
-        logs_remote_metadata(host_client, proj_path, Some(correlation_id.clone()), is_app).await?;
+    let remote_files_metadata = logs_remote_metadata(
+        host_client,
+        proj_path,
+        Some(correlation_id.clone()),
+        is_app,
+        host,
+    )
+    .await?;
 
     for remote_file_metadata in &remote_files_metadata {
         let mut params = vec![(
             "d",
             config
                 .as_ref()
-                .map_or("system".to_string(), |c| c.domain.clone()),
+                .map_or(anyhow::Ok("system".to_string()), |c| c.domain(host))?,
         )];
 
         let name = remote_file_metadata.name.clone();
@@ -241,12 +253,13 @@ pub fn logs_query(
     proj_path: &str,
     query: &str,
     json_columns: Option<&Vec<String>>,
+    host: Option<&str>,
 ) -> anyhow::Result<String> {
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     } else {
-        let config = OrdinaryConfig::get(proj_path, true)?;
-        OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
+        let config = OrdinaryAppConfig::get(proj_path, host, true)?;
+        OrdinaryMonitorClient::new(&config.domain(host)?, vec![IndexDbs::Tantivy])?
     };
 
     monitor_client.sqlite_query(query, json_columns)
@@ -258,12 +271,13 @@ pub fn logs_search(
     query: &str,
     format: &str,
     limit: Option<usize>,
+    host: Option<&str>,
 ) -> anyhow::Result<String> {
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     } else {
-        let config = OrdinaryConfig::get(proj_path, true)?;
-        OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
+        let config = OrdinaryAppConfig::get(proj_path, host, true)?;
+        OrdinaryMonitorClient::new(&config.domain(host)?, vec![IndexDbs::Tantivy])?
     };
 
     match format {
@@ -274,12 +288,12 @@ pub fn logs_search(
     }
 }
 
-pub fn logs_file_list(proj_path: &str) -> anyhow::Result<()> {
+pub fn logs_file_list(proj_path: &str, host: Option<&str>) -> anyhow::Result<()> {
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     } else {
-        let config = OrdinaryConfig::get(proj_path, true)?;
-        OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
+        let config = OrdinaryAppConfig::get(proj_path, host, true)?;
+        OrdinaryMonitorClient::new(&config.domain(host)?, vec![IndexDbs::Tantivy])?
     };
 
     monitor_client.file_list()?;
@@ -287,12 +301,12 @@ pub fn logs_file_list(proj_path: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub fn logs_file_read(proj_path: &str, name: &str) -> anyhow::Result<()> {
+pub fn logs_file_read(proj_path: &str, name: &str, host: Option<&str>) -> anyhow::Result<()> {
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     } else {
-        let config = OrdinaryConfig::get(proj_path, true)?;
-        OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
+        let config = OrdinaryAppConfig::get(proj_path, host, true)?;
+        OrdinaryMonitorClient::new(&config.domain(host)?, vec![IndexDbs::Tantivy])?
     };
 
     monitor_client.file_read(name)?;
@@ -300,12 +314,12 @@ pub fn logs_file_read(proj_path: &str, name: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub fn logs_file_read_all(proj_path: &str) -> anyhow::Result<()> {
+pub fn logs_file_read_all(proj_path: &str, host: Option<&str>) -> anyhow::Result<()> {
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system", vec![IndexDbs::Tantivy])?
     } else {
-        let config = OrdinaryConfig::get(proj_path, true)?;
-        OrdinaryMonitorClient::new(&config.domain, vec![IndexDbs::Tantivy])?
+        let config = OrdinaryAppConfig::get(proj_path, host, true)?;
+        OrdinaryMonitorClient::new(&config.domain(host)?, vec![IndexDbs::Tantivy])?
     };
 
     monitor_client.file_read_all()?;

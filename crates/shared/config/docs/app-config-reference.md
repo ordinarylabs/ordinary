@@ -6,22 +6,13 @@ SPDX-License-Identifier: BSD-3-Clause
 
 # `ordinary.json` Reference
 
-## `OrdinaryConfig`
+## `OrdinaryAppConfig`
 
 Config definition for an Ordinary Application
 
 ### `lifecycle`
 
 > (any of) [TopLevelLifecycle](#toplevellifecycle) | null
-
-### `domain`
-
-
-
-> string
-
-Domain name for the application to be run from the
-deployment environment.
 
 ### `version`
 
@@ -31,38 +22,6 @@ deployment environment.
 
 Version of the site build.
 
-### `cnames`
-
-
-
-> array<string> | null
-
-additional domains with an ALIAS record
-pointing at the primary `OrdinaryConfig::domain`.
-
-add a TXT record in the following format:
-`ordinary=your.config.domain`
-
-### `canonical`
-
-
-
-> string | null
-
-specify which of the `domain` or `cnames` is
-the "canonical" location.
-
-this is useful for [indexing](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls)
-and situations where you want to display the primary
-URL as text on the page itself (i.e. pick one of `example.some.host`, `example.com`, and `www.example.com`).
-
-defaults to `domain` if `cnames` is empty. defaults to first `cname` in list if `cnames`
-are not empty.
-
-### `http`
-
-> (any of) [HttpConfig](#httpconfig) | null
-
 ### `contacts`
 
 
@@ -71,6 +30,26 @@ are not empty.
 
 list of email addresses that can be used to contact
 the application owner or administrators.
+
+### `hosts`
+
+
+
+> object
+
+### `extensions`
+
+
+
+> object | null
+
+configurations for host extensions the app will depend on.
+
+`{ [alias: string]: AppExtensionConfig }`
+
+### `http`
+
+> (any of) [HttpConfig](#httpconfig) | null
 
 ### `hide_contacts`
 
@@ -115,23 +94,6 @@ flags, and `function`/`template` query descriptors.
 > boolean | null
 
 Include E2EE handler code in the client WASM.
-
-### `port`
-
-
-
-> integer | null
-
-Port to be used for standalone "run" instances.
-
-### `redirect_port`
-
-
-
-> integer | null
-
-port used for redirecting from http when
-standalone is running in secure mode.
 
 ### `logging`
 
@@ -220,6 +182,83 @@ configure build lifecycle hooks
 
 
 > array<array> | null
+
+## `ParentHostConfig`
+
+### `domain`
+
+
+
+> string
+
+Domain name for the application to be run from the
+deployment environment.
+
+### `cnames`
+
+
+
+> array<string> | null
+
+additional domains with an ALIAS record
+pointing at the primary `OrdinaryConfig::domain`.
+
+add a TXT record in the following format:
+`ordinary=your.config.domain`
+
+### `canonical`
+
+
+
+> string | null
+
+specify which of the `domain` or `cnames` is
+the "canonical" location.
+
+this is useful for [indexing](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls)
+and situations where you want to display the primary
+URL as text on the page itself (i.e. pick one of `example.some.host`, `example.com`, and `www.example.com`).
+
+defaults to `domain` if `cnames` is empty. defaults to first `cname` in list if `cnames`
+are not empty.
+
+### `http_port`
+
+
+
+> integer | null
+
+### `https_port`
+
+
+
+> integer | null
+
+## `AppExtensionConfig`
+
+### `registry`
+
+
+
+> string
+
+overwrite name to handle collisions
+
+### `name`
+
+
+
+> string | null
+
+name of the extension to be included from the host.
+
+### `ops`
+
+
+
+> array<string>
+
+list of ops the application will include from the extension.
 
 ## `HttpConfig`
 
@@ -915,7 +954,7 @@ i.e. `"/some/path/{*path}"`
 
 > string | null
 
-custom domain with an ALIAS/CNAME pointing at the primary `OrdinaryConfig::domain`
+custom domain with an ALIAS/CNAME pointing at the primary `OrdinaryAppConfig::domain`
 and a TXT record indicating ownership (i.e. `ordinary-proxy=your.config.domain`).
 
 i.e `example.com`
@@ -1160,27 +1199,11 @@ sets the max number of events in a given request.
 
 ## `ServerLoggingConfig`
 
-### `ips`
+### `level`
 
+> (any of) [LogLevel](#loglevel) | null
 
-
-> boolean | null
-
-### `headers`
-
-
-
-> boolean | null
-
-### `credentials`
-
-> (any of) [RedactedHashAlg](#redactedhashalg) | null
-
-### `timing`
-
-
-
-> boolean | null
+base log level for every component
 
 ### `sizes`
 
@@ -1188,13 +1211,131 @@ sets the max number of events in a given request.
 
 > boolean | null
 
+whether storage and certain payload sizes are logged
+
+### `stored`
+
+
+
+> boolean | null
+
+persists JSON formatted log lines to <data-dir>/logs/<domain>/
+
+### `stored_ttl_hrs`
+
+
+
+> integer | null
+
+max period of time logs are stored
+
+default: 72
+
+### `stored_rotation_size`
+
+
+
+> integer | null
+
+max size (in bytes) per log file
+
+default: 10,000,000
+
+### `stored_rotation_mins`
+
+
+
+> integer | null
+
+max amount of time a log file is appended to
+before being compressed and stored
+
+default: 60
+
+### `journald`
+
+
+
+> boolean | null
+
+logs events to `journald` (only works on Linux distros that use `systemd`)
+
+### `stdio`
+
+
+
+> boolean | null
+
+logs events to stdio
+
+### `stdio_fmt`
+
+> (any of) [StdioLogFmt](#stdiologfmt) | null
+
+how to format stdio logs
+
+### `stdio_timing`
+
+
+
+> boolean | null
+
+whether span timing is logged
+
+### `ips`
+
+
+
+> boolean | null
+
+whether to log incoming request IP addresses
+
+### `headers`
+
+
+
+> boolean | null
+
+whether to log HTTP response/request headers
+
+### `credentials`
+
+> (any of) [RedactedHashAlg](#redactedhashalg) | null
+
+whether and how HTTP credential headers should be
+hashed or redacted.
+
+### `timing`
+
+
+
+> boolean | null
+
+whether span timing should be logged.
+
+## `LogLevel`
+
+
+
+> string
+
+> (enum) Error | Warn | Info | Debug | Trace
+
+## `StdioLogFmt`
+
+
+
+> string
+
+> (enum) Concise | Pretty | Json
+
 ## `RedactedHashAlg`
 
 
 
 > string
 
-> (enum) Blake2 | Blake3
+> (enum) None | Blake2 | Blake3
 
 ## `ErrorConfig`
 
@@ -2009,7 +2150,7 @@ Configuration parameters for Ordinary Functions.
 
 ### `ffi`
 
-> (any of) [FunctionFfi](#functionffi) | null
+> (any of) [FfiConfig](#fficonfig) | null
 
 Foreign function interface config
 
@@ -2019,7 +2160,7 @@ Foreign function interface config
 
 > string | null
 
-Refers to the template config in another location
+Refers to the function config in another location
 
 ### `name`
 
@@ -2034,6 +2175,8 @@ Function name. Must be unique.
 
 
 > boolean | null
+
+whether the function is readonly
 
 ### `bindgen`
 
@@ -2058,7 +2201,7 @@ in the `FlexBuffer` vector accessing case).
 
 ### `toolchain`
 
-> (any of) [FunctionToolchain](#functiontoolchain) | null
+> (any of) [LanguageToolchain](#languagetoolchain) | null
 
 language for which the function builds
 
@@ -2124,7 +2267,13 @@ functions.
 
 List of build time environment variables.
 
-format in template: `{{ YOUR_VAR }}`
+### `secrets`
+
+
+
+> array<string> | null
+
+List of runtime secrets the function can access.
 
 ### `timeout`
 
@@ -2136,17 +2285,17 @@ Max duration for the action.
 
 Unit: seconds
 
-## `FunctionFfi`
+## `FfiConfig`
 
 ### `version`
 
-> [FunctionFfiVersion](#functionffiversion)
+> [FfiVersion](#ffiversion)
 
 ### `serialization`
 
-> [FunctionFfiSerialization](#functionffiserialization)
+> [FfiSerialization](#ffiserialization)
 
-## `FunctionFfiVersion`
+## `FfiVersion`
 
 
 
@@ -2154,7 +2303,7 @@ Unit: seconds
 
 > (enum) V1
 
-## `FunctionFfiSerialization`
+## `FfiSerialization`
 
 
 
@@ -2172,7 +2321,7 @@ Input/output serialization for module and host functions.
 
 > (enum) v1-rust
 
-## `FunctionToolchain`
+## `LanguageToolchain`
 
 > (one of)
 
@@ -2321,7 +2470,7 @@ Can delete an item for this model.
 
 > Delete (string)
 
-Model operations that an function is allowed to make.
+Model operations that a function is allowed to make.
 
 ## `FunctionAccessAuthOps`
 
@@ -2399,6 +2548,23 @@ i.e. `https://example.com/static/about` would return the contents of
 primarily useful when serving a generated static site.
 
 Note: cannot be used with `append_index_html`
+
+### `ext_mime_map`
+
+
+
+> object | null
+
+file extension to MIME type mapping
+
+i.e. `{ "asdf": ["text/plain", true] }` will serve a `my.asdf` file as `text/plain`
+and the `true` means the file can be compressed by the server (you would want to set
+`false` for image formats and fonts which are traditionally uploaded in their compressed
+forms).
+
+this map can also be used to overwrite default behaviors if for example you'd like
+`.txt` files to download as actual files and set them to the `application/octet-stream`
+MIME type.
 
 ### `preserve_exif`
 

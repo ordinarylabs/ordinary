@@ -4,9 +4,13 @@ world bridge {
     import ordinary:host/types@1.0.0;
     import ordinary:host/database@1.0.0;
     import ordinary:host/accounts@1.0.0;
-
+    import ordinary:host/extensions@1.0.0;
+    {% for extension in extensions %}
+    export ordinary:function/{{ extension.name }}@1.0.0;
+    {% endfor %}
     export ordinary:function/io@1.0.0;
-    export ordinary:function/utils@1.0.0;
+    export ordinary:function/variables@1.0.0;
+    export ordinary:function/csp@1.0.0;
     export ordinary:function/accounts@1.0.0;
     export ordinary:function/database@1.0.0;
 }

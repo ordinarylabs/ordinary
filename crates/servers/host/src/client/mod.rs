@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 use totp_rs::Totp;
 use uuid::Uuid;
 
-/// client for interaction with Ordinary API Server
+/// client for interaction with Ordinary host server
 pub struct OrdinaryHostClient<'a> {
     pub(crate) addr: &'a str,
     pub(crate) account: &'a str,
@@ -76,7 +76,7 @@ impl<'a> OrdinaryHostClient<'a> {
         user_agent: &str,
         correlation_id: bool,
     ) -> anyhow::Result<OrdinaryHostClient<'a>> {
-        tracing::debug!("initializing Ordinary API client");
+        tracing::debug!("initializing Ordinary host client");
 
         let mut client_builder = Client::builder()
             .use_rustls_tls()
@@ -96,6 +96,11 @@ impl<'a> OrdinaryHostClient<'a> {
             client,
             correlation_id: correlation_id.then(Uuid::new_v4),
         })
+    }
+
+    #[must_use]
+    pub fn host(&self) -> &str {
+        self.host_domain.unwrap_or(strip_http(self.addr))
     }
 
     pub(crate) fn get_password_hash_and_domain(&self, password: &str) -> (Vec<u8>, &'a str) {
@@ -205,7 +210,7 @@ impl<'a> OrdinaryHostClient<'a> {
         })
     }
 
-    /// register with API server
+    /// register with host server
     #[instrument(skip_all, err)]
     pub async fn host_register(
         &self,
@@ -215,13 +220,13 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::account::register(self, password, invite_code).await
     }
 
-    /// log in to API server
+    /// log in to host server
     #[instrument(skip_all, err)]
     pub async fn host_login(&self, password: &str, mfa_code: &str) -> anyhow::Result<()> {
         ops::account::login(self, password, mfa_code).await
     }
 
-    /// get access token for API server
+    /// get access token for host server
     pub async fn host_get_access(
         &self,
         duration_s: Option<u32>,
@@ -230,7 +235,7 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::account::get_access(self, duration_s, correlation_id).await
     }
 
-    /// reset API account password
+    /// reset host account password
     #[instrument(skip_all, err)]
     pub async fn host_reset_password(
         &self,
@@ -241,7 +246,7 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::account::reset_password(self, old_password, mfa_code, new_password).await
     }
 
-    /// recover forgotten API account password
+    /// recover forgotten host account password
     #[instrument(skip_all, err)]
     pub async fn host_forgot_password(
         &self,
@@ -252,7 +257,7 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::account::forgot_password(self, new_password, recovery_code).await
     }
 
-    /// reset MFA TOTP secret for API account
+    /// reset MFA TOTP secret for host account
     #[instrument(skip_all, err)]
     pub async fn host_mfa_totp_reset(
         &self,
@@ -262,7 +267,7 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::account::mfa_totp_reset(self, password, mfa_code).await
     }
 
-    /// recover lost MFA TOTP secret for API account
+    /// recover lost MFA TOTP secret for host account
     #[instrument(skip_all, err)]
     pub async fn host_mfa_totp_lost(
         &self,
@@ -272,7 +277,7 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::account::mfa_totp_lost(self, password, recovery_code).await
     }
 
-    /// reset API account recovery codes
+    /// reset host account recovery codes
     #[instrument(skip_all, err)]
     pub async fn host_recovery_codes_reset(
         &self,
@@ -282,13 +287,13 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::account::recovery_codes_reset(self, password, mfa_code).await
     }
 
-    /// delete API account
+    /// delete host account
     #[instrument(skip_all, err)]
     pub async fn host_delete_account(&self, password: &str, mfa_code: &str) -> anyhow::Result<()> {
         ops::account::delete(self, password, mfa_code).await
     }
 
-    /// invite API account
+    /// invite host account
     #[instrument(skip(self), err)]
     pub async fn host_invite_account(
         &self,
@@ -299,13 +304,35 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::account::invite_account(self, app_domain, account_name, permissions).await
     }
 
-    /// list accounts for the API server
+    /// list accounts for the host server
     #[instrument(skip(self), err)]
     pub async fn host_accounts_list(&self, proj_path: Option<&str>) -> anyhow::Result<String> {
         ops::account::accounts_list(self, proj_path).await
     }
 
-    /// deploy app to an API server
+    /// deploy host configuration
+    #[instrument(skip(self), err)]
+    pub async fn host_deploy(&self, proj_path: &str) -> anyhow::Result<()> {
+        ops::deploy::deploy(self, proj_path).await
+    }
+
+    /// upload single extension
+    #[instrument(skip(self), err)]
+    pub async fn extensions_upload(
+        &self,
+        proj_path: &str,
+        extension_name: &str,
+    ) -> anyhow::Result<()> {
+        ops::extensions::upload(self, proj_path, extension_name).await
+    }
+
+    /// upload all extensions
+    #[instrument(skip(self), err)]
+    pub async fn extensions_upload_all(&self, proj_path: &str) -> anyhow::Result<()> {
+        ops::extensions::upload_all(self, proj_path).await
+    }
+
+    /// deploy app to a host server
     #[instrument(skip(self), err)]
     pub async fn app_deploy(
         &self,
@@ -316,13 +343,13 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::app::deploy(self, proj_path, tls_staging, skip_limits_check).await
     }
 
-    /// kill app on API server
+    /// kill app on host server
     #[instrument(skip(self), err)]
     pub async fn app_kill(&self, proj_path: &str) -> anyhow::Result<()> {
         ops::app::kill(self, proj_path).await
     }
 
-    /// restart app on API server
+    /// restart app on host server
     #[instrument(skip(self), err)]
     pub async fn app_restart(
         &self,
@@ -332,7 +359,7 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::app::restart(self, proj_path, tls_staging).await
     }
 
-    /// erase app on API server
+    /// erase app on host server
     #[instrument(skip(self), err)]
     pub async fn app_erase(&self, proj_path: &str) -> anyhow::Result<()> {
         ops::app::erase(self, proj_path).await
@@ -365,13 +392,13 @@ impl<'a> OrdinaryHostClient<'a> {
     /// get the local logs metadata
     #[instrument(skip_all, err)]
     pub fn root_logs_local_metadata(&self) -> anyhow::Result<Vec<LogFileMetadata>> {
-        ops::logs::logs_local_metadata("root", false)
+        ops::logs::logs_local_metadata("root", false, None)
     }
 
     /// get the remote logs metadata
     #[instrument(skip_all, err)]
     pub async fn root_logs_remote_metadata(&self) -> anyhow::Result<Vec<LogFileMetadata>> {
-        ops::logs::logs_remote_metadata(self, "root", None, false).await
+        ops::logs::logs_remote_metadata(self, "root", None, false, None).await
     }
 
     /// sync system logs
@@ -381,7 +408,7 @@ impl<'a> OrdinaryHostClient<'a> {
         force: Option<bool>,
         file: Option<&str>,
     ) -> anyhow::Result<()> {
-        ops::logs::logs_sync(self, "root", force, file, false).await
+        ops::logs::logs_sync(self, "root", force, file, false, None).await
     }
 
     /// query system logs
@@ -391,7 +418,7 @@ impl<'a> OrdinaryHostClient<'a> {
         query: &str,
         json_columns: Option<&Vec<String>>,
     ) -> anyhow::Result<String> {
-        ops::logs::logs_query("root", query, json_columns)
+        ops::logs::logs_query("root", query, json_columns, None)
     }
 
     /// search system logs
@@ -402,31 +429,35 @@ impl<'a> OrdinaryHostClient<'a> {
         format: &str,
         limit: Option<usize>,
     ) -> anyhow::Result<String> {
-        ops::logs::logs_search("root", query, format, limit)
+        ops::logs::logs_search("root", query, format, limit, None)
     }
 
     /// list system log files
     #[instrument(skip_all, err)]
     pub fn root_logs_file_list(&self) -> anyhow::Result<()> {
-        ops::logs::logs_file_list("root")
+        ops::logs::logs_file_list("root", None)
     }
 
     /// read system log file
     #[instrument(skip_all, err)]
     pub fn root_logs_file_read(&self, name: &str) -> anyhow::Result<()> {
-        ops::logs::logs_file_read("root", name)
+        ops::logs::logs_file_read("root", name, None)
     }
 
     /// read all system log files
     #[instrument(skip_all, err)]
     pub fn root_logs_file_read_all(&self) -> anyhow::Result<()> {
-        ops::logs::logs_file_read_all("root")
+        ops::logs::logs_file_read_all("root", None)
     }
 
     /// get the local logs metadata
     #[instrument(skip_all, err)]
-    pub fn app_logs_local_metadata(&self, proj_path: &str) -> anyhow::Result<Vec<LogFileMetadata>> {
-        ops::logs::logs_local_metadata(proj_path, true)
+    pub fn app_logs_local_metadata(
+        &self,
+        proj_path: &str,
+        host: Option<&str>,
+    ) -> anyhow::Result<Vec<LogFileMetadata>> {
+        ops::logs::logs_local_metadata(proj_path, true, host)
     }
 
     /// get the remote logs metadata
@@ -434,8 +465,9 @@ impl<'a> OrdinaryHostClient<'a> {
     pub async fn app_logs_remote_metadata(
         &self,
         proj_path: &str,
+        host: Option<&str>,
     ) -> anyhow::Result<Vec<LogFileMetadata>> {
-        ops::logs::logs_remote_metadata(self, proj_path, None, true).await
+        ops::logs::logs_remote_metadata(self, proj_path, None, true, host).await
     }
 
     /// sync an app's logs
@@ -445,8 +477,9 @@ impl<'a> OrdinaryHostClient<'a> {
         proj_path: &str,
         force: Option<bool>,
         file: Option<&str>,
+        host: Option<&str>,
     ) -> anyhow::Result<()> {
-        ops::logs::logs_sync(self, proj_path, force, file, true).await
+        ops::logs::logs_sync(self, proj_path, force, file, true, host).await
     }
 
     /// query an app's logs
@@ -456,8 +489,9 @@ impl<'a> OrdinaryHostClient<'a> {
         proj_path: &str,
         query: &str,
         json_columns: Option<&Vec<String>>,
+        host: Option<&str>,
     ) -> anyhow::Result<String> {
-        ops::logs::logs_query(proj_path, query, json_columns)
+        ops::logs::logs_query(proj_path, query, json_columns, host)
     }
 
     /// search an app's logs
@@ -468,26 +502,36 @@ impl<'a> OrdinaryHostClient<'a> {
         query: &str,
         format: &str,
         limit: Option<usize>,
+        host: Option<&str>,
     ) -> anyhow::Result<String> {
-        ops::logs::logs_search(proj_path, query, format, limit)
+        ops::logs::logs_search(proj_path, query, format, limit, host)
     }
 
     /// list app log files
     #[instrument(skip_all, err)]
-    pub fn app_logs_file_list(&self, project_path: &str) -> anyhow::Result<()> {
-        ops::logs::logs_file_list(project_path)
+    pub fn app_logs_file_list(&self, project_path: &str, host: Option<&str>) -> anyhow::Result<()> {
+        ops::logs::logs_file_list(project_path, host)
     }
 
     /// read app log file
     #[instrument(skip_all, err)]
-    pub fn app_logs_file_read(&self, project_path: &str, name: &str) -> anyhow::Result<()> {
-        ops::logs::logs_file_read(project_path, name)
+    pub fn app_logs_file_read(
+        &self,
+        project_path: &str,
+        name: &str,
+        host: Option<&str>,
+    ) -> anyhow::Result<()> {
+        ops::logs::logs_file_read(project_path, name, host)
     }
 
     /// read all app log files
     #[instrument(skip_all, err)]
-    pub fn app_logs_file_read_all(&self, project_path: &str) -> anyhow::Result<()> {
-        ops::logs::logs_file_read_all(project_path)
+    pub fn app_logs_file_read_all(
+        &self,
+        project_path: &str,
+        host: Option<&str>,
+    ) -> anyhow::Result<()> {
+        ops::logs::logs_file_read_all(project_path, host)
     }
 
     /// list accounts for an app

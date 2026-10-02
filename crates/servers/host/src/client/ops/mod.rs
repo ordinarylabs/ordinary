@@ -5,6 +5,8 @@
 pub mod account;
 pub mod app;
 pub mod assets;
+pub mod deploy;
+pub mod extensions;
 pub mod functions;
 pub mod logs;
 pub mod models;

@@ -1,0 +1,27 @@
+package ordinary:guest@1.0.0;
+
+interface types {
+    enum void {
+      void,
+    }
+
+    {% for (op_name, _) in ops %}
+    {{ input_def(op_name) }}
+    {{ output_def(op_name) }}
+    {% endfor %}
+}
+
+interface component {
+    use ordinary:host/types@1.0.0.{code, metadata};
+
+    {% for (op_name, _) in ops %}
+    {% raw %}use types.{%{% endraw %}{{ Self::input(op_name) }}{%- raw %}}{% endraw %};
+    {% raw %}use types.{%{% endraw %}{{ Self::output(op_name) }}{%- raw %}}{% endraw %};
+    {{ op_name }}: func(input: %{{ Self::input(op_name) }}) -> result<tuple<%{{ Self::output(op_name) }}, code, metadata>, string>;
+    {% endfor %}
+}
+
+world guest {
+    import component;
+    export ordinary:host/component@1.0.0;
+}

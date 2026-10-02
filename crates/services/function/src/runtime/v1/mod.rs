@@ -8,10 +8,11 @@ pub mod database;
 pub mod events;
 pub mod extensions;
 pub mod functions;
+pub mod secrets;
 
 use anyhow::anyhow;
 use bytes::Bytes;
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 use http::{HeaderMap, StatusCode};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::Arc;
@@ -25,7 +26,7 @@ use http::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE};
 
 use crate::{AllowedDatabaseModelOps, AllowedExtensionOps, OrdinaryFunction};
 pub use context::{
-    Context, CtxApp, CtxConnection, CtxHeaders, CtxIp, CtxPath, CtxQuery, CtxRequest,
+    Context, CtxApp, CtxConnection, CtxHeaders, CtxHost, CtxIp, CtxPath, CtxQuery, CtxRequest,
 };
 pub use database::{CtxBoxedRefDepth, TxChannel};
 pub use events::WrappedSpan;
@@ -42,6 +43,7 @@ bindgen!({
         "ordinary:host/database.raw-db": TxChannel,
         "ordinary:host/database.boxed-ref-depth": CtxBoxedRefDepth,
         "ordinary:host/context.ctx": Context,
+        "ordinary:host/context.ctx-host": CtxHost,
         "ordinary:host/context.app": CtxApp,
         "ordinary:host/context.conn": CtxConnection,
         "ordinary:host/context.ip": CtxIp,
@@ -53,13 +55,13 @@ bindgen!({
 });
 
 use ordinary::host::context::{
-    HostApp, HostConn, HostCtx, HostHeaders, HostIp, HostPath, HostQuery, HostReq,
+    HostApp, HostConn, HostCtx, HostCtxHost, HostHeaders, HostIp, HostPath, HostQuery, HostReq,
     IpAddr as HostIpAddr, Method as HostMethod,
 };
 use ordinary::host::types::RenderMode;
 
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{FunctionFfi, OrdinaryConfig};
+use ordinary_config::{FfiConfig, OrdinaryAppConfig};
 use ordinary_extension::OrdinaryExtension;
 use ordinary_storage::OrdinaryStorage;
 use ordinary_types::Kind;
@@ -110,18 +112,22 @@ impl HostMethod {
 
 #[allow(clippy::struct_excessive_bools)]
 pub struct ComponentRunStates {
+    host: Option<String>,
+
     auth: Arc<OrdinaryAuth>,
     storage: Arc<OrdinaryStorage>,
     extensions: Arc<HashMap<String, OrdinaryExtension>>,
 
     can_set_claims: bool,
 
+    allowed_secrets: HashSet<String>,
+
     allowed_database_model_ops: Arc<AllowedDatabaseModelOps>,
     allowed_extension_ops: Arc<AllowedExtensionOps>,
 
     can_model_access: bool,
 
-    ffi: FunctionFfi,
+    ffi: FfiConfig,
     claims: Kind,
 
     pub wasi_ctx: WasiCtx,
@@ -143,7 +149,8 @@ impl ordinary::host::types::Host for ComponentRunStates {}
 #[allow(clippy::too_many_arguments)]
 async fn build_ctx(
     store: &mut Store<ComponentRunStates>,
-    app_config: &OrdinaryConfig,
+    domain: String,
+    app_config: &OrdinaryAppConfig,
     ip: &IpAddr,
     port: u16,
     req_host: &str,
@@ -155,13 +162,20 @@ async fn build_ctx(
     path_params: Vec<(String, String)>,
     query: Option<&str>,
 ) -> anyhow::Result<Resource<Context>> {
+    let inner = store.data_mut();
+
+    let host = match &inner.host {
+        Some(domain) => Some(HostCtxHost::new(inner, domain.clone()).await?),
+        None => None,
+    };
+
     // todo: cache the app resource and don't drop it
     let app = HostApp::new(
-        &mut store.data_mut(),
-        app_config.domain.clone(),
+        inner,
+        domain,
         app_config.version.clone(),
         app_config
-            .canonical
+            .internal_canonical
             .clone()
             .expect("'canonical' should've already been loaded"),
         match &app_config.globals {
@@ -177,8 +191,8 @@ async fn build_ctx(
     )
     .await?;
 
-    let ip = HostIp::new(&mut store.data_mut(), HostIpAddr::from_addr(ip)).await?;
-    let conn = HostConn::new(&mut store.data_mut(), ip, port).await?;
+    let ip = HostIp::new(inner, HostIpAddr::from_addr(ip)).await?;
+    let conn = HostConn::new(inner, ip, port).await?;
 
     let mut headers_list = vec![];
 
@@ -192,22 +206,16 @@ async fn build_ctx(
         }
     }
 
-    let headers = HostHeaders::new(&mut store.data_mut(), headers_list).await?;
-    let path = HostPath::new(
-        &mut store.data_mut(),
-        path.into(),
-        matched_path.into(),
-        path_params,
-    )
-    .await?;
+    let headers = HostHeaders::new(inner, headers_list).await?;
+    let path = HostPath::new(inner, path.into(), matched_path.into(), path_params).await?;
     let query = if let Some(query) = query {
-        Some(HostQuery::new(&mut store.data_mut(), query.into()).await?)
+        Some(HostQuery::new(inner, query.into()).await?)
     } else {
         None
     };
 
     let req = HostReq::new(
-        &mut store.data_mut(),
+        inner,
         req_host.into(),
         rid.into(),
         HostMethod::from_http(method),
@@ -216,7 +224,7 @@ async fn build_ctx(
         query,
     )
     .await?;
-    let ctx = HostCtx::new(&mut store.data_mut(), app, conn, req).await?;
+    let ctx = HostCtx::new(inner, host, app, conn, req).await?;
 
     Ok(ctx)
 }
@@ -253,6 +261,7 @@ pub async fn call(
 
         let ctx = build_ctx(
             store,
+            function.domain.clone(),
             &function.app_config,
             ip,
             port,
@@ -341,6 +350,7 @@ pub async fn render(
 
         let call_ctx = build_ctx(
             store,
+            function.domain.clone(),
             &function.app_config,
             ip,
             port,
@@ -357,6 +367,7 @@ pub async fn render(
 
         let ctx = build_ctx(
             store,
+            function.domain.clone(),
             &function.app_config,
             ip,
             port,
@@ -419,8 +430,11 @@ pub async fn instantiate(
     engine: &Engine,
     component: &Component,
 
+    host: Option<String>,
+
     auth: Arc<OrdinaryAuth>,
     storage: Arc<OrdinaryStorage>,
+    secrets: Option<Vec<String>>,
     extensions: Arc<HashMap<String, OrdinaryExtension>>,
 
     claims: Kind,
@@ -431,7 +445,7 @@ pub async fn instantiate(
 
     can_model_access: bool,
 
-    ffi: FunctionFfi,
+    ffi: FfiConfig,
 ) -> anyhow::Result<(Store<ComponentRunStates>, Host_)> {
     let mut linker = Linker::new(engine);
 
@@ -441,6 +455,8 @@ pub async fn instantiate(
     let wasi = WasiCtx::builder().build();
 
     let state = ComponentRunStates {
+        host,
+
         claims,
 
         auth,
@@ -448,6 +464,12 @@ pub async fn instantiate(
         extensions,
 
         can_set_claims,
+
+        allowed_secrets: secrets
+            .unwrap_or_default()
+            .iter()
+            .cloned()
+            .collect::<HashSet<String>>(),
 
         allowed_database_model_ops,
         allowed_extension_ops,

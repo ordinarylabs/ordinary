@@ -1,4 +1,4 @@
-package ordinary:extension@1.0.0;
+package ordinary:host@1.0.0;
 
 interface events {
     enum level {
@@ -20,6 +20,10 @@ interface events {
     event: func(level: level, message: string, fields: list<tuple<string, string>>);
 }
 
+interface secrets {
+  get: func(name: string) -> option<string>;
+}
+
 interface types {
     type code = u16;
     type metadata = list<tuple<string, string>>;
@@ -31,8 +35,9 @@ interface component {
     raw-call: func(operation: u16, input: list<u8>) -> result<tuple<list<u8>, code, metadata>, string>;
 }
 
-world extension {
+world host {
     import events;
+    import secrets;
   
     export component;
 }

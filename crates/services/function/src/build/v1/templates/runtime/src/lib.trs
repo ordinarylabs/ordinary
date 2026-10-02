@@ -7,6 +7,7 @@ wit_bindgen::generate!({
         "ordinary:host/events@1.0.0": generate,
         "ordinary:host/context@1.0.0": generate,
         "ordinary:host/types@1.0.0": generate,
+        "ordinary:host/secrets@1.0.0": generate,
     },
     additional_type_attributes: {
         "ordinary:guest/types@1.0.0/void": [#[derive(serde::Serialize, serde::Deserialize)]],
@@ -17,7 +18,7 @@ wit_bindgen::generate!({
 use std::str::FromStr;
 use std::sync::{Arc, OnceLock};
 
-use mlua::{Error as LuaError, ExternalError, Function, Lua, LuaSerdeExt, Table, Value};
+use mlua::{Error as LuaError, ExternalError, Function, Lua, LuaSerdeExt, ObjectLike, Table, Value};
 use uuid::Uuid;
 
 use ordinary::host::context::Ctx;
@@ -69,6 +70,7 @@ impl Guest for Component {
             panic!("could not set 'render'");
         }
 
+        // todo: add SECRETS and VARIABLES
         let ordinary_table = lua.create_table().map_err(|err| err.to_string())?;
 
         let event = lua.create_function(|_, (level, message, fields): (String, String, Table)| {
@@ -373,9 +375,26 @@ fn create_span(lua: &Lua, level: String, name: &String, fields: Table, span: Opt
 #[inline]
 fn build_ctx(lua: &Lua, ctx: Ctx) -> Result<Table, String> {
     let ctx = Arc::new(ctx);
-    let ctx_clone = ctx.clone();
 
     let lua_ctx = lua.create_table().map_err(|err| err.to_string())?;
+
+    let ctx_clone = ctx.clone();
+
+    let lua_host = lua
+        .create_function(move |lua, ()| {
+            if let Some(host) = ctx_clone.host() {
+                let lua_host_table = lua.create_table()?;
+
+                lua_host_table.set("domain", host.domain())?;
+
+                Ok(lua_host_table.to_value())
+            } else {
+                Ok(Value::Nil)
+            }
+        })
+        .map_err(|err| err.to_string())?;
+
+    let ctx_clone = ctx.clone();
 
     let lua_app = lua
         .create_function(move |lua, ()| {
@@ -518,6 +537,7 @@ fn build_ctx(lua: &Lua, ctx: Ctx) -> Result<Table, String> {
         })
         .map_err(|err| err.to_string())?;
 
+    lua_ctx.set("host", lua_host).map_err(|err| err.to_string())?;
     lua_ctx.set("app", lua_app).map_err(|err| err.to_string())?;
     lua_ctx
         .set("conn", lua_conn)

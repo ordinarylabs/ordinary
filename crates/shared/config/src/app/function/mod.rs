@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::{Bindgen, StoredCache};
+use crate::{Bindgen, FfiConfig, FfiSerialization, FfiVersion, LanguageToolchain, StoredCache};
 use ordinary_types::Kind;
 use serde::{Deserialize, Serialize};
 
@@ -14,8 +14,8 @@ pub struct FunctionConfig {
     /// Foreign function interface config
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub ffi: Option<FunctionFfi>,
-    /// Refers to the template config in another location
+    pub ffi: Option<FfiConfig>,
+    /// Refers to the function config in another location
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default, rename = "ref")]
     pub r#ref: Option<String>,
@@ -25,6 +25,7 @@ pub struct FunctionConfig {
     #[serde(default)]
     pub name: Option<String>,
 
+    /// whether the function is readonly
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub readonly: Option<bool>,
@@ -51,7 +52,7 @@ pub struct FunctionConfig {
     /// language for which the function builds
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub toolchain: Option<FunctionToolchain>,
+    pub toolchain: Option<LanguageToolchain>,
     /// build scripts for ensuring the WebAssembly components
     /// are composed properly at build time.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,11 +90,14 @@ pub struct FunctionConfig {
     pub cache: Option<StoredCache>,
 
     /// List of build time environment variables.
-    ///
-    /// format in template: `{{ YOUR_VAR }}`
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub variables: Option<Vec<String>>,
+
+    /// List of runtime secrets the function can access.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub secrets: Option<Vec<String>>,
 
     /// Max duration for the action.
     ///
@@ -110,9 +114,9 @@ impl FunctionConfig {
 
         match self.bindgen {
             Some(Bindgen::V1Rust) => {
-                self.ffi = Some(FunctionFfi {
-                    version: FunctionFfiVersion::V1,
-                    serialization: FunctionFfiSerialization::FlexBufferVector,
+                self.ffi = Some(FfiConfig {
+                    version: FfiVersion::V1,
+                    serialization: FfiSerialization::FlexBufferVector,
                 });
 
                 let mut build = self.build.clone().unwrap_or_default();
@@ -131,7 +135,7 @@ impl FunctionConfig {
     ///
     /// This method panics if the `ffi` field has not been validated to be present
     #[must_use]
-    pub fn ffi_validated(&self) -> &FunctionFfi {
+    pub fn ffi_validated(&self) -> &FfiConfig {
         self.ffi.as_ref().expect("FFI should be present")
     }
 
@@ -160,114 +164,7 @@ impl FunctionConfig {
     }
 }
 
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone, Default)]
-pub enum FunctionFfiVersion {
-    #[default]
-    V1,
-}
-
-/// Input/output serialization for module and host functions.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone, Default)]
-pub enum FunctionFfiSerialization {
-    #[default]
-    FlexBufferVector,
-    Json,
-}
-
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone, Default)]
-pub struct FunctionFfi {
-    pub version: FunctionFfiVersion,
-    pub serialization: FunctionFfiSerialization,
-}
-
-/// The language toolchain the function is built with.
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone, Default)]
-pub enum FunctionToolchain {
-    /// Function is written in the Rust programming language.
-    ///
-    /// Templates using [Askama](https://askama.rs/en/stable/).
-    #[default]
-    #[serde(rename = "rust")]
-    Rs,
-    /// Function is written in the C programming language.
-    #[serde(rename = "c")]
-    C,
-    /// Function is written in the Lua programming language.
-    #[serde(rename = "lua")]
-    Lua,
-    /// Function is written in JavaScript.
-    #[serde(rename = "js")]
-    Js,
-    /// Function is written in TypeScript.
-    #[serde(rename = "ts")]
-    Ts,
-    /// Function is written in the Go programming language.
-    ///
-    /// Templates using Go templates.
-    #[serde(rename = "go")]
-    Go,
-    // todo: C,
-    // todo: Zig,
-    // todo: Cs,
-    // todo: Lua,
-    // todo: Cpp,
-}
-
-impl FunctionToolchain {
-    #[must_use]
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Rs => "rust",
-            Self::C => "c",
-            Self::Lua => "lua",
-            Self::Js => "js",
-            Self::Ts => "ts",
-            Self::Go => "go",
-        }
-    }
-}
-
-#[cfg(feature = "cli")]
-impl std::fmt::Display for FunctionToolchain {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Rs => write!(f, "rust"),
-            Self::C => write!(f, "c"),
-            Self::Lua => write!(f, "lua"),
-            Self::Js => write!(f, "js"),
-            Self::Ts => write!(f, "ts"),
-            Self::Go => write!(f, "go"),
-        }
-    }
-}
-
-#[cfg(feature = "cli")]
-impl clap::ValueEnum for FunctionToolchain {
-    fn value_variants<'a>() -> &'a [Self] {
-        &[Self::Rs, Self::C, Self::Go, Self::Lua, Self::Js, Self::Ts]
-    }
-
-    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
-        match self {
-            Self::Rs => Some(clap::builder::PossibleValue::new("rust")),
-            Self::C => Some(clap::builder::PossibleValue::new("c")),
-            Self::Lua => Some(clap::builder::PossibleValue::new("lua")),
-            Self::Js => Some(clap::builder::PossibleValue::new("js")),
-            Self::Ts => Some(clap::builder::PossibleValue::new("ts")),
-            Self::Go => Some(clap::builder::PossibleValue::new("go")),
-        }
-    }
-}
-
-/// Model operations that an function is allowed to make.
+/// Model operations that a function is allowed to make.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, PartialOrd, PartialEq, Eq, Hash)]

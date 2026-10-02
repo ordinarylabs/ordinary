@@ -8,14 +8,14 @@ use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use hashbrown::HashSet;
 use hyper::StatusCode;
-use ordinary_config::{OrdinaryConfig, OrdinaryHostLimits};
+use ordinary_config::{OrdinaryAppConfig, OrdinaryHostLimits};
 use ordinary_types::flexbuffer_reader_to_json;
 use reqwest::Response;
 use serde_json::Value;
 use tracing::instrument;
 use uuid::Uuid;
 
-fn set_contacts(app_config: &mut OrdinaryConfig) -> anyhow::Result<()> {
+fn set_contacts(app_config: &mut OrdinaryAppConfig) -> anyhow::Result<()> {
     if app_config.contacts.is_none() || app_config.contacts.as_ref().is_some_and(Vec::is_empty) {
         if let Ok(contacts) = std::env::var("ORDINARY_CONTACTS") {
             app_config.contacts = Some(
@@ -39,7 +39,7 @@ add email address(es) to "contacts" array or [comma delimited] to `ORDINARY_CONT
 async fn check_limits(
     host_client: &OrdinaryHostClient<'_>,
     correlation_id: &str,
-    app_config: &mut OrdinaryConfig,
+    app_config: &mut OrdinaryAppConfig,
 ) -> anyhow::Result<()> {
     let host_limits: OrdinaryHostLimits = host_client
         .client
@@ -55,7 +55,11 @@ async fn check_limits(
         .iter()
         .cloned()
         .collect::<HashSet<_>>();
-    app_config.check_config_against_limits(&host_limits, &privileged_domains)?;
+    app_config.check_config_against_limits(
+        Some(host_client.host()),
+        &host_limits,
+        &privileged_domains,
+    )?;
     Ok(())
 }
 
@@ -103,9 +107,11 @@ pub async fn deploy(
         .unwrap_or(Uuid::new_v4())
         .to_string();
 
-    let mut app_config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
 
-    app_config.validate()?;
+    let mut app_config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+
+    app_config.validate(Some(host))?;
     app_config = app_config.for_send()?;
 
     set_contacts(&mut app_config)?;
@@ -149,7 +155,8 @@ pub async fn deploy(
 pub async fn kill(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     let access_token = host_client
         .host_get_access(None, correlation_id.clone())
@@ -159,7 +166,7 @@ pub async fn kill(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> anyh
     let mut req = host_client
         .client
         .put(format!("{}/v1/app/kill", host_client.addr))
-        .query(&[("d", config.domain)])
+        .query(&[("d", config.domain(Some(host))?)])
         .header("Content-Encoding", "zstd")
         .header(
             "Authorization",
@@ -187,13 +194,14 @@ pub async fn restart(
 ) -> anyhow::Result<PortsResponse> {
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     let access_token = host_client
         .host_get_access(None, correlation_id.clone())
         .await?;
 
-    let mut query = vec![("d", config.domain)];
+    let mut query = vec![("d", config.domain(Some(host))?)];
 
     if tls_staging {
         query.push(("tls_staging", true.to_string()));
@@ -222,7 +230,8 @@ pub async fn restart(
 pub async fn erase(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     let access_token = host_client
         .host_get_access(None, correlation_id.clone())
@@ -232,7 +241,7 @@ pub async fn erase(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> any
     let mut req = host_client
         .client
         .delete(format!("{}/v1/app/erase", host_client.addr))
-        .query(&[("d", config.domain)])
+        .query(&[("d", config.domain(Some(host))?)])
         .header("Content-Encoding", "zstd")
         .header(
             "Authorization",
@@ -259,7 +268,8 @@ pub async fn accounts_list(
 ) -> anyhow::Result<String> {
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     let access_token = host_client
         .host_get_access(None, correlation_id.clone())
@@ -269,7 +279,7 @@ pub async fn accounts_list(
     let mut req = host_client
         .client
         .get(format!("{}/v1/app/accounts", host_client.addr))
-        .query(&[("d", config.domain)])
+        .query(&[("d", config.domain(Some(host))?)])
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(access_token)),

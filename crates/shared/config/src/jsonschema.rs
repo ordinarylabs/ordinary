@@ -5,6 +5,7 @@
 use anyhow::bail;
 use schemars::Schema;
 use serde_json::{Map, Value};
+use std::fmt::Write;
 
 pub fn to_markdown(schema: &Schema, title: &str) -> anyhow::Result<String> {
     let mut markdown = format!(
@@ -22,10 +23,10 @@ SPDX-License-Identifier: BSD-3-Clause
     };
 
     let title = get_as_string(root, "title")?;
-    markdown.push_str(&format!("## `{title}`\n\n"));
+    write!(markdown, "## `{title}`\n\n")?;
 
     let desc = get_as_string(root, "description")?;
-    markdown.push_str(&format!("{desc}\n\n"));
+    write!(markdown, "{desc}\n\n")?;
 
     let props = get_properties_as_string(root)?;
     markdown.push_str(&props);
@@ -36,7 +37,7 @@ SPDX-License-Identifier: BSD-3-Clause
 
     if let Some(defs) = defs.as_object() {
         for (k, def) in defs {
-            markdown.push_str(&format!("## `{k}`\n\n"));
+            write!(markdown, "## `{k}`\n\n")?;
 
             let Some(def) = def.as_object() else {
                 bail!("def {k} is not an object");
@@ -44,7 +45,7 @@ SPDX-License-Identifier: BSD-3-Clause
 
             if let Ok(props) = get_properties_as_string(def) {
                 if let Ok(desc) = get_as_string(def, "description") {
-                    markdown.push_str(&format!("{desc}\n\n"));
+                    write!(markdown, "{desc}\n\n")?;
                 }
 
                 markdown.push_str(&props);
@@ -52,11 +53,11 @@ SPDX-License-Identifier: BSD-3-Clause
                 markdown.push_str(&t);
 
                 if let Ok(desc) = get_as_string(def, "description") {
-                    markdown.push_str(&format!("{desc}\n\n"));
+                    write!(markdown, "{desc}\n\n")?;
                 }
             }
         }
-    };
+    }
 
     markdown.push_str("<hr/>\n\n_This document was generated automatically for structs defined in the [`ordinary-config`](https://docs.rs/ordinary-config/latest/ordinary_config/) crate._");
 
@@ -83,7 +84,7 @@ fn get_type_as_string(map: &Map<String, Value>) -> anyhow::Result<String> {
 
         match t {
             Value::String(t) => {
-                out.push_str(&format!("> {}\n\n", get_type(map, t)));
+                write!(out, "> {}\n\n", get_type(map, t))?;
 
                 if let Some(e) = map.get("enum")
                     && let Value::Array(e) = e
@@ -92,7 +93,7 @@ fn get_type_as_string(map: &Map<String, Value>) -> anyhow::Result<String> {
 
                     for (i, member) in e.iter().enumerate() {
                         if let Value::String(member) = member {
-                            out.push_str(&format!("{}{member}", if i == 0 { "" } else { " | " }))
+                            write!(out, "{}{member}", if i == 0 { "" } else { " | " })?;
                         }
                     }
 
@@ -106,11 +107,12 @@ fn get_type_as_string(map: &Map<String, Value>) -> anyhow::Result<String> {
 
                 for (i, t) in arr.iter().enumerate() {
                     if let Some(t) = t.as_str() {
-                        out.push_str(&format!(
+                        write!(
+                            out,
                             "{}{}",
                             if i == 0 { "" } else { " | " },
                             get_type(map, t)
-                        ))
+                        )?;
                     }
                 }
 
@@ -126,7 +128,7 @@ fn get_type_as_string(map: &Map<String, Value>) -> anyhow::Result<String> {
         }
 
         for (i, opt) in any_of.iter().enumerate() {
-            any_of_or_items(&mut out, i, opt);
+            any_of_or_items(&mut out, i, opt)?;
         }
 
         out.push_str("\n\n");
@@ -137,16 +139,16 @@ fn get_type_as_string(map: &Map<String, Value>) -> anyhow::Result<String> {
             out.push_str("> (one of)\n\n");
         }
 
-        for opt in one_of.iter() {
+        for opt in one_of {
             if let Some(opt) = opt.as_object() {
                 let t = get_as_string(opt, "type")?;
 
                 if let Ok(c) = get_as_string(opt, "const") {
                     if let Ok(desc) = get_as_string(opt, "description") {
-                        out.push_str(&format!("{desc}\n\n"));
+                        write!(out, "{desc}\n\n")?;
                     }
 
-                    out.push_str(&format!("> {c} ({t})\n\n"));
+                    write!(out, "> {c} ({t})\n\n")?;
                 } else if let Some(e) = opt.get("enum")
                     && let Value::Array(e) = e
                 {
@@ -154,19 +156,19 @@ fn get_type_as_string(map: &Map<String, Value>) -> anyhow::Result<String> {
 
                     for (i, member) in e.iter().enumerate() {
                         if let Value::String(member) = member {
-                            out.push_str(&format!("{}{member}", if i == 0 { "" } else { " | " }))
+                            write!(out, "{}{member}", if i == 0 { "" } else { " | " })?;
                         }
                     }
 
                     out.push_str("\n\n");
                 } else {
-                    out.push_str(&format!("> {t}\n\n"));
+                    write!(out, "> {t}\n\n")?;
 
                     if let Ok(desc) = get_as_string(opt, "description") {
-                        out.push_str(&format!("{desc}\n\n"));
+                        write!(out, "{desc}\n\n")?;
                     }
                     if let Ok(props) = get_properties_as_string(opt) {
-                        out.push_str(&format!("{props}\n\n"))
+                        write!(out, "{props}\n\n")?;
                     }
                 }
             }
@@ -175,7 +177,7 @@ fn get_type_as_string(map: &Map<String, Value>) -> anyhow::Result<String> {
         && let Some(r) = r.as_str()
         && let Some(r) = r.strip_prefix("#/$defs/")
     {
-        out.push_str(&format!("> [{r}](#{})\n\n", r.to_lowercase()))
+        write!(out, "> [{r}](#{})\n\n", r.to_lowercase())?;
     } else {
         out.push_str("\n\n");
     }
@@ -200,23 +202,26 @@ fn get_type(map: &Map<String, Value>, t: &str) -> String {
         }
     }
 
-    format!("{t}")
+    t.to_string()
 }
 
-fn any_of_or_items(out: &mut String, i: usize, opt: &Value) {
+fn any_of_or_items(out: &mut String, i: usize, opt: &Value) -> anyhow::Result<()> {
     if let Some(opt) = opt.as_object() {
         if let Ok(t) = get_as_string(opt, "type") {
-            out.push_str(&format!("{}{t}", if i == 0 { "" } else { " | " }))
+            write!(out, "{}{t}", if i == 0 { "" } else { " | " })?;
         } else if let Ok(r) = get_as_string(opt, "$ref")
             && let Some(r) = r.strip_prefix("#/$defs/")
         {
-            out.push_str(&format!(
+            write!(
+                out,
                 "{}[{r}](#{})",
                 if i == 0 { "" } else { " | " },
                 r.to_lowercase()
-            ))
+            )?;
         }
     }
+
+    Ok(())
 }
 
 fn get_properties_as_string(map: &Map<String, Value>) -> anyhow::Result<String> {
@@ -231,7 +236,7 @@ fn get_properties_as_string(map: &Map<String, Value>) -> anyhow::Result<String> 
     };
 
     for (k, prop) in map {
-        out.push_str(&format!("### `{k}`\n\n"));
+        write!(out, "### `{k}`\n\n")?;
 
         let Some(prop) = prop.as_object() else {
             bail!("prop is not an object")
@@ -241,17 +246,17 @@ fn get_properties_as_string(map: &Map<String, Value>) -> anyhow::Result<String> 
         out.push_str(&t);
 
         if let Ok(desc) = get_as_string(prop, "description") {
-            out.push_str(&format!("{desc}\n\n"));
+            write!(out, "{desc}\n\n")?;
         }
 
         if let Ok(props) = get_properties_as_string(prop) {
-            out.push_str(&format!("{props}\n\n"));
+            write!(out, "{props}\n\n")?;
         }
 
         if let Some(items) = map.get("items") {
-            any_of_or_items(&mut out, 0, items);
+            any_of_or_items(&mut out, 0, items)?;
             out.push_str("\n\n");
-        };
+        }
     }
 
     Ok(out)

@@ -14,24 +14,23 @@ mod units;
 use clap::{Args, Parser, Subcommand};
 use clap_verbosity_flag::{Verbosity, WarnLevel};
 use clio::ClioPath;
+use std::path::Path;
 use tracing::{Level, instrument};
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-use crate::cmds::host::Host;
 use crate::cmds::ssg::Ssg;
 use crate::cmds::utils::Utils;
 pub use cmds::app::assets::Assets;
 pub use cmds::app::database::Database;
-pub use cmds::{accounts::Accounts, app::App};
+pub use cmds::{accounts::Accounts, app::App, host::Host};
+use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
 use ordinary_host::client::{AccountMeta, OrdinaryHostClient};
 pub use permission::Permission;
 
 pub(crate) static USER_AGENT: &str =
     concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
-
-pub(crate) static GENERATOR: &str = concat!("Ordinary CLI ", env!("CARGO_PKG_VERSION"));
 
 pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
     if insecure {
@@ -104,9 +103,6 @@ pub enum Commands {
     },
     /// manage an `ordinaryd` instance
     Host {
-        #[command(flatten)]
-        flags: HostCallFlags,
-
         #[command(subcommand)]
         host: Host,
     },
@@ -169,6 +165,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
         ("ordinary_host", &log_level_str),         // api
         ("ordinary_app", &log_level_str),          // app
         ("ordinary_function", &log_level_str),     // functions
+        ("ordinary_extension", &log_level_str),    // extension
         ("ordinary_storage", &log_level_str),      // storage
         ("ordinary_monitor", &log_level_str),      // monitor
         ("ordinary_config", &log_level_str),       // config
@@ -214,19 +211,108 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
         Commands::App { app } => {
             app.handle().await?;
         }
-        Commands::Host { host: root, flags } => {
-            root.handle(
-                flags.host_domain.as_deref(),
-                flags.danger_accept_invalid_certs,
-                flags.insecure,
-            )
-            .await?;
+        Commands::Host { host } => {
+            host.handle().await?;
         }
         Commands::Doctor { fix } => {
             ordinary_doctor::doctor(&fix.clone().unwrap_or(vec![]))?;
         }
         Commands::Utils { utils } => {
             utils.handle()?;
+        }
+    }
+
+    Ok(())
+}
+
+pub fn deploy_host_local(
+    data_dir: impl AsRef<Path>,
+    project: impl AsRef<Path>,
+    config: &OrdinaryHostConfig,
+) -> anyhow::Result<()> {
+    let host_dir = data_dir.as_ref().join("hosts").join(&config.domain);
+
+    let config_json = serde_json::to_string_pretty(&config)?;
+    fs_err::write(host_dir.join("ordinaryd.json"), config_json.as_bytes())?;
+
+    for extension_config in &config.extensions {
+        let extension_bytes = match extension_config.ffi_validated().version {
+            FfiVersion::V1 => {
+                if let Some(bin) = &extension_config.bin {
+                    if let Some(reference) = &extension_config.r#ref
+                        && let Some(ref_dir) = project.as_ref().join(reference).parent()
+                    {
+                        std::fs::read(ref_dir.join(bin))?
+                    } else {
+                        std::fs::read(bin)?
+                    }
+                } else {
+                    continue;
+                }
+            }
+        };
+
+        let registry_dir = host_dir.join("extensions").join(
+            extension_config
+                .registry
+                .clone()
+                .unwrap_or(config.domain.clone()),
+        );
+
+        if !registry_dir.exists() {
+            std::fs::create_dir_all(&registry_dir)?;
+        }
+
+        let mut extension_path = registry_dir.join(extension_config.name_validated());
+
+        extension_path.add_extension("wasm");
+
+        std::fs::write(extension_path, extension_bytes)?;
+    }
+
+    Ok(())
+}
+
+pub fn deploy_app_local(
+    host: Option<&str>,
+    data_dir: impl AsRef<Path>,
+    project: impl AsRef<Path>,
+    config: &OrdinaryAppConfig,
+) -> anyhow::Result<()> {
+    let app_dir = data_dir.as_ref().join("apps").join(&config.domain(host)?);
+
+    let config_json = serde_json::to_string_pretty(&config)?;
+    fs_err::write(app_dir.join("ordinary.json"), config_json.as_bytes())?;
+
+    if let Some(function_configs) = &config.functions {
+        for function_config in function_configs {
+            let extension_bytes = match function_config.ffi_validated().version {
+                FfiVersion::V1 => {
+                    if let Some(bin) = &function_config.bin {
+                        if let Some(reference) = &function_config.r#ref
+                            && let Some(ref_dir) = project.as_ref().join(reference).parent()
+                        {
+                            std::fs::read(ref_dir.join(bin))?
+                        } else {
+                            std::fs::read(bin)?
+                        }
+                    } else {
+                        continue;
+                    }
+                }
+            };
+
+            let functions_dir = app_dir.join("functions");
+
+            if !functions_dir.exists() {
+                std::fs::create_dir_all(&functions_dir)?;
+            }
+
+            let mut extension_path = functions_dir.join(function_config.name_validated());
+
+            extension_path.add_extension("wasm");
+
+            std::fs::write(extension_path, extension_bytes)?;
         }
     }
 

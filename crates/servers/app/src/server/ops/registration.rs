@@ -209,7 +209,7 @@ pub async fn form(
         }
 
         let password = register_form.password.as_bytes();
-        let app_name = state.config.domain.as_bytes();
+        let app_name = state.domain.as_bytes();
 
         let mut input = app_name.to_vec();
         input.extend_from_slice(account);
@@ -282,7 +282,7 @@ pub async fn form(
                                     match AuthClient::decrypt_totp_mfa_to_qr_svg(
                                         &res,
                                         private_key,
-                                        state.config.domain.clone(),
+                                        state.domain.clone(),
                                         register_form.account,
                                     ) {
                                         Ok((qr_code, recovery_codes)) => {
@@ -517,7 +517,7 @@ pub async fn hash_only(
                                             match AuthClient::decrypt_totp_mfa_to_qr_svg(
                                                 &res,
                                                 private_key,
-                                                state.config.domain.clone(),
+                                                state.domain.clone(),
                                                 account.into(),
                                             ) {
                                                 Ok((qr_code, recovery_codes)) => {

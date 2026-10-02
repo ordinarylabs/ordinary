@@ -4,7 +4,7 @@
 
 use crate::client::{OrdinaryHostClient, compress_zstd, traverse};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use ordinary_config::{AssetsConfig, OrdinaryConfig};
+use ordinary_config::{AssetsConfig, OrdinaryAppConfig};
 use parking_lot::Mutex;
 
 use anyhow::bail;
@@ -50,7 +50,7 @@ fn get_post_process_path(
 
 async fn make_write_req(
     host_client: &OrdinaryHostClient<'_>,
-    config: &OrdinaryConfig,
+    config: &OrdinaryAppConfig,
     correlation_id: Option<String>,
     access_token: &[u8],
     real_path: &PathBuf,
@@ -98,10 +98,12 @@ async fn make_write_req(
             false
         };
 
+        let host = host_client.host();
+
         let mut request = host_client
             .client
             .put(format!("{}/v1/app/assets", host_client.addr))
-            .query(&[("d", config.domain.as_str()), ("p", &path)])
+            .query(&[("d", config.domain(Some(host))?), ("p", path.clone())])
             .header(
                 "Authorization",
                 format!("Bearer {}", b64.encode(access_token)),
@@ -142,7 +144,8 @@ pub async fn write(
     proj_path: &str,
     asset_path: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     if let Some(assets) = &config.assets {
         let Some(assets_dir_path) = &assets.dir_path else {
@@ -185,7 +188,8 @@ pub async fn write_all(
     host_client: &OrdinaryHostClient<'_>,
     proj_path: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     if let Some(assets) = &config.assets {
         let Some(assets_dir_path) = &assets.dir_path else {
@@ -229,7 +233,8 @@ pub async fn write_all(
 }
 
 pub async fn prune(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     if let Some(assets) = &config.assets {
         let Some(assets_dir_path) = &assets.dir_path else {
@@ -241,7 +246,7 @@ pub async fn prune(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> any
         let parent_path = Path::new(proj_path).join(assets_dir_path);
         let paths = get_all_asset_paths(proj_path, assets, &parent_path)?;
 
-        let mut query = vec![("d", config.domain.clone())];
+        let mut query = vec![("d", config.domain(Some(host))?)];
 
         let mut skip_list = Vec::with_capacity(paths.len());
 
@@ -295,10 +300,11 @@ pub async fn delete_all(
     proj_path: &str,
     skip_list: Vec<String>,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     if config.assets.is_some() {
-        let mut query = vec![("d", config.domain.clone())];
+        let mut query = vec![("d", config.domain(Some(host))?)];
 
         for skip in skip_list {
             query.push(("s", skip));

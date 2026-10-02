@@ -6,11 +6,11 @@ use crate::server::OrdinaryAppRouter;
 use axum::Router;
 use axum::response::Redirect;
 use axum::routing::get;
-use ordinary_config::{OrdinaryConfig, RedirectMethod};
+use ordinary_config::{OrdinaryAppConfig, RedirectMethod};
 use regex::Regex;
 use std::sync::Arc;
 
-pub fn setup_routes(config: &Arc<OrdinaryConfig>) -> Option<OrdinaryAppRouter> {
+pub fn setup_routes(config: &Arc<OrdinaryAppConfig>) -> Option<OrdinaryAppRouter> {
     if let Some(http_config) = &config.http
         && let Some(redirects) = &http_config.redirects
         && let Some(route_redirects) = &redirects.route

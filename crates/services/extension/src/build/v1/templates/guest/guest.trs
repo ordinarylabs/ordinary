@@ -1,0 +1,45 @@
+wit_bindgen::generate!({
+    path: "../wit",
+    world: "ordinary:guest/guest",
+    with: {
+        "ordinary:host/types@1.0.0": generate,
+        "ordinary:host/component@1.0.0": generate,
+    },
+});
+
+use ordinary::host::types::{Metadata, Code};
+
+struct Component;
+
+impl exports::ordinary::host::component::Guest for Component {
+    fn raw_call(operation: u16, input: Vec<u8>) -> Result<(Vec<u8>, Code, Metadata), String> {
+        match operation {
+            {% for (op_name, op) in ops %}
+            {{ op.id }} => {
+                use crate::ordinary::guest::types::{{ input_struct_name(op_name) }};
+                {% let (structs, imports) = input_field_structs(op.input) %}
+                {% for import in imports %}
+                use crate::ordinary::guest::types::{{ import }};
+                {% endfor %}
+
+                let args = flexbuffers::Reader::get_root(input.as_slice()).map_err(|err| err.to_string())?;
+
+                {{ structs }}
+
+                let parsed_input: ordinary::guest::component::{{ Self::input(op_name) }} = {{ input_struct(op.input) }};
+
+                let (output, code, metadata) = ordinary::guest::component::{{ op_name }}({% if should_borrow_input(op_name) %}&{% endif %}parsed_input)?;
+
+                let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+
+                {{ output_flexbuffer_builder(op.output) }}
+
+                Ok((builder.view().to_vec(), code, metadata))
+            },
+            {% endfor %}
+            _ => return Err(format!("operation '{operation}' does not exist")),
+        }
+    }
+}
+
+export!(Component);

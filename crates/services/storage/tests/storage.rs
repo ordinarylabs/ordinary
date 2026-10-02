@@ -10,11 +10,12 @@ use saferlmdb::EnvBuilder;
 use std::collections::BTreeMap;
 use std::{path::Path, sync::Arc};
 
-#[test]
-fn integration() -> Result<(), Box<dyn std::error::Error>> {
+#[tokio::test]
+async fn integration() -> Result<(), Box<dyn std::error::Error>> {
     init_tracing_subscriber("storage");
 
-    let store_dir = Path::new("../../../../.ordinary").join("store");
+    let data_dir = Path::new(".ordinary");
+    let store_dir = data_dir.join("data");
 
     if std::fs::read_dir(&store_dir).is_ok() {
         std::fs::remove_dir_all(&store_dir)?;
@@ -26,7 +27,7 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
         env_builder.set_mapsize(16384 * 64 * 10)?;
-        env_builder.set_maxdbs(13)?;
+        env_builder.set_maxdbs(12)?;
         env_builder.open(
             store_dir.to_str().expect("store dir to str"),
             // &(saferlmdb::open::Flags::NORDAHEAD
@@ -146,7 +147,10 @@ fn integration() -> Result<(), Box<dyn std::error::Error>> {
         [0u8; 32],
         &env,
         false,
-    )?;
+        Some(data_dir.join("functions")),
+        Some(data_dir.join("extensions")),
+    )
+    .await?;
 
     let mut user_uuids = vec![];
 

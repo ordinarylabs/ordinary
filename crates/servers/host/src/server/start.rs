@@ -77,7 +77,6 @@ where
 
     let start_span = tracing::info_span!(
         "start",
-        env = &server.config.env_name,
         pid,
         domain = %server.config.domain
     );
@@ -124,10 +123,11 @@ where
             log_ips,
             log_sizes,
             auth: server.auth.clone(),
+            storage: server.storage.clone(),
             servers: server.servers.clone(),
+            host_dir: server.host_dir.clone(),
             apps_dir: server.apps_dir.clone(),
             dbs: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
-            env_name: server.config.env_name.clone(),
             provision_mode: match mode_clone {
                 SecurityMode::Insecure => None,
                 SecurityMode::Secure(_, provision) => Some(provision.clone()),
@@ -138,7 +138,7 @@ where
             stored_logs,
             limits_string: limits,
             extensions_string: extensions,
-            config: server.config.clone(),
+            config: Arc::new(tokio::sync::RwLock::new(server.config.clone())),
 
             signal_tx: Arc::new(RwLock::new(None)),
             close_rx: Arc::new(RwLock::new(None)),
@@ -275,10 +275,12 @@ where
     }
 
     if server.config.console {
+        let config = state.config.read().await;
+
         let mut console_router = super::console::setup_routes(
-            &state.config.domain,
+            &config.domain,
             swagger,
-            &state.config.invite_token_link,
+            config.invite_token_link.as_deref().unwrap_or("/"),
         )?;
         console_router = console_router.route_layer(ordinaryd_resource_layers.clone());
         service = service.merge(console_router);
@@ -381,12 +383,14 @@ where
             post(ops::accounts::recovery_reset_codes_finish),
         )
         // root ops
+        .route("/v1/deploy", get(ops::deploy::deploy))
+        .route("/v1/extensions", put(ops::extensions::upload))
         .route("/v1/apps", get(ops::app::list))
         .route("/v1/logs/metadata", get(ops::root::log_files_metadata))
         .route("/v1/logs/files/{file}", get(ops::root::log_files))
         .route("/v1/info", get(ops::root::info))
-        .route("/v1/lock", post(ops::root::lock))
-        .route("/v1/unlock", post(ops::root::unlock))
+        .route("/v1/moderation/lock", post(ops::root::lock))
+        .route("/v1/moderation/unlock", post(ops::root::unlock))
         // admin ops
         .route("/v1/accounts/invite", get(ops::accounts::invite))
         .route("/v1/accounts", get(ops::accounts::list))
@@ -674,6 +678,8 @@ where
                     let contacts = server
                         .config
                         .contacts
+                        .clone()
+                        .unwrap_or_default()
                         .iter()
                         .map(|c| format!("mailto:{c}"))
                         .collect::<Vec<String>>();

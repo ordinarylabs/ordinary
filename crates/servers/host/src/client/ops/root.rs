@@ -90,11 +90,11 @@ pub async fn set_lock(
 
     let lock_req = host_client
         .client
-        .post(format!(
-            "{}/v1/{}",
-            host_client.addr,
-            if lock { "lock" } else { "unlock" }
-        ))
+        .post(if lock {
+            format!("{}/v1/moderation/lock", host_client.addr)
+        } else {
+            format!("{}/v1/moderation/unlock", host_client.addr)
+        })
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(&access_token)),

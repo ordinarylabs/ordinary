@@ -6,17 +6,20 @@ use anyhow::bail;
 use askama::Template;
 use hashbrown::HashSet;
 use heck::{ToKebabCase, ToPascalCase, ToSnakeCase};
-use ordinary_build_utils::r#gen::{field_to_flexbuffer_accessor, field_to_wit_records};
+use ordinary_build_utils::r#gen::{
+    field_to_wit_records, flexbuffer_builder, flexbuffer_to_nested_structs, flexbuffer_to_struct,
+};
 use ordinary_config::{
     DatabaseModelConfig, FunctionAccessAuthOps, FunctionAccessDatabaseOps,
-    FunctionAccessPermission, FunctionConfig, FunctionToolchain, OrdinaryConfig,
+    FunctionAccessPermission, FunctionConfig, HostExtensionConfig, LanguageToolchain,
+    OrdinaryAppConfig,
 };
 use ordinary_types::{Field, Kind, TimeUnit};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 pub const HOST_WIT: &str = include_str!("../../runtime/v1/host.wit");
-pub const HARNESS_CARGO_TOML: &str = include_str!("templates/guest/Freight.toml");
+pub const GUEST_CARGO_TOML: &str = include_str!("templates/guest/Freight.toml");
 pub const BRIDGE_CARGO_TOML: &str = include_str!("templates/bridge/Freight.toml");
 pub const BUILDER_CARGO_TOML: &str = include_str!("templates/builder/Freight.toml");
 pub const BUILDER_SRC_MAIN_RS: &str = include_str!("templates/builder/src/main.trs");
@@ -67,11 +70,102 @@ struct Delete {
     model_idx: u8,
 }
 
+#[derive(Clone)]
+struct Extension {
+    name: String,
+    ops: Vec<Op>,
+}
+
+impl Extension {
+    fn snake_case(&self) -> String {
+        self.name.to_snake_case()
+    }
+
+    fn io_types(&self) -> String {
+        let mut out = String::new();
+
+        for op in &self.ops {
+            let _ = writeln!(&mut out, "{}", op.input_wit_records());
+            let _ = writeln!(&mut out, "{}", op.output_wit_records());
+        }
+
+        out
+    }
+}
+
+#[derive(Clone)]
+struct Op {
+    id: u16,
+    name: String,
+    input: Kind,
+    output: Kind,
+}
+
+impl Op {
+    fn pascal_case(&self) -> String {
+        self.name.to_pascal_case()
+    }
+
+    fn snake_case(&self) -> String {
+        self.name.to_snake_case()
+    }
+
+    fn input_wit_records(&self) -> String {
+        let mut out = String::new();
+        let name = format!("{}-input", self.name).to_kebab_case();
+
+        let input_field = Field {
+            name: name.clone(),
+            kind: self.input.clone(),
+            ..Default::default()
+        };
+
+        field_to_wit_records(&mut out, &input_field, Some(&name));
+
+        out
+    }
+
+    fn input_flexbuffer_builder(&self) -> String {
+        flexbuffer_builder(&self.input, &vec!["input".into()])
+    }
+
+    fn input_name(&self) -> String {
+        format!("{}-input", self.name).to_kebab_case()
+    }
+
+    fn output_wit_records(&self) -> String {
+        let mut out = String::new();
+        let name = format!("{}-output", self.name).to_kebab_case();
+
+        let output_field = Field {
+            name: name.clone(),
+            kind: self.output.clone(),
+            ..Default::default()
+        };
+
+        field_to_wit_records(&mut out, &output_field, Some(&name));
+
+        out
+    }
+
+    fn output_from_flexbuffer(&self, prefix: &str) -> String {
+        flexbuffer_to_struct(self.output.clone(), prefix, false)
+    }
+
+    fn output_is_scalar(&self) -> bool {
+        !self.output.is_object() && !self.output.is_list()
+    }
+
+    fn output_name(&self) -> String {
+        format!("{}-output", self.name).to_kebab_case()
+    }
+}
+
 #[derive(Template)]
 #[template(path = "build.sh")]
 struct BuildSh<'a> {
     name: &'a str,
-    toolchain: FunctionToolchain,
+    toolchain: LanguageToolchain,
 }
 
 fn def_name(kind: &Kind, fallback: &str) -> String {
@@ -83,7 +177,7 @@ fn def_name(kind: &Kind, fallback: &str) -> String {
 }
 
 trait WitTemplate {
-    fn config(&self) -> OrdinaryConfig;
+    fn config(&self) -> OrdinaryAppConfig;
     fn input(&self) -> Kind;
     fn output(&self) -> Kind;
 
@@ -150,7 +244,7 @@ trait WitTemplate {
 #[derive(Template)]
 #[template(path = "function.wit")]
 struct FunctionWitTemplate<'a> {
-    config: OrdinaryConfig,
+    config: OrdinaryAppConfig,
 
     input: &'a Kind,
     output: &'a Kind,
@@ -162,6 +256,8 @@ struct FunctionWitTemplate<'a> {
     inserts: Vec<Insert>,
     updates: Vec<Update>,
     deletes: Vec<Delete>,
+
+    extensions: Vec<Extension>,
 }
 
 impl FunctionWitTemplate<'_> {
@@ -211,7 +307,7 @@ impl FunctionWitTemplate<'_> {
 }
 
 impl WitTemplate for FunctionWitTemplate<'_> {
-    fn config(&self) -> OrdinaryConfig {
+    fn config(&self) -> OrdinaryAppConfig {
         self.config.clone()
     }
     fn input(&self) -> Kind {
@@ -225,14 +321,14 @@ impl WitTemplate for FunctionWitTemplate<'_> {
 
 #[derive(Template)]
 #[template(path = "guest.wit")]
-struct HarnessWitTemplate<'a> {
-    config: OrdinaryConfig,
+struct GuestWitTemplate<'a> {
+    config: OrdinaryAppConfig,
     input: &'a Kind,
     output: &'a Kind,
 }
 
-impl WitTemplate for HarnessWitTemplate<'_> {
-    fn config(&self) -> OrdinaryConfig {
+impl WitTemplate for GuestWitTemplate<'_> {
+    fn config(&self) -> OrdinaryAppConfig {
         self.config.clone()
     }
     fn input(&self) -> Kind {
@@ -247,13 +343,14 @@ impl WitTemplate for HarnessWitTemplate<'_> {
 #[derive(Template)]
 #[template(path = "bridge.wit")]
 struct BridgeWitTemplate<'a> {
-    config: OrdinaryConfig,
+    config: OrdinaryAppConfig,
     input: &'a Kind,
     output: &'a Kind,
+    extensions: Vec<Extension>,
 }
 
 impl WitTemplate for BridgeWitTemplate<'_> {
-    fn config(&self) -> OrdinaryConfig {
+    fn config(&self) -> OrdinaryAppConfig {
         self.config.clone()
     }
     fn input(&self) -> Kind {
@@ -290,234 +387,17 @@ trait RsTemplate {
     }
 }
 
-fn flexbuffer_to_nested_structs(kind: &Kind) -> (String, Vec<String>) {
-    let mut out = String::new();
-    let mut struct_names = vec![];
-
-    if let Kind::Object { fields, .. } = &kind {
-        let _ = writeln!(out, "    let args_vec = args.as_vector();");
-
-        for field in fields {
-            if let Kind::Object { name, fields, .. } = &field.kind {
-                let struct_name = name.to_pascal_case();
-                struct_names.push(struct_name.clone());
-
-                let current_vec = format!("{}_vec", field.name.to_snake_case());
-                let _ = writeln!(
-                    out,
-                    "    let {current_vec} = args_vec.idx({}).as_vector();",
-                    field.idx
-                );
-
-                let _ = writeln!(
-                    out,
-                    "    let {} = {struct_name} {{",
-                    field.name.to_snake_case(),
-                );
-
-                for field in fields {
-                    field_to_flexbuffer_accessor(field, &current_vec, &mut out, &mut struct_names);
-                }
-
-                let _ = writeln!(out, "    }};");
-            } else if let Kind::List { kind: _ } = kind {
-                todo!("handle list of objects")
-            }
-        }
-    } else if let Kind::List { kind: _ } = kind {
-        todo!("handle list of objects")
-    }
-
-    (out, struct_names)
-}
-
-fn flexbuffer_to_struct(kind: Kind, type_prefix: &str, uuid_tuple: bool) -> String {
-    let mut out = String::new();
-
-    if let Kind::Object { fields, name } = kind {
-        let _ = writeln!(out, "{type_prefix}{} {{", name.to_pascal_case());
-
-        for field in fields {
-            if let Kind::Object { .. } = field.kind {
-                let _ = writeln!(out, "        {},", field.name.to_snake_case());
-            } else if let Some(accessor) = field.kind.to_flexbuffer_accessor() {
-                let _ = writeln!(
-                    out,
-                    "        {}: args_vec.idx({}){}.into(),",
-                    field.name.to_snake_case(),
-                    field.idx,
-                    accessor
-                );
-            }
-        }
-
-        let _ = writeln!(out, "}}");
-    } else if let Kind::List { kind } = kind {
-        let _ = writeln!(out, "args_vec.iter().map(|args| {{");
-        let _ = writeln!(out, "let args_vec = args.as_vector();");
-        if uuid_tuple {
-            let _ = writeln!(out, "(args_vec.idx(0).as_blob().0.to_vec(),");
-        }
-        let _ = writeln!(out, "{}", flexbuffer_to_struct(*kind, type_prefix, false));
-        if uuid_tuple {
-            let _ = writeln!(out, ")");
-        }
-        let _ = writeln!(out, "}}).collect::<Vec<_>>()");
-    } else if let Some(accessor) = kind.to_flexbuffer_accessor() {
-        let _ = writeln!(out, "args{accessor}.into()");
-    } else if let Kind::Void = kind {
-        let _ = writeln!(out, "ordinary::guest::types::Void::Void");
-    }
-
-    out
-}
-
-fn flexbuffer_object_builder(
-    out: &mut String,
-    mut fields: Vec<Field>,
-    name: &str,
-    parent: &str,
-    nest_chain: &Vec<String>,
-) {
-    fields.sort_by_key(|f| f.idx);
-
-    let object_name = name.to_snake_case();
-    let object_vec = format!("{object_name}_vec");
-
-    let mut chain = String::new();
-
-    for nest in nest_chain {
-        let _ = write!(chain, "{nest}.");
-    }
-
-    let _ = writeln!(out, "let mut {object_vec} = {parent}.start_vector();\n");
-
-    for field in fields {
-        let field_name = field.name.to_snake_case();
-
-        let mut nest_chain = nest_chain.clone();
-        nest_chain.push(field_name.clone());
-
-        match &field.kind {
-            Kind::Object { fields, name } => {
-                flexbuffer_object_builder(out, fields.clone(), name, &object_vec, &nest_chain);
-            }
-            Kind::List { kind } => {
-                flexbuffer_list_builder(out, kind, &field_name, &object_vec, &nest_chain);
-            }
-            Kind::String | Kind::Json | Kind::Markdown | Kind::Url => {
-                let _ = writeln!(out, "{object_vec}.push({chain}{field_name}.as_str());");
-            }
-            Kind::Uuid | Kind::Blob => {
-                let _ = writeln!(
-                    out,
-                    "{object_vec}.push(flexbuffers::Blob({chain}{field_name}.as_ref()));"
-                );
-            }
-            Kind::Ref { .. } | Kind::Void => {
-                let _ = writeln!(out, "{object_vec}.push(());");
-            }
-            _ => {
-                let _ = writeln!(out, "{object_vec}.push({chain}{field_name});");
-            }
-        }
-    }
-
-    let _ = writeln!(out, "{object_vec}.end_vector();");
-}
-
-fn flexbuffer_list_builder(
-    out: &mut String,
-    kind: &Kind,
-    name: &str,
-    parent: &str,
-    nest_chain: &Vec<String>,
-) {
-    let list_name = name.to_snake_case();
-    let list_vec = format!("{list_name}_vec");
-
-    let mut chain = String::new();
-
-    for nest in nest_chain {
-        let _ = write!(chain, "{nest}.");
-    }
-
-    chain.pop();
-
-    let _ = writeln!(out, "let mut {list_vec} = {parent}.start_vector();\n");
-    let _ = writeln!(out, "for item in {chain}.iter() {{");
-
-    match kind {
-        Kind::Object { fields, name } => {
-            flexbuffer_object_builder(out, fields.clone(), name, &list_vec, &vec!["item".into()]);
-        }
-        Kind::List { kind } => {
-            flexbuffer_list_builder(
-                out,
-                kind,
-                &format!("{list_name}_list"),
-                &list_vec,
-                &vec!["item".into()],
-            );
-        }
-        Kind::String | Kind::Json | Kind::Markdown | Kind::Url => {
-            let _ = writeln!(out, "{list_vec}.push(item.as_str());");
-        }
-        Kind::Uuid | Kind::Blob => {
-            let _ = writeln!(out, "{list_vec}.push(flexbuffers::Blob(item.as_ref()));");
-        }
-        Kind::Ref { .. } | Kind::Void => {
-            let _ = writeln!(out, "{list_vec}.push(());");
-        }
-        _ => {
-            let _ = writeln!(out, "{list_vec}.push(*item);");
-        }
-    }
-
-    let _ = writeln!(out, "}}\n{list_vec}.end_vector();");
-}
-
-fn flexbuffer_builder(kind: &Kind, nest_chain: &Vec<String>) -> String {
-    let mut out = String::new();
-
-    match kind {
-        Kind::Object { fields, name } => {
-            flexbuffer_object_builder(&mut out, fields.clone(), name, "builder", nest_chain);
-        }
-        Kind::List { kind } => {
-            flexbuffer_list_builder(&mut out, kind, "list", "builder", &vec!["output".into()]);
-        }
-        Kind::String | Kind::Json | Kind::Markdown | Kind::Url => {
-            let _ = writeln!(out, "builder.build_singleton(output.as_str());");
-        }
-        Kind::Uuid | Kind::Blob => {
-            let _ = writeln!(
-                out,
-                "builder.build_singleton(flexbuffers::Blob(output.as_ref()));"
-            );
-        }
-        Kind::Ref { .. } | Kind::Void => {
-            let _ = writeln!(out, "builder.build_singleton(());");
-        }
-        _ => {
-            let _ = writeln!(out, "builder.build_singleton(*output);");
-        }
-    }
-
-    out
-}
-
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Template)]
 #[template(path = "guest/guest.trs")]
-struct HarnessRsTemplate<'a> {
+struct GuestRsTemplate<'a> {
     input: &'a Kind,
     output: &'a Kind,
     should_borrow_input: bool,
     should_borrow_output: bool,
 }
 
-impl RsTemplate for HarnessRsTemplate<'_> {
+impl RsTemplate for GuestRsTemplate<'_> {
     fn input(&self) -> Kind {
         self.input.clone()
     }
@@ -531,7 +411,7 @@ impl RsTemplate for HarnessRsTemplate<'_> {
 #[derive(Template)]
 #[template(path = "bridge/bridge.trs")]
 struct BridgeRsTemplate<'a> {
-    config: OrdinaryConfig,
+    config: OrdinaryAppConfig,
     input: &'a Kind,
     output: &'a Kind,
     can_set_claims: bool,
@@ -540,6 +420,8 @@ struct BridgeRsTemplate<'a> {
     inserts: Vec<Insert>,
     updates: Vec<Update>,
     deletes: Vec<Delete>,
+    variables: Vec<String>,
+    extensions: Vec<Extension>,
 }
 
 impl BridgeRsTemplate<'_> {
@@ -639,7 +521,7 @@ impl RsTemplate for BridgeRsTemplate<'_> {
 #[derive(Template)]
 #[template(path = "runtime/src/lib.trs")]
 struct RuntimeSrcLibRs<'a> {
-    config: OrdinaryConfig,
+    config: OrdinaryAppConfig,
     input: &'a Kind,
     output: &'a Kind,
     can_set_claims: bool,
@@ -742,8 +624,9 @@ pub struct RustBindgenResult {
 
 #[allow(clippy::too_many_lines)]
 pub fn bindgen(
-    app_config: &OrdinaryConfig,
+    app_config: &OrdinaryAppConfig,
     function_config: &FunctionConfig,
+    extensions: &BTreeMap<String, HostExtensionConfig>,
 ) -> anyhow::Result<RustBindgenResult> {
     let build_sh = BuildSh {
         name: function_config.name_validated(),
@@ -764,6 +647,7 @@ pub fn bindgen(
     let mut wit_inserts = vec![];
     let mut wit_updates = vec![];
     let mut wit_deletes = vec![];
+    let mut template_extensions: Vec<Extension> = vec![];
 
     if let Some(access) = &function_config.access {
         for access in access {
@@ -834,11 +718,33 @@ pub fn bindgen(
                     }
                 }
             }
+
+            if let FunctionAccessPermission::Extension { name, ops } = access
+                && let Some(host_extension_config) = extensions.get(name)
+                && let Some(host_ops) = &host_extension_config.ops
+            {
+                let ops = ops
+                    .iter()
+                    .filter_map(|op| {
+                        host_ops.get(op).map(|host_op| Op {
+                            id: host_op.id,
+                            name: op.clone(),
+                            input: host_op.input.clone(),
+                            output: host_op.output.clone(),
+                        })
+                    })
+                    .collect::<Vec<_>>();
+
+                template_extensions.push(Extension {
+                    name: name.clone(),
+                    ops,
+                });
+            }
         }
     }
 
     let runtime_rs = if let Some(tc) = &function_config.toolchain
-        && matches!(tc, FunctionToolchain::Lua)
+        && matches!(tc, LanguageToolchain::Lua)
     {
         Some(
             RuntimeSrcLibRs {
@@ -874,10 +780,12 @@ pub fn bindgen(
         inserts: wit_inserts,
         updates: wit_updates,
         deletes: wit_deletes,
+
+        extensions: template_extensions.clone(),
     }
     .render()?;
 
-    let guest_rs = HarnessRsTemplate {
+    let guest_rs = GuestRsTemplate {
         input: function_config.input_validated(),
         output: function_config.output_validated(),
         should_borrow_input: !matches!(function_config.input_validated(), Kind::Void | Kind::Bool),
@@ -888,7 +796,7 @@ pub fn bindgen(
     }
     .render()?;
 
-    let guest_wit = HarnessWitTemplate {
+    let guest_wit = GuestWitTemplate {
         config: app_config.clone(),
         input: function_config.input_validated(),
         output: function_config.output_validated(),
@@ -908,6 +816,10 @@ pub fn bindgen(
         inserts: rs_inserts,
         updates: rs_updates,
         deletes: rs_deletes,
+
+        variables: function_config.variables.clone().unwrap_or_default(),
+
+        extensions: template_extensions.clone(),
     }
     .render()?;
 
@@ -915,6 +827,8 @@ pub fn bindgen(
         config: app_config.clone(),
         input: function_config.input_validated(),
         output: function_config.output_validated(),
+
+        extensions: template_extensions,
     }
     .render()?;
 

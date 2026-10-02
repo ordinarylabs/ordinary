@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+use ordinary_config::OrdinaryHostConfig;
 use ordinary_host::{client::OrdinaryHostClient, server::OrdinaryHostServer};
 use ordinary_server_utils::{SecurityMode, shutdown_signal};
 use ordinary_test_utils::init_tracing_subscriber;
@@ -23,34 +24,35 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
     let listener = TcpListener::bind("0.0.0.0:0").await?;
     let addr = listener.local_addr()?;
 
-    // !! environment clean
+    // !! host clean
 
-    let environment_dir = Path::new(".ordinary").join("environments").join("test");
+    let data_dir = Path::new(".ordinary").join("hosts").join("api.example.com");
 
-    if environment_dir.exists() {
-        std::fs::remove_dir_all(&environment_dir)?;
+    if data_dir.exists() {
+        std::fs::remove_dir_all(&data_dir)?;
     }
 
-    std::fs::create_dir_all(&environment_dir)?;
+    std::fs::create_dir_all(&data_dir)?;
 
     let storage_size = 16384 * 64 * 10;
 
     let server_span = tracing::info_span!("test");
 
     let (_, mfa_secret) = OrdinaryHostServer::init(
-        "test",
         "api.example.com",
         "root_password",
-        &environment_dir,
+        &data_dir,
         storage_size,
         &["example@api.example.com".into()],
         &["example.com".into()],
         &None,
         None,
+        false,
     )
     .await?;
 
-    let host_server = OrdinaryHostServer::new("test", &environment_dir, storage_size, None).await?;
+    let config = OrdinaryHostConfig::get(&data_dir, true)?;
+    let host_server = OrdinaryHostServer::new(config, &data_dir, storage_size, None, false).await?;
 
     tokio::spawn(async move {
         host_server
@@ -85,7 +87,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
         .join("project");
     let project = project_path.to_str().expect("project path not a string");
 
-    ordinary_build::build(project, true, "ordinary-host")?;
+    ordinary_build::app(project, true)?;
 
     let (addr, mfa_secret) = server().await?;
 

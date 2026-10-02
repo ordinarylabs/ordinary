@@ -9,7 +9,9 @@ use getrandom::rand_core::Rng;
 use hashbrown::HashMap;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{FunctionFfiVersion, OrdinaryConfig, OrdinaryHostLimits, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
+use ordinary_config::{
+    FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT,
+};
 use ordinary_server_utils::{SecurityMode, shutdown_signal};
 use ordinary_storage::bytes::Bytes;
 use ordinary_storage::saferlmdb::EnvBuilder;
@@ -30,49 +32,57 @@ use uuid::Uuid;
     clippy::fn_params_excessive_bools,
     clippy::too_many_arguments,
     clippy::too_many_lines,
-    clippy::missing_panics_doc
+    clippy::missing_panics_doc,
+    clippy::similar_names
 )]
 pub async fn run(
-    project_dir: &str,
-    domain_override: &Option<String>,
-    data_dir: &str,
+    project_dir: impl AsRef<Path>,
+    host: Option<&str>,
+    data_dir: impl AsRef<Path>,
     log_sizes: bool,
     insecure: bool,
     insecure_cookies: bool,
     log_headers: bool,
     log_ips: bool,
-    port: Option<u16>,
-    redirect_port: Option<u16>,
+    https_port: Option<u16>,
+    http_port: Option<u16>,
     provision: &ProvisionMode,
     danger_dns_no_verify: bool,
 ) -> anyhow::Result<()> {
-    tracing::debug!("uploading standalone project...");
-
-    let project_path = Path::new(&project_dir);
+    tracing::debug!("starting app...");
 
     tracing::debug!("reading config...");
-    let mut config = OrdinaryConfig::get(project_dir, true)?;
-    config.validate()?;
+    let mut config = OrdinaryAppConfig::get(&project_dir, host, true)?;
+    let host = config.host(host);
+
+    if let Some(host) = host.as_deref() {
+        tracing::debug!("running with host {host}...");
+    } else {
+        tracing::debug!("running without host...");
+    }
+
+    tracing::debug!("validating config...");
+    config.validate(host.as_deref())?;
+
+    let project_dir = project_dir.as_ref();
 
     if !danger_dns_no_verify {
-        OrdinaryAppServer::verify_custom_domains(&config).await?;
+        OrdinaryAppServer::verify_custom_domains(&config, host.as_deref()).await?;
     }
 
-    if let Some(domain_override) = &domain_override {
-        config.domain = domain_override.clone();
-    }
+    let domain = config.domain(host.as_deref())?;
 
-    let data_dir = Path::new(data_dir).join("apps").join(&config.domain);
+    let app_dir = data_dir.as_ref().join("apps").join(&domain);
 
     tracing::debug!("setting up DB environment...");
-    let store_path = data_dir.join("store");
+    let store_path = app_dir.join("data");
     std::fs::create_dir_all(&store_path)?;
 
     let ps = page_size::get() as u64;
 
     let storage_size = match &config.storage_size {
         Some(s) => *s,
-        None => OrdinaryConfig::default_storage_size().unwrap_or_default(),
+        None => OrdinaryAppConfig::default_storage_size().unwrap_or_default(),
     };
 
     // round up to full OS page
@@ -85,7 +95,7 @@ pub async fn run(
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
         env_builder.set_mapsize(usize::try_from(mapsize)?)?;
-        env_builder.set_maxdbs(13)?;
+        env_builder.set_maxdbs(12)?;
         env_builder.open(
             store_path.to_str().expect("store_path not a str"),
             // todo: flags should be configurable
@@ -98,8 +108,7 @@ pub async fn run(
     });
 
     tracing::debug!("setting up auth...");
-
-    let keys_dir = data_dir.join("keys");
+    let keys_dir = app_dir.join("keys");
     std::fs::create_dir_all(&keys_dir)?;
 
     let auth_key_path = keys_dir.join("auth");
@@ -122,16 +131,14 @@ pub async fn run(
     };
 
     tracing::debug!("initializing auth...");
-
     let auth = Arc::new(OrdinaryAuth::new(
-        config.domain.clone(),
+        domain.clone(),
         config.auth.clone(),
         auth_key,
         env.clone(),
     )?);
 
     tracing::debug!("initializing storage...");
-
     let storage_key_path = keys_dir.join("storage");
 
     let storage_key: [u8; 32] = if storage_key_path.exists() && storage_key_path.is_file() {
@@ -158,25 +165,49 @@ pub async fn run(
         storage_key
     };
 
-    let limits = OrdinaryHostLimits::default();
+    let host_config = Arc::new(
+        host.as_deref()
+            .and_then(|host| {
+                OrdinaryHostConfig::get(data_dir.as_ref().join("hosts").join(host), false).ok()
+            })
+            .unwrap_or_default(),
+    );
 
-    let storage = Arc::new(OrdinaryStorage::new(
-        limits.storage.clone(),
-        if let Some(database_config) = &config.database {
-            database_config.models.clone()
-        } else {
-            vec![]
-        },
-        storage_key,
-        &env,
-        log_sizes,
-    )?);
+    let storage = Arc::new(
+        OrdinaryStorage::new(
+            host_config.limits.storage.clone(),
+            if let Some(database_config) = &config.database {
+                database_config.models.clone()
+            } else {
+                vec![]
+            },
+            storage_key,
+            &env,
+            log_sizes,
+            Some(app_dir.join("functions")),
+            host.as_deref().map(|host| {
+                data_dir
+                    .as_ref()
+                    .join("hosts")
+                    .join(host)
+                    .join("extensions")
+            }),
+        )
+        .await?,
+    );
+
+    tracing::debug!("getting config for send...");
+    let config_for_send = config.for_send()?;
+
+    let config_json = serde_json::to_string_pretty(&config_for_send)?;
+    std::fs::write(app_dir.join("ordinary.json"), config_json)?;
 
     tracing::debug!("instantiating app...");
     let app = Arc::new(
         OrdinaryAppServer::new(
-            config.for_send()?,
-            limits,
+            config_for_send,
+            &host_config,
+            &app_dir,
             auth,
             storage,
             !insecure,
@@ -196,7 +227,7 @@ pub async fn run(
         && let Some(seeds_path) = &database_config.seeds_path
     {
         tracing::debug!("seeding database...");
-        let seeds_path = project_path.join(seeds_path);
+        let seeds_path = project_dir.join(seeds_path);
         let items_json = std::fs::read(&seeds_path)?;
 
         let read_items: Vec<ordinary_types::JsonDatabaseItem> =
@@ -239,14 +270,14 @@ pub async fn run(
         std::fs::write(seeds_path, stringified_write_items.as_bytes())?;
     }
 
-    if let Some(assets) = config.assets {
+    if let Some(assets) = &config.assets {
         tracing::debug!("copying assets...");
 
         let Some(assets_dir_path) = &assets.dir_path else {
             bail!("assets.dir_path cannot be unset");
         };
 
-        let parent_path = &project_path.join(assets_dir_path);
+        let parent_path = &project_dir.join(assets_dir_path);
 
         let assets_path_content = Arc::new(Mutex::new(Vec::new()));
 
@@ -275,19 +306,19 @@ pub async fn run(
         }
     }
 
-    if let Some(function_configs) = config.functions {
+    if let Some(function_configs) = config.functions.as_mut() {
         if !function_configs.is_empty() {
             tracing::debug!("uploading functions...");
         }
 
-        for mut function_config in function_configs {
+        for function_config in function_configs {
             function_config.load_bindgen();
 
             let function_bytes = match function_config.ffi_validated().version {
-                FunctionFfiVersion::V1 => {
+                FfiVersion::V1 => {
                     if let Some(bin) = &function_config.bin {
                         if let Some(reference) = &function_config.r#ref
-                            && let Some(ref_dir) = project_path.join(reference).parent()
+                            && let Some(ref_dir) = project_dir.join(reference).parent()
                         {
                             std::fs::read(ref_dir.join(bin))?
                         } else {
@@ -304,13 +335,9 @@ pub async fn run(
         }
     }
 
-    let port = if insecure {
-        port.unwrap_or(config.port.unwrap_or(STANDARD_HTTP_PORT))
-    } else {
-        port.unwrap_or(config.port.unwrap_or(STANDARD_HTTPS_PORT))
-    };
-
     let mut proxy_listeners = HashMap::new();
+
+    tracing::debug!("initializing listeners...");
 
     for (domain, (_, proxy_port)) in &*app.proxies {
         if let Some(proxy_port) = proxy_port {
@@ -322,25 +349,46 @@ pub async fn run(
         }
     }
 
-    let redirect_listener = if insecure {
+    let insecure_redirect_listener = if insecure {
         None
     } else {
-        let redirect_port = redirect_port.unwrap_or(config.redirect_port.unwrap_or(STANDARD_HTTP_PORT));
+        let insecure_redirect_port = http_port.unwrap_or(
+            config
+                .http_port(host.as_deref())
+                .unwrap_or(STANDARD_HTTP_PORT),
+        );
 
-        Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, redirect_port)).await?)
+        Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, insecure_redirect_port)).await?)
     };
 
-    let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await?;
+    let primary_http_port = if insecure {
+        http_port.unwrap_or(
+            config
+                .http_port(host.as_deref())
+                .unwrap_or(STANDARD_HTTP_PORT),
+        )
+    } else {
+        https_port.unwrap_or(
+            config
+                .https_port(host.as_deref())
+                .unwrap_or(STANDARD_HTTPS_PORT),
+        )
+    };
 
+    let primary_http_listener =
+        TcpListener::bind((Ipv6Addr::UNSPECIFIED, primary_http_port)).await?;
+
+    tracing::debug!("starting app...");
     app.start(
-        listener,
-        redirect_listener,
+        host.as_deref(),
+        primary_http_listener,
+        insecure_redirect_listener,
         Some(proxy_listeners),
         if insecure {
             SecurityMode::Insecure
         } else {
             SecurityMode::Secure(
-                Path::new(&data_dir).join(&config.domain).join("certs"),
+                Path::new(&app_dir).join(&domain).join("certs"),
                 match provision {
                     ProvisionMode::Localhost => ordinary_server_utils::ProvisionMode::Localhost,
                     ProvisionMode::Staging => ordinary_server_utils::ProvisionMode::Staging,

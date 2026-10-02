@@ -28,6 +28,7 @@ pub fn init_tracing_subscriber(name: &str) {
         ("ordinary_app", &log_level_str),          // app
         ("ordinary_template", &log_level_str),     // templates
         ("ordinary_function", &log_level_str),     // functions
+        ("ordinary_extension", &log_level_str),    // extension
         ("ordinary_storage", &log_level_str),      // storage
         ("ordinary_monitor", &log_level_str),      // monitor
         ("ordinary_config", &log_level_str),       // config

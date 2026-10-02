@@ -36,7 +36,6 @@ use tower_http::request_id::{
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
-use uuid::Uuid;
 
 #[derive(Clone, Debug)]
 pub struct ViaHeader(pub String);
@@ -113,13 +112,10 @@ where
                                     .map(tracing::field::display)
                             });
 
-                            let correlation_id =
-                                req.headers().get(X_CORRELATION_ID).and_then(|cid| {
-                                    cid.to_str()
-                                        .ok()
-                                        .and_then(|cid| Uuid::parse_str(cid).ok())
-                                        .map(tracing::field::display)
-                                });
+                            let correlation_id = req
+                                .headers()
+                                .get(X_CORRELATION_ID)
+                                .and_then(|cid| cid.to_str().ok().map(tracing::field::display));
 
                             let uri = req.uri();
 

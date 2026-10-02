@@ -5,7 +5,7 @@
 use crate::client::{OrdinaryHostClient, compress_zstd};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use ordinary_config::{FunctionConfig, FunctionFfiVersion, OrdinaryConfig};
+use ordinary_config::{FfiVersion, FunctionConfig, OrdinaryAppConfig};
 use std::path::Path;
 
 pub async fn upload(
@@ -13,7 +13,8 @@ pub async fn upload(
     proj_path: &str,
     function_name: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     let correlation_id = host_client
         .correlation_id
@@ -32,16 +33,15 @@ pub async fn upload(
             let function_bytes = get_function_bin(proj_path, function_config)?;
 
             tracing::info!(
-                "uploading function '{}' to {}...",
-                function_config.name_validated(),
-                config.domain,
+                nm = %function_config.name_validated(),
+                "uploading...",
             );
 
             host_client
                 .client
                 .put(format!("{}/v1/app/functions", host_client.addr))
                 .query(&[
-                    ("d", config.domain),
+                    ("d", config.domain(Some(host))?),
                     ("n", function_config.name_validated().to_string()),
                 ])
                 .body(compress_zstd(&function_bytes[..])?)
@@ -72,7 +72,8 @@ pub async fn upload_all(
     host_client: &OrdinaryHostClient<'_>,
     proj_path: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     let correlation_id = host_client
         .correlation_id
@@ -87,18 +88,17 @@ pub async fn upload_all(
 
             let function_bytes = get_function_bin(proj_path, function_config)?;
 
-            // todo: use tracing fields instead of interpolating everything
             tracing::info!(
-                "uploading function '{}' to {}...",
-                &function_config.name_validated(),
-                &config.domain,
+                nm = %function_config.name_validated(),
+                "uploading...",
             );
+
             host_client
                 .client
                 .put(format!("{}/v1/app/functions", host_client.addr))
                 .body(compress_zstd(&function_bytes[..])?)
                 .query(&[
-                    ("d", config.domain.clone()),
+                    ("d", config.domain(Some(host))?),
                     ("n", function_config.name_validated().to_string()),
                 ])
                 .header("x-correlation-id", correlation_id.as_str())
@@ -123,7 +123,7 @@ pub async fn upload_all(
 
 fn get_function_bin(proj_path: &str, function_config: &FunctionConfig) -> anyhow::Result<Vec<u8>> {
     let bin_path = match function_config.ffi_validated().version {
-        FunctionFfiVersion::V1 => {
+        FfiVersion::V1 => {
             let build_dir = if let Some(reference) = &function_config.r#ref {
                 let Some(reference_dir) = Path::new(reference).parent() else {
                     bail!("no parent dir for reference on template '{reference}'");
@@ -132,8 +132,6 @@ fn get_function_bin(proj_path: &str, function_config: &FunctionConfig) -> anyhow
             } else {
                 Path::new(proj_path)
             };
-
-            let _ordinary_dir = build_dir.join(".ordinary");
 
             build_dir.join(
                 function_config

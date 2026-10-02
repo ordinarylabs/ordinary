@@ -47,15 +47,15 @@ pub async fn upload(
 
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("fn", %name));
-    let span = span.in_scope(|| tracing::info_span!("install"));
+    let span = span.in_scope(|| tracing::info_span!("upload"));
 
     async {
         match crate::server::auth::check(&state, &headers, 5, &domain) {
             Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
+            Err(code) => return code.into_response(),
         };
 
-        tracing::info!("installing");
+        tracing::info!("uploading");
 
         let servers = state.servers.read().await;
 
@@ -64,8 +64,8 @@ pub async fn upload(
         {
             match wrapped_app.app.set_function(&name, &body[..]).await {
                 Ok(name) => {
-                    tracing::info!(name, "installed");
-                    return (StatusCode::OK, Bytes::new());
+                    tracing::info!(name, "uploaded");
+                    return StatusCode::OK.into_response();
                 }
                 Err(err) => {
                     tracing::error!(%err, "failed");
@@ -73,7 +73,7 @@ pub async fn upload(
             }
         }
 
-        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        StatusCode::INTERNAL_SERVER_ERROR.into_response()
     }
     .instrument(span)
     .await

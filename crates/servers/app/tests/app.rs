@@ -2,17 +2,20 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use std::{net::SocketAddr, path::Path, sync::Arc};
-
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::{net::SocketAddr, path::Path, sync::Arc};
 use tokio::net::TcpListener;
 
 use ordinary_auth::{AuthClient, OrdinaryAuth};
 
 use ordinary_app::{self, server::OrdinaryAppServer};
-use ordinary_config::{AuthConfig, OrdinaryConfig, OrdinaryHostLimits, StorageLimits, DEFAULT_ALT_HTTP_PORT};
+use ordinary_config::{
+    AuthConfig, DEFAULT_ALT_HTTP_PORT, OrdinaryAppConfig, OrdinaryHostConfig, ParentHostConfig,
+    StorageLimits,
+};
 
 use ordinary_server_utils::shutdown_signal;
 use ordinary_test_utils::init_tracing_subscriber;
@@ -28,12 +31,24 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         tracing::error!("failed to get rustls default provider");
     }
 
-    let config = OrdinaryConfig {
-        domain: "example.com".into(),
+    let host = "host.example.com";
+    let domain = "example.com";
+
+    let mut hosts = BTreeMap::new();
+    hosts.insert(
+        host.to_string(),
+        ParentHostConfig {
+            domain: domain.to_string(),
+            http_port: Some(DEFAULT_ALT_HTTP_PORT),
+            ..Default::default()
+        },
+    );
+
+    let config = OrdinaryAppConfig {
+        hosts,
         version: "0.1.0".into(),
         contacts: None,
         storage_size: Some(10_000_000),
-        port: Some(DEFAULT_ALT_HTTP_PORT),
         auth: Some(AuthConfig {
             ..Default::default()
         }),
@@ -43,7 +58,8 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await?;
     let addr = listener.local_addr()?;
 
-    let store_dir = Path::new(".ordinary").join("store");
+    let data_dir = Path::new(".ordinary");
+    let store_dir = data_dir.join("data");
 
     if std::fs::read_dir(&store_dir).is_ok() {
         std::fs::remove_dir_all(&store_dir)?;
@@ -51,13 +67,13 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
 
     std::fs::create_dir_all(&store_dir)?;
 
-    let limits = OrdinaryHostLimits::default();
+    let host_config = Arc::new(OrdinaryHostConfig::default());
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
         env_builder.set_mapsize(16384 * 64 * 10)?;
-        env_builder.set_maxdbs(13)?;
+        env_builder.set_maxdbs(12)?;
         env_builder.open(
             store_dir.to_str().expect("store dir is not str"),
             // &(saferlmdb::open::Flags::NORDAHEAD
@@ -69,31 +85,48 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     });
 
     let auth = Arc::new(OrdinaryAuth::new(
-        config.domain.clone(),
+        domain.to_string(),
         config.auth.clone(),
         [0u8; 32],
         env.clone(),
     )?);
 
-    let storage = Arc::new(ordinary_storage::OrdinaryStorage::new(
-        StorageLimits::default(),
-        if let Some(database_config) = &config.database {
-            database_config.models.clone()
-        } else {
-            vec![]
-        },
-        [0u8; 32],
-        &env,
-        false,
-    )?);
+    let storage = Arc::new(
+        ordinary_storage::OrdinaryStorage::new(
+            StorageLimits::default(),
+            if let Some(database_config) = &config.database {
+                database_config.models.clone()
+            } else {
+                vec![]
+            },
+            [0u8; 32],
+            &env,
+            false,
+            Some(data_dir.join("functions")),
+            None,
+        )
+        .await?,
+    );
 
     let app = OrdinaryAppServer::new(
-        config, limits, auth, storage, false, false, true, true, None, None, None,
+        config,
+        &host_config,
+        data_dir,
+        auth,
+        storage,
+        false,
+        false,
+        true,
+        true,
+        None,
+        None,
+        None,
     )
     .await?;
 
     tokio::spawn(async move {
         app.start::<&str, _>(
+            Some(domain),
             listener,
             None,
             None,

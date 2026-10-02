@@ -3,171 +3,277 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use anyhow::bail;
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::Bytes;
 use ordinary_config::ArtifactLimits;
 use parking_lot::Mutex;
-use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
-};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use tokio::fs::create_dir_all;
+use tokio::io::AsyncWriteExt;
 use tracing::Level;
 use tracing::instrument;
 
 #[derive(Debug)]
-pub enum ArtifactKind {
-    FunctionWasiP2,
-    ExtensionWasiP2,
-}
-
-impl ArtifactKind {
-    fn key(&self, name: &[u8]) -> Bytes {
-        let mut key = BytesMut::new();
-
-        match self {
-            ArtifactKind::FunctionWasiP2 => key.put_u8(3),
-            ArtifactKind::ExtensionWasiP2 => key.put_u8(4),
-        }
-
-        key.put(name);
-        key.into()
-    }
+pub enum ArtifactKind<'a> {
+    Function,
+    Extension { registry: &'a str },
 }
 
 pub struct ArtifactStore {
     pub limits: ArtifactLimits,
-    env: Arc<Environment>,
-
-    /// stores artifacts to be executed by plugin and template tasks
-    artifact_db: Arc<Database<'static>>,
-
     log_sizes: bool,
+
+    functions_dir: Option<PathBuf>,
+    extensions_dir: Option<PathBuf>,
 
     store_size: Arc<Mutex<u64>>,
 }
 
 impl ArtifactStore {
-    pub fn new(
+    pub async fn new(
         limits: ArtifactLimits,
-        env: &Arc<Environment>,
         log_sizes: bool,
+        functions_dir: Option<PathBuf>,
+        extensions_dir: Option<PathBuf>,
     ) -> anyhow::Result<Self> {
-        let artifact_db = Arc::new(Database::open(
-            env.clone(),
-            Some("artifact"),
-            &DatabaseOptions::new(lmdb::db::Flags::CREATE),
-        )?);
-
         let mut store_size = 0;
 
-        let txn = ReadTransaction::new(env.clone())?;
-        let access = txn.access();
+        for dir in [&functions_dir, &extensions_dir].into_iter().flatten() {
+            create_dir_all(&dir).await?;
 
-        let mut artifact_cursor = txn.cursor(artifact_db.clone())?;
+            let mut read_dir = tokio::fs::read_dir(dir).await?;
 
-        if let Ok((key, val)) = artifact_cursor.first::<[u8], [u8]>(&access) {
-            store_size += key.len() as u64;
-            store_size += val.len() as u64;
+            while let Some(entry) = read_dir.next_entry().await? {
+                let path = entry.path();
 
-            while let Ok((key, val)) = artifact_cursor.next::<[u8], [u8]>(&access) {
-                store_size += key.len() as u64;
-                store_size += val.len() as u64;
+                if path.extension().and_then(|e| e.to_str()) == Some("wasm")
+                    && let Ok(metadata) = entry.metadata().await
+                    && metadata.is_file()
+                {
+                    store_size += metadata.len();
+                }
             }
         }
 
         Ok(Self {
             limits,
-            env: env.clone(),
-            artifact_db,
             log_sizes,
+
+            functions_dir,
+            extensions_dir,
+
             store_size: Arc::new(Mutex::new(store_size)),
         })
     }
 
     #[instrument(skip_all, err)]
-    pub fn put(&self, name: &str, kind: ArtifactKind, content: &[u8]) -> anyhow::Result<()> {
-        let key = kind.key(name.as_bytes());
+    pub async fn put(
+        &self,
+        name: &str,
+        kind: ArtifactKind<'_>,
+        content: &[u8],
+    ) -> anyhow::Result<()> {
+        // sanitizes
+        let Some(file_name) = Path::new(name).file_name() else {
+            bail!("cannot get file name");
+        };
 
-        let compressed = zstd::stream::encode_all(std::io::Cursor::new(content), 17)?;
-        let size = (key.len() + compressed.len()) as u64;
+        let size = content.len() as u64;
 
         if size > self.limits.max_artifact_size {
             bail!("exceeds max artifact size");
         }
 
-        let mut store_size = self.store_size.lock();
+        {
+            let store_size = self.store_size.lock();
 
-        if *store_size + size > self.limits.max_store_size {
-            bail!("exceeds store size limit");
+            if *store_size + size > self.limits.max_store_size {
+                bail!("exceeds store size limit");
+            }
         }
 
         let mut overwrite_size = 0;
 
-        let txn = WriteTransaction::new(self.env.clone())?;
+        match kind {
+            ArtifactKind::Function => {
+                if let Some(function_dir) = &self.functions_dir {
+                    let mut path = function_dir.join(file_name);
+                    path.add_extension("wasm");
 
-        {
-            let mut access = txn.access();
-            if let Ok(result) = access.get::<[u8], [u8]>(&self.artifact_db, key.as_ref()) {
-                overwrite_size = (key.len() + result.len()) as u64;
+                    let existed = path.exists();
+
+                    let mut file = tokio::fs::File::options()
+                        .read(true)
+                        .write(true)
+                        .create(true)
+                        .truncate(false)
+                        .open(path)
+                        .await?;
+
+                    if existed {
+                        overwrite_size = file.metadata().await?.len();
+                    }
+
+                    file.set_len(0).await?;
+
+                    file.write_all(content).await?;
+                    file.flush().await?;
+                } else {
+                    bail!("no function dir");
+                }
             }
+            ArtifactKind::Extension { registry } => {
+                if let Some(extension_dir) = &self.extensions_dir {
+                    let Some(registry) = Path::new(&registry).file_name() else {
+                        bail!("cannot get registry name");
+                    };
 
-            access.put(
-                &self.artifact_db,
-                key.as_ref(),
-                &compressed,
-                &put::Flags::empty(),
-            )?;
+                    let registry_dir = extension_dir.join(registry);
+
+                    if !registry_dir.exists() {
+                        tokio::fs::create_dir_all(&registry_dir).await?;
+                    }
+
+                    let mut path = registry_dir.join(file_name);
+                    path.add_extension("wasm");
+
+                    let existed = path.exists();
+
+                    let mut file = tokio::fs::File::options()
+                        .read(true)
+                        .write(true)
+                        .create(true)
+                        .truncate(false)
+                        .open(path)
+                        .await?;
+
+                    if existed {
+                        overwrite_size = file.metadata().await?.len();
+                    }
+
+                    file.set_len(0).await?;
+
+                    file.write_all(content).await?;
+                    file.flush().await?;
+                } else {
+                    bail!("no extension dir");
+                }
+            }
         }
 
-        txn.commit()?;
+        let mut store_size = self.store_size.lock();
 
         *store_size -= overwrite_size;
         *store_size += size;
 
         if self.log_sizes {
             tracing::info!(
-                size.source = %bytesize::ByteSize((key.len() + content.len()) as u64).display().si_short(),
-                size.compressed = %bytesize::ByteSize((key.len() + compressed.len()) as u64).display().si_short(),
-                size.stored = %bytesize::ByteSize(*store_size).display().si_short(),
-                "size"
+                size.artifact = %bytesize::ByteSize(content.len() as u64).display().si_short(),
+                size.store = %bytesize::ByteSize(*store_size).display().si_short(),
+                "stored"
             );
         }
-
-        drop(store_size);
 
         Ok(())
     }
 
     #[instrument(skip_all, err(level = Level::WARN))]
-    pub fn get(&self, name: &str, kind: ArtifactKind) -> anyhow::Result<Bytes> {
-        let key = kind.key(name.as_bytes());
-        let txn = ReadTransaction::new(self.env.clone())?;
+    pub async fn get(&self, name: &str, kind: ArtifactKind<'_>) -> anyhow::Result<Bytes> {
+        // sanitizes
+        let Some(file_name) = Path::new(name).file_name() else {
+            bail!("cannot get file name");
+        };
 
-        let access = txn.access();
-        let result = access.get::<[u8], [u8]>(&self.artifact_db, key.as_ref())?;
+        let result = match kind {
+            ArtifactKind::Function => {
+                if let Some(function_dir) = &self.functions_dir {
+                    let mut path = function_dir.join(file_name);
+                    path.add_extension("wasm");
 
-        let decompressed = zstd::stream::decode_all(result)?;
+                    tokio::fs::read(path).await?
+                } else {
+                    bail!("no function dir");
+                }
+            }
+            ArtifactKind::Extension { registry } => {
+                if let Some(extension_dir) = &self.extensions_dir {
+                    let Some(registry) = Path::new(&registry).file_name() else {
+                        bail!("cannot get registry name");
+                    };
 
-        Ok(Bytes::copy_from_slice(&decompressed))
+                    let registry_dir = extension_dir.join(registry);
+
+                    let mut path = registry_dir.join(file_name);
+                    path.add_extension("wasm");
+
+                    tokio::fs::read(path).await?
+                } else {
+                    bail!("no extension dir");
+                }
+            }
+        };
+
+        Ok(Bytes::copy_from_slice(&result))
     }
 
     #[instrument(skip_all, err)]
-    pub fn delete(&self, name: &str, kind: ArtifactKind) -> anyhow::Result<()> {
-        let key = kind.key(name.as_bytes());
-        let txn = WriteTransaction::new(self.env.clone())?;
+    pub async fn delete(&self, name: &str, kind: ArtifactKind<'_>) -> anyhow::Result<()> {
+        let Some(file_name) = Path::new(name).file_name() else {
+            bail!("cannot get file name");
+        };
 
-        {
-            let mut access = txn.access();
-            let result = access.get::<[u8], [u8]>(&self.artifact_db, key.as_ref())?;
+        match kind {
+            ArtifactKind::Function => {
+                if let Some(function_dir) = &self.functions_dir {
+                    let mut path = function_dir.join(file_name);
+                    path.add_extension("wasm");
 
-            let mut store_size = self.store_size.lock();
-            *store_size -= (result.len() + key.len()) as u64;
+                    if !path.exists() {
+                        bail!("function does not exist");
+                    }
 
-            drop(store_size);
+                    let file = tokio::fs::File::open(&path).await?;
+                    let size = file.metadata().await?.len();
 
-            access.del_key(&self.artifact_db, key.as_ref())?;
+                    tokio::fs::remove_file(path).await?;
+
+                    let mut store_size = self.store_size.lock();
+                    *store_size -= size;
+
+                    drop(store_size);
+                } else {
+                    bail!("no function dir");
+                }
+            }
+            ArtifactKind::Extension { registry } => {
+                if let Some(extension_dir) = &self.extensions_dir {
+                    let Some(registry) = Path::new(&registry).file_name() else {
+                        bail!("cannot get registry name");
+                    };
+
+                    let registry_dir = extension_dir.join(registry);
+
+                    let mut path = registry_dir.join(file_name);
+                    path.add_extension("wasm");
+
+                    if !path.exists() {
+                        bail!("extension does not exist");
+                    }
+
+                    let file = tokio::fs::File::open(&path).await?;
+                    let size = file.metadata().await?.len();
+
+                    tokio::fs::remove_file(path).await?;
+
+                    let mut store_size = self.store_size.lock();
+                    *store_size -= size;
+
+                    drop(store_size);
+                } else {
+                    bail!("no extension dir");
+                }
+            }
         }
-
-        txn.commit()?;
 
         Ok(())
     }

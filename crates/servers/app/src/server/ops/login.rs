@@ -99,7 +99,7 @@ pub async fn form(
         let password = login_form.password.as_bytes();
         let mfa_code = login_form.mfa_code.as_bytes();
 
-        let app_name = state.config.domain.as_bytes();
+        let app_name = state.domain.as_bytes();
 
         let mut input = app_name.to_vec();
         input.extend_from_slice(account);

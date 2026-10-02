@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use super::ComponentRunStates;
-use super::ordinary::extension::events::{Host, HostSpan, Level};
+use super::ordinary::host::events::{Host, HostSpan, Level};
 use ordinary_server_utils::{LatencyDisplay, host_args_to_event, host_args_to_span};
 use std::time::Instant;
 use wasmtime::component::{Resource, ResourceTableError};

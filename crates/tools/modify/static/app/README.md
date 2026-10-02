@@ -1,4 +1,4 @@
-# Ordinary
+# ordinary
 
 Welcome to your Ordinary App.
 

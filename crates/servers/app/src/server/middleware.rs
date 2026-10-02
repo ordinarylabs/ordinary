@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::MethodRouter;
 use ordinary_config::{
     MiddlewareConfig, MiddlewareMechanism, MiddlewareOperation, MiddlewareValidationComponent,
-    MiddlewareValidationRule, OrdinaryConfig,
+    MiddlewareValidationRule, OrdinaryAppConfig,
 };
 use ordinary_server_utils::WrappedRedactedHashingAlg;
 use ordinary_server_utils::headers::{get_request_headers_for_forward, log_request, log_response};
@@ -25,7 +25,7 @@ use url::Url;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_custom_to_router<T>(
     router: Router<T>,
-    config: &Arc<OrdinaryConfig>,
+    config: &Arc<OrdinaryAppConfig>,
     state: &Arc<OrdinaryAppServerState>,
     names: &Vec<String>,
     forwarding_domain: String,
@@ -68,7 +68,7 @@ where
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_custom_to_method_router<T>(
     router: MethodRouter<T>,
-    config: &Arc<OrdinaryConfig>,
+    config: &Arc<OrdinaryAppConfig>,
     state: &Arc<OrdinaryAppServerState>,
     names: &Vec<String>,
     forwarding_domain: String,

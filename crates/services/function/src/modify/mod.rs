@@ -5,13 +5,15 @@
 use askama::Template;
 use fs_err::create_dir_all;
 use heck::ToKebabCase;
-use ordinary_config::FunctionToolchain;
+use ordinary_config::LanguageToolchain;
 use std::env;
 use std::path::Path;
 use std::process::{Command, Output};
 
 mod add;
 pub use add::add;
+mod remove;
+pub use remove::remove;
 
 // Go
 const WIT_BINDINGS_GO: &str =
@@ -62,11 +64,11 @@ struct CMainC<'a> {
 
 pub fn generate_component(
     name: &str,
-    toolchain: &FunctionToolchain,
+    toolchain: &LanguageToolchain,
     function_dir: &Path,
 ) -> anyhow::Result<()> {
     match toolchain {
-        FunctionToolchain::Rs => {
+        LanguageToolchain::Rs => {
             let component_path = function_dir.join("src");
             create_dir_all(&component_path)?;
 
@@ -97,16 +99,16 @@ pub fn generate_component(
                 .as_bytes(),
             )?;
         }
-        FunctionToolchain::C => {
+        LanguageToolchain::C => {
             fs_err::write(
                 function_dir.join("main.c"),
                 CMainC { name }.render()?.as_bytes(),
             )?;
         }
-        FunctionToolchain::Lua => {
+        LanguageToolchain::Lua => {
             fs_err::write(function_dir.join("main.lua"), MAIN_LUA.as_bytes())?;
         }
-        FunctionToolchain::Js => {
+        LanguageToolchain::Js => {
             fs_err::write(function_dir.join(".gitignore"), b"node_modules\n")?;
 
             let init_dir = env::current_dir()?;
@@ -126,7 +128,7 @@ pub fn generate_component(
             create_dir_all(&src_path)?;
             fs_err::write(src_path.join("component.js"), SRC_COMPONENT_JS)?;
         }
-        FunctionToolchain::Ts => {
+        LanguageToolchain::Ts => {
             fs_err::write(function_dir.join(".gitignore"), b"node_modules\n")?;
 
             let init_dir = env::current_dir()?;
@@ -146,7 +148,7 @@ pub fn generate_component(
             create_dir_all(&src_path)?;
             fs_err::write(src_path.join("component.ts"), SRC_COMPONENT_TS)?;
         }
-        FunctionToolchain::Go => {
+        LanguageToolchain::Go => {
             let pkg_path = function_dir.join("pkg");
 
             let pkg_ordinary_path = pkg_path.join("ordinary");

@@ -1,0 +1,20 @@
+wit_bindgen::generate!({
+    path: ".ordinary/{{ name }}/wit",
+    world: "ordinary:extension/component",
+    generate_all,
+});
+
+use exports::ordinary::guest::component::Guest;
+
+use ordinary::host::types::{Code, Metadata};
+use ordinary::guest;
+
+struct Component;
+
+impl Guest for Component {
+    fn echo(input: guest::types::EchoInput) -> Result<(guest::types::EchoOutput, Code, Metadata), String> {
+        Ok((input, 0, vec![]))
+    }
+}
+
+export!(Component);

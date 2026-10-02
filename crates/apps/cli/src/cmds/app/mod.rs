@@ -9,7 +9,7 @@ pub mod secrets;
 
 use crate::cmds::accounts::get_current_account;
 use crate::cmds::logs::{Logs, Sync, print_logs_metadata_table};
-use crate::{GENERATOR, HostCallFlags};
+use crate::{HostCallFlags, deploy_app_local};
 use anyhow::bail;
 use assets::Assets;
 use clap::Subcommand;
@@ -18,28 +18,31 @@ use clio::ClioPath;
 use database::Database;
 use functions::Functions;
 use ordinary_build::traverse;
-use ordinary_config::OrdinaryConfig;
+use ordinary_config::OrdinaryAppConfig;
 use ordinaryd::{AppHost, GlobalArgs};
 use secrets::Secrets;
-use std::path::Path;
+use std::env::home_dir;
+use std::path::{Path, PathBuf};
 use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
 pub enum App {
-    /// create a new Ordinary project
+    /// create a new Ordinary app
     #[clap(visible_aliases(["create", "init"]))]
     New {
-        /// project domain
+        /// app domain
         domain: String,
-        /// project path
-        #[arg(long, default_value = ".")]
-        path: String,
+        /// directory where the project will be initialized.
+        ///
+        /// if not passed, will create project in dir named for domain.
+        #[arg(long)]
+        dir: Option<PathBuf>,
     },
     /// build your Ordinary app
     ///
     /// Note: will load environment variables from `.env`
     Build {
-        /// build project without checking the cache
+        /// build app functions without checking the cache
         #[arg(short, long, default_value_t = false)]
         force: bool,
 
@@ -51,22 +54,20 @@ pub enum App {
     #[clap(visible_aliases(["run", "preview"]))]
     Start {
         #[command(flatten)]
-        app_api: AppHost,
+        app_host: AppHost,
 
         #[command(flatten)]
         global_args: GlobalArgs,
 
+        /// specify which host (defaults to the first in listed in `ordinary.json`)
+        #[arg(long)]
+        host: Option<String>,
+
         /// disables these defaults set for development:
-        /// `--stdio-logs`
-        /// `--stdio-logs-fmt concise`
         /// `--insecure`
         /// `--insecure-cookies`
         #[arg(short, long, default_value_t = false)]
         disable_defaults: bool,
-
-        /// project path
-        #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
-        project: ClioPath,
     },
     /// combines `build`, `deploy`, `assets write`, and `functions upload`
     Publish {
@@ -116,8 +117,14 @@ pub enum App {
         /// project path
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
         project: ClioPath,
+
+        /// deploy built artifacts to local machine.
+        ///
+        /// will skip all remote deployment even if remote flags are passed.
+        #[arg(short, long, default_value_t = false)]
+        local: bool,
     },
-    /// kill a running instance of the application
+    /// kill a running instance of the Ordinary app
     Kill {
         #[command(flatten)]
         host: HostCallFlags,
@@ -126,7 +133,7 @@ pub enum App {
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
         project: ClioPath,
     },
-    /// restart a deployed/running instance of the application on `ordinaryd`
+    /// restart a deployed/running instance of the Ordinary app on `ordinaryd`
     Restart {
         #[command(flatten)]
         host: HostCallFlags,
@@ -147,7 +154,7 @@ pub enum App {
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
         project: ClioPath,
     },
-    /// fully erase all content of the application from the host
+    /// fully erase all content of the Ordinary app from the host
     Erase {
         #[command(flatten)]
         host: HostCallFlags,
@@ -168,7 +175,7 @@ pub enum App {
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
         project: ClioPath,
     },
-    /// manage assets in your Ordinary project
+    /// manage assets in your Ordinary app
     Assets {
         #[command(subcommand)]
         assets: Assets,
@@ -207,7 +214,7 @@ pub enum App {
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
         project: ClioPath,
     },
-    /// manage secrets in your Ordinary application
+    /// manage secrets in your Ordinary app
     Secrets {
         #[command(subcommand)]
         secrets: Secrets,
@@ -220,6 +227,9 @@ pub enum App {
     Config {
         #[command(subcommand)]
         config: Config,
+
+        #[command(flatten)]
+        host: HostCallFlags,
 
         /// project path
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
@@ -282,11 +292,8 @@ impl App {
     #[instrument(skip_all, name = "app")]
     pub async fn handle(&self) -> anyhow::Result<()> {
         match self {
-            Self::New { path, domain } => ordinary_modify::project::new(path, domain)?,
-            Self::Build {
-                force: ignore_cache,
-                project,
-            } => {
+            Self::New { dir, domain } => ordinary_modify::app::new(dir.as_deref(), domain)?,
+            Self::Build { force, project } => {
                 let project = project.to_str().expect("failed to get string from project");
                 let env_file = Path::new(project).join(".env");
                 if env_file.exists() {
@@ -298,7 +305,7 @@ impl App {
                     dotenvy::from_path(env_file)?;
                 }
 
-                ordinary_build::build(project, *ignore_cache, "ordinary")?;
+                ordinary_build::app(project, *force)?;
             }
             Self::Publish {
                 tls_staging,
@@ -314,12 +321,12 @@ impl App {
                     dotenvy::from_path(env_file)?;
                 }
 
-                ordinary_build::build(project, true, GENERATOR)?;
+                ordinary_build::app(project, true)?;
 
                 let account = get_current_account(host.insecure)?;
                 let client = host.client(&account)?;
 
-                let config = OrdinaryConfig::get(project, true)?;
+                let config = OrdinaryAppConfig::get(project, Some(client.host()), true)?;
 
                 client
                     .app_deploy(project, *tls_staging, *skip_limits_check)
@@ -343,23 +350,38 @@ impl App {
                 skip_limits_check,
                 project,
                 host,
+                local,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
 
-                let env_file = Path::new(project).join(".env");
-                if env_file.exists() {
-                    dotenvy::from_path(env_file)?;
-                }
+                if *local {
+                    let data_dir = match home_dir() {
+                        Some(home) => home.join(".ordinary"),
+                        None => bail!("no home dir"),
+                    };
 
-                let ports_res = client
-                    .app_deploy(project, *tls_staging, *skip_limits_check)
-                    .await?;
-                tracing::info!("app deployed");
+                    let config =
+                        OrdinaryAppConfig::get(project, host.host_domain.as_deref(), true)?;
 
-                if *json_to_stdout {
-                    println!("{}", serde_json::to_string(&ports_res)?);
+                    deploy_app_local(host.host_domain.as_deref(), data_dir, project, &config)?;
+                    tracing::info!("app deployed");
+                } else {
+                    let account = get_current_account(host.insecure)?;
+                    let client = host.client(&account)?;
+
+                    let env_file = Path::new(project).join(".env");
+                    if env_file.exists() {
+                        dotenvy::from_path(env_file)?;
+                    }
+
+                    let ports_res = client
+                        .app_deploy(project, *tls_staging, *skip_limits_check)
+                        .await?;
+                    tracing::info!("app deployed");
+
+                    if *json_to_stdout {
+                        println!("{}", serde_json::to_string(&ports_res)?);
+                    }
                 }
             }
             Self::Kill { project, host } => {
@@ -401,6 +423,7 @@ impl App {
                 let project = project.to_str().expect("failed to get string from project");
                 let account = get_current_account(host.insecure)?;
                 let client = host.client(&account)?;
+                let host = client.host();
 
                 match logs {
                     Logs::Query {
@@ -409,10 +432,17 @@ impl App {
                         sync,
                     } => {
                         if sync == &Some(true) {
-                            client.app_logs_sync(project, None, None).await?;
+                            client
+                                .app_logs_sync(project, None, None, Some(host))
+                                .await?;
                         }
 
-                        let res = client.app_logs_query(project, query, json_columns.as_ref())?;
+                        let res = client.app_logs_query(
+                            project,
+                            query,
+                            json_columns.as_ref(),
+                            Some(host),
+                        )?;
                         print!("{res}");
                     }
                     Logs::Search {
@@ -422,34 +452,47 @@ impl App {
                         sync,
                     } => {
                         if sync == &Some(true) {
-                            client.app_logs_sync(project, None, None).await?;
+                            client
+                                .app_logs_sync(project, None, None, Some(host))
+                                .await?;
                         }
 
-                        let res =
-                            client.app_logs_search(project, query, format.as_str(), *limit)?;
+                        let res = client.app_logs_search(
+                            project,
+                            query,
+                            format.as_str(),
+                            *limit,
+                            Some(host),
+                        )?;
 
                         print!("{res}");
                     }
-                    Logs::List => client.app_logs_file_list(project)?,
+                    Logs::List => client.app_logs_file_list(project, Some(host))?,
                     Logs::Read { name } => {
                         if let Some(name) = name {
-                            client.app_logs_file_read(project, name)?;
+                            client.app_logs_file_read(project, name, Some(host))?;
                         } else {
-                            client.app_logs_file_read_all(project)?;
+                            client.app_logs_file_read_all(project, Some(host))?;
                         }
                     }
                     Logs::Sync { sync } => match sync {
                         Sync::Info => {
-                            let remote_metadata = client.app_logs_remote_metadata(project).await?;
-                            let local_metadata = client.app_logs_local_metadata(project)?;
+                            let remote_metadata =
+                                client.app_logs_remote_metadata(project, Some(host)).await?;
+                            let local_metadata =
+                                client.app_logs_local_metadata(project, Some(host))?;
 
                             print_logs_metadata_table(remote_metadata, local_metadata);
                         }
                         Sync::All { force } => {
-                            client.app_logs_sync(project, *force, None).await?;
+                            client
+                                .app_logs_sync(project, *force, None, Some(host))
+                                .await?;
                         }
                         Sync::File { name } => {
-                            client.app_logs_sync(project, None, Some(name)).await?;
+                            client
+                                .app_logs_sync(project, None, Some(name), Some(host))
+                                .await?;
                         }
                     },
                 }
@@ -471,7 +514,7 @@ impl App {
             Self::Routes { project } => {
                 let project = project.to_str().expect("failed to get string from project");
 
-                let config = OrdinaryConfig::get(project, true)?;
+                let config = OrdinaryAppConfig::get(project, None, true)?;
 
                 println!("ROUTES\n");
 
@@ -568,10 +611,17 @@ impl App {
 
                 secrets.handle(project).await?;
             }
-            Self::Config { config, project } => {
+            Self::Config {
+                config,
+                project,
+                host,
+            } => {
                 let project = project.to_str().expect("failed to get string from project");
+                let account = get_current_account(host.insecure)?;
+                let client = host.client(&account)?;
+                let host = client.host();
 
-                let app_config = OrdinaryConfig::get(project, true)?;
+                let app_config = OrdinaryAppConfig::get(project, Some(host), true)?;
 
                 match config {
                     Config::View { r#for } => match r#for {
@@ -584,11 +634,11 @@ impl App {
                     },
                     Config::Validate { r#for } => match r#for {
                         For::Build => {
-                            app_config.validate()?;
+                            app_config.validate(Some(host))?;
                             println!("valid");
                         }
                         For::Deploy => {
-                            app_config.for_send()?.validate()?;
+                            app_config.for_send()?.validate(Some(host))?;
                             println!("valid");
                         }
                     },

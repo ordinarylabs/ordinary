@@ -51,10 +51,12 @@ async fn main() -> anyhow::Result<()> {
     #[cfg(not(feature = "docs"))]
     {
         use clap::{CommandFactory, Parser};
-        use ordinary::App;
         use ordinary::Commands;
-        use ordinary::{run, setup};
-        use ordinaryd::fmt::StdioLogFmt::Concise;
+        use ordinary::{App, Host};
+        use ordinary::{deploy_host_local, run, setup};
+
+        use ordinary_config::OrdinaryHostConfig;
+
         use std::path::Path;
 
         clap_complete::CompleteEnv::with_factory(ordinary::Cli::command).complete();
@@ -68,52 +70,117 @@ async fn main() -> anyhow::Result<()> {
             tracing::error!("failed to get rustls default provider");
         }
 
-        let is_start = match &cli.commands {
-            Commands::App { app } => matches!(app, App::Start { .. }),
-            _ => false,
-        };
+        match cli.commands {
+            Commands::Host {
+                host:
+                    Host::Start {
+                        mut app_host,
+                        global_args,
+                        disable_defaults,
+                    },
+            } => {
+                let project = app_host.project.to_path_buf();
 
-        if !is_start {
-            setup(&cli)?;
-            run(&cli).await?;
-        } else if let Commands::App { app } = cli.commands
-            && let App::Start {
-                mut app_api,
-                mut global_args,
-                disable_defaults,
-                project,
-            } = app
-        {
-            let project = project.to_path_buf();
+                if !disable_defaults {
+                    app_host.insecure = true;
+                    app_host.insecure_cookies = true;
+                    app_host.danger_dns_no_verify = true;
+                }
 
-            let env_file = Path::new(&project).join(".env");
-            if env_file.exists() {
-                dotenvy::from_path(env_file)?;
+                let host_cli = ordinaryd::Cli {
+                    commands: ordinaryd::Commands::Host {
+                        app_host,
+                        openapi: true,
+                        swagger: true,
+                        dedicated_ports: true,
+                    },
+                    global_args: global_args.clone(),
+                };
+
+                let log_level_str = cli
+                    .verbosity
+                    .tracing_level()
+                    .map(|lvl| lvl.as_str().to_ascii_lowercase());
+
+                let (logger, logging) = ordinaryd::setup(&host_cli, log_level_str.as_ref())?;
+
+                let env_file = Path::new(&project).join(".env");
+                if env_file.exists() {
+                    dotenvy::from_path(env_file)?;
+                }
+
+                let config = OrdinaryHostConfig::get(&project, true)?;
+
+                let init_cli = ordinaryd::Cli {
+                    commands: ordinaryd::Commands::Init {
+                        domain: config.domain.clone(),
+                        password: "root".to_string(),
+                        mfa_stored: true,
+                        contacts: vec![],
+                        base_app_domains: vec![],
+                        privileged_domains: None,
+                    },
+                    global_args: global_args.clone(),
+                };
+
+                if ordinaryd::run(
+                    &init_cli,
+                    None,
+                    config
+                        .clone()
+                        .logging
+                        .unwrap_or_default()
+                        .server
+                        .unwrap_or_default(),
+                )
+                .await
+                .is_err()
+                {
+                    tracing::info!("already initialized");
+                }
+
+                deploy_host_local(&global_args.data_dir, project, &config)?;
+
+                Box::pin(ordinaryd::run(&host_cli, logger, logging)).await?;
             }
+            Commands::App {
+                app:
+                    App::Start {
+                        mut app_host,
+                        global_args,
+                        host,
+                        disable_defaults,
+                    },
+            } => {
+                let project = app_host.project.to_path_buf();
 
-            if !disable_defaults {
-                app_api.insecure = true;
-                app_api.insecure_cookies = true;
+                let env_file = Path::new(&project).join(".env");
+                if env_file.exists() {
+                    dotenvy::from_path(env_file)?;
+                }
 
-                global_args.stdio_logs = true;
-                global_args.stdio_logs_fmt = Concise;
-                global_args.log_sizes = true;
+                if !disable_defaults {
+                    app_host.insecure = true;
+                    app_host.insecure_cookies = true;
+                }
+
+                let app_cli = ordinaryd::Cli {
+                    commands: ordinaryd::Commands::App { app_host, host },
+                    global_args,
+                };
+
+                let log_level_str = cli
+                    .verbosity
+                    .tracing_level()
+                    .map(|lvl| lvl.as_str().to_ascii_lowercase());
+
+                let (logger, logging) = ordinaryd::setup(&app_cli, log_level_str.as_ref())?;
+                Box::pin(ordinaryd::run(&app_cli, logger, logging)).await?;
             }
-
-            let cli = ordinaryd::Cli {
-                commands: ordinaryd::Commands::App {
-                    app_host: app_api,
-                    project: project
-                        .to_str()
-                        .expect("failed to convert to string")
-                        .to_string(),
-                    domain_override: None,
-                },
-                global_args,
-            };
-
-            let logger = ordinaryd::setup(&cli)?;
-            Box::pin(ordinaryd::run(&cli, logger)).await?;
+            _ => {
+                setup(&cli)?;
+                run(&cli).await?;
+            }
         }
     }
 

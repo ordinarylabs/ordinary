@@ -20,13 +20,17 @@ use hashbrown::HashMap;
 use hyper::header::{CONTENT_SECURITY_POLICY, IF_NONE_MATCH};
 use ordinary_auth::OrdinaryAuth;
 use ordinary_config::{
-    CompressionAlgorithm, DatabaseModelConfig, HttpCsp, HttpMethod, HttpRouteConfig, OrdinaryConfig,
+    CompressionAlgorithm, DatabaseModelConfig, HttpCsp, HttpMethod, HttpRouteConfig,
+    OrdinaryAppConfig, OrdinaryHostConfig,
 };
+use ordinary_extension::OrdinaryExtension;
 use ordinary_function::{Engine, OrdinaryFunction, RenderMode};
 use ordinary_server_utils::compression::get_compressed;
 use ordinary_server_utils::middleware::{check_if_none_match, get_etag_hash};
 use ordinary_server_utils::tcp::Sni;
-use ordinary_server_utils::{GMT_FORMAT, REPORTING_ENDPOINTS, get_host_fwd};
+use ordinary_server_utils::{
+    GMT_FORMAT, REPORTING_ENDPOINTS, WrappedRedactedHashingAlg, get_host_fwd,
+};
 use ordinary_storage::{CacheKind, Lookup, OrdinaryStorage};
 use ordinary_types::{Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use serde::Deserialize;
@@ -45,12 +49,16 @@ use tracing::Instrument;
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub(super) async fn setup(
-    config: &Arc<OrdinaryConfig>,
+    host_config: &Arc<OrdinaryHostConfig>,
+    app_config: &Arc<OrdinaryAppConfig>,
+    app_path: impl AsRef<std::path::Path>,
     secure: bool,
     auth: &Arc<OrdinaryAuth>,
     storage: &Arc<OrdinaryStorage>,
     engine: &Engine,
     model_map: &mut HashMap<String, DatabaseModelConfig>,
+    log_headers: bool,
+    redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
 ) -> (
     HashMap<(Method, String), (Arc<OrdinaryFunction>, Option<HttpRouteConfig>)>,
     Option<Arc<OrdinaryFunction>>,
@@ -58,26 +66,94 @@ pub(super) async fn setup(
     let mut function_route_map = HashMap::new();
     let mut registration_function = None;
 
-    if let Some(function_configs) = config.functions.clone()
+    let mut extensions = HashMap::new();
+    let mut host_extensions = HashMap::new();
+
+    for host_extension in &host_config.extensions {
+        if let Some(apps) = &host_extension.apps
+            && let Ok(domain) = app_config.domain(host_config.domain())
+        {
+            if let Some(deny) = &apps.deny
+                && deny.contains(&domain)
+            {
+                continue;
+            }
+
+            if let Some(allow) = &apps.allow
+                && !allow.contains(&domain)
+                && !allow.contains(&"*".to_string())
+            {
+                continue;
+            }
+        } else {
+            continue;
+        }
+
+        if let Some(name) = &host_extension.name {
+            let registry = host_extension
+                .registry
+                .clone()
+                .unwrap_or(host_config.domain.clone());
+
+            host_extensions.insert(
+                format!("@{registry}/{}", name.clone()),
+                host_extension.clone(),
+            );
+        }
+    }
+
+    if let Some(extensions_map) = &app_config.extensions {
+        for (alias, extension_config) in extensions_map {
+            let name = extension_config.name(alias.clone());
+
+            if let Some(host_extension) =
+                host_extensions.get(&format!("@{}/{}", extension_config.registry, name.clone()))
+            {
+                match OrdinaryExtension::new(
+                    name.clone(),
+                    host_extension.clone(),
+                    extension_config.clone(),
+                    &app_path.as_ref().join("extensions").join(&name),
+                    None,
+                    storage.clone(),
+                    engine.clone(),
+                    log_headers,
+                    redacted_hash.clone(),
+                )
+                .await
+                {
+                    Ok(extension) => {
+                        extensions.insert(name, extension);
+                    }
+                    Err(err) => tracing::error!(%err),
+                }
+            }
+        }
+    }
+
+    let extensions = Arc::new(extensions);
+
+    if let Some(function_configs) = app_config.functions.clone()
         && !function_configs.is_empty()
     {
         for function_config in function_configs {
             if let Ok(function) = OrdinaryFunction::new(
-                config.clone(),
+                app_config.clone(),
                 secure,
+                host_config.domain(),
                 None,
                 engine.clone(),
                 function_config.clone(),
                 auth.clone(),
                 storage.clone(),
                 model_map,
-                Arc::new(HashMap::new()), // todo: get extensions that the host has made available to this app
+                extensions.clone(),
             )
             .await
             {
                 let function = Arc::new(function);
 
-                if let Some(auth) = &config.auth
+                if let Some(auth) = &app_config.auth
                     && let Some(reg) = &auth.registration
                     && let Some(reg_fn) = &reg.function
                     && reg_fn == &function.name
@@ -85,7 +161,7 @@ pub(super) async fn setup(
                     registration_function = Some(function.clone());
                 }
 
-                if let Some(http_config) = &config.http
+                if let Some(http_config) = &app_config.http
                     && let Some(routes) = &http_config.routes
                 {
                     for route in routes {
@@ -131,7 +207,7 @@ pub(super) async fn setup(
 }
 
 pub(crate) fn setup_router(
-    config: &Arc<OrdinaryConfig>,
+    config: &Arc<OrdinaryAppConfig>,
     state: &Arc<OrdinaryAppServerState>,
     host_domain: Option<&str>,
     forwarded_by: &str,
@@ -140,6 +216,14 @@ pub(crate) fn setup_router(
     if let Some(function_configs) = &config.functions
         && !function_configs.is_empty()
     {
+        let domain = match config.domain(host_domain) {
+            Ok(d) => d,
+            Err(err) => {
+                tracing::error!(%err);
+                return None;
+            }
+        };
+
         let mut router = Router::new();
 
         // todo: conditionally set this
@@ -185,7 +269,7 @@ pub(crate) fn setup_router(
                                 config,
                                 state,
                                 names,
-                                config.domain.clone(),
+                                domain.clone(),
                                 forwarded_by.to_string(),
                                 forwarded_proto.to_string(),
                                 host_domain,

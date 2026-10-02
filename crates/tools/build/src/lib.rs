@@ -29,22 +29,12 @@ impl Display for PercentageDisplay {
 }
 
 use ordinary_build_utils::{css, html, js};
-use ordinary_config::{FunctionFfiVersion, OrdinaryConfig};
+use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
 use tracing::instrument;
 
-pub(crate) fn before_all(config: &OrdinaryConfig, project: &Path) -> anyhow::Result<()> {
-    if let Some(lifecycle_config) = &config.lifecycle
-        && let Some(before_all) = &lifecycle_config.before_all
-    {
-        OrdinaryConfig::exec_script(project, &None, "all", "before", before_all)?;
-    }
-
-    Ok(())
-}
-
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
-#[instrument(skip_all, err)]
-pub fn build(path: &str, force: bool, _generator: &str) -> anyhow::Result<()> {
+#[instrument(name = "build", skip_all, err)]
+pub fn host(path: &str, force: bool) -> anyhow::Result<()> {
     tracing::info!("building...");
 
     let start_dir = current_dir()?;
@@ -53,8 +43,34 @@ pub fn build(path: &str, force: bool, _generator: &str) -> anyhow::Result<()> {
     set_current_dir(path)?;
     let project_dir = current_dir()?;
 
-    let config = OrdinaryConfig::get(".", true)?;
-    config.validate()?;
+    let config = OrdinaryHostConfig::get(".", true)?;
+
+    for extension_config in &config.extensions {
+        match extension_config.ffi_validated().version {
+            FfiVersion::V1 => {
+                ordinary_extension::build::v1::build(extension_config, &project_dir, force)?;
+            }
+        }
+    }
+
+    set_current_dir(start_dir)?;
+
+    Ok(())
+}
+
+#[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
+#[instrument(name = "build", skip_all, err)]
+pub fn app(path: &str, force: bool) -> anyhow::Result<()> {
+    tracing::info!("building...");
+
+    let start_dir = current_dir()?;
+
+    let path = Path::new(path);
+    set_current_dir(path)?;
+    let project_dir = current_dir()?;
+
+    let config = OrdinaryAppConfig::get(".", None, true)?;
+    config.validate(None)?;
 
     let bin_path = home_dir()
         .expect("home dir doesn't exist")
@@ -63,21 +79,6 @@ pub fn build(path: &str, force: bool, _generator: &str) -> anyhow::Result<()> {
 
     let exiftool_path = bin_path.join("exiftool").join("exiftool");
 
-    let has_wasm = false;
-
-    if has_wasm {
-        let output = Command::new("cargo").arg("--version").output()?;
-
-        if !output.status.success() {
-            tracing::error!(
-                "Rust does not appear to be installed. - for install, run `ordinary doctor --fix rust`",
-            );
-            bail!(
-                "Rust does not appear to be installed. - for install, run `ordinary doctor --fix rust`"
-            );
-        }
-    }
-
     if !exiftool_path.exists() && config.assets.is_some() {
         tracing::warn!(
             "exiftool not installed at {} (images won't be stripped prior to upload) - for install, run `ordinary doctor --fix exiftool`",
@@ -85,17 +86,21 @@ pub fn build(path: &str, force: bool, _generator: &str) -> anyhow::Result<()> {
         );
     }
 
-    before_all(&config, path)?;
+    if let Some(lifecycle_config) = &config.lifecycle
+        && let Some(before_all) = &lifecycle_config.before_all
+    {
+        OrdinaryAppConfig::exec_script(path, &None, "all", "before", before_all)?;
+    }
 
     if let Some(lifecycle_config) = &config.lifecycle
         && let Some(lifecycle) = &lifecycle_config.build
         && let Some(before) = &lifecycle.before
     {
-        OrdinaryConfig::exec_script(&project_dir, &None, "build", "before", before)?;
+        OrdinaryAppConfig::exec_script(&project_dir, &None, "build", "before", before)?;
     }
 
-    let config = OrdinaryConfig::get(".", true)?;
-    config.validate()?;
+    let config = OrdinaryAppConfig::get(".", None, true)?;
+    config.validate(None)?;
 
     let gen_dir_path = project_dir.join(".ordinary").join("gen");
     create_dir_all(&gen_dir_path)?;
@@ -109,16 +114,25 @@ pub fn build(path: &str, force: bool, _generator: &str) -> anyhow::Result<()> {
     }
 
     if let Some(function_configs) = &config.functions {
+        let extensions = config.host_extensions(
+            home_dir()
+                .expect("home dir doesn't exist")
+                .join(".ordinary"),
+        );
+
         for function_config in function_configs {
             match function_config.ffi_validated().version {
-                FunctionFfiVersion::V1 => {
-                    ordinary_function::build::v1::build(function_config, &project_dir, force)?;
+                FfiVersion::V1 => {
+                    ordinary_function::build::v1::build(
+                        function_config,
+                        &project_dir,
+                        force,
+                        &extensions,
+                    )?;
                 }
             }
         }
     }
-
-    set_current_dir(&project_dir)?;
 
     if let Some(assets) = config.assets
         && (assets.minify_css == Some(true)
@@ -263,7 +277,7 @@ pub fn build(path: &str, force: bool, _generator: &str) -> anyhow::Result<()> {
         && let Some(lifecycle) = &lifecycle_config.build
         && let Some(after) = &lifecycle.after
     {
-        OrdinaryConfig::exec_script(&project_dir, &None, "build", "after", after)?;
+        OrdinaryAppConfig::exec_script(&project_dir, &None, "build", "after", after)?;
     }
 
     set_current_dir(start_dir)?;

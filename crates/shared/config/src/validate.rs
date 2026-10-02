@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::{MiddlewareMechanism, OrdinaryConfig, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
+use crate::{MiddlewareMechanism, OrdinaryAppConfig, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
 use anyhow::bail;
 use hashbrown::HashSet;
 use regex::Regex;
@@ -14,21 +14,23 @@ pub static DOMAIN_REGEX: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|
         .expect("failed to create regex")
 });
 
-#[allow(clippy::too_many_lines)]
-pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
-    let port = config.port.unwrap_or(STANDARD_HTTPS_PORT);
-    let redirect_port = config.redirect_port.unwrap_or(STANDARD_HTTP_PORT);
+#[allow(clippy::too_many_lines, clippy::similar_names)]
+pub fn validate(config: &OrdinaryAppConfig, host: Option<&str>) -> anyhow::Result<()> {
+    let domain = config.domain(host)?;
 
-    if port == redirect_port {
-        bail!("port and redirect_port cannot be same value {port}");
+    let http_port = config.http_port(host).unwrap_or(STANDARD_HTTP_PORT);
+    let https_port = config.https_port(host).unwrap_or(STANDARD_HTTPS_PORT);
+
+    if https_port == http_port {
+        bail!("http_port and https_port cannot be same value {https_port}");
     }
 
-    if !DOMAIN_REGEX.is_match(&config.domain) {
+    if !DOMAIN_REGEX.is_match(&domain) {
         bail!("'domain' field is not a valid domain name");
     }
 
-    if let Some(cnames) = &config.cnames {
-        if cnames.contains(&config.domain) {
+    if let Some(cnames) = &config.cnames(host) {
+        if cnames.contains(&domain) {
             bail!("CNAMEs cannot include the primary domain");
         }
 
@@ -47,9 +49,9 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
             let mut to_set = HashSet::new();
 
             let mut host_set = HashSet::new();
-            host_set.insert(config.domain.clone());
+            host_set.insert(domain.clone());
 
-            if let Some(cnames) = &config.cnames {
+            if let Some(cnames) = &config.cnames(host) {
                 for cname in cnames {
                     host_set.insert(cname.clone());
                 }
@@ -150,16 +152,23 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
             }
 
             if let Some(proxy_port) = &proxy.port {
-                if proxy_port == &port {
+                if proxy_port == &https_port {
                     bail!(
                         "proxy port {proxy_port} for target {} cannot be the same as primary port",
                         proxy.target
                     )
                 }
 
-                if proxy_port == &redirect_port {
+                if proxy_port == &http_port {
                     bail!(
-                        "proxy port {proxy_port} for target {} cannot be the same as redirect_port",
+                        "proxy port {proxy_port} for target {} cannot be the same as http_port",
+                        proxy.target
+                    )
+                }
+
+                if proxy_port == &https_port {
+                    bail!(
+                        "proxy port {proxy_port} for target {} cannot be the same as https_port",
                         proxy.target
                     )
                 }
@@ -178,14 +187,14 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                     bail!("proxy domain '{custom_domain}' is not valid domain name");
                 }
 
-                if custom_domain == &config.domain {
+                if custom_domain == &domain {
                     bail!(
                         "proxy domain {custom_domain} for target {} is the same as the primary app domain.",
                         proxy.target
                     );
                 }
 
-                if let Some(cnames) = &config.cnames
+                if let Some(cnames) = &config.cnames(host)
                     && cnames.contains(custom_domain)
                 {
                     bail!(
@@ -194,16 +203,16 @@ pub fn validate(config: &OrdinaryConfig) -> anyhow::Result<()> {
                     );
                 }
 
-                let port_str = format!(":{port}");
-                let redirect_port_str = format!(":{redirect_port}");
+                let https_port_str = format!(":{https_port}");
+                let http_port_str = format!(":{http_port}");
 
                 if (custom_domain.starts_with("localhost")
                     || custom_domain.starts_with("127.0.0.1"))
-                    && (custom_domain.contains(&port_str)
-                        || custom_domain.contains(&redirect_port_str))
+                    && (custom_domain.contains(&https_port_str)
+                        || custom_domain.contains(&http_port_str))
                 {
                     bail!(
-                        "loopback domain {custom_domain} port for target {} collide with primary {port_str} or redirect {redirect_port_str} ports",
+                        "loopback domain {custom_domain} port for target {} collide with primary {https_port_str} or redirect {http_port_str} ports",
                         proxy.target
                     );
                 }

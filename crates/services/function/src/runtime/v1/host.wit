@@ -24,6 +24,10 @@ interface accounts {
     raw-set-claims: func(account: string, claims: list<u8>) -> result<_, string>;
 }
 
+interface secrets {
+    get: func(name: string) -> option<string>;
+}
+
 interface database {
     enum tx {
         none,
@@ -76,11 +80,21 @@ interface functions {
 
 interface context {
     resource ctx {
-        constructor(app: app, conn: conn, req: req);
+        constructor(host: option<ctx-host>, app: app, conn: conn, req: req);
+
+        host: func() -> option<ctx-host>;
 
         app: func() -> app;
         conn: func() -> conn;
         req: func() -> req;
+    }
+
+    resource ctx-host {
+        constructor(
+            domain: string,
+        );
+
+        domain: func() -> string;
     }
 
     resource app {
@@ -214,6 +228,7 @@ interface component {
 world host {
     import events;
     import accounts;
+    import secrets;
     import database;
     import extensions;
     import functions;

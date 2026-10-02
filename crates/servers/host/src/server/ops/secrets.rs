@@ -63,7 +63,9 @@ pub async fn store(
             return StatusCode::BAD_REQUEST.into_response();
         }
 
-        if let Ok(max_size) = usize::try_from(state.config.limits.storage.secrets.max_size)
+        let config = state.config.read().await;
+
+        if let Ok(max_size) = usize::try_from(config.limits.storage.secrets.max_size)
             && body.len() > max_size + MIN_BODY_LEN - 1
         {
             tracing::error!(secret = %n, "too big");

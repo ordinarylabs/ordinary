@@ -6,7 +6,7 @@ use crate::client::OrdinaryHostClient;
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::Bytes;
-use ordinary_config::OrdinaryConfig;
+use ordinary_config::OrdinaryAppConfig;
 use ordinary_types::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use std::path::Path;
 use uuid::Uuid;
@@ -20,7 +20,8 @@ pub async fn item_put(
 ) -> anyhow::Result<Uuid> {
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
     let model_map = config.database_model_map();
 
     let Some(model_config) = model_map.get(model_name) else {
@@ -31,7 +32,10 @@ pub async fn item_put(
         .host_get_access(None, correlation_id.clone())
         .await?;
 
-    let mut query = vec![("d", config.domain), ("i", model_config.idx.to_string())];
+    let mut query = vec![
+        ("d", config.domain(Some(host))?),
+        ("i", model_config.idx.to_string()),
+    ];
 
     if let Some(uuid) = item_uuid {
         query.push(("id", uuid.to_string()));
@@ -62,7 +66,8 @@ pub async fn items_seed(
     host_client: &OrdinaryHostClient<'_>,
     proj_path: &str,
 ) -> anyhow::Result<()> {
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     if let Some(database_config) = &config.database
         && let Some(seeds_path) = &database_config.seeds_path
@@ -121,7 +126,8 @@ pub async fn items_list(
 ) -> anyhow::Result<String> {
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
     let model_map = config.database_model_map();
 
     let Some(model_config) = model_map.get(model_name) else {
@@ -136,7 +142,10 @@ pub async fn items_list(
     let mut req = host_client
         .client
         .get(format!("{}/v1/app/database/models/items", host_client.addr))
-        .query(&[("d", config.domain), ("i", model_config.idx.to_string())])
+        .query(&[
+            ("d", config.domain(Some(host))?),
+            ("i", model_config.idx.to_string()),
+        ])
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(access_token)),

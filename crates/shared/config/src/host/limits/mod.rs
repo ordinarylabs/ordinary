@@ -44,29 +44,32 @@ pub struct OrdinaryHostLimits {
     pub storage: StorageLimits,
 }
 
-use crate::{MiddlewareMechanism, OrdinaryConfig};
+use crate::{MiddlewareMechanism, OrdinaryAppConfig};
 use anyhow::bail;
 use hashbrown::HashSet;
 use regex::Regex;
 
 #[allow(clippy::too_many_lines)]
 pub fn check_config_against_limits(
-    config: &OrdinaryConfig,
+    config: &OrdinaryAppConfig,
+    host: Option<&str>,
     limits: &OrdinaryHostLimits,
     privileged_domains: &HashSet<String>,
 ) -> anyhow::Result<()> {
-    if privileged_domains.contains(&config.domain) {
+    let domain = config.domain(host)?;
+
+    if privileged_domains.contains(&domain) {
         return Ok(());
     }
 
-    if let Some(canonical) = &config.canonical {
+    if let Some(canonical) = &config.internal_canonical {
         let mut is_valid = false;
 
-        if canonical == &config.domain {
+        if canonical == &domain {
             is_valid = true;
         }
 
-        if let Some(cnames) = &config.cnames {
+        if let Some(cnames) = &config.cnames(host) {
             for cname in cnames {
                 if cname == canonical {
                     is_valid = true;

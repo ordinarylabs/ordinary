@@ -12,7 +12,7 @@ Configuration parameters for Ordinary Functions.
 
 ### `ffi`
 
-> (any of) [FunctionFfi](#functionffi) | null
+> (any of) [FfiConfig](#fficonfig) | null
 
 Foreign function interface config
 
@@ -22,7 +22,7 @@ Foreign function interface config
 
 > string | null
 
-Refers to the template config in another location
+Refers to the function config in another location
 
 ### `name`
 
@@ -37,6 +37,8 @@ Function name. Must be unique.
 
 
 > boolean | null
+
+whether the function is readonly
 
 ### `bindgen`
 
@@ -61,7 +63,7 @@ in the `FlexBuffer` vector accessing case).
 
 ### `toolchain`
 
-> (any of) [FunctionToolchain](#functiontoolchain) | null
+> (any of) [LanguageToolchain](#languagetoolchain) | null
 
 language for which the function builds
 
@@ -127,7 +129,13 @@ functions.
 
 List of build time environment variables.
 
-format in template: `{{ YOUR_VAR }}`
+### `secrets`
+
+
+
+> array<string> | null
+
+List of runtime secrets the function can access.
 
 ### `timeout`
 
@@ -139,17 +147,17 @@ Max duration for the action.
 
 Unit: seconds
 
-## `FunctionFfi`
+## `FfiConfig`
 
 ### `version`
 
-> [FunctionFfiVersion](#functionffiversion)
+> [FfiVersion](#ffiversion)
 
 ### `serialization`
 
-> [FunctionFfiSerialization](#functionffiserialization)
+> [FfiSerialization](#ffiserialization)
 
-## `FunctionFfiVersion`
+## `FfiVersion`
 
 
 
@@ -157,7 +165,7 @@ Unit: seconds
 
 > (enum) V1
 
-## `FunctionFfiSerialization`
+## `FfiSerialization`
 
 
 
@@ -175,7 +183,7 @@ Input/output serialization for module and host functions.
 
 > (enum) v1-rust
 
-## `FunctionToolchain`
+## `LanguageToolchain`
 
 > (one of)
 
@@ -324,7 +332,7 @@ Can delete an item for this model.
 
 > Delete (string)
 
-Model operations that an function is allowed to make.
+Model operations that a function is allowed to make.
 
 ## `FunctionAccessAuthOps`
 

@@ -1,0 +1,13 @@
+package ordinary:extension@1.0.0;
+
+interface variables {
+  get: func(name: string) -> option<string>;
+}
+
+world component {
+    import variables;
+
+    import ordinary:host/secrets@1.0.0;
+    import ordinary:host/events@1.0.0;
+    export ordinary:guest/component@1.0.0;
+}

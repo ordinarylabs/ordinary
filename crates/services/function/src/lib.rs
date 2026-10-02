@@ -26,13 +26,13 @@ use anyhow::bail;
 use hashbrown::HashSet;
 use http::{HeaderMap, HeaderValue};
 use ordinary_config::{
-    FunctionAccessAuthOps, FunctionAccessDatabaseOps, FunctionAccessPermission, FunctionFfi,
-    FunctionFfiSerialization, FunctionFfiVersion, OrdinaryConfig,
+    FfiConfig, FfiSerialization, FfiVersion, FunctionAccessAuthOps, FunctionAccessDatabaseOps,
+    FunctionAccessPermission, OrdinaryAppConfig,
 };
 use ordinary_storage::ArtifactKind;
 use ordinary_types::{Field, Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use std::sync::Arc;
-use tracing::instrument;
+use tracing::{Instrument, instrument};
 
 use wasmtime::Store;
 use wasmtime::component::Component;
@@ -55,10 +55,12 @@ type AllowedExtensionOps = HashMap<String, FxHashMap<u16, (Kind, Kind)>>;
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone)]
 pub struct OrdinaryFunction {
-    app_config: Arc<OrdinaryConfig>,
+    host: Option<String>,
+    app_config: Arc<OrdinaryAppConfig>,
+    domain: String,
 
     pub name: String,
-    pub ffi: FunctionFfi,
+    pub ffi: FfiConfig,
     pub claims: Kind,
     pub input: Kind,
     pub output: Kind,
@@ -94,8 +96,9 @@ impl OrdinaryFunction {
     #[instrument(name = "fn" skip_all, fields(nm = tracing::field::display(fn_config.name_validated())), err)]
     #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     pub async fn new(
-        app_config: Arc<OrdinaryConfig>,
+        app_config: Arc<OrdinaryAppConfig>,
         secure: bool,
+        host: Option<&str>,
 
         src: Option<Bytes>,
         engine: Engine,
@@ -105,6 +108,7 @@ impl OrdinaryFunction {
         model_map: &HashMap<String, DatabaseModelConfig>,
         extensions: Arc<HashMap<String, OrdinaryExtension>>,
     ) -> anyhow::Result<Self> {
+        let domain = app_config.domain(host)?;
         let ffi = fn_config.ffi_validated();
 
         let mut allowed_model_ops: AllowedDatabaseModelOps = FxHashMap::default();
@@ -211,25 +215,26 @@ impl OrdinaryFunction {
 
         let src = match src {
             Some(src) => Some(src),
-            None => artifact_span.in_scope(|| {
-                let artifact_kind = match &ffi.version {
-                    FunctionFfiVersion::V1 => ArtifactKind::FunctionWasiP2,
-                };
-
-                match storage
-                    .artifact
-                    .get(fn_config.name_validated(), artifact_kind)
-                {
-                    Ok(val) => Some(val),
-                    Err(err) => {
-                        tracing::warn!(
-                            "function '{}' not stored - {err}",
-                            fn_config.name_validated()
-                        );
-                        None
+            None => {
+                async {
+                    match storage
+                        .artifact
+                        .get(fn_config.name_validated(), ArtifactKind::Function)
+                        .await
+                    {
+                        Ok(val) => Some(val),
+                        Err(err) => {
+                            tracing::warn!(
+                                "function '{}' not stored - {err}",
+                                fn_config.name_validated()
+                            );
+                            None
+                        }
                     }
                 }
-            }),
+                .instrument(artifact_span)
+                .await
+            }
         };
 
         let mut fields = vec![Field {
@@ -247,14 +252,16 @@ impl OrdinaryFunction {
 
         let host_v1 = if let Some(src) = src {
             match &ffi.version {
-                FunctionFfiVersion::V1 => {
+                FfiVersion::V1 => {
                     let component = Component::from_binary(&engine, src.as_ref())?;
 
                     let (store, host) = runtime::v1::instantiate(
                         &engine,
                         &component,
+                        host.map(ToString::to_string),
                         auth.clone(),
                         storage.clone(),
+                        fn_config.secrets.clone(),
                         extensions.clone(),
                         claims.clone(),
                         can_auth_set_token_fields,
@@ -279,7 +286,7 @@ impl OrdinaryFunction {
         let reporting_endpoints = format!(
             "csp=\"http{}://{}/.ordinary/reports/csp\"",
             if secure { "s" } else { "" },
-            app_config.domain.as_str()
+            domain,
         );
 
         let mut input = fn_config.input_validated().clone();
@@ -288,8 +295,12 @@ impl OrdinaryFunction {
         input.sort_sub_fields();
         output.sort_sub_fields();
 
+        tracing::info!("init");
+
         Ok(Self {
+            host: host.map(ToString::to_string),
             app_config,
+            domain,
 
             name: fn_config.name_validated().to_string(),
             ffi: ffi.clone(),
@@ -330,22 +341,29 @@ impl OrdinaryFunction {
 
         let ffi = self.fn_config.ffi_validated();
 
-        span.in_scope(|| {
+        async {
             let artifact_kind = match ffi.version {
-                FunctionFfiVersion::V1 => ArtifactKind::FunctionWasiP2,
+                FfiVersion::V1 => ArtifactKind::Function,
             };
 
-            self.storage.artifact.put(&self.name, artifact_kind, src)
-        })?;
+            self.storage
+                .artifact
+                .put(&self.name, artifact_kind, src)
+                .await
+        }
+        .instrument(span)
+        .await?;
 
         match &ffi.version {
-            FunctionFfiVersion::V1 => {
+            FfiVersion::V1 => {
                 let component = Component::new(&self.engine, src)?;
                 let (store, host) = runtime::v1::instantiate(
                     &self.engine,
                     &component,
+                    self.host.clone(),
                     self.auth.clone(),
                     self.storage.clone(),
+                    self.fn_config.secrets.clone(),
                     self.extensions.clone(),
                     self.claims.clone(),
                     self.can_auth_set_token_fields,
@@ -368,10 +386,10 @@ impl OrdinaryFunction {
         Ok(())
     }
 
-    pub fn format_to(ffi: &FunctionFfi, args: Bytes, kind: &Kind) -> anyhow::Result<Bytes> {
+    pub fn format_to(ffi: &FfiConfig, args: Bytes, kind: &Kind) -> anyhow::Result<Bytes> {
         let res = match ffi.serialization {
-            FunctionFfiSerialization::FlexBufferVector => args,
-            FunctionFfiSerialization::Json => {
+            FfiSerialization::FlexBufferVector => args,
+            FfiSerialization::Json => {
                 let root = flexbuffers::Reader::get_root(args.as_ref())?;
 
                 let json = flexbuffer_reader_to_json(kind, &root)?;
@@ -384,10 +402,10 @@ impl OrdinaryFunction {
         Ok(res)
     }
 
-    pub fn normalize_from(ffi: &FunctionFfi, args: Bytes, kind: &Kind) -> anyhow::Result<Bytes> {
+    pub fn normalize_from(ffi: &FfiConfig, args: Bytes, kind: &Kind) -> anyhow::Result<Bytes> {
         let res = match ffi.serialization {
-            FunctionFfiSerialization::FlexBufferVector => args,
-            FunctionFfiSerialization::Json => {
+            FfiSerialization::FlexBufferVector => args,
+            FfiSerialization::Json => {
                 let mut builder =
                     flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
                 let mut builder_vec = builder.start_vector();
@@ -423,7 +441,7 @@ impl OrdinaryFunction {
         query: Option<&str>,
     ) -> anyhow::Result<(Bytes, u16, HashMap<String, String>)> {
         match self.ffi.version {
-            FunctionFfiVersion::V1 => {
+            FfiVersion::V1 => {
                 runtime::v1::call(
                     self,
                     args,
@@ -462,7 +480,7 @@ impl OrdinaryFunction {
         query: Option<&str>,
     ) -> anyhow::Result<(Bytes, u16, HashMap<String, String>)> {
         match self.ffi.version {
-            FunctionFfiVersion::V1 => {
+            FfiVersion::V1 => {
                 runtime::v1::render(
                     self,
                     args,

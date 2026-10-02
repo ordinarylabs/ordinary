@@ -14,13 +14,13 @@ SPDX-License-Identifier: BSD-3-Clause
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue
 )](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
 
-An installable platform: web server, reverse proxy, cache, auth provider, database, runtime, and observability platform, all rolled into one.
+An installable platform: web server, cache, reverse proxy, auth provider, built-in telemetry, attached database, and universal runtime, all rolled into one.
 
 ### Details
 
 - Storage built atop [LMDB](https://docs.rs/saferlmdb/latest/saferlmdb/) ⚡️
 - Host and App servers written in [Rust](https://rust-lang.org) 🦀
-- Function execution sandboxed using [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
+- Guest code execution sandboxed using [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
 - Authentication extends the [OPAQUE](https://docs.rs/opaque-ke/latest/opaque_ke/) protocol 🔐
 
 ## Structure
@@ -41,13 +41,17 @@ An installable platform: web server, reverse proxy, cache, auth provider, databa
         | cache ⏳️
 ```
 
-## Supported Languages
+## Supported Extension Languages
+
+- Rust
+
+## Supported Function Languages
 
 - Rust
 - C
 - Go
 - Lua
-- JavaScript/TypeScript 
+- JavaScript/TypeScript
 
 ## Features
 
@@ -130,7 +134,7 @@ cargo install --path Ordinary/crates/apps/cli/
 cargo install --path Ordinary/crates/apps/daemon/ 
 ```
 
-## 'AI' Usage
+## 'AI' Policy
 
 The authors of this project do not use 'AI', "agents", LLMs, or generative models
 of any kind, and are not interested in contributions produced by anything other than

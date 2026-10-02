@@ -11,7 +11,7 @@ use exports::ordinary::guest::component::Guest;
 use ordinary::guest::types::{Input, Output, Claims};
 
 use ordinary::function::io::output_to_bytes;
-use ordinary::function::utils::get_csp_hashes;
+use ordinary::function::csp::get_hashes;
 
 use askama::Template;
 
@@ -50,7 +50,7 @@ impl Guest for Component {
                     .write_into(&mut rendered)
                     .map_err(|err| err.to_string())?;
 
-                if let Some(csp_hashes) = get_csp_hashes("index.html") {
+                if let Some(csp_hashes) = get_hashes("index.html") {
                     metadata.push(("csp-hashes".into(), csp_hashes));
                 }
 

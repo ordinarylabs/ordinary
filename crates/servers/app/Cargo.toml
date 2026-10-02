@@ -26,6 +26,7 @@ server = ["ordinary-auth/server"]
 [dependencies]
 ordinary-storage.workspace = true
 ordinary-function.workspace = true
+ordinary-extension.workspace = true
 ordinary-auth.workspace = true
 ordinary-server-utils.workspace = true
 ordinary-builtins.workspace = true
@@ -36,6 +37,7 @@ zstd.workspace = true
 futures-util.workspace = true
 flexbuffers.workspace = true
 sync_wrapper.workspace = true
+wasmtime.workspace = true
 
 bytes.workspace = true
 base64.workspace = true

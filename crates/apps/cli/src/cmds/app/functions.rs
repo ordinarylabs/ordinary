@@ -6,20 +6,21 @@ use crate::HostCallFlags;
 use crate::cmds::accounts::get_current_account;
 use anyhow::bail;
 use clap::Subcommand;
-use ordinary_config::{FunctionFfiVersion, FunctionToolchain, OrdinaryConfig};
+use ordinary_config::{FfiVersion, LanguageToolchain, OrdinaryAppConfig};
+use std::env::home_dir;
 use std::path::Path;
 use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
 pub enum Functions {
-    /// add a new function to your Ordinary project
+    /// add a new function to your Ordinary application
     #[clap(visible_aliases(["create", "new"]))]
     Add {
         /// function name
         name: String,
         /// language the function runs
         #[arg(short, long, default_value = "rust")]
-        toolchain: FunctionToolchain,
+        toolchain: LanguageToolchain,
     },
     /// build just the functions
     ///
@@ -32,6 +33,15 @@ pub enum Functions {
         /// build functions without checking the cache
         #[arg(short, long, default_value_t = false)]
         force: bool,
+    },
+    /// removes a function to your Ordinary application
+    ///
+    /// deletes the `ref` config's parent dir and all of its contents.
+    /// removes the `ref` entry from the `ordinary.json`.
+    #[clap(visible_aliases(["rm", "del", "delete"]))]
+    Remove {
+        /// function name
+        name: String,
     },
     /// upload functions to application running on `ordinaryd` instance
     Upload {
@@ -58,8 +68,14 @@ impl Functions {
                     dotenvy::from_path(env_file)?;
                 }
 
-                let config = OrdinaryConfig::get(project, true)?;
-                config.validate()?;
+                let config = OrdinaryAppConfig::get(project, None, true)?;
+                config.validate(None)?;
+
+                let extensions = config.host_extensions(
+                    home_dir()
+                        .expect("home dir doesn't exist")
+                        .join(".ordinary"),
+                );
 
                 if let Some(name) = name {
                     if let Some(function_config) = config.functions.and_then(|functions| {
@@ -72,11 +88,12 @@ impl Functions {
                         })
                     }) {
                         match function_config.ffi_validated().version {
-                            FunctionFfiVersion::V1 => {
+                            FfiVersion::V1 => {
                                 ordinary_function::build::v1::build(
                                     &function_config,
                                     Path::new(project),
                                     *force,
+                                    &extensions,
                                 )?;
                             }
                         }
@@ -86,16 +103,20 @@ impl Functions {
                 } else if let Some(function_configs) = &config.functions {
                     for function_config in function_configs {
                         match function_config.ffi_validated().version {
-                            FunctionFfiVersion::V1 => {
+                            FfiVersion::V1 => {
                                 ordinary_function::build::v1::build(
                                     function_config,
                                     Path::new(project),
                                     *force,
+                                    &extensions,
                                 )?;
                             }
                         }
                     }
                 }
+            }
+            Self::Remove { name } => {
+                ordinary_function::modify::remove(Path::new(project), name)?;
             }
             Self::Upload { name, host } => {
                 let account = get_current_account(host.insecure)?;

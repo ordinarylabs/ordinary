@@ -2,6 +2,6 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-pub mod api;
 pub mod app;
+pub mod host;
 pub mod init;

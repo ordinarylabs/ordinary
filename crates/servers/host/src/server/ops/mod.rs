@@ -18,6 +18,7 @@ pub mod app;
 pub mod assets;
 pub mod builtins;
 pub mod database;
+pub mod deploy;
 pub mod extensions;
 pub mod functions;
 pub mod keys;
@@ -81,7 +82,7 @@ pub async fn log_files_helper(
                 Ok(file_res) => match file_res {
                     FileResult::File(file, compressed) => {
                         let stream = ReaderStream::new(file);
-                        let file_stream_resp = FileStream::new(stream).file_name("test.txt");
+                        let file_stream_resp = FileStream::new(stream).file_name(file_name);
 
                         if compressed {
                             (

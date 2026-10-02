@@ -1,13 +1,17 @@
 {
-  "domain": "static.example.com",
   "version": "0.1.0",
-  "canonical": "static.example.com",
+  "hosts": {
+    "host.example.com": {
+      "domain": "basic.example.com",
+      "https_port": 8443,
+      "http_port": 8080
+    }
+  },
+  "canonical": "basic.example.com",
   "contacts": [
     "you@static.example.com"
   ],
   "storage_size": 1000000,
-  "port": 8443,
-  "redirect_port": 8080,
   "logging": {
     "client": {
       "min_delay": 5,

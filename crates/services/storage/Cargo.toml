@@ -21,7 +21,7 @@ categories = ["database"]
 ordinary-types.workspace = true
 ordinary-config.workspace = true
 
-tokio.workspace = true
+tokio = { workspace = true, features = ["fs"] }
 async-compression.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true

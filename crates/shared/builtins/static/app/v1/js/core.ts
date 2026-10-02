@@ -29,7 +29,7 @@ interface Flag {
     options: { name: string, percentage: number }[]
 }
 
-interface OrdinaryConfig {
+interface OrdinaryAppConfig {
     version: string,
     logging?: {
         client?: {
@@ -46,7 +46,7 @@ interface OrdinaryConfig {
 }
 
 const SCHEMA_PATH = '/.ordinary/schema';
-let config: OrdinaryConfig;
+let config: OrdinaryAppConfig;
 
 export async function getSchema() {
     if (config) return config;

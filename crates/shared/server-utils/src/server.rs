@@ -87,6 +87,9 @@ impl WrappedRedactedHashingAlg {
             RedactedHashAlg::Blake3 => {
                 b64.encode(&blake3::hash(header_value.as_bytes()).as_bytes()[0..6])
             }
+            RedactedHashAlg::None => unreachable!(
+                "made unreachable where the None wrapper for is lifted to wrap this enum"
+            ),
         })
     }
 }

@@ -1,0 +1,7 @@
+package ordinary:bridge@1.0.0;
+
+world bridge {
+    import ordinary:host/types@1.0.0;
+
+    export ordinary:extension/variables@1.0.0;
+}

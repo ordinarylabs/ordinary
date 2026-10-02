@@ -9,7 +9,7 @@ use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
     aead::{Aead, Generate},
 };
-use ordinary_config::{OrdinaryConfig, SecretSource};
+use ordinary_config::{OrdinaryAppConfig, SecretSource};
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 const ZEROED_KEY: [u8; 32] = [0u8; 32];
@@ -25,10 +25,11 @@ pub async fn store(
         .unwrap_or(uuid::Uuid::new_v4())
         .to_string();
 
-    let config = OrdinaryConfig::get(proj_path, true)?;
+    let host = host_client.host();
+    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
     let mut valid_secret = false;
 
-    if let Some(secrets) = config.secrets {
+    if let Some(secrets) = &config.secrets {
         for secret_conf in secrets {
             if secret_conf.name == name
                 && let SecretSource::Stored = secret_conf.source
@@ -42,7 +43,7 @@ pub async fn store(
                 let res = host_client
                     .client
                     .get(format!("{}/v1/app/keys/dh/public", host_client.addr))
-                    .query(&[("d", config.domain.clone())])
+                    .query(&[("d", config.domain(Some(host))?)])
                     .header("x-correlation-id", correlation_id.as_str())
                     .header(
                         "Authorization",
@@ -93,7 +94,7 @@ pub async fn store(
                     .client
                     .put(format!("{}/v1/app/secrets", host_client.addr))
                     .body(payload)
-                    .query(&[("d", config.domain.clone()), ("n", name.to_string())])
+                    .query(&[("d", config.domain(Some(host))?), ("n", name.to_string())])
                     .header("x-correlation-id", correlation_id.as_str())
                     .header(
                         "Authorization",

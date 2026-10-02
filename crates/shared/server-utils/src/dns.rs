@@ -4,7 +4,6 @@
 
 use anyhow::{Error, bail};
 use hickory_resolver::TokioResolver;
-use ordinary_config::OrdinaryConfig;
 
 pub fn resolver() -> anyhow::Result<TokioResolver> {
     Ok(TokioResolver::builder_tokio()?.build()?)
@@ -12,7 +11,6 @@ pub fn resolver() -> anyhow::Result<TokioResolver> {
 
 pub async fn custom_domain_lookup(
     resolver: &TokioResolver,
-    config: &OrdinaryConfig,
     domain: &str,
     custom: &str,
     is_proxy: bool,
@@ -53,7 +51,7 @@ pub async fn custom_domain_lookup(
         bail!(
             "could not find DNS TXT record ordinary{}={} on {custom}. you may need to wait a bit or double check that it was configured properly.",
             if is_proxy { "-proxy" } else { "" },
-            config.domain
+            domain
         );
     })
 }

@@ -23,7 +23,7 @@ pub struct ProxyConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub path: Option<String>,
-    /// custom domain with an ALIAS/CNAME pointing at the primary `OrdinaryConfig::domain`
+    /// custom domain with an ALIAS/CNAME pointing at the primary `OrdinaryAppConfig::domain`
     /// and a TXT record indicating ownership (i.e. `ordinary-proxy=your.config.domain`).
     ///
     /// i.e `example.com`

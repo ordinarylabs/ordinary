@@ -18,20 +18,25 @@ In the [`ordinary.json`](ordinary.json), you can see that we have two proxy rule
 ```jsonc
 // ordinary.json
 // ...
-"domain": "proxy.example.com",
-"port": 8443,
+"hosts": {
+   "host.example.com": {
+      "domain": "proxy.example.com",
+      "https_port": 8443,
+      "http_port": 8080
+   }
+},
 "http": {
     "proxies": [
-        {
-          "path": "/ordinarylabs/{*path}",
-          "target": "https://ordinarylabs.io"
-        },
-        {
-          "domain": "ordinary.proxy.example.com",
-          "port": 4434,
-          "target": "https://ordinary.host"
-        }
-    ]
+      {
+        "path": "/ordinarylabs/{*path}",
+        "target": "https://ordinarylabs.io"
+      },
+      {
+        "domain": "ordinary.proxy.example.com",
+        "port": 8444,
+        "target": "https://ordinary.host"
+     }
+  ]
 }
 // ...
 ```
@@ -40,12 +45,12 @@ The first points all traffic from `https://localhost:8443/ordinarylabs/{*path}` 
 `https://proxy.example.com/ordinarylabs/{*path}` to `https://ordinarylabs.io`.
 
 The second one points all traffic from `https://ordinary.proxy.example.com` 
-or `https://localhost:4434` to `https://ordinary.host`.
+or `https://localhost:8444` to `https://ordinary.host`.
 
 ## Start
 
 ```sh
-ordinary app start -p examples/proxy -d --stdio-logs --stdio-logs-fmt concise --log-headers --danger-dns-no-verify
+ordinary app start -p examples/proxy -dv --log-headers --danger-dns-no-verify
 ```
 
 ```sh
@@ -53,7 +58,7 @@ ordinary app start -p examples/proxy -d --stdio-logs --stdio-logs-fmt concise --
 curl -k https://localhost:8443/ordinarylabs/.ordinary/schema
 ```
 
-Visit `https://localhost:4434` and see that `https://ordinary.host` is being reverse proxied.
+Visit `https://localhost:8444` and see that `https://ordinary.host` is being reverse proxied.
 
 ## License
 

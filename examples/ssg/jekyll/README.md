@@ -1,5 +1,5 @@
 # Jekyll Example
 
 ```sh
-ordinary app build -v && ordinary app start
+ordinary app build -v && ordinary app start -v
 ```

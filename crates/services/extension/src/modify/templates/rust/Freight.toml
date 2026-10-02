@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "{{ name }}"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+wit-bindgen = "0.62.0"
+
+[lib]
+name = "extension" # must stay set to "extension"
+crate-type = ["cdylib"]
+
+[profile.release]
+strip = "symbols"
+lto = "fat"
+opt-level = "z"
+codegen-units = 1
+panic = "abort"

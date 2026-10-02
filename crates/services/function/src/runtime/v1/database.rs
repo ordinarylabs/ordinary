@@ -11,7 +11,7 @@ use crate::runtime::TxMessage;
 use anyhow::anyhow;
 use bytes::Bytes;
 use crossbeam_channel::Sender;
-use ordinary_config::{FunctionAccessDatabaseOps, FunctionFfiSerialization};
+use ordinary_config::{FfiSerialization, FunctionAccessDatabaseOps};
 use ordinary_storage::{RefDepth, Transaction};
 use uuid::Uuid;
 use wasmtime::bail;
@@ -371,10 +371,8 @@ impl HostRawDb for ComponentRunStates {
                 .insert(model_idx, &item, None)
                 .map_err(|err| err.to_string())
                 .map(|res| match self.ffi.serialization {
-                    FunctionFfiSerialization::FlexBufferVector => res.to_vec(),
-                    FunctionFfiSerialization::Json => {
-                        Uuid::from_bytes(res).to_string().as_bytes().to_vec()
-                    }
+                    FfiSerialization::FlexBufferVector => res.to_vec(),
+                    FfiSerialization::Json => Uuid::from_bytes(res).to_string().as_bytes().to_vec(),
                 }))
         }
     }

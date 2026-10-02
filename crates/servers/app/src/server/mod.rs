@@ -14,7 +14,7 @@ pub mod start;
 use hashbrown::HashMap;
 use ordinary_config::{
     CompressionAlgorithm, HttpCache, HttpEtag, HttpEtagAlgorithm, HttpRouteConfig,
-    OrdinaryHostLimits, RedirectMethod,
+    OrdinaryHostConfig, OrdinaryHostLimits, RedirectMethod,
 };
 
 use axum::Router;
@@ -37,8 +37,8 @@ use axum::http::header::{CONTENT_TYPE, ETAG, EXPIRES, VARY};
 use ordinary_storage::{OrdinaryStorage, UpdateError};
 use tokio::net::TcpListener;
 
-use ordinary_config::OrdinaryConfig;
-use ordinary_function::{Engine, OrdinaryFunction};
+use ordinary_config::OrdinaryAppConfig;
+use ordinary_function::OrdinaryFunction;
 
 use tower::ServiceBuilder;
 use tracing::{Instrument, Span};
@@ -80,7 +80,7 @@ static V1_JS_PX_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 static V1_WASM_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 
 pub struct OrdinaryAppServer {
-    pub config: Arc<OrdinaryConfig>,
+    pub config: Arc<OrdinaryAppConfig>,
     state: Arc<OrdinaryAppServerState>,
     limits: OrdinaryHostLimits,
     pub service: Router,
@@ -91,8 +91,10 @@ pub struct OrdinaryAppServer {
 
 #[derive(Clone)]
 pub(crate) struct OrdinaryAppServerState {
+    domain: String,
+
     schema: Option<String>,
-    config: Arc<OrdinaryConfig>,
+    config: Arc<OrdinaryAppConfig>,
 
     auth: Arc<OrdinaryAuth>,
     storage: Arc<OrdinaryStorage>,
@@ -198,14 +200,18 @@ impl OrdinaryAppServer {
         *lock = val;
     }
 
-    pub async fn verify_custom_domains(config: &OrdinaryConfig) -> anyhow::Result<()> {
-        let domain = &config.domain;
+    pub async fn verify_custom_domains(
+        config: &OrdinaryAppConfig,
+        host: Option<&str>,
+    ) -> anyhow::Result<()> {
+        let domain = &config.domain(host)?;
+
         let resolver = (config
             .http
             .as_ref()
             .and_then(|http_config| http_config.proxies.as_ref())
             .is_some()
-            || config.cnames.is_some())
+            || config.cnames(host).is_some())
         .then_some(dns::resolver()?);
 
         if let Some(http_config) = &config.http
@@ -217,8 +223,7 @@ impl OrdinaryAppServer {
                     let span = tracing::info_span!("lookup", proxy.domain = %proxy_domain);
 
                     async {
-                        dns::custom_domain_lookup(resolver, config, domain, proxy_domain, true)
-                            .await?
+                        dns::custom_domain_lookup(resolver, domain, proxy_domain, true).await?
                     }
                     .instrument(span)
                     .await?;
@@ -226,13 +231,13 @@ impl OrdinaryAppServer {
             }
         }
 
-        if let Some(cnames) = &config.cnames
+        if let Some(cnames) = &config.cnames(host)
             && let Some(resolver) = &resolver
         {
             for cname in cnames {
                 let span = tracing::info_span!("lookup", %cname);
 
-                async { dns::custom_domain_lookup(resolver, config, domain, cname, false).await? }
+                async { dns::custom_domain_lookup(resolver, domain, cname, false).await? }
                     .instrument(span)
                     .await?;
             }
@@ -249,8 +254,9 @@ impl OrdinaryAppServer {
         clippy::result_large_err
     )]
     pub async fn new(
-        mut config: OrdinaryConfig,
-        limits: OrdinaryHostLimits,
+        mut app_config: OrdinaryAppConfig,
+        host_config: &Arc<OrdinaryHostConfig>,
+        app_path: impl AsRef<Path>,
         auth: Arc<OrdinaryAuth>,
         storage: Arc<OrdinaryStorage>,
         secure: bool,
@@ -261,16 +267,18 @@ impl OrdinaryAppServer {
         app_span: Option<Span>,
         host_domain: Option<String>,
     ) -> anyhow::Result<OrdinaryAppServer> {
+        let domain = app_config.domain(host_config.domain())?;
+
         let app_span = if let Some(app_span) = app_span {
             app_span
         } else if let Some(server_span) = server_span.clone() {
-            server_span.in_scope(|| tracing::info_span!("app", domain = %config.domain))
+            server_span.in_scope(|| tracing::info_span!("app", %domain))
         } else {
-            tracing::info_span!("app", domain = %config.domain)
+            tracing::info_span!("app", %domain)
         };
 
         async {
-            let redacted_hash = if let Some(logging) = &config.logging
+            let redacted_hash = if let Some(logging) = &app_config.logging
                 && let Some(server) = &logging.server
                 && let Some(credentials) = &server.credentials
             {
@@ -279,15 +287,15 @@ impl OrdinaryAppServer {
                 Arc::new(None)
             };
 
-            if let Some(assets) = &mut config.assets {
+            if let Some(assets) = &mut app_config.assets {
                 // todo: pass in default assets cache control from Ordinary API
                 assets.init("max-age=600")?;
             }
 
-            let schema = if config.hide_schema == Some(true) {
+            let schema = if app_config.hide_schema == Some(true) {
                 None
             } else {
-                let mut config = config.clone();
+                let mut config = app_config.clone();
 
                 if config.hide_contacts != Some(false) {
                     config.contacts = None;
@@ -295,8 +303,6 @@ impl OrdinaryAppServer {
 
                 config.hide_contacts = None;
                 config.storage_size = None;
-                config.port = None;
-                config.redirect_port = None;
 
                 let mut schema_str = serde_json::to_string(&config)?;
 
@@ -321,46 +327,52 @@ impl OrdinaryAppServer {
 
             let mut secrets = BTreeMap::new();
 
-            if let Some(secret_configs) = &config.secrets {
+            if let Some(secret_configs) = &app_config.secrets {
                 for secret in secret_configs {
                     secrets.insert(secret.name.clone(), secret);
                 }
             }
 
-            let engine = Engine::default();
+            // todo: assess "fuel" config https://github.com/bytecodealliance/wasmtime/blob/c92e8adfe1786c8a936500e1fb573132dd85d957/examples/tokio/main.rs#L50
+            let config = wasmtime::Config::new();
+            let engine = wasmtime::Engine::new(&config)?;
 
-            let model_ct = match &config.database {
+            let model_ct = match &app_config.database {
                 Some(i) => i.models.len(),
                 None => 0,
             };
 
             let mut model_map = HashMap::with_capacity(model_ct);
 
-            if let Some(database_config) = &config.database {
+            if let Some(database_config) = &app_config.database {
                 for model in &database_config.models {
                     model_map.insert(model.name.clone(), model.clone());
                 }
             }
 
-            let config = Arc::new(config);
+            let app_config = Arc::new(app_config);
 
             let (function_route_map, registration_function) = functions::setup(
-                &config.clone(),
+                &host_config.clone(),
+                &app_config.clone(),
+                app_path,
                 secure,
                 &auth,
                 &storage,
                 &engine,
                 &mut model_map,
+                log_headers,
+                redacted_hash.clone(),
             )
             .await;
 
             let html_asset_csp =
-                config
+                app_config
                     .assets
                     .as_ref()
                     .map_or("default-src 'self'".to_string(), |a| {
                         a.html_csp.clone().unwrap_or_default().build_string(
-                            &config
+                            &app_config
                                 .http
                                 .as_ref()
                                 .and_then(|http_config| {
@@ -374,20 +386,21 @@ impl OrdinaryAppServer {
                             None,
                             None,
                             secure,
-                            config.auth.is_some(),
+                            app_config.auth.is_some(),
                         )
                     });
 
             let reporting_endpoints = format!(
                 "csp=\"http{}://{}/.ordinary/reports/csp\"",
                 if secure { "s" } else { "" },
-                config.domain,
+                domain,
             );
 
             let is_killed = Arc::new(RwLock::new(false));
 
             let state = Arc::new(OrdinaryAppServerState {
-                config: config.clone(),
+                domain: domain.clone(),
+                config: app_config.clone(),
                 schema,
                 auth,
                 storage,
@@ -432,7 +445,7 @@ impl OrdinaryAppServer {
             let reports_router = reports::setup_routes("/.ordinary/reports/csp");
             router = router.merge(reports_router);
 
-            if let Some(events_router) = events::setup_routes(config.client_events.as_ref()) {
+            if let Some(events_router) = events::setup_routes(app_config.client_events.as_ref()) {
                 router = router.merge(events_router);
             }
 
@@ -461,8 +474,7 @@ impl OrdinaryAppServer {
             {
                 schema.clone()
             } else {
-                let schema = OrdinaryConfig {
-                    domain: state.config.domain.clone(),
+                let schema = OrdinaryAppConfig {
                     version: state.config.version.clone(),
                     ..Default::default()
                 };
@@ -678,7 +690,7 @@ impl OrdinaryAppServer {
                 }
             }
 
-            if let Some(redirect_router) = redirects::setup_routes(&config) {
+            if let Some(redirect_router) = redirects::setup_routes(&app_config) {
                 router = router.merge(redirect_router);
             }
 
@@ -688,7 +700,7 @@ impl OrdinaryAppServer {
                 log_ips,
                 server_span.as_ref(),
                 &redacted_hash,
-                &config,
+                &app_config,
                 &state,
                 host_domain.as_deref(),
             )?;
@@ -698,7 +710,7 @@ impl OrdinaryAppServer {
             let forwarded_proto = format!("http{}", if secure { "s" } else { "" });
 
             if let Some(functions_router) = functions::setup_router(
-                &config,
+                &app_config,
                 &state,
                 host_domain.as_deref(),
                 &forwarded_by,
@@ -708,7 +720,7 @@ impl OrdinaryAppServer {
             }
 
             if let Some(assets_router) = assets::setup_router(
-                &config,
+                &app_config,
                 &state,
                 host_domain.as_deref(),
                 &forwarded_by,
@@ -740,7 +752,7 @@ impl OrdinaryAppServer {
                 },
             );
 
-            let domain_clone = config.domain.clone();
+            let domain_clone = domain.clone();
 
             let mut service = apply_common_middleware(
                 router,
@@ -754,7 +766,7 @@ impl OrdinaryAppServer {
                 Some(host_domain.unwrap_or(domain_clone)),
             );
 
-            if let Some(http_config) = &config.http
+            if let Some(http_config) = &app_config.http
                 && let Some(redirects) = &http_config.redirects
                 && let Some(host_redirects) = &redirects.host
             {
@@ -842,9 +854,9 @@ impl OrdinaryAppServer {
             }
 
             Ok(OrdinaryAppServer {
-                config,
+                config: app_config,
                 state,
-                limits,
+                limits: host_config.limits.clone(),
                 service,
                 proxies: Arc::new(proxy_services),
                 log_ips,
@@ -955,40 +967,24 @@ impl OrdinaryAppServer {
 
                 let mut no_compress = false;
 
-                let mime = if let Some(ext_str) = path.rsplit_once('.').map(|(_, ext)| ext) {
-                    if ext_str == "map" {
-                        if let Some(path_without_map) = path.strip_suffix(".map")
-                            && let Some(ext) = path_without_map.rsplit_once('.').map(|(_, ext)| ext)
-                        {
-                            if ext == "css" {
-                                if !self
-                                    .limits
-                                    .storage
-                                    .assets
-                                    .allowed_extensions
-                                    .contains(&"css.map".to_owned())
-                                {
-                                    bail!("extension '.css.map' is not allowed");
-                                }
+                let mime = if let Some(ext_str) = path.split_once('.').map(|(_, ext)| ext) {
+                    if !self
+                        .limits
+                        .storage
+                        .assets
+                        .allowed_extensions
+                        .contains(ext_str)
+                        && !self.limits.storage.assets.allowed_extensions.contains("*")
+                    {
+                        bail!("extension '.{ext_str}' is not allowed");
+                    }
 
-                                mime::APPLICATION_JSON
-                            } else {
-                                bail!("extension '.{ext}.map' is not allowed");
-                            }
-                        } else {
-                            bail!("extension '.map' is not allowed");
-                        }
+                    if let Some(ext_mime_map) = &assets_config.ext_mime_map
+                        && let Some((mime_str, should_compress)) = ext_mime_map.get(ext_str)
+                    {
+                        no_compress = !should_compress;
+                        Mime::from_str(mime_str)?
                     } else {
-                        if !self
-                            .limits
-                            .storage
-                            .assets
-                            .allowed_extensions
-                            .contains(&ext_str.to_string())
-                        {
-                            bail!("extension '.{ext_str}' is not allowed");
-                        }
-
                         match ext_str {
                             "otf" => {
                                 no_compress = true;
@@ -1172,8 +1168,10 @@ impl OrdinaryAppServer {
         Ok(function.name.clone())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn start<P, F>(
         &self,
+        host: Option<&str>,
         listener: TcpListener,
         redirect_listener: Option<TcpListener>,
         proxy_listeners: Option<HashMap<String, TcpListener>>,
@@ -1187,6 +1185,7 @@ impl OrdinaryAppServer {
     {
         start::start(
             self,
+            host,
             listener,
             redirect_listener,
             proxy_listeners,

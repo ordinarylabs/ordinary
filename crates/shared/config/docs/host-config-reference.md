@@ -16,27 +16,33 @@ Config definition for an Ordinary API Instance
 
 > string
 
+domain name the `ordinaryd` instance will use.
+
+i.e `api.example.com`.
+
 ### `contacts`
 
 
 
-> array<string>
+> array<string> | null
 
-### `public_dns_ip`
+contacts used for Let's Encrypt certs
+
+### `logging`
+
+> (any of) [LoggingConfig](#loggingconfig) | null
+
+### `http_port`
 
 
 
-> array<integer> | null
+> integer | null
 
-### `env_name`
+### `https_port`
 
 
 
-> string
-
-### `limits`
-
-> [OrdinaryHostLimits](#ordinaryhostlimits)
+> integer | null
 
 ### `proxied_metrics`
 
@@ -56,7 +62,7 @@ whether to serve the web console
 
 
 
-> string
+> string | null
 
 link to the location where you are able to obtain an invite token
 
@@ -64,289 +70,200 @@ link to the location where you are able to obtain an invite token
 
 
 
-> array<[OrdinaryHostExtensionConfig](#ordinaryhostextensionconfig)>
+> array<[HostExtensionConfig](#hostextensionconfig)>
 
 configuration for extensions
 
-## `OrdinaryHostLimits`
+### `limits`
 
-### `app_domains`
+> [OrdinaryHostLimits](#ordinaryhostlimits)
 
+limits for applications running on the host
 
+## `LoggingConfig`
 
-> array<string>
+### `client`
 
-### `privileged_domains`
+> (any of) [ClientLoggingConfig](#clientloggingconfig) | null
 
+### `server`
 
+> (any of) [ServerLoggingConfig](#serverloggingconfig) | null
 
-> array<string>
+## `ClientLoggingConfig`
 
-### `proxy`
+### `min_delay`
 
-> [ProxyLimits](#proxylimits)
 
-### `middleware`
 
-> [MiddlewareLimits](#middlewarelimits)
+> integer | null
 
-### `function`
+bottom end of the delayed delivery range (seconds)
 
-> [FunctionLimits](#functionlimits)
+### `max_delay`
 
-### `auth`
 
-> [AuthLimits](#authlimits)
 
-### `monitor`
+> integer | null
 
-> [MonitorLimits](#monitorlimits)
+top end of delayed delivery range (seconds)
 
-### `storage`
+### `max_buffer`
 
-> [StorageLimits](#storagelimits)
 
-## `ProxyLimits`
 
-### `count`
+> integer | null
 
+max number of events to be buffered on the client
+prior to flush.
 
+### `max_batch`
 
-> integer
 
-max number of proxies per application.
 
-### `disallowed_targets`
+> integer | null
 
+sets the max number of events in a given request.
 
+## `ServerLoggingConfig`
 
-> array<string>
+### `level`
 
-a list of any internal or external target
-regexes that should be disallowed.
+> (any of) [LogLevel](#loglevel) | null
 
-## `MiddlewareLimits`
+base log level for every component
 
-### `count`
+### `sizes`
 
 
 
-> integer
+> boolean | null
 
-max number of proxies per application.
+whether storage and certain payload sizes are logged
 
-### `disallowed_endpoints`
+### `stored`
 
 
 
-> array<string>
+> boolean | null
 
-a list of any internal or external target
-regexes that should be disallowed.
+persists JSON formatted log lines to <data-dir>/logs/<domain>/
 
-## `FunctionLimits`
+### `stored_ttl_hrs`
 
-### `count`
 
 
+> integer | null
 
-> integer
+max period of time logs are stored
 
-Max number of functions per app.
+default: 72
 
-### `max_timeout`
+### `stored_rotation_size`
 
 
 
-> integer
+> integer | null
 
-Function request timeout.
+max size (in bytes) per log file
 
-Unit: seconds.
+default: 10,000,000
 
-## `AuthLimits`
+### `stored_rotation_mins`
 
 
 
-> object
+> integer | null
 
-## `MonitorLimits`
+max amount of time a log file is appended to
+before being compressed and stored
 
+default: 60
 
+### `journald`
 
-> object
 
-## `StorageLimits`
 
-### `max_storage`
+> boolean | null
 
+logs events to `journald` (only works on Linux distros that use `systemd`)
 
+### `stdio`
 
-> integer
 
-Maximum total storage for all apps and api.
 
-Unit: bytes.
+> boolean | null
 
-Default: 10 GB
+logs events to stdio
 
-### `max_app_storage`
+### `stdio_fmt`
 
+> (any of) [StdioLogFmt](#stdiologfmt) | null
 
+how to format stdio logs
 
-> integer
+### `stdio_timing`
 
-Maximum per-app storage.
 
-Unit: bytes.
 
-Default: 50 MB
+> boolean | null
 
-### `assets`
+whether span timing is logged
 
-> [AssetsLimits](#assetslimits)
+### `ips`
 
-### `artifact`
 
-> [ArtifactLimits](#artifactlimits)
 
-### `cache`
+> boolean | null
 
-> [CacheLimits](#cachelimits)
+whether to log incoming request IP addresses
 
-### `database`
+### `headers`
 
-> [DatabaseLimits](#databaselimits)
 
-### `secrets`
 
-> [SecretsLimits](#secretslimits)
+> boolean | null
 
-## `AssetsLimits`
+whether to log HTTP response/request headers
 
-### `allowed_extensions`
+### `credentials`
 
+> (any of) [RedactedHashAlg](#redactedhashalg) | null
 
+whether and how HTTP credential headers should be
+hashed or redacted.
 
-> array<string>
+### `timing`
 
-Allowed extensions corresponding to
-[MIME](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types) types.
 
-(More to be supported in the future)
 
-Supported:
-- "txt"
-- "xml"
-- "html"
-- "css"
-- "css.map"
-- "csv"
-- "js"
-- "png"
-- "apng"
-- "gif"
-- "svg"
-- "jpg"
-- "jpeg"
-- "bmp"
-- "tif"
-- "tiff"
-- "webp"
-- "avif"
-- "ico"
-- "pdf"
-- "json"
-- "wasm"
+> boolean | null
 
-Special:
-- "none" (for no extension; uses "application/octet-stream")
-- "any" (for unsupported extensions; also uses "application/octet-stream")
+whether span timing should be logged.
 
-### `max_store_size`
+## `LogLevel`
 
 
 
-> integer
+> string
 
-Limit on total storage for all assets within an app
-(bytes).
+> (enum) Error | Warn | Info | Debug | Trace
 
-### `max_asset_size`
+## `StdioLogFmt`
 
 
 
-> integer
+> string
 
-Limit on individual asset size (bytes).
+> (enum) Concise | Pretty | Json
 
-## `ArtifactLimits`
+## `RedactedHashAlg`
 
-### `max_store_size`
 
 
+> string
 
-> integer
-
-### `max_artifact_size`
-
-
-
-> integer
-
-## `CacheLimits`
-
-### `max_size_range`
-
-
-
-> array
-
-### `max_count_range`
-
-
-
-> array
-
-## `DatabaseLimits`
-
-### `max_model_definitions`
-
-
-
-> integer
-
-### `max_model_fields`
-
-
-
-> integer
-
-### `max_item_size`
-
-
-
-> integer
-
-### `max_field_size`
-
-
-
-> integer
-
-## `SecretsLimits`
-
-### `max_count`
-
-
-
-> integer
-
-### `max_size`
-
-
-
-> integer
+> (enum) None | Blake2 | Blake3
 
 ## `ProxiedMetric`
 
@@ -362,23 +279,208 @@ Limit on individual asset size (bytes).
 
 > string
 
-## `OrdinaryHostExtensionConfig`
+## `HostExtensionConfig`
+
+Configuration parameters for Ordinary Extensions.
+
+### `ffi`
+
+> (any of) [FfiConfig](#fficonfig) | null
+
+Foreign function interface config
+
+### `ref`
+
+
+
+> string | null
+
+Refers to the extension config in another location
 
 ### `name`
 
 
 
+> string | null
+
+extension name. must be unique.
+
+### `registry`
+
+
+
+> string | null
+
+include if you're implementing OR including an extension
+from another host, registry or mirror.
+
+when set to `"native"` it will attempt to resolve extensions
+built into `ordinaryd`.
+
+### `bindgen`
+
+> (any of) [Bindgen](#bindgen) | null
+
+which language the input binding WebAssembly
+Component should be compiled _from_.
+
+Note: because the bindings are compiled _to_
+a WebAssembly Component, with a companion WIT
+file, the resulting bindings can be used by any
+language that has WIT support.
+
+i.e. bindings compiled from Rust can be plugged
+into a Golang WebAssembly component.
+
+**Important**: if your FFI serialization format
+is JSON, or you are comfortable writing your own
+`FlexBuffer` vector accessors it is not necessary
+to generate the bindings (other than for reference
+in the `FlexBuffer` vector accessing case).
+
+### `toolchain`
+
+> (any of) [LanguageToolchain](#languagetoolchain) | null
+
+language for which the extension is built
+
+### `build`
+
+
+
+> array<array> | null
+
+build scripts for ensuring the WebAssembly components
+are composed properly at build time.
+
+### `bin`
+
+
+
+> string | null
+
+path to the WASM component binary
+
+### `ops`
+
+
+
+> object | null
+
+ops that the extension supports
+
+### `variables`
+
+
+
+> array<string> | null
+
+List of build time environment variables.
+
+### `secrets`
+
+
+
+> array<string> | null
+
+List of runtime secrets the extension can access.
+
+### `cwd`
+
+
+
+> string | null
+
+Initial current working directory.
+
+### `access`
+
+
+
+> array<[ExtensionAccessPermission](#extensionaccesspermission)> | null
+
+which host facilities this extension has access to.
+
+### `apps`
+
+> (any of) [AppsPermissions](#appspermissions) | null
+
+controls access for apps. if not included, only
+other host extensions may have access.
+
+## `FfiConfig`
+
+### `version`
+
+> [FfiVersion](#ffiversion)
+
+### `serialization`
+
+> [FfiSerialization](#ffiserialization)
+
+## `FfiVersion`
+
+
+
 > string
 
-### `operations`
+> (enum) V1
+
+## `FfiSerialization`
 
 
 
-> object
+> string
 
-## `ExtensionOperationConfig`
+> (enum) FlexBufferVector | Json
 
-### `idx`
+Input/output serialization for module and host functions.
+
+## `Bindgen`
+
+
+
+> string
+
+> (enum) v1-rust
+
+## `LanguageToolchain`
+
+> (one of)
+
+Function is written in the Rust programming language.
+
+Templates using [Askama](https://askama.rs/en/stable/).
+
+> rust (string)
+
+Function is written in the C programming language.
+
+> c (string)
+
+Function is written in the Lua programming language.
+
+> lua (string)
+
+Function is written in JavaScript.
+
+> js (string)
+
+Function is written in TypeScript.
+
+> ts (string)
+
+Function is written in the Go programming language.
+
+Templates using Go templates.
+
+> go (string)
+
+The language toolchain the function is built with.
+
+## `ExtensionOperation`
+
+### `id`
 
 
 
@@ -391,6 +493,29 @@ Limit on individual asset size (bytes).
 ### `output`
 
 > [Kind](#kind)
+
+### `readonly`
+
+
+
+> boolean | null
+
+### `cache`
+
+> (any of) [StoredCache](#storedcache) | null
+
+Persistent result cache configuration for `readonly`
+operations.
+
+### `timeout`
+
+
+
+> integer | null
+
+Max duration for the action.
+
+Unit: seconds
 
 ## `Kind`
 
@@ -744,6 +869,484 @@ directory, without the keys also being shifted over).
 !! Important: this is not currently intended for storing *any* meaningfully
 !! sensitive data (e.g. SSNs, credit card numbers, passwords, encryption keys, etc.)
 !! use (or don't) at your own risk.
+
+## `StoredCache`
+
+Render caching policy.
+
+IMPORTANT: Very experimental, may not work as described. `policy: Permanent` is currently
+the most likely to behave correctly.
+
+### `policy`
+
+> [StoredCachePolicy](#storedcachepolicy)
+
+### `compression`
+
+> (any of) [CompressionAlgorithms](#compressionalgorithms) | null
+
+Which compression results should be stored.
+
+if empty or not provided, only `Uncompressed` is cached.
+
+### `content_types`
+
+
+
+> array<string> | null
+
+Which data formats should be stored
+
+If none is supplied, defaults are `text/html` and `application/json`
+
+### `key_on`
+
+> (any of) [KeyOn](#keyon) | null
+
+### `max_size`
+
+
+
+> integer | null
+
+Upper limit on the cumulative size of all cached responses
+for a given resource.
+
+Unit: bytes
+
+### `max_count`
+
+
+
+> integer | null
+
+Upper limit on the number of cached responses stored at
+a given time, for a given resource.
+
+### `evict_on_dependency_change`
+
+
+
+> boolean | null
+
+Whether a cached item should also track the of models and content
+which it depends on, and evict when they are modified.
+
+## `StoredCachePolicy`
+
+> (one of)
+
+No eviction on clean or write. Constrained only by overall storage limit or `max_size`
+(if set). Will only be evicted if dependencies change and `evict_on_dependency_change`
+is set.
+
+> Permanent (string)
+
+uses the [`quick_cache`](https://crates.io/crates/quick_cache) library
+
+> QuickCache (string)
+
+## `CompressionAlgorithms`
+
+
+
+> array<[CompressionAlgorithm](#compressionalgorithm)>
+
+## `CompressionAlgorithm`
+
+> (one of)
+
+> (enum) Uncompressed | Gzip | Brotli | Deflate | All
+
+> object
+
+### `Zstd`
+
+
+
+> object
+
+### `level`
+
+
+
+> integer
+
+
+
+
+
+Compression algorithms
+
+## `KeyOn`
+
+### `path_params`
+
+
+
+> array<string> | null
+
+which params from the `path` to key on.
+
+i.e `/some/path/{key_on_me}` OR `/some/path/{*key_on_me}`
+would use `{ "path_params": ["key_on_me"] }`
+
+### `query_keys`
+
+
+
+> array<string> | null
+
+which keys from the `query` to key on.
+
+i.e `?some=123`
+`{ "query_keys": ["some"] }`
+
+### `body_hash`
+
+
+
+> boolean | null
+
+whether to key on a hash of the incoming
+request body.
+
+### `etag`
+
+
+
+> boolean | null
+
+whether to check/store the `ETag` before everything else.
+
+defaults to `true` if not passed.
+
+## `ExtensionAccessPermission`
+
+> (one of)
+
+allows extension to print to host's `stdout`
+
+> Stdout (string)
+
+allows extension to print to host's `stderr`
+
+> Stderr (string)
+
+allows for sharing network with the host
+
+> Network (string)
+
+> object
+
+allows connection to a specific TCP socket
+
+### `TcpSocket`
+
+
+
+> string
+
+addr must parse to a Rust `std::net::SocketAddr`.
+i.e. `127.0.0.1:8080`
+
+
+
+> object
+
+allows connection to a specific UDP socket
+
+### `UdpSocket`
+
+
+
+> string
+
+addr must parse to a Rust `std::net::SocketAddr`.
+i.e. `127.0.0.1:8080`
+
+
+
+> object
+
+allows access to directories
+
+### `DirectoryMapping`
+
+
+
+> array
+
+
+
+## `AppsPermissions`
+
+### `allow`
+
+
+
+> array<string> | null
+
+apps that are explicitly allowed to call ops on this extension.
+
+if list includes `"*"` all apps not explicitly disallowed will have access.
+
+### `deny`
+
+
+
+> array<string> | null
+
+apps that are explicitly disallowed to call ops on this extension.
+
+## `OrdinaryHostLimits`
+
+### `app_domains`
+
+
+
+> array<string>
+
+### `privileged_domains`
+
+
+
+> array<string>
+
+### `proxy`
+
+> [ProxyLimits](#proxylimits)
+
+### `middleware`
+
+> [MiddlewareLimits](#middlewarelimits)
+
+### `function`
+
+> [FunctionLimits](#functionlimits)
+
+### `auth`
+
+> [AuthLimits](#authlimits)
+
+### `monitor`
+
+> [MonitorLimits](#monitorlimits)
+
+### `storage`
+
+> [StorageLimits](#storagelimits)
+
+## `ProxyLimits`
+
+### `count`
+
+
+
+> integer
+
+max number of proxies per application.
+
+### `disallowed_targets`
+
+
+
+> array<string>
+
+a list of any internal or external target
+regexes that should be disallowed.
+
+## `MiddlewareLimits`
+
+### `count`
+
+
+
+> integer
+
+max number of proxies per application.
+
+### `disallowed_endpoints`
+
+
+
+> array<string>
+
+a list of any internal or external target
+regexes that should be disallowed.
+
+## `FunctionLimits`
+
+### `count`
+
+
+
+> integer
+
+Max number of functions per app.
+
+### `max_timeout`
+
+
+
+> integer
+
+Function request timeout.
+
+Unit: seconds.
+
+## `AuthLimits`
+
+
+
+> object
+
+## `MonitorLimits`
+
+
+
+> object
+
+## `StorageLimits`
+
+### `max_storage`
+
+
+
+> integer
+
+Maximum total storage for all apps and api.
+
+Unit: bytes.
+
+Default: 10 GB
+
+### `max_app_storage`
+
+
+
+> integer
+
+Maximum per-app storage.
+
+Unit: bytes.
+
+Default: 50 MB
+
+### `assets`
+
+> [AssetsLimits](#assetslimits)
+
+### `artifact`
+
+> [ArtifactLimits](#artifactlimits)
+
+### `cache`
+
+> [CacheLimits](#cachelimits)
+
+### `database`
+
+> [DatabaseLimits](#databaselimits)
+
+### `secrets`
+
+> [SecretsLimits](#secretslimits)
+
+## `AssetsLimits`
+
+### `allowed_extensions`
+
+
+
+> array<string>
+
+Allowed extensions
+
+### `max_store_size`
+
+
+
+> integer
+
+Limit on total storage for all assets within an app
+(bytes).
+
+### `max_asset_size`
+
+
+
+> integer
+
+Limit on individual asset size (bytes).
+
+## `ArtifactLimits`
+
+### `max_store_size`
+
+
+
+> integer
+
+### `max_artifact_size`
+
+
+
+> integer
+
+## `CacheLimits`
+
+### `max_size_range`
+
+
+
+> array
+
+### `max_count_range`
+
+
+
+> array
+
+## `DatabaseLimits`
+
+### `max_model_definitions`
+
+
+
+> integer
+
+### `max_model_fields`
+
+
+
+> integer
+
+### `max_item_size`
+
+
+
+> integer
+
+### `max_field_size`
+
+
+
+> integer
+
+## `SecretsLimits`
+
+### `max_count`
+
+
+
+> integer
+
+### `max_size`
+
+
+
+> integer
 
 <hr/>
 

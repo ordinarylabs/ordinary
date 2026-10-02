@@ -143,7 +143,8 @@ pub async fn metrics(
                 .await
             {
                 Ok(res) => {
-                    get_response_for_forwarded(state.config.domain.as_str(), res).into_response()
+                    let config = state.config.read().await;
+                    get_response_for_forwarded(config.domain.as_str(), res).into_response()
                 }
                 Err(err) => {
                     tracing::error!(%err);
@@ -258,7 +259,7 @@ pub struct LockParams {
 
 #[utoipa::path(
     post,
-    path = "/lock",
+    path = "/moderation/lock",
     tags = [ROOT],
     params(LockParams),
     responses(
@@ -295,7 +296,7 @@ pub async fn lock(
 
 #[utoipa::path(
     post,
-    path = "/unlock",
+    path = "/moderation/unlock",
     tags = [ROOT],
     params(LockParams),
     responses(

@@ -37,6 +37,7 @@ ordinary-monitor.workspace = true
 mimalloc = { workspace = true, optional = true }
 tikv-jemallocator = { workspace = true, optional = true }
 
+clio.workspace = true
 clap.workspace = true
 clap_complete = { workspace = true, optional = true }
 clap-markdown = { workspace = true, optional = true }

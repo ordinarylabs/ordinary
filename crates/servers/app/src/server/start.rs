@@ -27,9 +27,10 @@ use tokio::sync::watch;
 use tokio::time::timeout;
 use tokio_rustls::{LazyConfigAcceptor, TlsAcceptor};
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 pub async fn start<P, F>(
     server: &OrdinaryAppServer,
+    host: Option<&str>,
     listener: TcpListener,
     redirect_listener: Option<TcpListener>,
     proxy_listeners: Option<HashMap<String, TcpListener>>,
@@ -55,7 +56,7 @@ where
 
     let mut cnames = HashSet::new();
 
-    if let Some(c) = &server.config.cnames {
+    if let Some(c) = &server.config.cnames(host) {
         for cname in c {
             cnames.insert(cname.clone());
         }
@@ -64,24 +65,27 @@ where
     let cnames = Arc::new(cnames);
     let cnames_clone = cnames.clone();
 
-    if let Some(listener) = redirect_listener {
-        let domain = server.config.domain.clone();
+    let domain_string = Arc::new(server.config.domain(host)?);
+    let domain = domain_string.clone();
 
+    if let Some(listener) = redirect_listener {
         let log_ips = server.log_ips;
         let log_headers = server.log_headers;
 
         let local_addr = listener.local_addr()?;
 
+        let domain = domain.clone();
+
         tokio::spawn(async move {
             span_clone.in_scope(|| {
-                tracing::info!(domain = %domain, server = %"redirect", addr = %local_addr, provision = %"none", "listening");
+                tracing::info!(%domain, server = %"redirect", addr = %local_addr, provision = %"none", "listening");
             });
 
             let handler =
                 async move |uri: Uri, headers: HeaderMap| -> anyhow::Result<Redirect, StatusCode> {
                     // todo: handle localhost redirecting
                     if let Some(host) = get_host_fwd(&headers, &uri, None)
-                        && (host == domain || cnames_clone.contains(&host))
+                        && (host == *domain || cnames_clone.contains(&host))
                         && let Some(path_and_query) = uri.path_and_query()
                     {
                         return Ok(Redirect::permanent(&format!(
@@ -147,7 +151,7 @@ where
             }
 
             span.in_scope(|| {
-                tracing::info!(domain = %server.config.domain, server = %"primary", addr = %local_addr, provision = %"none", "listening");
+                tracing::info!(%domain, server = %"primary", addr = %local_addr, provision = %"none", "listening");
             });
 
             let service = server.service.clone();
@@ -292,7 +296,7 @@ where
 
                     let tls_acceptor = TlsAcceptor::from(rustls_config);
                     span.in_scope(|| {
-                        tracing::info!(domain = %server.config.domain, server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
+                        tracing::info!(%domain, server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
                     });
 
                     loop {
@@ -379,11 +383,11 @@ where
 
                             let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
 
-                            let mut domains = vec![&server.config.domain];
+                            let mut domains = vec![domain.to_string()];
 
-                            if let Some(cnames) = &server.config.cnames {
+                            if let Some(cnames) = &server.config.cnames(host) {
                                 for cname in cnames {
-                                    domains.push(cname);
+                                    domains.push(cname.to_owned());
                                 }
 
                                 if let Some(http_config) = &server.config.http
@@ -391,7 +395,7 @@ where
                                 {
                                     for proxy in proxies {
                                         if let Some(custom_domain) = &proxy.domain {
-                                            domains.push(custom_domain);
+                                            domains.push(custom_domain.to_owned());
                                         }
                                     }
                                 }
@@ -429,7 +433,7 @@ where
                     };
 
                     let acme_span = span.in_scope(|| {
-                        let cnames_list = server.config.cnames.clone().unwrap_or_default();
+                        let cnames_list = server.config.cnames(host).unwrap_or_default();
 
                         #[cfg(tracing_unstable)]
                         let cnames = tracing::field::valuable(&cnames_list);
@@ -438,7 +442,7 @@ where
 
                         tracing::info_span!(
                             "acme",
-                            domain = %server.config.domain,
+                            %domain,
                             cnames,
                             provision = %provision_str
                         )
@@ -454,10 +458,10 @@ where
                     }
 
                     span.in_scope(|| {
-                        tracing::info!(domain = %server.config.domain, server = %"primary", addr = %local_addr, provision = %provision_str, "listening");
+                        tracing::info!(%domain, server = %"primary", addr = %local_addr, provision = %provision_str, "listening");
                     });
 
-                    let domain = Arc::new(server.config.domain.clone());
+                    let domain = domain_string.clone();
 
                     loop {
                         let span = span.clone();

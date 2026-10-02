@@ -4,7 +4,8 @@ use crate::server::{
 };
 use anyhow::bail;
 use getrandom::{SysRng, rand_core::UnwrapErr};
-use ordinary_config::OrdinaryConfig;
+use ordinary_auth::validate_domain;
+use ordinary_config::OrdinaryAppConfig;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -32,6 +33,12 @@ pub(crate) async fn start(
             for entry in fs::read_dir(apps_dir)?.flatten() {
                 let path = entry.path();
 
+                if let Some(file_name) = entry.file_name().to_str()
+                    && !validate_domain(&state.app_domains, file_name)
+                {
+                    continue;
+                }
+
                 if let Ok(mut dir) = path.read_dir()
                     && dir.next().is_none()
                 {
@@ -42,15 +49,21 @@ pub(crate) async fn start(
                 let config_path = path.join("ordinary.json");
                 let killed_path = path.join("killed");
 
-                match OrdinaryConfig::get(path, false) {
+                match OrdinaryAppConfig::get(&path, Some(state.domain.as_ref()), false) {
                     Ok(config) => {
-                        let domain = config.domain.clone();
+                        let domain = config.domain(Some(state.domain.as_ref()))?;
+
+                        if !validate_domain(&state.app_domains, &domain) {
+                            continue;
+                        }
 
                         if state.stored_logs
                             && let Some(monitor) = &*state.monitor
                             && let Err(err) = monitor.add(
-                                config.domain.as_str(),
-                                &config.cnames.clone().unwrap_or_default(),
+                                domain.as_str(),
+                                &config
+                                    .cnames(Some(state.domain.as_ref()))
+                                    .unwrap_or_default(),
                             )
                         {
                             tracing::error!(%err, "failed to add domain to log manager");
@@ -63,13 +76,12 @@ pub(crate) async fn start(
                                 .in_scope(|| tracing::info_span!("app", domain = %domain)),
                         );
 
-                        match ops::app::dbs(&state_clone, &config, &entry.path(), app_span.clone())
-                            .await
-                        {
+                        match ops::app::dbs(&state_clone, &config, &path, app_span.clone()).await {
                             Ok((auth, storage)) => {
                                 match ops::app::start(
                                     &state_clone,
                                     &config,
+                                    &path,
                                     auth,
                                     storage,
                                     state_clone
@@ -104,7 +116,7 @@ pub(crate) async fn start(
                                             );
                                         }
 
-                                        let cnames = app.config.cnames.clone();
+                                        let cnames = app.config.cnames(Some(state.domain.as_ref()));
 
                                         let mut rng = UnwrapErr(SysRng);
                                         let static_secret = StaticSecret::random_from_rng(&mut rng);

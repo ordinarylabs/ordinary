@@ -4,14 +4,15 @@
 
 use super::ComponentRunStates;
 use super::ordinary::host::context::{
-    Host, HostApp, HostConn, HostCtx, HostHeaders, HostIp, HostPath, HostQuery, HostReq,
-    IpAddr as HostIpAddr, Method,
+    Host, HostApp, HostConn, HostCtx, HostCtxHost, HostHeaders, HostIp, HostPath, HostQuery,
+    HostReq, IpAddr as HostIpAddr, Method,
 };
 use hashbrown::HashMap;
 use std::net::IpAddr;
 use wasmtime::component::Resource;
 
 pub struct Context {
+    host: Option<Resource<CtxHost>>,
     app: Resource<CtxApp>,
     conn: Resource<CtxConnection>,
     req: Resource<CtxRequest>,
@@ -23,11 +24,31 @@ impl Host for ComponentRunStates {}
 impl HostCtx for ComponentRunStates {
     async fn new(
         &mut self,
+        host: Option<Resource<CtxHost>>,
         app: Resource<CtxApp>,
         conn: Resource<CtxConnection>,
         req: Resource<CtxRequest>,
     ) -> wasmtime::Result<Resource<Context>> {
-        Ok(self.resource_table.push(Context { app, conn, req })?)
+        Ok(self.resource_table.push(Context {
+            host,
+            app,
+            conn,
+            req,
+        })?)
+    }
+
+    async fn host(
+        &mut self,
+        rep: Resource<Context>,
+    ) -> wasmtime::Result<Option<Resource<CtxHost>>> {
+        let ctx = self.resource_table.get(&rep)?;
+        if let Some(host) = &ctx.host {
+            let host = Resource::new_own(host.rep());
+
+            Ok(Some(host))
+        } else {
+            Ok(None)
+        }
     }
 
     async fn app(&mut self, rep: Resource<Context>) -> wasmtime::Result<Resource<CtxApp>> {
@@ -54,6 +75,10 @@ impl HostCtx for ComponentRunStates {
     async fn drop(&mut self, rep: Resource<Context>) -> wasmtime::Result<()> {
         let ctx = self.resource_table.delete(rep)?;
 
+        if let Some(host) = ctx.host {
+            let _ = self.resource_table.delete(host)?;
+        }
+
         let _ = self.resource_table.delete(ctx.app)?;
 
         let conn = self.resource_table.delete(ctx.conn)?;
@@ -67,6 +92,27 @@ impl HostCtx for ComponentRunStates {
             let _ = self.resource_table.delete(query)?;
         }
 
+        Ok(())
+    }
+}
+
+pub struct CtxHost {
+    domain: String,
+}
+
+#[allow(clippy::unused_async_trait_impl)]
+impl HostCtxHost for ComponentRunStates {
+    async fn new(&mut self, domain: String) -> wasmtime::Result<Resource<CtxHost>> {
+        Ok(self.resource_table.push(CtxHost { domain })?)
+    }
+
+    async fn domain(&mut self, rep: Resource<CtxHost>) -> wasmtime::Result<String> {
+        let app = self.resource_table.get(&rep)?;
+        Ok(app.domain.clone())
+    }
+
+    async fn drop(&mut self, _: Resource<CtxHost>) -> wasmtime::Result<()> {
+        // handled on primary context drop
         Ok(())
     }
 }

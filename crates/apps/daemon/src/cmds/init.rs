@@ -10,7 +10,6 @@ use std::path::Path;
 
 #[allow(clippy::too_many_arguments)]
 pub async fn run(
-    environment: &str,
     host_domain: &str,
     password: &str,
     data_dir: &str,
@@ -23,29 +22,28 @@ pub async fn run(
 ) -> anyhow::Result<()> {
     tracing::debug!("initializing API server...");
 
-    let environment_path = Path::new(&data_dir).join("environments").join(environment);
-
     match OrdinaryHostServer::init(
-        environment,
         host_domain,
         password,
-        &environment_path,
+        &data_dir,
         storage_size,
         host_contacts,
         app_domains,
         privileged_domains,
         logger,
+        false,
     )
     .await
     {
         Ok((mfa_url, secret)) => {
+            let data_dir = Path::new(&data_dir).join("hosts").join(host_domain);
+
             if mfa_stored {
-                let mut mfa_secret_file =
-                    fs_err::File::create(environment_path.join("mfa_secret"))?;
+                let mut mfa_secret_file = fs_err::File::create(data_dir.join("mfa_secret"))?;
                 mfa_secret_file.write_all(&secret)?;
                 mfa_secret_file.flush()?;
 
-                let mut mfa_url_file = fs_err::File::create(environment_path.join("mfa_url"))?;
+                let mut mfa_url_file = fs_err::File::create(data_dir.join("mfa_url"))?;
                 mfa_url_file.write_all(mfa_url.as_bytes())?;
                 mfa_url_file.flush()?;
             } else {
@@ -60,9 +58,9 @@ pub async fn run(
                 }
                 println!("{mfa_url}");
             }
-        }
-        Err(err) => tracing::error!(%err),
-    }
 
-    Ok(())
+            Ok(())
+        }
+        Err(err) => Err(err),
+    }
 }

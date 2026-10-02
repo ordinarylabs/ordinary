@@ -1,0 +1,25 @@
+wit_bindgen::generate!({
+    path: "../wit",
+    world: "ordinary:bridge/bridge",
+    generate_all
+});
+
+struct Component;
+
+pub static VARIABLE_LOOKUP: std::sync::LazyLock<hashbrown::HashMap<String, String>> = std::sync::LazyLock::new(|| {
+    let mut map = hashbrown::HashMap::new();
+
+    {% for var in variables %}
+    map.insert("{{ var }}".into(), env!("{{ var }}", "'{{ var }}' is not in env vars.").into());
+    {% endfor %}
+
+    map
+});
+
+impl exports::ordinary::extension::variables::Guest for Component {
+    fn get(name: String) -> Option<String> {
+        VARIABLE_LOOKUP.get(&name).cloned()
+    }
+}
+
+export!(Component);

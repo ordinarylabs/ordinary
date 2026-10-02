@@ -5,6 +5,7 @@
 use crate::{CompressionAlgorithm, CompressionAlgorithms, HttpCache, HttpCsp};
 use arrayvec::ArrayVec;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
@@ -57,6 +58,20 @@ pub struct AssetsConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub append_html_ext: Option<bool>,
+
+    /// file extension to MIME type mapping
+    ///
+    /// i.e. `{ "asdf": ["text/plain", true] }` will serve a `my.asdf` file as `text/plain`
+    /// and the `true` means the file can be compressed by the server (you would want to set
+    /// `false` for image formats and fonts which are traditionally uploaded in their compressed
+    /// forms).
+    ///
+    /// this map can also be used to overwrite default behaviors if for example you'd like
+    /// `.txt` files to download as actual files and set them to the `application/octet-stream`
+    /// MIME type.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub ext_mime_map: Option<BTreeMap<String, (String, bool)>>,
 
     /// will not strip the exif data from images.
     ///

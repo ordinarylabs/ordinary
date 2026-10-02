@@ -43,6 +43,7 @@ ordinary-host = { path = "../../servers/host", default-features = false, feature
 ], version = "0.11.1" }
 ordinary-config = { workspace = true, features = ["cli"] }
 ordinary-function = { workspace = true, features = ["modify"] }
+ordinary-extension = { workspace = true, features = ["modify"] }
 
 mimalloc = { workspace = true, optional = true }
 tikv-jemallocator = { workspace = true, optional = true }

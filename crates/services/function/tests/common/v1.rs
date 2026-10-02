@@ -6,11 +6,12 @@ use bytes::Bytes;
 use hashbrown::HashMap;
 use http::HeaderMap;
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{DatabaseModelConfig, FunctionConfig, OrdinaryConfig};
+use ordinary_config::{DatabaseModelConfig, FunctionConfig, OrdinaryAppConfig, ParentHostConfig};
 use ordinary_function::{OrdinaryFunction, RenderMode};
 use ordinary_storage::OrdinaryStorage;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::json;
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
@@ -30,7 +31,12 @@ pub async fn test(
 
     config_v1.r#ref = Some("function/function.json".into());
 
-    ordinary_function::build::v1::build(&config_v1, &Path::new("tests").join("app"), true)?;
+    ordinary_function::build::v1::build(
+        &config_v1,
+        &Path::new("tests").join("app"),
+        true,
+        &BTreeMap::new(),
+    )?;
 
     let bin = fs_err::read(
         Path::new("tests")
@@ -53,15 +59,27 @@ pub async fn test(
     params_vec.end_vector();
     builder_vec.end_vector();
 
-    let mut app_config = OrdinaryConfig {
-        domain: "example.com".into(),
+    let host = "host.example.com";
+
+    let mut hosts = BTreeMap::new();
+    hosts.insert(
+        host.to_string(),
+        ParentHostConfig {
+            domain: "example.com".into(),
+            ..Default::default()
+        },
+    );
+
+    let mut app_config = OrdinaryAppConfig {
+        hosts,
         ..Default::default()
     };
-    app_config.load_internal();
+    app_config.load_internal(None)?;
 
     let function_v1 = OrdinaryFunction::new(
         Arc::new(app_config),
         false,
+        Some(host),
         Some(Bytes::copy_from_slice(bin.as_slice())),
         Engine::default(),
         config_v1.clone(),

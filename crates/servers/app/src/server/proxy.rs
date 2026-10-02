@@ -10,7 +10,7 @@ use axum::http::{Method, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::any;
 use hashbrown::HashMap;
-use ordinary_config::OrdinaryConfig;
+use ordinary_config::OrdinaryAppConfig;
 use ordinary_server_utils::WrappedRedactedHashingAlg;
 use ordinary_server_utils::headers::{get_request_headers_for_forward, log_request, log_response};
 use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
@@ -30,7 +30,7 @@ pub fn setup_services(
     log_ips: bool,
     server_span: Option<&Span>,
     redacted_hash: &Arc<Option<WrappedRedactedHashingAlg>>,
-    config: &Arc<OrdinaryConfig>,
+    config: &Arc<OrdinaryAppConfig>,
     state: &Arc<OrdinaryAppServerState>,
     host_domain: Option<&str>,
 ) -> anyhow::Result<(ProxyServices, OrdinaryAppRouter)> {
@@ -66,14 +66,14 @@ pub fn setup_services(
             if let Some(route) = &proxy.path {
                 let mut path_router = Router::new();
 
-                let proxy_domain = config.domain.clone();
+                let proxy_domain = config.domain(host_domain)?;
                 let proxy_domain_clone = proxy_domain.clone();
                 let forwarded_by_clone = forwarded_by.clone();
                 let forwarded_proto_clone = forwarded_proto.clone();
                 let host_domain = host_domain.map(ToOwned::to_owned);
                 let host_domain_clone = host_domain.clone();
 
-                let proxy_domain_clone2 = config.domain.clone();
+                let proxy_domain_clone2 = proxy_domain.clone();
                 let forwarded_by_clone2 = forwarded_by.clone();
                 let forwarded_proto_clone2 = forwarded_proto.clone();
                 let host_domain_clone2 = host_domain.clone();
@@ -177,6 +177,7 @@ pub fn setup_services(
                 let forwarded_proto_clone = forwarded_proto.clone();
                 let proxy_domain_clone = domain.clone();
                 let host_domain_clone = host_domain.clone();
+                let host_domain_clone2 = host_domain.clone();
 
                 let redacted_hash = redacted_hash.clone();
 
@@ -233,7 +234,7 @@ pub fn setup_services(
                     proxy_service,
                     state,
                     server_span,
-                    config.domain.clone(),
+                    config.domain(host_domain_clone2.as_deref())?,
                     log_headers,
                     log_ips,
                     redacted_hash,

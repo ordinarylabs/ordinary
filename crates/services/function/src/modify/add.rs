@@ -5,16 +5,17 @@
 use super as modify;
 use crate::build::v1::{build, generate};
 use anyhow::bail;
-use ordinary_config::{Bindgen, FunctionConfig, FunctionToolchain, OrdinaryConfig};
+use ordinary_config::{Bindgen, FunctionConfig, LanguageToolchain, OrdinaryAppConfig};
 use ordinary_types::Kind;
+use std::env::home_dir;
 use std::path::Path;
 use tracing::instrument;
 
-#[allow(clippy::similar_names)]
+#[allow(clippy::similar_names, clippy::missing_panics_doc)]
 #[instrument(skip_all, fields(name = tracing::field::display(name), toolchain = tracing::field::display(toolchain)), err)]
-pub fn add(proj_path: &Path, name: &str, toolchain: &FunctionToolchain) -> anyhow::Result<()> {
-    let app_config_read = OrdinaryConfig::get(proj_path, true)?;
-    app_config_read.validate()?;
+pub fn add(proj_path: &Path, name: &str, toolchain: &LanguageToolchain) -> anyhow::Result<()> {
+    let app_config_read = OrdinaryAppConfig::get(proj_path, None, true)?;
+    app_config_read.validate(None)?;
     app_config_read.check_function_name_exists(name)?;
 
     let functions_dir = proj_path.join("functions");
@@ -46,7 +47,7 @@ pub fn add(proj_path: &Path, name: &str, toolchain: &FunctionToolchain) -> anyho
         ..Default::default()
     };
 
-    let mut app_config_write = OrdinaryConfig::get(proj_path, false)?;
+    let mut app_config_write = OrdinaryAppConfig::get(proj_path, None, false)?;
 
     if let Some(function_configs) = app_config_write.functions.as_mut() {
         function_configs.push(ref_config.clone());
@@ -56,13 +57,24 @@ pub fn add(proj_path: &Path, name: &str, toolchain: &FunctionToolchain) -> anyho
 
     app_config_write.write(proj_path)?;
 
-    let app_config_read = OrdinaryConfig::get(proj_path, true)?;
-    app_config_read.validate()?;
+    let app_config_read = OrdinaryAppConfig::get(proj_path, None, true)?;
+    app_config_read.validate(None)?;
 
-    generate(&app_config_read, &function_config, &function_hidden_dir)?;
+    let extensions = app_config_read.host_extensions(
+        home_dir()
+            .expect("home dir doesn't exist")
+            .join(".ordinary"),
+    );
+
+    generate(
+        &app_config_read,
+        &function_config,
+        &function_hidden_dir,
+        &extensions,
+    )?;
     modify::generate_component(name, toolchain, &function_dir)?;
 
-    build(&ref_config, proj_path, true)?;
+    build(&ref_config, proj_path, true, &extensions)?;
 
     Ok(())
 }

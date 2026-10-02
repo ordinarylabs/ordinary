@@ -114,5 +114,7 @@ impl Modify for Security {
     ops::extensions::list,
     ops::extensions::app_list,
     ops::extensions::app_bin,
+    ops::extensions::upload,
+    ops::deploy::deploy,
 ))]
 pub struct OrdinaryV1ApiOpenApi;

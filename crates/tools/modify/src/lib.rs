@@ -6,17 +6,18 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-pub mod project;
+pub mod app;
+pub mod host;
 
 use anyhow::bail;
-use ordinary_config::{DatabaseModelConfig, OrdinaryConfig, UuidVersion};
+use ordinary_config::{DatabaseModelConfig, OrdinaryAppConfig, UuidVersion};
 use std::{io::Write, path::Path};
 use tracing::instrument;
 
 #[instrument(err)]
 pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<()> {
     let proj_path = Path::new(path);
-    let mut app_config = OrdinaryConfig::get(path, false)?;
+    let mut app_config = OrdinaryAppConfig::get(path, None, false)?;
 
     let mut database_config = app_config.database.unwrap_or_default();
 

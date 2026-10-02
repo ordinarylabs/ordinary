@@ -8,109 +8,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 pub mod cmds;
-pub mod fmt;
 
 use clap::{Args, Parser, Subcommand};
-use ordinary_config::OrdinaryConfig;
+use clio::ClioPath;
+use ordinary_config::{OrdinaryAppConfig, OrdinaryHostConfig, ServerLoggingConfig};
+use ordinary_monitor::LOG_FILE_FORMAT;
+use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use std::fmt::Display;
 use std::fs::DirEntry;
 use std::path::Path;
-
-use crate::fmt::StdioLogFmt;
-use ordinary_monitor::LOG_FILE_FORMAT;
-use ordinary_monitor::tracing::logger::OrdinaryLogger;
-use tracing::level_filters::LevelFilter;
-
-#[derive(Clone, Debug)]
-pub enum LogLevel {
-    Error,
-    Warn,
-    Info,
-    Debug,
-    Trace,
-}
-
-impl LogLevel {
-    fn to_level_filter(&self) -> LevelFilter {
-        match self {
-            Self::Error => LevelFilter::ERROR,
-            Self::Warn => LevelFilter::WARN,
-            Self::Info => LevelFilter::INFO,
-            Self::Debug => LevelFilter::DEBUG,
-            Self::Trace => LevelFilter::TRACE,
-        }
-    }
-}
-
-impl clap::ValueEnum for LogLevel {
-    fn value_variants<'a>() -> &'a [Self] {
-        &[
-            Self::Error,
-            Self::Warn,
-            Self::Info,
-            Self::Debug,
-            Self::Trace,
-        ]
-    }
-
-    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
-        match self {
-            Self::Error => Some(clap::builder::PossibleValue::new("error")),
-            Self::Warn => Some(clap::builder::PossibleValue::new("warn")),
-            Self::Info => Some(clap::builder::PossibleValue::new("info")),
-            Self::Debug => Some(clap::builder::PossibleValue::new("debug")),
-            Self::Trace => Some(clap::builder::PossibleValue::new("trace")),
-        }
-    }
-}
-
-impl Display for LogLevel {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let str = match self {
-            Self::Error => String::from("error"),
-            Self::Warn => String::from("warn"),
-            Self::Info => String::from("info"),
-            Self::Debug => String::from("debug"),
-            Self::Trace => String::from("trace"),
-        };
-        write!(f, "{str}")
-    }
-}
-
-#[derive(Clone, Debug)]
-pub enum LogFileRotation {
-    Day,
-    Hour,
-    Minute,
-    Never,
-}
-
-impl clap::ValueEnum for LogFileRotation {
-    fn value_variants<'a>() -> &'a [Self] {
-        &[Self::Day, Self::Hour, Self::Minute, Self::Never]
-    }
-
-    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
-        match self {
-            Self::Day => Some(clap::builder::PossibleValue::new("day")),
-            Self::Hour => Some(clap::builder::PossibleValue::new("hour")),
-            Self::Minute => Some(clap::builder::PossibleValue::new("minute")),
-            Self::Never => Some(clap::builder::PossibleValue::new("never")),
-        }
-    }
-}
-
-impl Display for LogFileRotation {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let str = match self {
-            Self::Day => String::from("day"),
-            Self::Hour => String::from("hour"),
-            Self::Minute => String::from("minute"),
-            Self::Never => String::from("never"),
-        };
-        write!(f, "{str}")
-    }
-}
 
 #[derive(Clone, Debug)]
 pub enum ProvisionMode {
@@ -162,66 +68,33 @@ pub struct GlobalArgs {
     /// specify the data directory
     #[arg(long, global = true, default_value_t = std::env::home_dir().expect("failed to get home dir").join(".ordinary").to_str().expect("failed to convert to str").to_string())]
     pub data_dir: String,
-
-    /// persists JSON formatted log lines to <data-dir>/logs/<domain>/
-    #[arg(long, global = true, default_value_t = false)]
-    pub stored_logs: bool,
-
-    /// logs events to stdio
-    #[arg(long, global = true, default_value_t = false)]
-    pub stdio_logs: bool,
-
-    /// how to format stdio logs
-    #[arg(long, global = true, default_value_t = StdioLogFmt::Json)]
-    pub stdio_logs_fmt: StdioLogFmt,
-
-    /// logs events to `journald` (only works on Linux distros that use `systemd`)
-    #[arg(long, global = true, default_value_t = false)]
-    pub journald_logs: bool,
-
-    // todo: allow setting log levels for api, app, storage, templates, functions and integrations, independently
-    /// base log level for every component
-    #[arg(long, global = true, default_value_t = LogLevel::Info)]
-    pub log_level: LogLevel,
-
-    /// whether storage and certain payload sizes are logged
-    #[arg(long, global = true, default_value_t = false)]
-    pub log_sizes: bool,
-
-    /// whether span timing is logged
-    #[arg(long, global = true, default_value_t = false)]
-    pub stdio_logs_timing: bool,
 }
 
 #[derive(Subcommand, Debug)]
 pub enum Commands {
-    /// initialize the environment for an Ordinary API server
+    /// initialize the environment for an Ordinary host server
     Init {
-        #[command(flatten)]
-        host_init: HostInit,
-
-        /// domain name for API console
-        #[arg(long)]
-        host_domain: String,
+        /// domain name for host endpoint
+        domain: String,
 
         /// instance user password
         #[arg(long, default_value_t = String::from("password"))]
         password: String,
 
-        /// store the MFA key locally instead of copying a QR code
+        /// store the MFA key locally instead of displaying a QR code
         #[arg(long, default_value_t = false)]
         mfa_stored: bool,
 
-        /// contacts for the API domain cert provisioning
+        /// contacts for the host domain cert provisioning
         #[arg(long, value_delimiter = ',', num_args = 1..)]
-        host_contacts: Vec<String>,
+        contacts: Vec<String>,
 
         /// domains that apps can subdomain off of.
         ///
         /// i.e. when `example.com` is passed, `my.example.com` is
         /// considered a valid app domain.
         #[arg(long, value_delimiter = ',', num_args = 1..)]
-        app_domains: Vec<String>,
+        base_app_domains: Vec<String>,
 
         /// list of applications that have access to API server
         /// level commands (i.e. API server invite token generation)
@@ -233,9 +106,6 @@ pub enum Commands {
     },
     /// start the Ordinary Host server
     Host {
-        #[command(flatten)]
-        host_init: HostInit,
-
         #[command(flatten)]
         app_host: AppHost,
 
@@ -258,31 +128,30 @@ pub enum Commands {
         #[command(flatten)]
         app_host: AppHost,
 
-        /// for running a standalone project. (project must already be built)
-        #[arg(short, long, default_value = ".")]
-        project: String,
-
-        /// use a different domain than what's in the `ordinary.json`
+        /// specify which host (defaults to the first in listed in `ordinary.json`)
         #[arg(long)]
-        domain_override: Option<String>,
+        host: Option<String>,
     },
 }
 
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Args)]
 pub struct AppHost {
+    /// path to app/host project directory.
+    #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
+    pub project: ClioPath,
+
     /// what mode TLS certs should be provisioned in
     #[arg(long, default_value_t = ProvisionMode::Localhost)]
     pub provision: ProvisionMode,
 
-    /// specify HTTP(s) port for server
+    /// specify HTTPS port for server
     #[arg(long)]
-    pub port: Option<u16>,
+    pub https_port: Option<u16>,
 
-    /// specify HTTP port for server when
-    /// running in secure mode.
+    /// specify HTTP port for server
     #[arg(long)]
-    pub redirect_port: Option<u16>,
+    pub http_port: Option<u16>,
 
     /// run without HTTPS
     #[arg(long, default_value_t = false)]
@@ -292,32 +161,6 @@ pub struct AppHost {
     #[arg(long, default_value_t = false)]
     pub insecure_cookies: bool,
 
-    /// max period of time logs are stored
-    #[arg(long, default_value_t = 72)]
-    pub log_ttl_hours: u16,
-
-    /// max size (in bytes) per log file
-    #[arg(long, default_value_t = 10_000_000)]
-    pub log_rotation_file_size: u64,
-
-    /// max amount of time a log file is appended to
-    /// before being compressed and stored
-    #[arg(long, default_value_t = 60)]
-    pub log_rotation_mins: u16,
-
-    /// whether HTTP request and response headers are logged
-    #[arg(long, default_value_t = false)]
-    pub log_headers: bool,
-
-    /// whether IP Addresses are logged with HTTP requests
-    #[arg(long, default_value_t = false)]
-    pub log_ips: bool,
-
-    // todo: document and use enum
-    /// "none" | "blake2" | "blake3"
-    #[arg(long, default_value_t = String::from("none"))]
-    pub redacted_header_hash: String,
-
     /// set to `true` to bypass verification of proxy domain and CNAME
     /// DNS TXT records.
     ///
@@ -325,17 +168,6 @@ pub struct AppHost {
     /// and testing.
     #[arg(long, default_value_t = false)]
     pub danger_dns_no_verify: bool,
-}
-
-#[derive(Debug, Args)]
-pub struct HostInit {
-    /// environment (e.g production, development, staging)
-    #[arg(long, default_value_t = String::from("staging"))]
-    pub environment: String,
-
-    /// Storage size in bytes (rounded up to nearest OS page size).
-    #[arg(long)]
-    pub storage_size: usize,
 }
 
 fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
@@ -354,27 +186,65 @@ fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
 }
 
 #[allow(clippy::too_many_lines)]
-pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
-    let logs_dir = match &cli.commands {
-        Commands::App { project, .. } => {
-            let config = OrdinaryConfig::get(project, true)?;
+pub fn setup(
+    cli: &Cli,
+    level: Option<&String>,
+) -> anyhow::Result<(Option<OrdinaryLogger>, ServerLoggingConfig)> {
+    let (logs_dir, logging) = match &cli.commands {
+        Commands::App { app_host, .. } => {
+            let config = OrdinaryAppConfig::get(app_host.project.to_path_buf(), None, true)?;
 
-            Path::new(&cli.global_args.data_dir)
-                .join("apps")
-                .join(config.domain)
-                .join("logs")
+            (
+                Path::new(&cli.global_args.data_dir)
+                    .join("apps")
+                    .join(config.domain(None)?)
+                    .join("logs"),
+                config
+                    .logging
+                    .unwrap_or_default()
+                    .server
+                    .unwrap_or_default(),
+            )
         }
-        Commands::Init { host_init, .. } | Commands::Host { host_init, .. } => {
+        Commands::Init { domain, .. } => (
             Path::new(&cli.global_args.data_dir)
-                .join("environments")
-                .join(&host_init.environment)
-                .join("logs")
+                .join("hosts")
+                .join(domain)
+                .join("logs"),
+            OrdinaryHostConfig::default()
+                .logging
+                .unwrap_or_default()
+                .server
+                .unwrap_or_default(),
+        ),
+        Commands::Host { app_host, .. } => {
+            let config = OrdinaryHostConfig::get(app_host.project.to_path_buf(), true)?;
+
+            (
+                Path::new(&cli.global_args.data_dir)
+                    .join("hosts")
+                    .join(&config.domain)
+                    .join("logs"),
+                config
+                    .logging
+                    .unwrap_or_default()
+                    .server
+                    .unwrap_or_default(),
+            )
         }
     };
 
+    let logging_clone = logging.clone();
+
     std::fs::create_dir_all(&logs_dir)?;
 
-    let log_level_str = cli.global_args.log_level.to_string();
+    let log_level = logging.level.unwrap_or_default();
+
+    let log_level_str = if let Some(level) = level {
+        level.clone()
+    } else {
+        log_level.to_string()
+    };
 
     let directives = [
         ("ordinary_config", &log_level_str),       // config
@@ -391,6 +261,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
         ("ordinary_host", &log_level_str),         // api
         ("ordinary_app", &log_level_str),          // app
         ("ordinary_function", &log_level_str),     // functions
+        ("ordinary_extension", &log_level_str),    // extension
         ("ordinary_storage", &log_level_str),      // storage
         ("ordinary_monitor", &log_level_str),      // storage
         ("tower_http", &log_level_str),            // http
@@ -405,10 +276,10 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
     }
 
     let filter = tracing_subscriber::EnvFilter::builder()
-        .with_default_directive(cli.global_args.log_level.to_level_filter().into())
+        .with_default_directive(log_level.to_level_filter().into())
         .parse(directives_string)?;
 
-    let logger = if cli.global_args.stored_logs || cli.global_args.stdio_logs {
+    let logger = if logging.stored == Some(true) || logging.stdio == Some(true) || level.is_some() {
         let mut args = None;
 
         if let Commands::Host { app_host, .. } = &cli.commands {
@@ -419,26 +290,20 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
             args = Some(app_host);
         }
 
-        if let Some(AppHost {
-            log_ttl_hours,
-            log_rotation_file_size,
-            log_rotation_mins,
-            ..
-        }) = args
-        {
+        if let Some(AppHost { .. }) = args {
             Some(OrdinaryLogger::new(
-                cli.global_args.stored_logs,
-                cli.global_args.stdio_logs,
-                &cli.global_args.stdio_logs_fmt.to_string(),
-                cli.global_args.journald_logs,
+                logging.stored == Some(true),
+                logging.stdio == Some(true) || level.is_some(),
+                &logging.stdio_fmt.unwrap_or_default().to_string(),
+                logging.journald == Some(true),
                 &logs_dir,
                 filter,
-                *log_ttl_hours,
-                *log_rotation_mins,
-                usize::try_from(*log_rotation_file_size)?,
+                logging.stored_ttl_hrs.unwrap_or(72),
+                logging.stored_rotation_mins.unwrap_or(60),
+                usize::try_from(logging.stored_rotation_size.unwrap_or(10_000_000))?,
                 LOG_FILE_FORMAT,
-                cli.global_args.log_sizes,
-                cli.global_args.stdio_logs_timing,
+                logging.sizes == Some(true),
+                logging.stdio_timing == Some(true),
             )?)
         } else {
             None
@@ -457,83 +322,80 @@ pub fn setup(cli: &Cli) -> anyhow::Result<Option<OrdinaryLogger>> {
         }
     }));
 
-    Ok(logger)
+    Ok((logger, logging_clone))
 }
 
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
-pub async fn run(cli: &Cli, logger: Option<OrdinaryLogger>) -> anyhow::Result<()> {
+pub async fn run(
+    cli: &Cli,
+    logger: Option<OrdinaryLogger>,
+    logging: ServerLoggingConfig,
+) -> anyhow::Result<()> {
     match &cli.commands {
-        Commands::App {
-            app_host: app_api,
-            project,
-            domain_override,
-        } => {
+        Commands::App { app_host, host } => {
             Box::pin(cmds::app::run(
-                project,
-                domain_override,
+                &app_host.project.to_path_buf(),
+                host.as_deref(),
                 &cli.global_args.data_dir,
-                cli.global_args.log_sizes,
-                app_api.insecure,
-                app_api.insecure_cookies,
-                app_api.log_headers,
-                app_api.log_ips,
-                app_api.port,
-                app_api.redirect_port,
-                &app_api.provision,
-                app_api.danger_dns_no_verify,
+                logging.sizes == Some(true),
+                app_host.insecure,
+                app_host.insecure_cookies,
+                logging.headers == Some(true),
+                logging.ips == Some(true),
+                app_host.https_port,
+                app_host.http_port,
+                &app_host.provision,
+                app_host.danger_dns_no_verify,
             ))
             .await?;
         }
         Commands::Init {
-            host_init,
-            host_domain,
+            domain,
             password,
             mfa_stored,
-            host_contacts,
-            app_domains,
+            contacts,
+            base_app_domains,
             privileged_domains,
         } => {
             cmds::init::run(
-                &host_init.environment,
-                host_domain,
+                domain,
                 password,
                 &cli.global_args.data_dir,
-                host_init.storage_size,
+                100_000_000,
                 *mfa_stored,
-                host_contacts,
-                app_domains,
+                contacts,
+                base_app_domains,
                 privileged_domains,
                 logger,
             )
             .await?;
         }
         Commands::Host {
-            host_init,
-            app_host: app_api,
+            app_host,
             dedicated_ports,
             openapi,
             swagger,
             ..
         } => {
-            cmds::api::run(
-                &host_init.environment,
+            cmds::host::run(
+                &app_host.project.to_path_buf(),
                 &cli.global_args.data_dir,
-                host_init.storage_size,
-                cli.global_args.log_sizes,
-                app_api.insecure,
-                app_api.insecure_cookies,
-                app_api.log_headers,
-                app_api.log_ips,
-                app_api.port,
-                app_api.redirect_port,
-                &app_api.provision,
-                cli.global_args.stored_logs,
+                100_000_000,
+                logging.sizes == Some(true),
+                app_host.insecure,
+                app_host.insecure_cookies,
+                logging.headers == Some(true),
+                logging.ips == Some(true),
+                app_host.https_port,
+                app_host.http_port,
+                &app_host.provision,
+                logging.stored == Some(true),
                 logger,
-                &app_api.redacted_header_hash,
+                logging.credentials,
                 *dedicated_ports,
                 *openapi,
                 *swagger,
-                app_api.danger_dns_no_verify,
+                app_host.danger_dns_no_verify,
             )
             .await?;
         }

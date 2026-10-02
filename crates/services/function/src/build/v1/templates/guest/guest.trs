@@ -42,7 +42,7 @@ impl exports::ordinary::host::component::Guest for Component {
                 render(ctx, {% if should_borrow_output %}&{% endif %}params, code, &metadata)
             }
             RenderMode::Output((_code, _metadata)) => {
-                todo!("output from bytes")
+                todo!("parsed params as output")
             }
         }
     }

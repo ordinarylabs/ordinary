@@ -17,11 +17,30 @@ description = "Extensions for Ordinary"
 readme = "README.md"
 categories = ["wasm"]
 
+[features]
+default = ["modify", "build"]
+docs = ["ordinary-config/docs"]
+
+modify = ["build"]
+build = [
+    "dep:askama",
+    "dep:heck",
+    "dep:ordinary-build-utils",
+    "dep:fs-err",
+    "dep:bytesize",
+    "ordinary-config/cli"
+]
+
 [dependencies]
 ordinary-storage.workspace = true
 ordinary-server-utils.workspace = true
 ordinary-types.workspace = true
+ordinary-config.workspace = true
 
+flexbuffers.workspace = true
+reqwest.workspace = true
+simd-json.workspace = true
+serde_json.workspace = true
 anyhow.workspace = true
 bytes.workspace = true
 hashbrown.workspace = true
@@ -32,6 +51,15 @@ tracing.workspace = true
 valuable.workspace = true
 wasmtime.workspace = true
 wasmtime-wasi.workspace = true
+
+# build
+ordinary-build-utils = { workspace = true, optional = true }
+
+fs-err = { workspace = true, optional = true }
+askama = { workspace = true, optional = true }
+heck = { workspace = true, optional = true }
+bytesize = { workspace = true, optional = true }
+uuid = { version = "1.26.1", features = ["v4"] }
 
 [lints]
 workspace = true

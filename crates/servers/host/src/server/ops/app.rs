@@ -5,7 +5,7 @@
 use axum::Json;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{OrdinaryConfig, RuntimeMode};
+use ordinary_config::{OrdinaryAppConfig, RuntimeMode};
 use ordinary_storage::OrdinaryStorage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use rand_chacha::rand_core::{Rng, SeedableRng};
@@ -131,7 +131,7 @@ pub struct DeployParams {
     put,
     path = "/app/deploy",
     tag = APPLICATION,
-    request_body(content = OrdinaryConfig, content_type = "application/json"),
+    request_body(content = OrdinaryAppConfig, content_type = "application/json"),
     params(DeployParams),
     responses(
         (status = 500, description = "internal error"),
@@ -147,11 +147,21 @@ pub async fn deploy(
     State(state): State<Arc<OrdinaryHostServerState>>,
     headers: HeaderMap,
     Query(DeployParams { tls_staging }): Query<DeployParams>,
-    Json(mut config): Json<OrdinaryConfig>,
+    Json(mut config): Json<OrdinaryAppConfig>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = %config.domain);
+    let domain = match config.domain(Some(state.domain.as_ref())) {
+        Ok(d) => d,
+        Err(err) => {
+            tracing::error!(%err);
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+        }
+    };
 
-    let cnames_list = config.cnames.clone().unwrap_or_default();
+    let span = tracing::info_span!("app", %domain);
+
+    let cnames_list = config
+        .cnames(Some(state.domain.as_ref()))
+        .unwrap_or_default();
 
     let span = span.in_scope(|| {
         #[cfg(tracing_unstable)]
@@ -164,39 +174,45 @@ pub async fn deploy(
         span
     });
 
-    let domain = config.domain.clone();
-
     let Ok(shared_rt) = tokio::runtime::Handle::try_current() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
 
-    async {
+    Box::pin(async {
         match crate::server::auth::check(&state, &headers, 6, &domain) {
             Ok(a) => a,
             Err(err) => return err.into_response(),
         };
 
-        if let Err(err) = config.validate() {
+        if let Err(err) = config.validate(Some(state.domain.as_ref())) {
             tracing::error!(%err);
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
         if !state.danger_dns_no_verify
-            && let Err(err) = OrdinaryAppServer::verify_custom_domains(&config).await
+            && let Err(err) =
+                OrdinaryAppServer::verify_custom_domains(&config, Some(state.domain.as_ref())).await
         {
             tracing::error!(%err);
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
-        if let Err(err) =
-            config.check_config_against_limits(&state.config.limits, &state.privileged_domains)
-        {
+        let host_config = state.config.read().await;
+        if let Err(err) = config.check_config_against_limits(
+            Some(state.domain.as_ref()),
+            &host_config.limits,
+            &state.privileged_domains,
+        ) {
             tracing::error!(%err);
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
-        config.load_internal();
-        let app_path = state.apps_dir.join(&config.domain);
+        if let Err(err) = config.load_internal(Some(state.domain.as_ref())) {
+            tracing::error!(%err);
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+        }
+
+        let app_path = state.apps_dir.join(&domain);
 
         let mut servers = state.servers.write().await;
 
@@ -216,7 +232,9 @@ pub async fn deploy(
             if state.stored_logs
                 && let Some(monitor) = &*state.monitor
             {
-                let mut additional_domains = config.cnames.clone().unwrap_or_default();
+                let mut additional_domains = config
+                    .cnames(Some(state.domain.as_ref()))
+                    .unwrap_or_default();
 
                 if let Some(http_config) = &config.http
                     && let Some(proxies) = &http_config.proxies
@@ -228,7 +246,7 @@ pub async fn deploy(
                     }
                 }
 
-                if let Err(err) = monitor.add(config.domain.as_str(), &additional_domains) {
+                if let Err(err) = monitor.add(domain.as_str(), &additional_domains) {
                     tracing::error!(%err, "failed to add domain to log manager");
                 }
             }
@@ -262,6 +280,7 @@ pub async fn deploy(
         match start(
             &state,
             &config,
+            &app_path,
             auth,
             storage,
             match state
@@ -339,7 +358,7 @@ pub async fn deploy(
                     );
                 }
 
-                let cnames = app.config.cnames.clone();
+                let cnames = app.config.cnames(Some(state.domain.as_ref()));
 
                 let mut rng = UnwrapErr(SysRng);
                 let static_secret = StaticSecret::random_from_rng(&mut rng);
@@ -379,14 +398,14 @@ pub async fn deploy(
             }
             Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         }
-    }
+    })
     .instrument(span)
     .await
 }
 
 #[derive(Deserialize)]
 pub struct MigrateBody {
-    config: OrdinaryConfig,
+    config: OrdinaryAppConfig,
 }
 
 // todo: OpenAPI
@@ -395,30 +414,42 @@ pub async fn migrate(
     headers: HeaderMap,
     Json(MigrateBody { mut config }): Json<MigrateBody>,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = %config.domain);
+    let domain = match config.domain(Some(state.domain.as_ref())) {
+        Ok(d) => d,
+        Err(err) => {
+            tracing::error!(%err);
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+        }
+    };
+
+    let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("migrate", version = %config.version));
 
     async {
-        if let Err(err) = config.validate() {
-            tracing::error!(%err);
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
-        }
-
-        if let Err(err) =
-            config.check_config_against_limits(&state.config.limits, &state.privileged_domains)
-        {
-            tracing::error!(%err);
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
-        }
-
-        let domain = config.domain.clone();
-
         match crate::server::auth::check(&state, &headers, 6, &domain) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
 
-        config.load_internal();
+        if let Err(err) = config.validate(Some(state.domain.as_ref())) {
+            tracing::error!(%err);
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+        }
+
+        let host_config = state.config.read().await;
+        if let Err(err) = config.check_config_against_limits(
+            Some(state.domain.as_ref()),
+            &host_config.limits,
+            &state.privileged_domains,
+        ) {
+            tracing::error!(%err);
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+        }
+
+        if let Err(err) = config.load_internal(Some(state.domain.as_ref())) {
+            tracing::error!(%err);
+            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+        }
 
         let servers = state.servers.read().await;
 
@@ -622,11 +653,13 @@ pub async fn restart(
 
             if let Some((_env, auth, storage)) = dbs.get(&domain)
                 && let Ok(mut config_bytes) = tokio::fs::read(&config_path).await
-                && let Ok(config) = simd_json::from_slice::<OrdinaryConfig>(&mut config_bytes[..])
+                && let Ok(config) =
+                    simd_json::from_slice::<OrdinaryAppConfig>(&mut config_bytes[..])
             {
                 match start(
                     &state,
                     &config,
+                    &app_path,
                     auth.clone(),
                     storage.clone(),
                     match state
@@ -681,7 +714,7 @@ pub async fn restart(
                             );
                         }
 
-                        let cnames = app.config.cnames.clone();
+                        let cnames = app.config.cnames(Some(state.domain.as_ref()));
 
                         let mut rng = UnwrapErr(SysRng);
                         let static_secret = StaticSecret::random_from_rng(&mut rng);
@@ -801,7 +834,11 @@ pub async fn erase(
                 if let Some(monitor) = &*state.monitor
                     && let Err(err) = monitor.erase(
                         domain.as_str(),
-                        &wrapped_app.app.config.cnames.clone().unwrap_or_default(),
+                        &wrapped_app
+                            .app
+                            .config
+                            .cnames(Some(state.domain.as_ref()))
+                            .unwrap_or_default(),
                     )
                 {
                     tracing::error!(%err);
@@ -921,7 +958,7 @@ pub async fn invite(
 
 pub async fn dbs(
     state: &Arc<OrdinaryHostServerState>,
-    config: &OrdinaryConfig,
+    config: &OrdinaryAppConfig,
     app_path: &std::path::Path,
     app_span: Option<Span>,
 ) -> anyhow::Result<(Arc<OrdinaryAuth>, Arc<OrdinaryStorage>)> {
@@ -936,10 +973,12 @@ pub async fn dbs(
 
 async fn inner_dbs(
     state: &Arc<OrdinaryHostServerState>,
-    config: &OrdinaryConfig,
-    app_path: &std::path::Path,
+    config: &OrdinaryAppConfig,
+    app_dir: &std::path::Path,
 ) -> anyhow::Result<(Arc<OrdinaryAuth>, Arc<OrdinaryStorage>)> {
-    let data_dir = app_path.join("data");
+    let domain = config.domain(Some(state.domain.as_ref()))?;
+
+    let data_dir = app_dir.join("data");
 
     fs::create_dir_all(&data_dir)?;
 
@@ -947,7 +986,7 @@ async fn inner_dbs(
 
     let storage_size = match &config.storage_size {
         Some(s) => *s,
-        None => OrdinaryConfig::default_storage_size().unwrap_or_default(),
+        None => OrdinaryAppConfig::default_storage_size().unwrap_or_default(),
     };
 
     // round up to full OS page
@@ -960,7 +999,7 @@ async fn inner_dbs(
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
         env_builder.set_mapsize(usize::try_from(mapsize)?)?;
-        env_builder.set_maxdbs(13)?;
+        env_builder.set_maxdbs(12)?;
         env_builder.open(
             match data_dir.to_str() {
                 Some(v) => v,
@@ -974,7 +1013,7 @@ async fn inner_dbs(
         )?
     });
 
-    let keys_dir = app_path.join("keys");
+    let keys_dir = app_dir.join("keys");
     fs::create_dir_all(&keys_dir)?;
 
     let auth_key_path = keys_dir.join("auth");
@@ -997,7 +1036,7 @@ async fn inner_dbs(
     };
 
     let auth = Arc::new(OrdinaryAuth::new(
-        config.domain.clone(),
+        domain.clone(),
         config.auth.clone(),
         auth_key,
         env.clone(),
@@ -1024,22 +1063,28 @@ async fn inner_dbs(
         storage_key
     };
 
-    let storage = Arc::new(OrdinaryStorage::new(
-        state.config.limits.storage.clone(),
-        if let Some(database_config) = &config.database {
-            database_config.models.clone()
-        } else {
-            vec![]
-        },
-        storage_key,
-        &env,
-        state.log_sizes,
-    )?);
+    let host_config = state.config.read().await;
+    let storage = Arc::new(
+        OrdinaryStorage::new(
+            host_config.limits.storage.clone(),
+            if let Some(database_config) = &config.database {
+                database_config.models.clone()
+            } else {
+                vec![]
+            },
+            storage_key,
+            &env,
+            state.log_sizes,
+            Some(app_dir.join("functions")),
+            Some(state.host_dir.join("extensions")),
+        )
+        .await?,
+    );
 
     let storage_clone = storage.clone();
 
     let mut dbs = state.dbs.lock().await;
-    dbs.insert(config.domain.clone(), (env, auth, storage));
+    dbs.insert(domain.clone(), (env, auth, storage));
     Ok((auth_clone, storage_clone))
 }
 
@@ -1051,29 +1096,35 @@ async fn inner_dbs(
 )]
 pub async fn start(
     state: &Arc<OrdinaryHostServerState>,
-    config: &OrdinaryConfig,
+    config: &OrdinaryAppConfig,
+    app_dir: impl AsRef<std::path::Path>,
     auth: Arc<OrdinaryAuth>,
     storage: Arc<OrdinaryStorage>,
     provision: ProvisionMode,
     cert_dir_path: PathBuf,
     shared_rt: tokio::runtime::Handle,
     app_span: Option<Span>,
-) -> Result<
-    (
-        PortsResponse,
-        Arc<OrdinaryAppServer>,
-        tokio::sync::watch::Sender<bool>,
-        tokio::sync::watch::Receiver<bool>,
-        tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, String, Span)>,
-        Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
-    ),
-    &'static str,
-> {
+) -> anyhow::Result<(
+    PortsResponse,
+    Arc<OrdinaryAppServer>,
+    tokio::sync::watch::Sender<bool>,
+    tokio::sync::watch::Receiver<bool>,
+    tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, String, Span)>,
+    Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
+)> {
+    let host = state.domain.clone();
+    let domain = config.domain(Some(host.as_ref()))?;
+    let preferred_port = if state.secure {
+        config.https_port(Some(host.as_ref()))
+    } else {
+        config.http_port(Some(host.as_ref()))
+    };
+
     let (acme_state, configs) = match provision {
         ProvisionMode::Localhost => (None, None),
         ProvisionMode::Staging | ProvisionMode::Production => {
             let Some(contacts) = &config.contacts else {
-                return Err("contacts cannot be unset");
+                bail!("contacts cannot be unset");
             };
 
             let contacts = contacts
@@ -1083,9 +1134,9 @@ pub async fn start(
 
             let cache_path = cert_dir_path.join("cache");
 
-            let mut domains = vec![&config.domain];
+            let mut domains = vec![domain.clone()];
 
-            if let Some(cnames) = &config.cnames {
+            if let Some(cnames) = config.cnames(Some(state.domain.as_ref())) {
                 for cname in cnames {
                     domains.push(cname);
                 }
@@ -1096,7 +1147,7 @@ pub async fn start(
             {
                 for proxy in proxies {
                     if let Some(custom_domain) = &proxy.domain {
-                        domains.push(custom_domain);
+                        domains.push(custom_domain.clone());
                     }
                 }
             }
@@ -1113,7 +1164,7 @@ pub async fn start(
                     .with_safe_default_protocol_versions()
                 {
                     Ok(v) => v,
-                    Err(_) => return Err("failed to get default protocol versions"),
+                    Err(_) => bail!("failed to get default protocol versions"),
                 })
                 .with_no_client_auth()
                 .with_cert_resolver(state.resolver());
@@ -1127,9 +1178,12 @@ pub async fn start(
         }
     };
 
+    let host_config = state.config.read().await;
+
     match OrdinaryAppServer::new(
         config.clone(),
-        state.config.limits.clone(),
+        &Arc::new(host_config.clone()),
+        app_dir,
         auth,
         storage,
         state.secure,
@@ -1138,7 +1192,7 @@ pub async fn start(
         state.log_ips,
         Some(state.server_span.clone()),
         app_span.clone(),
-        Some(state.config.domain.clone()),
+        host_config.domain().map(ToString::to_string),
     )
     .await
     {
@@ -1159,9 +1213,10 @@ pub async fn start(
 
             let server_span = state.server_span.clone();
 
-            let domain = app_clone.config.domain.clone();
-
-            let cnames_list = app_clone.config.cnames.clone().unwrap_or_default();
+            let cnames_list = app_clone
+                .config
+                .cnames(Some(state.domain.as_ref()))
+                .unwrap_or_default();
 
             let proxies_list = app_clone
                 .config
@@ -1207,6 +1262,7 @@ pub async fn start(
             let app_fut = async move {
                 let domain = domain_clone;
                 let domain_clone = domain.clone();
+                let domain_clone2 = domain.clone();
 
                 let acme_span = server_span.in_scope(|| {
                     #[cfg(tracing_unstable)]
@@ -1256,7 +1312,7 @@ pub async fn start(
                                       tracing::warn!("handshake channel closed");
                                     });
                                 } else {
-                                    tracing::warn!(domain = %channel_app.config.domain, "handshake channel closed");
+                                    tracing::warn!(domain = %domain_clone2, "handshake channel closed");
                                 }
                                 None
                             }
@@ -1266,7 +1322,7 @@ pub async fn start(
                                       tracing::warn!("handshake channel closed");
                                     });
                                 } else {
-                                    tracing::warn!(domain = %channel_app.config.domain, "handshake channel closed");
+                                    tracing::warn!(domain = %domain_clone2, "handshake channel closed");
                                 }
                                 None
                             }
@@ -1317,26 +1373,36 @@ pub async fn start(
                 };
 
                 let res = if dedicated_port {
-                    let listener =
-                        if let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await {
-                            tracing::warn!(
-                                "failed to assign preferred port for domain {}",
-                                app_clone.config.domain
-                            );
+                    let listener = {
+                        if let Some(preferred_port) = preferred_port {
+                            if let Ok(listener) =
+                                TcpListener::bind((Ipv6Addr::UNSPECIFIED, preferred_port)).await
+                            {
+                                listener
+                            } else {
+                                tracing::warn!(
+                                    "failed to assign preferred port {preferred_port} for domain {domain}",
+                                );
 
-                            listener
+                                let Ok(listener) =
+                                    TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await
+                                else {
+                                    tracing::error!("failed to assign port for domain {domain}",);
+                                    return;
+                                };
+
+                                listener
+                            }
                         } else {
                             let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await
                             else {
-                                tracing::error!(
-                                    "failed to assign port for domain {}",
-                                    app_clone.config.domain
-                                );
+                                tracing::error!("failed to assign port for domain {domain}",);
                                 return;
                             };
 
                             listener
-                        };
+                        }
+                    };
 
                     let mut proxy_listeners = HashMap::new();
                     let mut proxy_ports = BTreeMap::new();
@@ -1390,7 +1456,7 @@ pub async fn start(
                             tracing::info!("running");
                         });
                     } else {
-                        tracing::info!(domain = app_clone.config.domain, "running");
+                        tracing::info!(%domain, "running");
                     }
 
                     if let Err(err) = tx.send(PortsResponse {
@@ -1402,11 +1468,12 @@ pub async fn start(
                                 tracing::error!(%err);
                             });
                         } else {
-                            tracing::error!(domain = app_clone.config.domain, %err);
+                            tracing::error!(%domain, %err);
                         }
                     }
 
                     let socket_fut = app_clone.start(
+                        Some(host.as_ref()),
                         listener,
                         None,
                         Some(proxy_listeners),
@@ -1430,7 +1497,7 @@ pub async fn start(
                                 tracing::error!(%err);
                             });
                         } else {
-                            tracing::error!(domain = app_clone.config.domain, %err);
+                            tracing::error!(%domain, %err);
                         }
                     }
 
@@ -1445,14 +1512,14 @@ pub async fn start(
                         if let Some(span) = app_span_clone {
                             span.in_scope(|| tracing::info!("stopped"));
                         } else {
-                            tracing::info!(domain, "stopped");
+                            tracing::info!(%domain, "stopped");
                         }
                     }
                     Err(err) => {
                         if let Some(span) = app_span_clone {
                             span.in_scope(|| tracing::error!(%err));
                         } else {
-                            tracing::error!(domain, %err);
+                            tracing::error!(%domain, %err);
                         }
                     }
                 }
@@ -1467,7 +1534,7 @@ pub async fn start(
                                     tracing::info!(runtime = %"shared", "spawning");
                                 });
                             } else {
-                                tracing::info!(domain, runtime = %"shared", "spawning");
+                                tracing::info!(%domain, runtime = %"shared", "spawning");
                             }
 
                             shared_rt.block_on(app_fut);
@@ -1480,7 +1547,7 @@ pub async fn start(
                                     tracing::info!(runtime = %"single-threaded", "spawning");
                                 });
                             } else {
-                                tracing::info!(domain, runtime = %"single-threaded", "spawning");
+                                tracing::info!(%domain, runtime = %"single-threaded", "spawning");
                             }
 
                             let Ok(rt) = tokio::runtime::Builder::new_current_thread()
@@ -1492,7 +1559,7 @@ pub async fn start(
                                         tracing::error!("failed to start runtime");
                                     });
                                 } else {
-                                    tracing::error!(domain, "failed to start runtime");
+                                    tracing::error!(%domain, "failed to start runtime");
                                 }
                                 return;
                             };
@@ -1507,7 +1574,7 @@ pub async fn start(
                                     tracing::info!(runtime = %"multi-threaded", "spawning");
                                 });
                             } else {
-                                tracing::info!(domain, runtime = %"multi-threaded", "spawning");
+                                tracing::info!(%domain, runtime = %"multi-threaded", "spawning");
                             }
 
                             let Ok(rt) = tokio::runtime::Runtime::new() else {
@@ -1516,7 +1583,7 @@ pub async fn start(
                                         tracing::error!("failed to start runtime");
                                     });
                                 } else {
-                                    tracing::error!(domain, "failed to start runtime");
+                                    tracing::error!(%domain, "failed to start runtime");
                                 }
 
                                 return;
@@ -1557,5 +1624,5 @@ pub async fn start(
         Err(err) => tracing::error!(%err, "failed to create app"),
     }
 
-    Err("failed at some point")
+    bail!("failed at some point")
 }

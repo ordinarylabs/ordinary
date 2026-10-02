@@ -1,7 +1,11 @@
 package ordinary:function@1.0.0;
 
-interface utils {
-  get-csp-hashes: func(name: string) -> option<string>;
+interface variables {
+  get: func(name: string) -> option<string>;
+}
+
+interface csp {
+  get-hashes: func(name: string) -> option<string>;
 }
 
 interface io {
@@ -45,12 +49,31 @@ interface database {
     }
 }
 
+{% for extension in extensions %}
+interface {{ extension.name }} {
+    use ordinary:host/types@1.0.0.{code, metadata};
+    use ordinary:guest/types@1.0.0.{void};
+
+    {{ extension.io_types() }}
+
+    {% for op in extension.ops %}
+    {{ op.name }}: func(input: %{{ op.input_name() }}) -> result<tuple<%{{ op.output_name() }}, code, metadata>, string>;
+    {% else %}
+    noop: func();
+    {% endfor %}
+}
+{% endfor %}
+
 world component {
     import io;
-    import utils;
+    import variables;
+    import csp;
     import accounts;
     import database;
-
+    {% for extension in extensions %}
+    import {{ extension.name }};
+    {% endfor %}
+    import ordinary:host/secrets@1.0.0;
     import ordinary:host/events@1.0.0;
     export ordinary:guest/component@1.0.0;
 }

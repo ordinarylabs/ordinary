@@ -61,8 +61,8 @@ async fn main() -> anyhow::Result<()> {
             tracing::error!("failed to get rustls default provider");
         }
 
-        let logger = setup(&cli)?;
-        run(&cli, logger).await?;
+        let (logger, logging) = setup(&cli, None)?;
+        run(&cli, logger, logging).await?;
     }
 
     Ok(())

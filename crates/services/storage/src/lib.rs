@@ -8,6 +8,7 @@
 
 mod stores;
 
+use std::path::PathBuf;
 pub use stores::{
     artifact::{ArtifactKind, ArtifactStore},
     assets::AssetStore,
@@ -165,12 +166,14 @@ pub struct OrdinaryStorage {
 /// storage mechanism for ordinary applications.
 impl OrdinaryStorage {
     #[allow(clippy::too_many_lines)]
-    pub fn new(
+    pub async fn new(
         limits: StorageLimits,
         model_configs: Vec<DatabaseModelConfig>,
         encryption_key: [u8; 32],
         env: &Arc<Environment>,
         log_sizes: bool,
+        functions_dir: Option<PathBuf>,
+        extensions_dir: Option<PathBuf>,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             env: env.clone(),
@@ -182,7 +185,8 @@ impl OrdinaryStorage {
                 env,
                 log_sizes,
             )?,
-            artifact: ArtifactStore::new(limits.artifact, env, log_sizes)?,
+            artifact: ArtifactStore::new(limits.artifact, log_sizes, functions_dir, extensions_dir)
+                .await?,
             asset: AssetStore::new(limits.assets, env, log_sizes)?,
             cache: CacheStore::new(limits.cache, env, log_sizes)?,
             secrets: SecretsStore::new(env, encryption_key)?,

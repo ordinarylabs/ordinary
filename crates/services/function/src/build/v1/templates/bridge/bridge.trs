@@ -6,6 +6,22 @@ wit_bindgen::generate!({
 
 struct Component;
 
+pub static VARIABLE_LOOKUP: std::sync::LazyLock<hashbrown::HashMap<String, String>> = std::sync::LazyLock::new(|| {
+    let mut map = hashbrown::HashMap::new();
+
+    {% for var in variables %}
+    map.insert("{{ var }}".into(), env!("{{ var }}", "'{{ var }}' is not in env vars.").into());
+    {% endfor %}
+
+    map
+});
+
+impl exports::ordinary::function::variables::Guest for Component {
+    fn get(name: String) -> Option<String> {
+        VARIABLE_LOOKUP.get(&name).cloned()
+    }
+}
+
 static CSP_DIR: include_dir::Dir = include_dir::include_dir!("$CARGO_MANIFEST_DIR/../templates/csp");
 
 pub static CSP_LOOKUP: std::sync::LazyLock<hashbrown::HashMap<String, String>> = std::sync::LazyLock::new(|| {
@@ -20,8 +36,8 @@ pub static CSP_LOOKUP: std::sync::LazyLock<hashbrown::HashMap<String, String>> =
     map
 });
 
-impl exports::ordinary::function::utils::Guest for Component {
-    fn get_csp_hashes(name: String) -> Option<String> {
+impl exports::ordinary::function::csp::Guest for Component {
+    fn get_hashes(name: String) -> Option<String> {
         CSP_LOOKUP.get(&name).cloned()
     }
 }
@@ -110,5 +126,35 @@ impl exports::ordinary::function::database::GuestDb for WrappedDb {
     }
 {% endfor %}
 }
+
+{% for extension in extensions %}
+use exports::ordinary::function::{{ extension.snake_case() }};
+
+impl {{ extension.snake_case() }}::Guest for Component {
+    {% for op in extension.ops %}
+    fn {{ op.snake_case() }}(input: {{ extension.snake_case() }}::{{ op.pascal_case() }}Input) -> Result<({{ extension.snake_case() }}::{{ op.pascal_case() }}Output, {{ extension.snake_case() }}::Code, {{ extension.snake_case() }}::Metadata), String> {
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+
+        {{ op.input_flexbuffer_builder() }}
+                
+        let (buffer, code, metadata) = ordinary::host::extensions::raw_call("{{ extension.snake_case() }}", {{ op.id }}, builder.view())?;
+
+        let root = flexbuffers::Reader::get_root(&buffer[..]).map_err(|err| err.to_string())?;
+
+        {% if op.output_is_scalar() %}
+        let args = root;
+        {% else %}
+        let args_vec = root.as_vector();
+        {% endif %}
+
+        let out = {{ op.output_from_flexbuffer(&extension.snake_case()) }};
+
+        Ok((out, code, metadata))
+    }
+    {% else %}
+    fn noop() {}
+    {% endfor %}
+}
+{% endfor %}
 
 export!(Component);

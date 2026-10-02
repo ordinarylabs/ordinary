@@ -1,0 +1,25 @@
+[workspace]
+
+[package]
+name = "bridge"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+wit-bindgen = "0.62.0"
+flexbuffers = { package = "fexbluffers", version = "0.1.3" }
+include_dir = "0.7.4"
+hashbrown = "0.17.1"
+
+[lib]
+path = "bridge.rs"
+name = "bridge"
+crate-type = ["cdylib"]
+
+[profile.release]
+strip = "symbols"
+lto = "fat"
+opt-level = "z"
+codegen-units = 1
+panic = "abort"

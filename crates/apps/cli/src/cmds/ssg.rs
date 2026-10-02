@@ -4,7 +4,12 @@
 
 use anyhow::bail;
 use clap::Subcommand;
-use ordinary_config::{AssetsConfig, CompressionAlgorithm, CompressionAlgorithms, ErrorConfig, HttpCache, HttpCacheControl, HttpCsp, OrdinaryConfig, DEFAULT_ALT_HTTPS_PORT};
+use ordinary_config::{
+    AssetsConfig, CompressionAlgorithm, CompressionAlgorithms, DEFAULT_ALT_HTTP_PORT,
+    DEFAULT_ALT_HTTPS_PORT, ErrorConfig, HttpCache, HttpCacheControl, HttpCsp, OrdinaryAppConfig,
+    ParentHostConfig,
+};
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 use tracing::instrument;
@@ -81,11 +86,21 @@ impl Ssg {
                     None
                 };
 
-                let config = OrdinaryConfig {
-                    domain: domain.to_owned(),
+                let mut hosts = BTreeMap::new();
+                hosts.insert(
+                    "host.example.com".to_string(),
+                    ParentHostConfig {
+                        domain: domain.clone(),
+                        http_port: Some(DEFAULT_ALT_HTTP_PORT),
+                        https_port: Some(DEFAULT_ALT_HTTPS_PORT),
+                        ..Default::default()
+                    },
+                );
+
+                let config = OrdinaryAppConfig {
+                    hosts,
                     contacts: contacts.to_owned(),
                     version: "0.1.0".into(),
-                    port: Some(DEFAULT_ALT_HTTPS_PORT),
                     storage_size: Some(10_000_000),
 
                     error,

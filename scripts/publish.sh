@@ -11,6 +11,7 @@ set -x
 cargo run -p ordinary --features docs
 cargo run -p ordinaryd --features docs
 cargo run -p ordinary-config --features docs
+cargo run -p ordinary-extension --features docs
 cargo run -p ordinary-function --features docs
 # swap $HOME/.ordinary for ~/.ordinary for "Default: " in docs
 find . -name '*.md' -exec sed -i '' -e "s|$HOME/.ordinary|~/.ordinary|g" {} \;

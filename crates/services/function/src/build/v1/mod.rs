@@ -4,12 +4,15 @@
 
 use anyhow::{Error, bail};
 use fs_err::create_dir_all;
-use ordinary_config::{Bindgen, FunctionConfig, FunctionToolchain, OrdinaryConfig};
+use ordinary_config::{
+    Bindgen, FunctionConfig, HostExtensionConfig, LanguageToolchain, OrdinaryAppConfig,
+};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 mod bindgen;
 use crate::build::v1::bindgen::{
-    BRIDGE_CARGO_TOML, BUILDER_CARGO_TOML, BUILDER_SRC_MAIN_RS, HARNESS_CARGO_TOML,
+    BRIDGE_CARGO_TOML, BUILDER_CARGO_TOML, BUILDER_SRC_MAIN_RS, GUEST_CARGO_TOML,
     RUNTIME_CARGO_TOML, RustBindgenResult,
 };
 use bindgen::{HOST_WIT, bindgen};
@@ -20,9 +23,10 @@ pub fn build(
     function_config: &FunctionConfig,
     project_dir: &Path,
     force: bool,
+    extensions: &BTreeMap<String, HostExtensionConfig>,
 ) -> anyhow::Result<()> {
     let project_dir = project_dir.to_owned();
-    let app_config = OrdinaryConfig::get(&project_dir, false)?;
+    let app_config = OrdinaryAppConfig::get(&project_dir, None, false)?;
 
     let (mut function_config, build_dir) = if let Some(reference) = &function_config.r#ref {
         let reference_path = project_dir.join(reference);
@@ -56,7 +60,12 @@ pub fn build(
             return Ok(());
         }
 
-        generate(&app_config, &function_config, &function_hidden_dir)?;
+        generate(
+            &app_config,
+            &function_config,
+            &function_hidden_dir,
+            extensions,
+        )?;
 
         if let Some(script) = &function_config.build {
             let span = tracing::info_span!("script");
@@ -86,9 +95,10 @@ pub fn build(
 }
 
 pub fn generate(
-    app_config: &OrdinaryConfig,
+    app_config: &OrdinaryAppConfig,
     function_config: &FunctionConfig,
     function_hidden_dir: &Path,
+    extensions: &BTreeMap<String, HostExtensionConfig>,
 ) -> Result<(), Error> {
     if let Some(bingen_lang) = &function_config.bindgen {
         match bingen_lang {
@@ -103,10 +113,10 @@ pub fn generate(
                         bridge_wit,
                         build_sh,
                         runtime_rs,
-                    } = bindgen(app_config, function_config)?;
+                    } = bindgen(app_config, function_config, extensions)?;
 
                     let generate_lua = if let Some(tc) = &function_config.toolchain {
-                        matches!(tc, FunctionToolchain::Lua)
+                        matches!(tc, LanguageToolchain::Lua)
                     } else {
                         false
                     };
@@ -142,7 +152,7 @@ pub fn generate(
                     }
 
                     fs_err::write(guest_dir.join("guest.rs"), guest_rs.as_bytes())?;
-                    fs_err::write(guest_dir.join("Cargo.toml"), HARNESS_CARGO_TOML.as_bytes())?;
+                    fs_err::write(guest_dir.join("Cargo.toml"), GUEST_CARGO_TOML.as_bytes())?;
 
                     fs_err::write(bridge_dir.join("bridge.rs"), bridge_rs.as_bytes())?;
                     fs_err::write(bridge_dir.join("Cargo.toml"), BRIDGE_CARGO_TOML.as_bytes())?;

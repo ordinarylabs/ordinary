@@ -10,7 +10,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Router, routing::get};
-use ordinary_config::{CompressionAlgorithm, OrdinaryConfig};
+use ordinary_config::{CompressionAlgorithm, OrdinaryAppConfig};
 use ordinary_server_utils::GMT_FORMAT;
 use ordinary_server_utils::middleware::check_if_none_match;
 use std::sync::Arc;
@@ -18,13 +18,21 @@ use time::{Duration, UtcDateTime};
 use tracing::Instrument;
 
 pub(crate) fn setup_router(
-    config: &Arc<OrdinaryConfig>,
+    config: &Arc<OrdinaryAppConfig>,
     state: &Arc<OrdinaryAppServerState>,
     host_domain: Option<&str>,
     forwarded_by: &str,
     forwarded_proto: &str,
 ) -> Option<OrdinaryAppRouter> {
     if let Some(assets) = &config.assets {
+        let domain = match config.domain(host_domain) {
+            Ok(d) => d,
+            Err(err) => {
+                tracing::error!(%err);
+                return None;
+            }
+        };
+
         let mut router = Router::new();
 
         // todo: handle timeouts
@@ -54,7 +62,7 @@ pub(crate) fn setup_router(
                 config,
                 state,
                 names,
-                config.domain.clone(),
+                domain,
                 forwarded_by.to_string(),
                 forwarded_proto.to_string(),
                 host_domain,

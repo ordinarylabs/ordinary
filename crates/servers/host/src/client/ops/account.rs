@@ -11,7 +11,7 @@ use ed25519_dalek::SigningKey;
 use getrandom::{SysRng, rand_core::UnwrapErr};
 use ordinary_auth::token::check_exp;
 use ordinary_auth::{AuthClient, EXP_LEN};
-use ordinary_config::OrdinaryConfig;
+use ordinary_config::OrdinaryAppConfig;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -824,9 +824,11 @@ pub async fn accounts_list(
 ) -> anyhow::Result<String> {
     let mut params = vec![];
 
+    let host = host_client.host();
+
     if let Some(proj_path) = proj_path {
-        let config = OrdinaryConfig::get(proj_path, true)?;
-        params.push(("d", config.domain));
+        let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+        params.push(("d", config.domain(Some(host))?));
     }
 
     let access_token = host_client
