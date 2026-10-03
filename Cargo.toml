@@ -13,7 +13,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.11.1"
+version = "0.12.0"
 license = "BSD-3-Clause"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 homepage = "https://codeberg.org/ordinarylabs/Ordinary"
@@ -26,37 +26,37 @@ rust-version = "1.98.0"
 # internal
 
 ## tools
-ordinary-build = { path = "crates/tools/build", version = "0.11.1" }
-ordinary-doctor = { path = "crates/tools/doctor", version = "0.11.1" }
-ordinary-modify = { path = "crates/tools/modify", version = "0.11.1" }
+ordinary-build = { path = "crates/tools/build", version = "0.12.0" }
+ordinary-doctor = { path = "crates/tools/doctor", version = "0.12.0" }
+ordinary-modify = { path = "crates/tools/modify", version = "0.12.0" }
 
 ## shared
-ordinary-types = { path = "crates/shared/types", version = "0.11.1" }
-ordinary-config = { path = "crates/shared/config", version = "0.11.1" }
-ordinary-builtins = { path = "crates/shared/builtins", version = "0.11.1" }
-ordinary-test-utils = { path = "crates/shared/test-utils", version = "0.11.1" }
-ordinary-build-utils = { path = "crates/shared/build-utils", version = "0.11.1" }
-ordinary-server-utils = { path = "crates/shared/server-utils", version = "0.11.1" }
+ordinary-types = { path = "crates/shared/types", version = "0.12.0" }
+ordinary-config = { path = "crates/shared/config", version = "0.12.0" }
+ordinary-builtins = { path = "crates/shared/builtins", version = "0.12.0" }
+ordinary-test-utils = { path = "crates/shared/test-utils", version = "0.12.0" }
+ordinary-build-utils = { path = "crates/shared/build-utils", version = "0.12.0" }
+ordinary-server-utils = { path = "crates/shared/server-utils", version = "0.12.0" }
 
 ## services
-ordinary-auth = { path = "crates/services/auth", version = "0.11.1", default-features = false }
-ordinary-extension = { path = "crates/services/extension", version = "0.11.1", default-features = false }
-ordinary-function = { path = "crates/services/function", version = "0.11.1", default-features = false }
-ordinary-monitor = { path = "crates/services/monitor", version = "0.11.1", default-features = false }
-ordinary-storage = { path = "crates/services/storage", version = "0.11.1" }
+ordinary-auth = { path = "crates/services/auth", version = "0.12.0", default-features = false }
+ordinary-extension = { path = "crates/services/extension", version = "0.12.0", default-features = false }
+ordinary-function = { path = "crates/services/function", version = "0.12.0", default-features = false }
+ordinary-monitor = { path = "crates/services/monitor", version = "0.12.0", default-features = false }
+ordinary-storage = { path = "crates/services/storage", version = "0.12.0" }
 
 ## servers
-ordinary-app = { path = "crates/servers/app", version = "0.11.1" }
-ordinary-host = { path = "crates/servers/host", version = "0.11.1", default-features = false }
+ordinary-app = { path = "crates/servers/app", version = "0.12.0" }
+ordinary-host = { path = "crates/servers/host", version = "0.12.0", default-features = false }
 
 ## apps
-ordinaryd = { path = "crates/apps/daemon", version = "0.11.1" }
+ordinaryd = { path = "crates/apps/daemon", version = "0.12.0" }
 
 # external
 time = { version = "0.3.55", features = ["macros"] }
 bytes = { version = "1.12.1", features = ["serde"] }
 base64 = "0.23.1"
-uuid = { version = "1.26.1", features = ["v7", "v4", "fast-rng", "serde"] }
+uuid = { version = "1.27.0", features = ["v7", "v4", "fast-rng", "serde"] }
 regex = "1.13.1"
 heck = "0.5.0"
 
@@ -90,7 +90,7 @@ quick_cache = "0.7.0"
 tantivy = "0.26.1"
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 
-tokio = { version = "1.53.1", features = [
+tokio = { version = "1.53.2", features = [
     "rt",
     "rt-multi-thread",
     "io-util",
@@ -104,7 +104,7 @@ tokio = { version = "1.53.1", features = [
 tokio-util = "0.7.19"
 futures-util = "0.3.34"
 sync_wrapper = "1.0.2"
-async-recursion = "1.1.1"
+async-recursion = "1.2.0"
 
 tracing = { version = "0.1.44", features = ["valuable"] }
 tracing-subscriber = { version = "0.3.23", features = ["smallvec", "env-filter", "parking_lot", "json", "valuable", "time"] }
@@ -161,8 +161,8 @@ tower-http = { version = "0.7.1", features = [
     "propagate-header"
 ] }
 
-wasmtime = "49.0.1"
-wasmtime-wasi = "49.0.1"
+wasmtime = "49.0.2"
+wasmtime-wasi = "49.0.2"
 
 wasm-bindgen = "0.2.129"
 wasm-bindgen-cli = "0.2.129"
