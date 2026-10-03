@@ -12,10 +12,6 @@ set -x
 cargo build --release -p ordinary
 cargo build --release -p ordinaryd
 
-# ensure cross is installed properly
-# will print a message and exit quickly if already installed
-cargo install cross --git https://github.com/cross-rs/cross
-
 export CROSS_BUILD_ENV_PASSTHROUGH="ORDINARY_BUILD_SKIP_WASM32_UNKNOWN_UNKNOWN=1"
 
 # FreeBSD
