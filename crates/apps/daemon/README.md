@@ -57,25 +57,13 @@ brew install ordinaryd
 Initialize a new instance.
 
 ```sh
-ordinaryd init \
-    --password '******' \
-    --environment development \
-    --api-domain ordinaryd.local \
-    --storage-size 10000000
+ordinaryd init host.example.com --password '******'
 ```
 
 Start initialized instance.
 
 ```sh
-ordinaryd api \
-    --environment development \
-    --provision localhost \
-    --insecure \
-    --port 8443 \
-    --redirect-port 8080 \
-    --storage-size 10000000 \
-    --stdio-logs \
-    --swagger
+ordinaryd host --insecure --swagger
 ```
 
 ## CLI Documentation
@@ -88,15 +76,14 @@ See: [docs/cli-reference.md](https://codeberg.org/ordinarylabs/Ordinary/src/bran
 
 ## On Shutdown (terminate/ctrl-c)
 
-When shutdown, the daemon will "gracefully" shut down all open http1/http2 connections
-via [`hyper`'s](https://docs.rs/hyper/latest/hyper/)
-[
-`graceful_shutdown`](https://docs.rs/hyper-util/latest/hyper_util/server/conn/auto/struct.UpgradeableConnection.html#method.graceful_shutdown)
-method; this should allow for all connection dependent tasks to resolve prior to termination.
+When shutdown, the daemon should "gracefully" shut down all open http1/http2 connections
+via [`hyper`'s](https://docs.rs/hyper/latest/hyper/) [`graceful_shutdown`](https://docs.rs/hyper-util/latest/hyper_util/server/conn/auto/struct.UpgradeableConnection.html#method.graceful_shutdown) method; this should allow for all connection dependent 
+tasks to resolve prior to termination.
 
-Non-connection based background tasks (cache and log syncing) still need to be set up to run a final time prior to
-termination
-and after all connections have been closed.
+### Known Issue/Bug
+
+Cancellation of async tasks sometimes takes minutes or never fully cancels.
+If this happens to you, it can be better to just `kill` the process.
 
 ## License
 
