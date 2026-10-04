@@ -8,4 +8,4 @@ SPDX-License-Identifier: BSD-3-Clause
 
 THIS CODE HAS NOT BEEN AUDITED OR REVIEWED. USE AT YOUR OWN RISK.
 
-Refer to the [Security Policy](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/SECURITY.md).
+Refer to the [SECURITY.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/SECURITY.md).

@@ -134,11 +134,18 @@ cargo install --path Ordinary/crates/apps/cli/
 cargo install --path Ordinary/crates/apps/daemon/ 
 ```
 
-## 'AI' Policy
+## Contributing
 
-The authors of this project do not use 'AI', "agents", LLMs, or generative models
-of any kind, and are not interested in contributions produced by anything other than
-real, human, people.
+Ordinary is **open-source software** licensed under the **BSD-3-Clause**.
+We welcome contributions and help from anyone who wants to improve the 
+project.
+
+Please refer to our [`CODE_OF_CONDUCT.md`](https://codeberg.org/ordinarylabs/code-of-conduct/src/branch/main/CODE_OF_CONDUCT.md)
+and [`CONTRIBUTING.md`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md) guide as you're getting started.
+
+See also: our ['AI' policy](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#AI-policy).
+
+_It is assumed that unless stated otherwise all submissions/contributions are licensed under the [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)_ 
 
 ## Social
 
@@ -154,4 +161,4 @@ Licensed under [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/b
 
 THIS CODE HAS NOT BEEN AUDITED OR REVIEWED. USE AT YOUR OWN RISK.
 
-Refer to the [Security Policy](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/SECURITY.md).
+Refer to the [SECURITY.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/SECURITY.md).
