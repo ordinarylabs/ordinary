@@ -24,18 +24,18 @@ The following structure is a WIP concept for how to more efficiently store and q
 // "pid" is the process id for ordinaryd
 // "rid" is propagated from the `x-request-id` header
 // "cid" is propagated from the `x-correlation-id` header (if present)
-// "attrs" are the arbitrary k/v pairs
+// "fld" are the arbitrary k/v pairs
 // NOTE: trace ids are what should be sent on requests as the `x-correlation-id`  
 { "id": "uuid", "ts": "TIMESTAMP", "rec": { "start": { "pid": 123, "rid": "uuid", "cid": "uuid|null", "fld": "JSON" } } }
 // "tid" is the trace id for the trace this span is a part of 
 // "pid" is parent span id (if not root)
 // "lvl" is the span level
-// "attrs" are the arbitrary k/v pairs
+// "fld" are the arbitrary k/v pairs
 { "id": "uuid", "ts": "TIMESTAMP", "rec": { "open": { "tid": "uuid", "pid": "uuid|null", "lvl": "LEVEL", "fld": "JSON" } } }
 // "tid" is same as span
 // "sid" is parent span for this event (if it has one)
 // "lvl" is the span level
-// "attrs" are the arbitrary k/v pairs
+// "fld" are the arbitrary k/v pairs
 { "id": "uuid", "ts": "TIMESTAMP", "rec": { "evt": { "tid": "uuid", "sid": "uuid|null", "lvl": "LEVEL", "fld": "JSON" } } }
 // closes a span
 { "id": "uuid", "ts": "TIMESTAMP", "rec": "close" }
