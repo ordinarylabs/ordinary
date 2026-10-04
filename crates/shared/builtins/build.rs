@@ -8,19 +8,24 @@ use std::fs::read_to_string;
 use std::path::Path;
 use std::process::Command;
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// (entry point, bundled output)
+const JS_BUNDLES: &[(&str, &str)] = &[
+    ("static/app/v1/js/index.js", "generated/app/v1/js/index.js"),
+    ("static/api/js/index.js", "generated/api/js/index.js"),
+];
+
+fn main() -> anyhow::Result<()> {
     println!("cargo::rustc-check-cfg=cfg(tracing_unstable)");
 
     if std::env::var("DOCS_RS").is_err() {
         // ?? running cargo from build.rs blocks when using `cross
         if std::env::var("ORDINARY_BUILD_SKIP_WASM32_UNKNOWN_UNKNOWN").is_err() {
-            Command::new("rustup")
-                .args(["target", "add", "wasm32-unknown-unknown"])
-                .output()
-                .with_context(|| "failed to add target wasm32-unknown-unknown")?;
+            run("rustup", &["target", "add", "wasm32-unknown-unknown"])
+                .context("failed to add target wasm32-unknown-unknown")?;
 
-            Command::new("cargo")
-                .args([
+            run(
+                "cargo",
+                &[
                     "build",
                     "--release",
                     "--lib",
@@ -28,9 +33,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "wasm32-unknown-unknown",
                     "--manifest-path",
                     "static/v1/Cargo.toml",
-                ])
-                .output()
-                .with_context(|| "failed to build static/v1 for target wasm32-unknown-unknown")?;
+                ],
+            )
+            .context("failed to build static/v1 for target wasm32-unknown-unknown")?;
         }
 
         wasm_bindgen_cli::wasm_bindgen::run_cli_with_args([
@@ -67,15 +72,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         client_js = client_js.replace(remove_block, "    const imports = __wbg_get_imports();");
         fs::write(wasm_client_js_path, client_js.as_bytes())?;
 
-        if Command::new("esbuild")
-            .arg("--version")
-            .output()
-            .is_ok_and(|o| o.status.success())
-        {
-            Command::new("sh").args(["-c", "esbuild static/app/v1/js/index.js --bundle --minify --outfile=generated/app/v1/js/index.js --target=es2020 --format=esm"]).output()?;
-            Command::new("sh").args(["-c", "esbuild static/api/js/index.js --bundle --minify --outfile=generated/api/js/index.js --target=es2020 --format=esm"]).output()?;
+        if run("esbuild", &["--version"]).is_ok() {
+            for &(entry, outfile) in JS_BUNDLES {
+                esbuild(entry, outfile)?;
+            }
         } else {
-            println!("esbuild is not installed. looking for prebuilt artifact...");
+            for &(_, outfile) in JS_BUNDLES {
+                anyhow::ensure!(
+                    Path::new(outfile).exists(),
+                    "esbuild is not installed or not on PATH and {outfile} is missing"
+                );
+            }
+            println!("cargo::warning=esbuild not found; using generated JS bundles instead");
         }
 
         let generated_wasm_dir = Path::new("generated").join("v1").join("wasm");
@@ -135,4 +143,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
+}
+
+fn run(program: &str, args: &[&str]) -> anyhow::Result<()> {
+    let mut cmd = Command::new(program);
+    cmd.args(args);
+    let out = cmd
+        .output()
+        .with_context(|| format!("failed to spawn {cmd:?}"))?;
+    anyhow::ensure!(
+        out.status.success(),
+        "{cmd:?} failed ({}):\n{}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Ok(())
+}
+
+fn esbuild(entry: &str, outfile: &str) -> anyhow::Result<()> {
+    run(
+        "esbuild",
+        &[
+            entry,
+            "--bundle",
+            "--minify",
+            &format!("--outfile={outfile}"),
+            "--target=es2020",
+            "--format=esm",
+        ],
+    )
+    .with_context(|| format!("failed to bundle {entry}"))
 }
