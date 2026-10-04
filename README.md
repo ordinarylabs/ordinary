@@ -141,9 +141,9 @@ We welcome contributions and help from anyone who wants to improve the
 project.
 
 Please refer to our [`CODE_OF_CONDUCT.md`](https://codeberg.org/ordinarylabs/code-of-conduct/src/branch/main/CODE_OF_CONDUCT.md)
-and [`CONTRIBUTING.md`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md) guide as you're getting started.
+and [`CONTRIBUTING.md`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md) as you're getting started.
 
-See also: our ['AI' policy](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#AI-policy).
+See also: our ['AI' policy](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy).
 
 _It is assumed that unless stated otherwise all submissions/contributions are licensed under the [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)_ 
 
