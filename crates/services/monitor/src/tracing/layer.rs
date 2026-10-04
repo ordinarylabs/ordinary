@@ -192,7 +192,7 @@ where
                 let mut a;
                 let mut b;
 
-                let mut buf = if let Ok(buf) = borrow {
+                let buf = if let Ok(buf) = borrow {
                     a = buf;
                     &mut *a
                 } else {
@@ -287,7 +287,7 @@ where
                         }
                     }
 
-                    if let Err(err) = simd_json::to_writer(&mut buf, &evt) {
+                    if let Err(err) = simd_json::to_writer(&mut *buf, &evt) {
                         eprintln!("err: {err}, failed to serialize");
                     } else {
                         buf.push(b'\n');
