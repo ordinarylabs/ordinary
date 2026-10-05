@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum TokenAlgorithm {
-    HmacBlake2b256,
+    HmacBlake2s256,
 }
 
 /// Configuration for refresh tokens.
@@ -28,7 +28,7 @@ pub struct RefreshTokenConfig {
 impl Default for RefreshTokenConfig {
     fn default() -> RefreshTokenConfig {
         RefreshTokenConfig {
-            algorithm: TokenAlgorithm::HmacBlake2b256,
+            algorithm: TokenAlgorithm::HmacBlake2s256,
             lifetime: 60 * 60 * 24 * 7,
             rotation: 60 * 60 * 24 * 7 * 2,
         }
@@ -55,7 +55,7 @@ pub struct AccessTokenConfig {
 impl Default for AccessTokenConfig {
     fn default() -> AccessTokenConfig {
         AccessTokenConfig {
-            algorithm: TokenAlgorithm::HmacBlake2b256,
+            algorithm: TokenAlgorithm::HmacBlake2s256,
             lifetime: 60 * 60 * 24,
             rotation: 60 * 60 * 24 * 3,
             claims: vec![],
