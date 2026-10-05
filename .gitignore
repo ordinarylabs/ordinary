@@ -3,7 +3,6 @@ target
 *.mdb
 .DS_Store
 .ordinary
-.idea
 node_modules
 release
 generated
