@@ -11,7 +11,7 @@ use hyper::HeaderMap;
 use std::fs::create_dir_all;
 
 use crate::server::OrdinaryHostServerState;
-use ordinary_auth::{validate_account, validate_domain};
+use ordinary_auth::{VerificationError, validate_account, validate_domain};
 
 use crate::server::openapi::{ADMIN, AUTHENTICATION, ROOT};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
@@ -142,7 +142,7 @@ pub async fn invite(
             invited_domain
         };
 
-        match state.auth.host_invite_get(
+        match state.auth.host_create_invite_token(
             &inviter_domain,
             &inviter_account,
             Some(Bytes::copy_from_slice(builder.view())),
@@ -196,11 +196,28 @@ pub async fn registration_start(
 
     span.in_scope(|| {
         let Ok(invite_token) = get_bearer_token_as_bytes(&headers) else {
+            tracing::warn!("failed to get invite token as bytes");
             return StatusCode::UNAUTHORIZED.into_response();
         };
 
-        let Ok(checked_claims) = state.auth.invite_check(invite_token.as_ref()) else {
-            return StatusCode::UNAUTHORIZED.into_response();
+        let checked_claims = match state.auth.verify_invited_token(invite_token.as_ref()) {
+            Ok(claims) => claims,
+            Err(err) => {
+                return match err {
+                    VerificationError::Unauthorized(msg) => {
+                        tracing::warn!("{msg}");
+                        StatusCode::UNAUTHORIZED.into_response()
+                    }
+                    VerificationError::Formatting(msg) => {
+                        tracing::warn!("{msg}");
+                        StatusCode::BAD_REQUEST.into_response()
+                    }
+                    _ => {
+                        tracing::error!(%err);
+                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                    }
+                };
+            }
         };
 
         let invited_domain = checked_claims.0.idx(2).as_str();
@@ -448,17 +465,32 @@ pub async fn access_get(
     State(state): State<Arc<OrdinaryHostServerState>>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let Ok(refresh_token) = get_bearer_token_as_bytes(&headers) else {
-        return StatusCode::UNAUTHORIZED.into_response();
-    };
+    let span = tracing::info_span!("auth");
 
-    match state.auth.access_get(&refresh_token.into()) {
-        Ok(v) => (StatusCode::OK, v).into_response(),
-        Err(err) => {
-            tracing::error!(%err);
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+    span.in_scope(|| {
+        let Ok(refresh_token) = get_bearer_token_as_bytes(&headers) else {
+            tracing::warn!("failed to get refresh token as bytes");
+            return StatusCode::UNAUTHORIZED.into_response();
+        };
+
+        match state.auth.create_access_token(&refresh_token.into()) {
+            Ok(v) => (StatusCode::OK, v).into_response(),
+            Err(err) => match err {
+                VerificationError::Unauthorized(msg) => {
+                    tracing::warn!("{msg}");
+                    StatusCode::UNAUTHORIZED.into_response()
+                }
+                VerificationError::Formatting(msg) => {
+                    tracing::warn!("{msg}");
+                    StatusCode::BAD_REQUEST.into_response()
+                }
+                _ => {
+                    tracing::error!(%err);
+                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                }
+            },
         }
-    }
+    })
 }
 
 pub async fn logout(

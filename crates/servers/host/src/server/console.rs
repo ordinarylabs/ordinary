@@ -4,20 +4,34 @@
 
 use askama::Template;
 use axum::Router;
-use axum::http::StatusCode;
+use axum::extract::Query;
 use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
+use axum::http::{StatusCode, Uri};
+use axum::response::IntoResponse;
 use axum::routing::get;
 use ordinary_builtins::{
-    HOST_CLIENT_JS, HOST_FAVICON, HOST_INDEX_HTML_CSP, HOST_LOGIN_HTML_CSP, HOST_REGISTER_HTML_CSP,
-    HOST_STYLES_CSS, HostIndexHtml, HostLoginHtml, HostRegisterHtml, V1_WASM,
+    HOST_CLIENT_JS, HOST_FAVICON, HOST_INDEX_HTML_CSP, HOST_INDEX_HTML_INSECURE_CSP,
+    HOST_LOGIN_HTML_CSP, HOST_LOGIN_HTML_INSECURE_CSP, HOST_REGISTER_HTML_CSP,
+    HOST_REGISTER_HTML_INSECURE_CSP, HOST_STYLES_CSS, HostIndexHtml, HostLoginHtml,
+    HostRegisterHtml, V1_WASM,
 };
 use ordinary_server_utils::SERVER;
+use serde::Deserialize;
 use std::future::ready;
+use std::str::FromStr;
+use utoipa::IntoParams;
 
+#[derive(Deserialize, IntoParams)]
+struct ExternalClientParams {
+    redirect: Option<String>,
+}
+
+#[allow(clippy::too_many_lines)]
 pub fn setup_routes<S>(
     domain: &str,
     swagger: bool,
     invite_token_link: &str,
+    secure: bool,
 ) -> anyhow::Result<Router<S>>
 where
     S: Clone + Send + Sync + 'static,
@@ -90,7 +104,14 @@ where
                     StatusCode::OK,
                     [
                         (CONTENT_TYPE, "text/html"),
-                        (CONTENT_SECURITY_POLICY, HOST_INDEX_HTML_CSP),
+                        (
+                            CONTENT_SECURITY_POLICY,
+                            if secure {
+                                HOST_INDEX_HTML_CSP
+                            } else {
+                                HOST_INDEX_HTML_INSECURE_CSP
+                            },
+                        ),
                     ],
                     index_html.clone(),
                 ))
@@ -98,28 +119,68 @@ where
         )
         .route(
             "/login",
-            get(move || {
-                ready((
+            get(async move |Query(params): Query<ExternalClientParams>| {
+                let mut csp = if secure {
+                    HOST_LOGIN_HTML_CSP
+                } else {
+                    HOST_LOGIN_HTML_INSECURE_CSP
+                }
+                .to_string();
+
+                if let Some(redirect) = params.redirect
+                    && let Ok(parsed) = Uri::from_str(redirect.as_str())
+                    && let Some(host) = parsed.host()
+                    // todo: allow for additional applications to be approved
+                    && host == "127.0.0.1"
+                {
+                    csp = csp.replace(
+                        " report-to csp",
+                        &format!(" connect-src 'self' {redirect}; report-to csp"),
+                    );
+                }
+
+                (
                     StatusCode::OK,
                     [
                         (CONTENT_TYPE, "text/html"),
-                        (CONTENT_SECURITY_POLICY, HOST_LOGIN_HTML_CSP),
+                        (CONTENT_SECURITY_POLICY, csp.as_str()),
                     ],
                     login_html.clone(),
-                ))
+                )
+                    .into_response()
             }),
         )
         .route(
             "/register",
-            get(move || {
-                ready((
+            get(async move |Query(params): Query<ExternalClientParams>| {
+                let mut csp = if secure {
+                    HOST_REGISTER_HTML_CSP
+                } else {
+                    HOST_REGISTER_HTML_INSECURE_CSP
+                }
+                .to_string();
+
+                if let Some(redirect) = params.redirect
+                    && let Ok(parsed) = Uri::from_str(redirect.as_str())
+                    && let Some(host) = parsed.host()
+                    // todo: allow for additional applications to be approved
+                    && host == "127.0.0.1"
+                {
+                    csp = csp.replace(
+                        " report-to csp",
+                        &format!(" connect-src 'self' {redirect}; report-to csp"),
+                    );
+                }
+
+                (
                     StatusCode::OK,
                     [
                         (CONTENT_TYPE, "text/html"),
-                        (CONTENT_SECURITY_POLICY, HOST_REGISTER_HTML_CSP),
+                        (CONTENT_SECURITY_POLICY, csp.as_str()),
                     ],
                     register_html.clone(),
-                ))
+                )
+                    .into_response()
             }),
         );
 

@@ -193,11 +193,13 @@ impl OrdinaryHostServer {
             hasher.update(&password_input);
             let password = hasher.finalize().to_vec();
 
-            let invite_token = host_server.auth.host_invite_get(domain, "root", None)?;
+            let invite_token = host_server
+                .auth
+                .host_create_invite_token(domain, "root", None)?;
 
             let (state, reg_start_req) = AuthClient::registration_start_req(b"root", &password)?;
 
-            let checked_claims = host_server.auth.invite_check(&invite_token)?;
+            let checked_claims = host_server.auth.verify_invited_token(&invite_token)?;
             let reg_start_res = host_server.auth.registration_start(
                 reg_start_req,
                 None,

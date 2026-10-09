@@ -9,19 +9,90 @@
     <link rel="stylesheet" href="/styles.css">
 
     <script type="module">
-        function displayRecoveryCodes(codes) {
-            const recoveryCodes = document.getElementById("recovery-codes");
-
-            codes.forEach((code) => {
-                const li = document.createElement("li");
-                li.textContent = code;
-
-                recoveryCodes.appendChild(li);
-            });
-        }
-
-        function init() {
+        async function init() {
             const registerForm = document.getElementById("register-form");
+
+            const params = new URLSearchParams(window.location.search);
+
+            const paramsDeviceId = params.get("device");
+            const paramsClient = params.get("client");
+            const paramsPubKey = params.get("public");
+            const paramsVerifyingKey = params.get("verifying");
+            const paramsRedirect = params.get("redirect");
+            const paramsIntegrity = params.get("integrity");
+
+            const isForExternalClient = paramsDeviceId && paramsClient && paramsPubKey && paramsVerifyingKey && paramsRedirect && paramsIntegrity;
+
+            let pubKeyBytes;
+            let verifyingKeyBytes;
+
+            if (isForExternalClient) {
+                const enc = new TextEncoder();
+
+                const deviceIdBytes = enc.encode(paramsDeviceId);
+                const clientBytes = enc.encode(paramsClient);
+
+                pubKeyBytes = Uint8Array.fromBase64(paramsPubKey, {
+                    alphabet: "base64url",
+                });
+
+                if (pubKeyBytes.every((val) => val === 0)) {
+                    alert("external public key cannot be all 0s");
+                    redirectToSafe();
+                }
+
+                verifyingKeyBytes = Uint8Array.fromBase64(paramsVerifyingKey, {
+                    alphabet: "base64url",
+                });
+
+                const redirectBytes = enc.encode(paramsRedirect);
+
+                const payload = new Uint8Array([
+                    ...deviceIdBytes,
+                    ...clientBytes,
+                    ...pubKeyBytes,
+                    ...verifyingKeyBytes,
+                    ...redirectBytes,
+                ]);
+
+                const hash = new Uint8Array(await window.crypto.subtle.digest("SHA-256", payload));
+
+                const integrityBytes = Uint8Array.fromBase64(paramsIntegrity, {
+                    alphabet: "base64url",
+                });
+
+                const checkIsFailed = hash.length !== integrityBytes.length || !hash.every((val, i) => val === integrityBytes[i]);
+
+                if (checkIsFailed) {
+                    alert("integrity check failed. redirecting to safe register...");
+                    redirectToSafe();
+                } else {
+                    const redirectUrl = new URL(paramsRedirect);
+
+                    if (redirectUrl.hostname !== "127.0.0.1") {
+                        // todo: check with server that the redirect is in approved list?
+                        // todo: maybe fine to just handle it with the CSP.
+
+                        alert("redirect URI is not in approved set. redirecting to safe register...");
+                        redirectToSafe();
+                    }
+
+                    const externalNoticeSection = document.getElementById("external-notice");
+                    externalNoticeSection.classList -= "hidden";
+
+                    const externalNoticeText = document.getElementById("external-notice-text");
+                    externalNoticeText.textContent = `
+NOTICE: you are registering on behalf of an external client
+
+- client: ${paramsClient}
+- redirect: ${paramsRedirect}
+- device ID: ${paramsDeviceId}
+                    `;
+
+                    const cliLogin = document.getElementById("cli-register");
+                    cliLogin.classList += "hidden";
+                }
+            }
 
             registerForm.addEventListener("submit", async (e) => {
                 e.preventDefault();
@@ -36,7 +107,7 @@
 
                 try {
                     // todo: should also return the secret string
-                    const [mfa_svg, recovery_codes] = auth.register(account, password, domain, invite_token);
+                    const [mfa_svg, recovery_codes] = await auth.register(account, password, domain, invite_token);
 
                     const mfaConfirmForm =
                         document.getElementById("mfa-confirm-form");
@@ -50,18 +121,49 @@
 
                     displayRecoveryCodes(recovery_codes);
 
-                    mfaConfirmForm.addEventListener("submit", (e) => {
+                    mfaConfirmForm.addEventListener("submit", async (e) => {
                         e.preventDefault();
 
                         const mfa_code =
                             mfaConfirmForm.elements["register-mfa-code"].value;
 
-                        auth.login(account, password, mfa_code, domain);
+                        try {
+                            if (isForExternalClient) {
+                                const refreshToken = await auth.login(account, password, mfa_code, domain, verifyingKeyBytes);
+
+                                await auth.redirectOut(
+                                    redirectToSafe,
+                                    refreshToken,
+                                    pubKeyBytes,
+                                    paramsRedirect,
+                                    account,
+                                );
+                            } else {
+                                await auth.login(account, password, mfa_code, domain);
+                            }
+                        } catch (err) {
+                            console.error(err);
+                        }
                     });
                 } catch (err) {
                     console.error(err);
                 }
             });
+        }
+
+        function displayRecoveryCodes(codes) {
+            const recoveryCodes = document.getElementById("recovery-codes");
+
+            codes.forEach((code) => {
+                const li = document.createElement("li");
+                li.textContent = code;
+
+                recoveryCodes.appendChild(li);
+            });
+        }
+
+        function redirectToSafe() {
+            window.location = window.location.protocol + '//' + window.location.host + '/register';
         }
 
         document.addEventListener("DOMContentLoaded", init);
@@ -73,6 +175,11 @@
     <span id="domain" data-domain="{{ domain }}"></span>
 
     <section id="register">
+        <span id="external-notice" class="hidden">
+            <pre><code id="external-notice-text"></code></pre>
+            <br>
+        </span>
+
         <form id="register-form">
             <h1>register</h1>
 
@@ -109,19 +216,17 @@
             <input type="submit" value="submit"/>
         </form>
 
-        <p>
-            <i>or</i> register with the <a
-                href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/apps/cli/docs/cli-reference.md#ordinary-accounts-register">
-            CLI</a>
-        </p>
+        <span id="cli-register">
+            <p>
+                <i>OR</i> register with the <a
+                    href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/apps/cli/docs/cli-reference.md#ordinary-accounts-register">
+                CLI</a>
+            </p>
 
-        <pre><code>ordinary host accounts register \
-    https://{{ domain }} your_account \
-    --password 'SEcRue123!' \
-    --invite 'BASE64_ENCODED_TOKEN'
-        </code></pre>
-        <br>
-        <strong>instructions on how to get an invite token:</strong> <a href="{{ invite_token_link }}">here</a>
+            <pre><code>ordinary host accounts register https://{{ domain }}</code></pre>
+            <br>
+            <strong>instructions on how to get an invite token:</strong> <a href="{{ invite_token_link }}">here</a>
+        </span>
     </section>
 </main>
 {% include "footer.html" %}

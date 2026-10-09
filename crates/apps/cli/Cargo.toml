@@ -36,6 +36,7 @@ ordinary-doctor.workspace = true
 ordinary-modify.workspace = true
 ordinary-monitor.workspace = true
 ordinary-types.workspace = true
+ordinary-auth = { workspace = true, features = ["client"] }
 ordinary-build.workspace = true
 ordinary-build-utils.workspace = true
 ordinary-host = { path = "../../servers/host", default-features = false, features = [
@@ -44,6 +45,7 @@ ordinary-host = { path = "../../servers/host", default-features = false, feature
 ordinary-config = { workspace = true, features = ["cli"] }
 ordinary-function = { workspace = true, features = ["modify"] }
 ordinary-extension = { workspace = true, features = ["modify"] }
+ordinary-server-utils.workspace = true
 
 mimalloc = { workspace = true, optional = true }
 tikv-jemallocator = { workspace = true, optional = true }
@@ -72,7 +74,17 @@ fs-err = { workspace = true }
 dotenvy.workspace = true
 uuid.workspace = true
 pulldown-cmark.workspace = true
-bytes = "1.12.1"
+bytes.workspace = true
+open.workspace = true
+x25519-dalek.workspace = true
+ed25519-dalek.workspace = true
+getrandom.workspace = true
+serde_urlencoded.workspace = true
+sha2.workspace = true
+axum.workspace = true
+serde.workspace = true
+aes-gcm.workspace = true
+scopeguard.workspace = true
 
 [lints]
 workspace = true

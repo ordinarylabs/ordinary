@@ -11,6 +11,8 @@ import {
     registration_finish_req,
     registration_start_req
 } from "../../wasm/client";
+import {hashAuthComponents, setRefreshToken, setTokenSigningKey} from "./index";
+
 export async function register(
     account,
     password,
@@ -25,10 +27,10 @@ export async function register(
 
     await wasmInit(wasm_path);
 
-    const password_hash = await hashAuthComponents(domain, account, password, client_hash);
+    const [_, password_hash, _mfa_hash] = await hashAuthComponents(client_hash, domain, account, password);
     const start_req = registration_start_req(
         account,
-        password_hash[1],
+        password_hash,
     );
 
     const start_res = await fetch(`${accounts_route}/registration/start`, {
@@ -36,13 +38,13 @@ export async function register(
         body: start_req.request,
         headers: {
             ...await getHeaders(false,{cookies: false}),
-            ...(invite_token ? {'authorization': invite_token} : {}),
+            ...(invite_token ? {'authorization': `Bearer ${invite_token}`} : {}),
         },
     });
     const server_message = await start_res.bytes();
 
     const finish_req = registration_finish_req(
-        account, password_hash[0], start_req.client_state, server_message
+        account, password_hash, start_req.client_state, server_message
     );
 
     const finish_res = await fetch(`${accounts_route}/registration/finish`, {
@@ -60,8 +62,6 @@ export async function register(
     return [mfa_svg, recovery_codes];
 }
 
-import {hashAuthComponents, setRefreshToken, setTokenSigningKey} from "./index";
-
 export async function login(
     account,
     password,
@@ -70,10 +70,11 @@ export async function login(
     client_hash,
     accounts_route,
     wasm_path,
+    verifying_key = null,
 ) {
     await wasmInit(wasm_path);
 
-    const [_, password_hash, mfa_hash] = await hashAuthComponents(domain, account, password, mfa_code, client_hash);
+    const [_, password_hash, mfa_hash] = await hashAuthComponents(client_hash, domain, account, password, mfa_code);
     const start_req = login_start_req(account, password_hash);
 
     const start_res = await fetch(`${accounts_route}/login/start`, {
@@ -83,20 +84,24 @@ export async function login(
     });
     const server_message = await start_res.bytes();
 
-    const keypair = await crypto.subtle.generateKey({name: "Ed25519"}, true, ["sign", "verify"]);
+    let verifyingKeyBytes = verifying_key;
 
-    const pubKeyBytes = new Uint8Array(
-        await crypto.subtle.exportKey("raw", keypair.publicKey),
-    );
+    if (!verifying_key) {
+        const keypair = await crypto.subtle.generateKey({name: "Ed25519"}, true, ["sign", "verify"]);
 
-    const privateKeyBytes = new Uint8Array(
-        await crypto.subtle.exportKey("pkcs8", keypair.privateKey),
-    );
+        verifyingKeyBytes = new Uint8Array(
+            await crypto.subtle.exportKey("raw", keypair.publicKey),
+        );
 
-    setTokenSigningKey(privateKeyBytes);
+        const signingKeyBytes = new Uint8Array(
+            await crypto.subtle.exportKey("pkcs8", keypair.privateKey),
+        );
+
+        setTokenSigningKey(signingKeyBytes);
+    }
 
     const finish_req = login_finish_req(
-        account, password_hash, mfa_hash, start_req.client_state, server_message, pubKeyBytes
+        account, password_hash, mfa_hash, start_req.client_state, server_message, verifyingKeyBytes
     );
 
     const finish_res = await fetch(`${accounts_route}/login/finish`, {
@@ -109,5 +114,9 @@ export async function login(
 
     const refresh_token = decrypt_token(encrypted_token, finish_req.session_key);
 
-    setRefreshToken(refresh_token);
+    if (!verifying_key) {
+        setRefreshToken(refresh_token);
+    }
+
+    return refresh_token;
 }

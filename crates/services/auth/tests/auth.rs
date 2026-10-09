@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 fn integration() -> Result<(), Box<dyn Error>> {
     init_tracing_subscriber("auth");
 
-    let auth_dir = Path::new("../../../../.ordinary").join("auth");
+    let auth_dir = Path::new(".ordinary").join("auth");
 
     if auth_dir.exists() {
         std::fs::remove_dir_all(&auth_dir)?;
@@ -132,7 +132,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     refresh_token.put(&signature.to_bytes()[..]);
 
     // get access
-    let mut access_token: BytesMut = auth.access_get(&refresh_token.into())?.into();
+    let mut access_token: BytesMut = auth.create_access_token(&refresh_token.into())?.into();
 
     // client exp
     let exp = SystemTime::now()
@@ -165,7 +165,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let refresh_token = AuthClient::decrypt_token(&res, &session_key)?;
 
     // get access
-    let access_token = auth.access_get(&refresh_token)?;
+    let access_token = auth.create_access_token(&refresh_token)?;
 
     let (_account, claims) = auth.verify_access_token(&access_token[..])?;
 
@@ -384,7 +384,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
 
     // !! invite codes
 
-    let invite_dir = Path::new("../../../../.ordinary").join("invite");
+    let invite_dir = Path::new(".ordinary").join("invite");
 
     if invite_dir.exists() {
         std::fs::remove_dir_all(&invite_dir)?;
@@ -420,12 +420,12 @@ fn integration() -> Result<(), Box<dyn Error>> {
         env.clone(),
     )?);
 
-    let invite_token = auth.host_invite_get("api.example.com", "root", None)?;
+    let invite_token = auth.host_create_invite_token("api.example.com", "root", None)?;
 
     // registration start
     let (state, req) = AuthClient::registration_start_req(b"account", b"password")?;
 
-    let checked_claims = auth.invite_check(&invite_token)?;
+    let checked_claims = auth.verify_invited_token(&invite_token)?;
     let res = auth.registration_start(req, None, None, Some(checked_claims))?;
 
     // registration finish

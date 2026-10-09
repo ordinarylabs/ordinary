@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+mod web;
+
 use crate::{Permission, add_http};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
@@ -24,32 +26,41 @@ pub static GMT_FORMAT: &[BorrowedFormatItem<'static>] = format_description!(
 pub enum Accounts {
     /// register a new account
     Register {
-        /// url where `orindaryd` is running
+        /// url where `orindaryd` host is running
         host: String,
+
         /// name of your account with the host
-        account: String,
+        #[arg(
+            long,
+            requires("password"),
+            requires("invite"),
+            env = "ORDINARY_ACCOUNT"
+        )]
+        account: Option<String>,
 
         /// password for your new account
-        #[arg(long)]
+        #[arg(long, env = "ORDINARY_ACCOUNT_PASSWORD")]
         password: Option<String>,
 
         /// base64 encoded invite token
-        #[arg(long)]
+        #[arg(long, env = "ORDINARY_ACCOUNT_INVITE")]
         invite: Option<String>,
     },
     /// log in to an existing account
     Login {
-        /// url where `orindaryd` is running
+        /// url where `orindaryd` host is running
         host: String,
+
         /// name of your account with the host
-        account: String,
+        #[arg(long, requires("password"), requires("mfa"), env = "ORDINARY_ACCOUNT")]
+        account: Option<String>,
 
         /// password for your existing account
-        #[arg(long, required = true)]
+        #[arg(long, env = "ORDINARY_ACCOUNT_PASSWORD")]
         password: Option<String>,
 
         /// 6 digit TOTP MFA code
-        #[arg(long, required = true)]
+        #[arg(long, env = "ORDINARY_ACCOUNT_MFA")]
         mfa: Option<String>,
     },
     /// log out of a logged in account
@@ -90,11 +101,14 @@ pub enum Accounts {
     },
     /// invite another user to a project
     Invite {
-        /// name of the account to be invited & registered
-        account: String,
         /// domain for the invited application
-        domain: String,
+        app: String,
+        /// name of the account to be invited & registered
+        #[arg(long)]
+        account: String,
         /// which permissions to include in their set
+        #[arg(long)]
+        #[clap(visible_aliases(["perm", "perms"]))]
         permissions: Vec<Permission>,
     },
     /// display info for current account
@@ -224,6 +238,8 @@ fn switch_account(host: &str, domain: &str, account: &str) -> anyhow::Result<()>
     let account_path = cli_path.join("account");
     fs_err::write(account_path, format!("{account}@{domain}@{host}"))?;
 
+    tracing::info!(to = %format!("{account}@{domain}"), "switched");
+
     Ok(())
 }
 
@@ -251,7 +267,7 @@ pub fn get_current_account(insecure: bool) -> anyhow::Result<AccountMeta> {
 }
 
 impl Accounts {
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
     #[instrument(skip_all, name = "accounts")]
     pub async fn handle(
         &self,
@@ -266,25 +282,29 @@ impl Accounts {
                 password,
                 invite,
             } => {
-                let client = OrdinaryHostClient::new(
-                    host,
-                    account,
-                    host_domain,
-                    accept_invalid_certs,
-                    crate::USER_AGENT,
-                    false,
-                )?;
+                if let Some(account) = account
+                    && let Some(password) = password
+                    && let Some(invite) = invite
+                {
+                    let client = OrdinaryHostClient::new(
+                        host,
+                        account,
+                        host_domain,
+                        accept_invalid_certs,
+                        crate::USER_AGENT,
+                        false,
+                    )?;
 
-                // todo: pull from elsewhere if None
-                let password = password.to_owned().unwrap_or_default();
-                let invite = invite.to_owned().unwrap_or_default();
+                    let (totp, recovery_codes_str) = client.host_register(password, invite).await?;
 
-                let (totp, recovery_codes_str) = client.host_register(&password, &invite).await?;
+                    Self::print_mfa(&totp.to_url()?)?;
+                    Self::print_recovery_codes(&recovery_codes_str);
 
-                Self::print_mfa(&totp.to_url()?)?;
-                Self::print_recovery_codes(&recovery_codes_str);
-
-                println!("\nlog in: `ordinary host accounts login --help`");
+                    println!("\nlog in: `ordinary host accounts login --help`");
+                } else {
+                    let account = web::register(host, host_domain, accept_invalid_certs).await?;
+                    switch_account(host, host_domain.unwrap_or(host), &account)?;
+                }
             }
             Self::Login {
                 host,
@@ -292,21 +312,25 @@ impl Accounts {
                 password,
                 mfa,
             } => {
-                let client = OrdinaryHostClient::new(
-                    host,
-                    account,
-                    host_domain,
-                    accept_invalid_certs,
-                    crate::USER_AGENT,
-                    false,
-                )?;
+                if let Some(account) = account
+                    && let Some(password) = password
+                    && let Some(mfa) = mfa
+                {
+                    let client = OrdinaryHostClient::new(
+                        host,
+                        account,
+                        host_domain,
+                        accept_invalid_certs,
+                        crate::USER_AGENT,
+                        false,
+                    )?;
 
-                // todo: pull from elsewhere if None
-                let password = password.to_owned().unwrap_or_default();
-                let mfa = mfa.to_owned().unwrap_or_default();
-
-                client.host_login(&password, &mfa).await?;
-                switch_account(host, host_domain.unwrap_or(host), account)?;
+                    client.host_login(password, mfa).await?;
+                    switch_account(host, host_domain.unwrap_or(host), account)?;
+                } else {
+                    let account = web::login(host, host_domain, accept_invalid_certs).await?;
+                    switch_account(host, host_domain.unwrap_or(host), &account)?;
+                }
             }
             Self::Logout => {
                 println!("todo: logout");
@@ -481,7 +505,7 @@ impl Accounts {
             }
             Self::Invite {
                 account: their_account,
-                domain,
+                app: domain,
                 permissions,
             } => {
                 let AccountMeta {
@@ -582,13 +606,15 @@ impl Accounts {
         let mut table = Table::new();
 
         table.set_header(vec![
-            "API account",
-            "API domain",
-            "Host",
-            "App domain",
-            "App permissions",
-            "Token expiration",
-            "Token ID",
+            "Host Domain",
+            "Host Account",
+            "Host URL",
+            "App Domain",
+            "App Permissions",
+            "Refresh Token ID",
+            "Refresh Token Expiration",
+            "Access Token ID",
+            "Access Token Expiration",
         ]);
 
         for account in accounts {
@@ -601,17 +627,30 @@ impl Accounts {
 
             perms_str.pop();
 
-            let exp = UtcDateTime::from_unix_timestamp(account.refresh_exp.cast_signed())?;
-            let exp_fmt = exp.format(&GMT_FORMAT)?;
+            let refresh_exp = if account.refresh_exp > 0 {
+                let exp = UtcDateTime::from_unix_timestamp(account.refresh_exp.cast_signed())?;
+                exp.format(&GMT_FORMAT)?
+            } else {
+                "N/A".to_string()
+            };
+
+            let access_exp = if account.access_exp > 0 {
+                let exp = UtcDateTime::from_unix_timestamp(account.access_exp.cast_signed())?;
+                exp.format(&GMT_FORMAT)?
+            } else {
+                "N/A".to_string()
+            };
 
             table.add_row(vec![
-                account.name,
                 account.domain,
+                account.name,
                 format!("http(s)://{}", account.host),
                 account.project,
                 perms_str,
-                exp_fmt,
-                account.id,
+                account.refresh_token_id,
+                refresh_exp,
+                account.access_token_id,
+                access_exp,
             ]);
         }
 

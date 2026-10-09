@@ -18,7 +18,7 @@ find . -name '*.md' -exec sed -i '' -e "s|$HOME/.ordinary|~/.ordinary|g" {} \;
 
 # add licence and copyright header to files
 #reuse annotate \
-#    --copyright="Ordinary Labs, LLC." \
+#    --copyright="Ordinary Authors." \
 #    --copyright-prefix string-c \
 #    --merge-copyrights \
 #    --license="BSD-3-Clause" \

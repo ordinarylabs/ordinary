@@ -60,6 +60,8 @@ uuid = { version = "1.27.0", features = ["v7", "v4", "fast-rng", "serde"] }
 regex = "1.13.1"
 heck = "0.5.0"
 
+scopeguard = "1.2.0"
+
 pulldown-cmark = "0.13.4"
 schemars = { version = "1.2.2", features = ["preserve_order", "smallvec1"] }
 askama = "0.16.1"
@@ -167,7 +169,7 @@ wasmtime-wasi = "49.0.2"
 wasm-bindgen = "0.2.129"
 wasm-bindgen-cli = "0.2.129"
 
-clap = { version = "4.6.7", features = ["derive"] }
+clap = { version = "4.6.7", features = ["derive", "env"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 clap-markdown = "0.1.5"
 clap_complete = { version = "4.6.11", features = ["unstable-dynamic"] }
@@ -202,6 +204,7 @@ xxhash-rust = { version = "0.8.19", features = ["xxh3"] }
 ahash = "0.8.12"
 foldhash = "0.2.0"
 
+keyring = "4.2.0"
 totp-rs = "6.0.0"
 qrcodegen = "1.8.0"
 
@@ -219,6 +222,7 @@ ref-cast = "1.0.27"
 comfy-table = "8.0.1"
 fs-err = "3.3.1"
 dotenvy = "0.15.7"
+open = "5.4.4"
 
 mimalloc = "0.1.52"
 tikv-jemallocator = "0.7.0"

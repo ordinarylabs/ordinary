@@ -17,7 +17,7 @@ export async function register(
     const schema = await getSchema();
     if (schema.auth.invite && !invite_token) throw new Error('invite token must be included');
 
-    const [encoded_account, password_hash] = await hashAuthComponents(domain, account, password, schema.auth.client_hash);
+    const [encoded_account, password_hash] = await hashAuthComponents(schema.auth.client_hash, domain, account, password);
     if (encoded_account.length > 255) throw new Error('encoded account cannot be longer than 255 bytes');
 
     const keypair = await crypto.subtle.generateKey(
@@ -98,7 +98,7 @@ export async function login(
     domain,
     get_cookies,
 ) {
-    const [encoded_account, password_hash, mfa_hash] = await hashAuthComponents(domain, account, password, mfa_code, schema.auth.client_hash);
+    const [encoded_account, password_hash, mfa_hash] = await hashAuthComponents(schema.auth.client_hash, domain, account, password, mfa_code);
     if (encoded_account.length > 255) throw new Error('encoded account cannot be longer than 255 bytes');
 
     const schema = await getSchema();

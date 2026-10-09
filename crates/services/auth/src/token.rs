@@ -18,6 +18,8 @@ use std::time::Duration;
 use crate::{EXP_LEN, MAC_LEN};
 #[cfg(feature = "server")]
 use ed25519_dalek::{Signature, VerifyingKey};
+#[cfg(feature = "server")]
+use tracing::{Level, instrument};
 
 /// returns Ok(false) if expired
 pub fn check_exp(token: &[u8]) -> anyhow::Result<bool> {
@@ -83,6 +85,7 @@ pub fn extract_hmac_no_check<'a>(token: &'a [u8]) -> anyhow::Result<&'a [u8]> {
 }
 
 #[cfg(feature = "server")]
+#[instrument(name = "server" skip_all, err(level = Level::WARN))]
 pub fn verify_hmac<'a>(token: &'a [u8], key: &[u8; 32]) -> anyhow::Result<&'a [u8]> {
     let (exp, exp_as_bytes) = if token.len() > EXP_LEN {
         let exp_as_bytes: [u8; EXP_LEN] = token[0..EXP_LEN].try_into()?;
@@ -118,6 +121,7 @@ pub fn verify_hmac<'a>(token: &'a [u8], key: &[u8; 32]) -> anyhow::Result<&'a [u
 }
 
 #[cfg(feature = "server")]
+#[instrument(name = "client" skip_all, err(level = Level::WARN))]
 pub fn verify_client_signature(token: &[u8], public_key: &[u8; 32]) -> anyhow::Result<()> {
     if public_key == &ZEROED_KEY {
         bail!("public key cannot be all 0s");

@@ -92,10 +92,10 @@ pub fn server_finish(
 
     let token = if mfa_hash_verifier_key_bytes.len() == 64 {
         verifier = Some(Bytes::copy_from_slice(&mfa_hash_verifier_key_bytes[32..]));
-        auth.generate_refresh_token(account, Some(&mfa_hash_verifier_key_bytes[32..]))?
+        auth.create_refresh_token(account, Some(&mfa_hash_verifier_key_bytes[32..]))?
     } else {
         verifier = None;
-        auth.generate_refresh_token(account, None)?
+        auth.create_refresh_token(account, None)?
     };
 
     let nonce = XNonce::generate();

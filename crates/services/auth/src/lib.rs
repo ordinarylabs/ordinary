@@ -35,7 +35,7 @@ pub use opaque_ke::ServerSetup;
 use opaque_ke::ciphersuite::CipherSuite;
 pub use opaque_rand::rngs::OsRng;
 
-pub(crate) const ZEROED_KEY: [u8; 32] = [0u8; 32];
+pub const ZEROED_KEY: [u8; 32] = [0u8; 32];
 pub const EXP_LEN: usize = 8;
 #[cfg(feature = "server")]
 pub(crate) const SIG_LEN: usize = 64;
@@ -49,9 +49,9 @@ pub mod registration;
 pub mod token;
 
 #[cfg(feature = "server")]
-mod core;
+mod server;
 #[cfg(feature = "server")]
-pub use core::OrdinaryAuth;
+pub use server::{OrdinaryAuth, VerificationError};
 
 #[cfg(feature = "server")]
 pub mod recovery;

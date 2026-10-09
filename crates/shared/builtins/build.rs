@@ -119,6 +119,11 @@ fn main() -> anyhow::Result<()> {
             let minified = ordinary_build_utils::html::minify(&html_string)?;
 
             let csp_hashes = ordinary_build_utils::csp::for_html(&minified, true, true);
+            let insecure_csp = if csp_hashes.is_empty() {
+                "default-src 'self'; report-to csp".to_string()
+            } else {
+                format!("default-src 'self'; {csp_hashes}; report-to csp")
+            };
             let csp = if csp_hashes.is_empty() {
                 "default-src 'self'; upgrade-insecure-requests; report-to csp".to_string()
             } else {
@@ -127,6 +132,10 @@ fn main() -> anyhow::Result<()> {
                 )
             };
 
+            fs::write(
+                host_dest_dir.join(format!("{html_file}.insecure.csp")),
+                insecure_csp,
+            )?;
             fs::write(host_dest_dir.join(format!("{html_file}.csp")), csp)?;
             fs::write(host_dest_dir.join(html_file), minified)?;
         }

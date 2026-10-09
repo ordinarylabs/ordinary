@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::client::{OrdinaryHostClient, compress_zstd, get_client_dir, strip_http};
+use crate::client::{OrdinaryHostClient, compress_zstd, strip_http};
 use crate::host_account_claims;
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
@@ -160,20 +160,16 @@ pub async fn login(
     tracing::info!("login finished.");
     let refresh_token = AuthClient::decrypt_token(&login_finish_res, &session_key)?;
 
-    tracing::info!("writing refresh token to ./.ordinary/clients...");
+    OrdinaryHostClient::set_host(domain, host_client.account, host_client.addr)?;
 
-    let client_dir = get_client_dir(domain, host_client.account);
-    fs_err::create_dir_all(&client_dir)?;
+    OrdinaryHostClient::save_credentials(
+        domain,
+        host_client.account,
+        signing_key.as_bytes(),
+        &refresh_token,
+    )?;
 
-    fs_err::write(client_dir.join("host"), strip_http(host_client.addr))?;
-    fs_err::write(client_dir.join("refresh_token"), refresh_token)?;
-    fs_err::write(client_dir.join("signing_key"), signing_key.as_bytes())?;
-
-    let access_token_path = client_dir.join("access_token");
-
-    if fs_err::read(&access_token_path).is_ok() {
-        fs_err::remove_file(access_token_path)?;
-    }
+    OrdinaryHostClient::clear_access_token(domain, host_client.account)?;
 
     host_client
         .host_get_access(None, Some(correlation_id))
@@ -196,9 +192,7 @@ pub async fn get_access(
         None => strip_http(host_client.addr),
     };
 
-    let client_dir = get_client_dir(domain, host_client.account);
-
-    let access_token = fs_err::read(client_dir.join("access_token"));
+    let access_token = OrdinaryHostClient::read_access_token(domain, host_client.account);
 
     let need_new_token = if let Ok(access_token) = &access_token {
         if access_token.len() < EXP_LEN {
@@ -216,14 +210,22 @@ pub async fn get_access(
     };
 
     let mut access_token: BytesMut = if need_new_token {
-        let mut refresh_token: BytesMut =
-            Bytes::copy_from_slice(&fs_err::read(client_dir.join("refresh_token"))?[..]).into();
+        let mut refresh_token: BytesMut = Bytes::copy_from_slice(
+            &OrdinaryHostClient::read_refresh_token(domain, host_client.account)?[..],
+        )
+        .into();
 
         if !check_exp(&refresh_token[..])? {
             bail!("expired refresh token. login again");
         }
 
-        OrdinaryHostClient::sign_token(&client_dir, &mut refresh_token, None, None)?;
+        OrdinaryHostClient::sign_token(
+            domain,
+            host_client.account,
+            &mut refresh_token,
+            None,
+            None,
+        )?;
 
         let mut req = host_client
             .client
@@ -245,8 +247,7 @@ pub async fn get_access(
 
         let access_token = res.bytes().await?;
 
-        tracing::info!("writing access token to ./.ordinary/clients...");
-        fs_err::write(client_dir.join("access_token"), &access_token)?;
+        OrdinaryHostClient::save_access_token(domain, host_client.account, access_token.as_ref())?;
 
         tracing::info!("access granted.");
         access_token
@@ -257,7 +258,13 @@ pub async fn get_access(
     }
     .into();
 
-    OrdinaryHostClient::sign_token(&client_dir, &mut access_token, None, duration_s)?;
+    OrdinaryHostClient::sign_token(
+        domain,
+        host_client.account,
+        &mut access_token,
+        None,
+        duration_s,
+    )?;
 
     Ok(access_token.into())
 }
@@ -329,9 +336,13 @@ pub async fn reset_password(
     let mut reset_token: BytesMut =
         AuthClient::decrypt_token(&login_finish_res, &session_key)?.into();
 
-    let client_dir = get_client_dir(domain, host_client.account);
-
-    OrdinaryHostClient::sign_token(&client_dir, &mut reset_token, Some(signing_key), None)?;
+    OrdinaryHostClient::sign_token(
+        domain,
+        host_client.account,
+        &mut reset_token,
+        Some(signing_key),
+        None,
+    )?;
 
     let (new_password, _) = host_client.get_password_hash_and_domain(new_password);
 

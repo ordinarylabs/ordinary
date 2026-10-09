@@ -12,7 +12,7 @@ use tokio::net::TcpListener;
 static USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
 async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
-    init_tracing_subscriber("admin");
+    init_tracing_subscriber("host");
 
     if tokio_rustls::rustls::crypto::ring::default_provider()
         .install_default()
@@ -26,7 +26,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
 
     // !! host clean
 
-    let data_dir = Path::new(".ordinary").join("hosts").join("api.example.com");
+    let data_dir = Path::new(".ordinary");
 
     if data_dir.exists() {
         std::fs::remove_dir_all(&data_dir)?;
@@ -39,11 +39,11 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
     let server_span = tracing::info_span!("test");
 
     let (_, mfa_secret) = OrdinaryHostServer::init(
-        "api.example.com",
+        "testhost.example.com",
         "root_password",
         &data_dir,
         storage_size,
-        &["example@api.example.com".into()],
+        &["example@testhost.example.com".into()],
         &["example.com".into()],
         &None,
         None,
@@ -51,7 +51,8 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
     )
     .await?;
 
-    let config = OrdinaryHostConfig::get(&data_dir, true)?;
+    let config =
+        OrdinaryHostConfig::get(&data_dir.join("hosts").join("testhost.example.com"), true)?;
     let host_server = OrdinaryHostServer::new(config, &data_dir, storage_size, None, false).await?;
 
     tokio::spawn(async move {
@@ -106,7 +107,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     let client_dir = Path::new(".ordinary")
         .join("clients")
-        .join("api.example.com");
+        .join("testhost.example.com");
 
     if std::fs::read_dir(&client_dir).is_ok() {
         std::fs::remove_dir_all(&client_dir)?;
@@ -114,12 +115,24 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     std::fs::create_dir_all(&client_dir)?;
 
-    // !! `api.example.com` API root login
+    scopeguard::defer! {
+        OrdinaryHostClient::clear_credentials("testhost.example.com", "root")
+            .expect("failed to clear creds for root");
+        OrdinaryHostClient::clear_credentials("testhost.example.com", "admin")
+            .expect("failed to clear creds for admin");
+
+        OrdinaryHostClient::clear_access_token("testhost.example.com", "root")
+            .expect("failed to clear access token for root");
+        OrdinaryHostClient::clear_access_token("testhost.example.com", "admin")
+            .expect("failed to clear access token for admin");
+    }
+
+    // !! `testhost.example.com` API root login
 
     let root_client = OrdinaryHostClient::new(
         &addr,
         "root",
-        Some("api.example.com"),
+        Some("testhost.example.com"),
         false,
         USER_AGENT,
         true,
@@ -138,7 +151,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
     let host_client = OrdinaryHostClient::new(
         &addr,
         "admin",
-        Some("api.example.com"),
+        Some("testhost.example.com"),
         false,
         USER_AGENT,
         true,

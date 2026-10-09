@@ -19,7 +19,7 @@ categories = ["web-programming", "wasm"]
 
 [features]
 default = ["server", "client"]
-client = ["ordinary-auth/client", "ordinary-monitor/client"]
+client = ["dep:keyring", "ordinary-auth/client", "ordinary-monitor/client"]
 server = [
     "dep:ordinary-app",
     "dep:ordinary-storage",
@@ -57,6 +57,9 @@ rustls-acme = { workspace = true, optional = true }
 rand_chacha = { workspace = true, optional = true }
 utoipa = { workspace = true, features = ["axum_extras"], optional = true }
 utoipa-swagger-ui = { workspace = true, features = ["axum", "vendored"], optional = true }
+
+# client
+keyring = { workspace = true, optional = true }
 
 # shared
 ordinary-config = { workspace = true, features = ["utoipa"] }
@@ -98,6 +101,7 @@ askama.workspace = true
 
 num_threads.workspace = true
 sysinfo.workspace = true
+scopeguard.workspace = true
 
 [dev-dependencies]
 ordinary-build.workspace = true

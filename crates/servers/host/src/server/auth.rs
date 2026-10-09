@@ -83,6 +83,7 @@ impl AccountLockManager {
 }
 
 /// "admin" 0 | "read" 1 | "write" 2 | "update" 3 | "upload" 4 | "install" 5 | "deploy" 6 | "bridge" 7 | "kill" 8 | "erase" 9
+#[instrument(name = "auth" skip_all)]
 pub(crate) fn check(
     state: &OrdinaryHostServerState,
     headers: &HeaderMap,

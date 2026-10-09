@@ -4,7 +4,7 @@
 
 use std::{sync::Arc, time::SystemTime};
 
-use anyhow::bail;
+use anyhow::{anyhow, bail};
 use blake2::digest::{FixedOutput, KeyInit, Mac};
 use bytes::{BufMut, Bytes, BytesMut};
 use chacha20poly1305::aead::Key;
@@ -41,6 +41,26 @@ use crate::{
 
 use crate::token::{extract_hmac_no_check, verify_client_signature, verify_hmac};
 use sha2::{Digest, Sha256};
+
+#[derive(thiserror::Error, Debug)]
+pub enum VerificationError {
+    #[error("unauthorized: {0}")]
+    Unauthorized(&'static str),
+    #[error("formatting: {0}")]
+    Formatting(&'static str),
+    #[error("mismatch: {0}")]
+    Mismatch(&'static str),
+    #[error("(FlexBuffers) {0}")]
+    FlexBuffersReaderError(#[from] flexbuffers::ReaderError),
+    #[error("(LMDB) {0}")]
+    LmdbError(#[from] saferlmdb::Error),
+    #[error(transparent)]
+    Anyhow(#[from] anyhow::Error),
+    #[error(transparent)]
+    Utf8Error(#[from] std::str::Utf8Error),
+    #[error(transparent)]
+    TryFromSliceError(#[from] std::array::TryFromSliceError),
+}
 
 pub struct OrdinaryAuth {
     pub domain: String,
@@ -258,17 +278,17 @@ impl OrdinaryAuth {
         existing_account: Option<&str>,
         invite_claims_validator: Option<InviteClaimsValidator>,
         checked_claims: Option<(VectorReader<&[u8]>, &[u8])>,
-    ) -> anyhow::Result<Bytes> {
+    ) -> anyhow::Result<Bytes, VerificationError> {
         use chacha20poly1305::aead::KeyInit;
 
         if payload.len() < Self::MIN_REGISTRATION_START_LEN {
-            bail!("payload too small");
+            return Err(VerificationError::Formatting("payload too small"));
         }
 
         let account_len = payload[0] as usize;
 
         if account_len != payload.len() - Self::MIN_REGISTRATION_START_LEN {
-            bail!("invalid format");
+            return Err(VerificationError::Formatting("invalid format"));
         }
 
         let raw_account = &payload[1..=account_len];
@@ -280,21 +300,23 @@ impl OrdinaryAuth {
         if let Some(existing_account) = existing_account
             && existing_account != account_str
         {
-            bail!("account mismatch");
+            return Err(VerificationError::Mismatch("account mismatch"));
         }
 
         tracing::info!(account = %account_str);
 
         let invite_claims = if self.config.invite.is_some() && existing_account.is_none() {
             let Some((claims_vec, claims)) = checked_claims else {
-                bail!("no checked claims")
+                return Err(VerificationError::Anyhow(anyhow!("no checked claims")));
             };
 
             if let Some(validator) = invite_claims_validator {
                 let res = validator(&account_str, &claims_vec)?;
 
                 if !res {
-                    bail!("failed to validate invite token claims");
+                    return Err(VerificationError::Anyhow(anyhow!(
+                        "failed to validate invite token claims"
+                    )));
                 }
             }
 
@@ -310,17 +332,17 @@ impl OrdinaryAuth {
 
             if existing_account.is_none() {
                 if access.get::<[u8], [u8]>(&self.account_db, account).is_ok() {
-                    bail!(
+                    return Err(VerificationError::Anyhow(anyhow!(
                         "account {} has already been registered.",
                         std::str::from_utf8(account)?
-                    );
+                    )));
                 }
 
                 if access.get::<[u8], [u8]>(&self.state_db, account).is_ok() {
-                    bail!(
+                    return Err(VerificationError::Anyhow(anyhow!(
                         "account {} has already been registered.",
                         std::str::from_utf8(account)?
-                    );
+                    )));
                 }
             }
 
@@ -336,7 +358,7 @@ impl OrdinaryAuth {
 
             let mut encrypted_stored = match cipher.encrypt(&nonce, opaque.serialize().as_ref()) {
                 Ok(v) => v,
-                Err(err) => bail!("{err}"),
+                Err(err) => return Err(VerificationError::Anyhow(anyhow!("{err}"))),
             };
             encrypted_stored.extend_from_slice(&nonce);
 
@@ -611,7 +633,7 @@ impl OrdinaryAuth {
             let account_record: &[u8] = access.get(&self.account_db, account)?;
 
             if account_record == b"deleted" {
-                bail!("{} has been deleted", std::str::from_utf8(account)?);
+                bail!("{account_str} has been deleted");
             }
 
             let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
@@ -810,7 +832,7 @@ impl OrdinaryAuth {
         &self,
         payload: Bytes,
         token: &[u8],
-    ) -> anyhow::Result<Bytes> {
+    ) -> anyhow::Result<Bytes, VerificationError> {
         let account_str = self.verify_password_reset_token(token)?;
         self.registration_start(payload, Some(account_str), None, None)
     }
@@ -828,17 +850,20 @@ impl OrdinaryAuth {
     }
 
     #[instrument(skip_all, err)]
-    pub fn forgot_password_start(&self, mut payload: Bytes) -> anyhow::Result<Bytes> {
+    pub fn forgot_password_start(
+        &self,
+        mut payload: Bytes,
+    ) -> anyhow::Result<Bytes, VerificationError> {
         let payload_len = payload.len();
         if payload_len < 33 {
-            bail!("invalid payload");
+            return Err(VerificationError::Formatting("payload too small"));
         }
 
         let recovery_code = payload.split_off(payload_len - 32);
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
         if account_len > payload.len() - 1 {
-            bail!("invalid format");
+            return Err(VerificationError::Formatting("invalid format"));
         }
 
         let account = Bytes::copy_from_slice(&payload[1..=account_len]);
@@ -851,16 +876,16 @@ impl OrdinaryAuth {
         let read_recovery_codes = access.get(&self.recovery_db, account.as_ref())?;
 
         if read_recovery_codes == b"deleted" {
-            bail!(
+            return Err(VerificationError::Anyhow(anyhow!(
                 "{} has been deleted",
                 std::str::from_utf8(account.as_ref())?
-            );
+            )));
         }
 
         let is_valid_recovery_code = check_code(&recovery_code[..], read_recovery_codes)?;
 
         if !is_valid_recovery_code {
-            bail!("invalid recovery code");
+            return Err(VerificationError::Unauthorized("invalid recovery code"));
         }
 
         self.registration_start(payload, Some(account_str), None, None)
@@ -1283,7 +1308,7 @@ impl OrdinaryAuth {
         Ok(())
     }
 
-    fn create_invite(
+    fn create_invite_token(
         &self,
         invite_config: &InviteConfig,
         inviter_account: &str,
@@ -1296,8 +1321,6 @@ impl OrdinaryAuth {
 
         let token_uuid = Uuid::now_v7();
         let token_uuid_bytes = token_uuid.as_bytes();
-
-        tracing::info!(account = %inviter_account, token = %token_uuid);
 
         system_claims_vec.push(flexbuffers::Blob(&token_uuid_bytes[..]));
         system_claims_vec.push(self.domain.as_str());
@@ -1353,6 +1376,8 @@ impl OrdinaryAuth {
 
         txn.commit()?;
 
+        tracing::info!(inviter = %inviter_account, token = %token_uuid, "created");
+
         Ok(invite_token)
     }
 
@@ -1378,7 +1403,7 @@ impl OrdinaryAuth {
     }
 
     #[instrument(skip_all, err)]
-    pub fn host_invite_get(
+    pub fn host_create_invite_token(
         &self,
         inviter_domain: &str,
         inviter_account: &str,
@@ -1387,94 +1412,91 @@ impl OrdinaryAuth {
         if let Some(invite_config) = &self.config.invite {
             let account = format!("{inviter_account}@{inviter_domain}");
 
-            self.create_invite(invite_config, account.as_str(), custom_claims)
+            self.create_invite_token(invite_config, account.as_str(), custom_claims)
         } else {
             bail!("no invite config")
         }
     }
 
-    #[instrument(skip_all, err)]
-    pub fn invite_get(&self, access_token: Bytes) -> anyhow::Result<Bytes> {
-        if let Some(invite_config) = &self.config.invite {
-            let (account, _) = self.verify_access_token(&access_token)?;
-
-            // todo: handle custom claims
-            self.create_invite(invite_config, account, None)
-        } else {
-            bail!("no invite config")
-        }
-    }
-
-    #[allow(clippy::type_complexity)]
-    #[instrument(skip_all, err)]
-    pub fn invite_check<'a>(
+    pub fn verify_invited_token<'a>(
         &self,
         invite_token: &'a [u8],
-    ) -> anyhow::Result<(VectorReader<&'a [u8]>, &'a [u8])> {
-        if let Some(invite_config) = &self.config.invite {
-            let claims = verify_hmac(invite_token, &self.invite_token_key)?;
+    ) -> anyhow::Result<(VectorReader<&'a [u8]>, &'a [u8]), VerificationError> {
+        let span = tracing::info_span!("token");
+        let span = span.in_scope(|| tracing::info_span!("invite"));
+        let span = span.in_scope(|| tracing::info_span!("verify"));
 
-            let claims_root = flexbuffers::Reader::get_root(claims)?;
-            let claims_vec = claims_root.as_vector();
-            let system_claims = claims_vec.idx(0).as_vector();
+        let res = span.in_scope(|| {
+            if let Some(invite_config) = &self.config.invite {
+                let Ok(claims) = verify_hmac(invite_token, &self.invite_token_key) else {
+                    return Err(VerificationError::Unauthorized("failed HMAC"));
+                };
 
-            let token_uuid_bytes: [u8; 16] = system_claims.idx(0).as_blob().0.try_into()?;
+                let claims_root = flexbuffers::Reader::get_root(claims)?;
+                let claims_vec = claims_root.as_vector();
+                let system_claims = claims_vec.idx(0).as_vector();
 
-            let token_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
-            let host_or_site_domain = system_claims.idx(1).as_str();
-            let inviter_account = system_claims.idx(2).as_str();
+                let token_uuid_bytes: [u8; 16] = system_claims.idx(0).as_blob().0.try_into()?;
 
-            if host_or_site_domain == self.domain {
-                match invite_config.mode {
-                    InviteMode::Root => {
-                        if inviter_account != format!("root@{}", self.domain) {
-                            bail!("inviter must be root");
+                let token_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
+                let host_or_site_domain = system_claims.idx(1).as_str();
+                let inviter_account = system_claims.idx(2).as_str();
+
+                if host_or_site_domain == self.domain {
+                    match invite_config.mode {
+                        InviteMode::Root => {
+                            if inviter_account != format!("root@{}", self.domain) {
+                                return Err(VerificationError::Unauthorized(
+                                    "inviter must be root",
+                                ));
+                            }
+                        }
+                        InviteMode::Admin => {
+                            // todo: check against admin-only criteria
+                        }
+                        InviteMode::Viral => (),
+                    }
+
+                    // todo: make this transaction the same as the registration_start calls
+                    let txn = WriteTransaction::new(self.env.clone())?;
+                    {
+                        let mut access = txn.access();
+
+                        if access
+                            .del_key(&self.invite_db, &token_uuid_bytes[..])
+                            .is_err()
+                        {
+                            return Err(VerificationError::Unauthorized("token ID does not exist"));
                         }
                     }
-                    InviteMode::Admin => {
-                        // todo: check against admin-only criteria
-                    }
-                    InviteMode::Viral => (),
+
+                    txn.commit()?;
+
+                    tracing::info!(inviter = %inviter_account, token = %token_uuid_str, "verified");
+
+                    Ok((claims_vec, claims))
+                } else {
+                    Err(VerificationError::Unauthorized("domain does not match"))
                 }
-
-                // todo: make this transaction the same as the registration_start calls
-                let txn = WriteTransaction::new(self.env.clone())?;
-                {
-                    let mut access = txn.access();
-
-                    if access
-                        .del_key(&self.invite_db, &token_uuid_bytes[..])
-                        .is_err()
-                    {
-                        bail!("token id does not exist");
-                    }
-                }
-
-                txn.commit()?;
-
-                tracing::info!(account = %inviter_account, token = %token_uuid_str);
-
-                Ok((claims_vec, claims))
             } else {
-                bail!(
-                    "domain {host_or_site_domain} does not match for invite {token_uuid_str} from user {inviter_account}"
-                )
+                Err(VerificationError::Anyhow(anyhow!("no invite config")))
             }
-        } else {
-            bail!("no invite config")
-        }
+        })?;
+
+        Ok(res)
     }
 
-    pub fn access_get(&self, refresh_token: &Bytes) -> anyhow::Result<Bytes> {
-        let span = tracing::info_span!("auth");
-        let span = span.in_scope(|| tracing::info_span!("token"));
+    pub fn create_access_token(
+        &self,
+        refresh_token: &Bytes,
+    ) -> anyhow::Result<Bytes, VerificationError> {
+        let (account, client_verifying_key) = self.verify_refresh_token(&refresh_token[..])?;
+
+        let span = tracing::info_span!("token");
         let span = span.in_scope(|| tracing::info_span!("access"));
         let span = span.in_scope(|| tracing::info_span!("get"));
 
-        span.in_scope(|| {
-            // todo: bubble this error up in a way that the caller can send a 401
-            let (account, client_verifying_key) = self.verify_refresh_token(&refresh_token[..])?;
-
+        let res = span.in_scope(|| {
             let mut claims_builder =
                 flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
             let mut dest = claims_builder.start_vector();
@@ -1517,19 +1539,19 @@ impl OrdinaryAuth {
                 &self.access_token_key,
             )?;
 
-            tracing::info!(token = %token_id, "generated");
+            tracing::info!(token = %token_id, "created");
             Ok(access_token)
-        })
+        })?;
+
+        Ok(res)
     }
 
     /// returns payload as bytes
-    #[allow(clippy::type_complexity)]
     pub fn verify_access_token<'a>(
         &self,
         token: &'a [u8],
     ) -> anyhow::Result<(&'a str, VectorReader<&'a [u8]>)> {
-        let span = tracing::info_span!("auth");
-        let span = span.in_scope(|| tracing::info_span!("token"));
+        let span = tracing::info_span!("token");
         let span = span.in_scope(|| tracing::info_span!("access"));
         let span = span.in_scope(|| tracing::info_span!("verify"));
 
@@ -1576,13 +1598,12 @@ impl OrdinaryAuth {
         })
     }
 
-    pub(crate) fn generate_refresh_token(
+    pub(crate) fn create_refresh_token(
         &self,
         account: &[u8],
         verifier_claim: Option<&[u8]>,
     ) -> anyhow::Result<Bytes> {
-        let span = tracing::info_span!("auth");
-        let span = span.in_scope(|| tracing::info_span!("token"));
+        let span = tracing::info_span!("token");
         let span = span.in_scope(|| tracing::info_span!("refresh"));
         let span = span.in_scope(|| tracing::info_span!("generate"));
 
@@ -1611,24 +1632,22 @@ impl OrdinaryAuth {
                 &self.refresh_token_key,
             )?;
 
-            tracing::info!(token = token_id.to_string(), "generated");
+            tracing::info!(token = token_id.to_string(), "created");
 
             Ok(refresh_token)
         })
     }
 
     /// returns account as bytes
-    #[allow(clippy::type_complexity)]
     fn verify_refresh_token<'a>(
         &self,
         token: &'a [u8],
-    ) -> anyhow::Result<(&'a str, Option<&'a [u8; 32]>)> {
-        let span = tracing::info_span!("auth");
-        let span = span.in_scope(|| tracing::info_span!("token"));
+    ) -> anyhow::Result<(&'a str, Option<&'a [u8; 32]>), VerificationError> {
+        let span = tracing::info_span!("token");
         let span = span.in_scope(|| tracing::info_span!("refresh"));
         let span = span.in_scope(|| tracing::info_span!("verify"));
 
-        span.in_scope(|| {
+        let res = span.in_scope(|| {
             let claims = extract_hmac_no_check(token)?;
             let claims_vec = match flexbuffers::Reader::get_root(
                 &claims[..claims
@@ -1651,18 +1670,26 @@ impl OrdinaryAuth {
             let mut client_verifying_key = None;
 
             if claims_verifier.is_empty() {
-                verify_hmac(token, &self.refresh_token_key)?;
+                if verify_hmac(token, &self.refresh_token_key).is_err() {
+                    return Err(VerificationError::Unauthorized("failed HMAC"));
+                }
             } else {
                 let verifying_key_bytes = claims_verifier.try_into()?;
 
                 client_verifying_key = Some(verifying_key_bytes);
 
-                verify_client_signature(token, verifying_key_bytes)?;
+                if verify_client_signature(token, verifying_key_bytes).is_err() {
+                    return Err(VerificationError::Unauthorized("failed client signature"));
+                }
 
-                verify_hmac(
+                if verify_hmac(
                     &token[..token.len() - (EXP_LEN + SIG_LEN)],
                     &self.refresh_token_key,
-                )?;
+                )
+                .is_err()
+                {
+                    return Err(VerificationError::Unauthorized("failed HMAC"));
+                }
             }
 
             tracing::info!(
@@ -1673,7 +1700,9 @@ impl OrdinaryAuth {
             );
 
             Ok((claims_account, client_verifying_key))
-        })
+        })?;
+
+        Ok(res)
     }
 
     #[instrument(skip_all, err)]
@@ -1700,13 +1729,22 @@ impl OrdinaryAuth {
             let claims_verifier = claims_vec.idx(3).as_blob().0;
 
             if claims_verifier.is_empty() {
-                verify_hmac(token, &self.reset_password_token_key)?;
+                if verify_hmac(token, &self.reset_password_token_key).is_err() {
+                    bail!(VerificationError::Unauthorized("failed HMAC"));
+                }
             } else {
-                verify_client_signature(token, claims_verifier.try_into()?)?;
-                verify_hmac(
+                if verify_client_signature(token, claims_verifier.try_into()?).is_err() {
+                    bail!(VerificationError::Unauthorized("failed client signature"));
+                }
+
+                if verify_hmac(
                     &token[..token.len() - (EXP_LEN + SIG_LEN)],
                     &self.reset_password_token_key,
-                )?;
+                )
+                .is_err()
+                {
+                    bail!(VerificationError::Unauthorized("failed HMAC"));
+                }
             }
 
             tracing::info!(

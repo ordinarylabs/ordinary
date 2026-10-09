@@ -1,5 +1,9 @@
 {
-  "domain": "test.example.com",
+  "hosts": {
+    "testhost.example.com": {
+      "domain": "test.example.com"
+    }
+  },
   "contacts": [
     "test@example.com"
   ],

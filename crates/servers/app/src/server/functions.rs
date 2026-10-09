@@ -45,7 +45,7 @@ use time::UtcDateTime;
 use tower::ServiceBuilder;
 use tower_http::request_id::RequestId;
 use tower_http::timeout::TimeoutLayer;
-use tracing::Instrument;
+use tracing::{Instrument, instrument};
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub(super) async fn setup(
@@ -1157,6 +1157,7 @@ pub(crate) async fn render(
 }
 
 #[inline]
+#[instrument(name = "auth" skip_all)]
 fn check_authn(
     state: &Arc<OrdinaryAppServerState>,
     headers: &HeaderMap,

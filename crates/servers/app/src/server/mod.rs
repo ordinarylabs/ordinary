@@ -875,7 +875,7 @@ impl OrdinaryAppServer {
     ) -> anyhow::Result<Bytes> {
         self.state
             .auth
-            .host_invite_get(host_domain, host_account, custom_claims)
+            .host_create_invite_token(host_domain, host_account, custom_claims)
     }
 
     pub fn list_accounts(&self) -> anyhow::Result<Bytes> {

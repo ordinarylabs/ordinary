@@ -243,17 +243,22 @@ where
             .config(Config::from("/openapi"))
             .into();
 
-        service = service
-            .merge(
-                swagger_router.route_layer(ordinaryd_resource_layers.clone().layer(
-                    SetResponseHeaderLayer::if_not_present(
-                        CONTENT_SECURITY_POLICY,
-                        HeaderValue::from_static(
-                            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://img.shields.io; upgrade-insecure-requests; report-to csp",
-                        ),
-                    ),
-                )),
-            );
+        let csp_value = format!(
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://img.shields.io;{} report-to csp",
+            if state.secure {
+                " upgrade-insecure-requests;"
+            } else {
+                ""
+            }
+        );
+
+        let csp_header = HeaderValue::from_str(csp_value.as_str())?;
+
+        service = service.merge(
+            swagger_router.route_layer(ordinaryd_resource_layers.clone().layer(
+                SetResponseHeaderLayer::if_not_present(CONTENT_SECURITY_POLICY, csp_header),
+            )),
+        );
     }
 
     if swagger || openapi {
@@ -281,6 +286,7 @@ where
             &config.domain,
             swagger,
             config.invite_token_link.as_deref().unwrap_or("/"),
+            state.secure,
         )?;
         console_router = console_router.route_layer(ordinaryd_resource_layers.clone());
         service = service.merge(console_router);

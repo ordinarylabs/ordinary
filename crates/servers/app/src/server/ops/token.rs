@@ -39,7 +39,7 @@ pub async fn access(
             return StatusCode::UNAUTHORIZED.into_response();
         };
 
-        match state.auth.access_get(&token) {
+        match state.auth.create_access_token(&token) {
             Ok(token) => (StatusCode::OK, token).into_response(),
             Err(err) => {
                 tracing::warn!(%err);
@@ -90,7 +90,7 @@ pub async fn access_cookies(
             return StatusCode::UNAUTHORIZED.into_response();
         };
 
-        match state.auth.access_get(&token) {
+        match state.auth.create_access_token(&token) {
             Ok(token) => {
                 let cookie = if state.auth.config.cookies_enabled {
                     Some(access_token_cookie(
@@ -130,7 +130,7 @@ pub async fn access_redirect(
             if let Ok(refresh_token) = b64.decode(refresh_token.value()) {
                 if let Ok(access_token) = state
                     .auth
-                    .access_get(&Bytes::copy_from_slice(&refresh_token[..]))
+                    .create_access_token(&Bytes::copy_from_slice(&refresh_token[..]))
                 {
                     return Ok((
                         access_token_cookie(

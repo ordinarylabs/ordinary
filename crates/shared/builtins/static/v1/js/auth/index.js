@@ -19,11 +19,11 @@ export const ALG = {
 
 
 export async function hashAuthComponents(
+    client_hash,
     domain,
     account,
     password,
-    mfa_code,
-    client_hash,
+    mfa_code = null,
 ) {
     const txt_encoder = new TextEncoder();
 

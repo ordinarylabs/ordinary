@@ -29,8 +29,51 @@ use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
 use ordinary_host::client::{AccountMeta, OrdinaryHostClient};
 pub use permission::Permission;
 
-pub(crate) static USER_AGENT: &str =
-    concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
+#[cfg(target_os = "macos")]
+pub static USER_AGENT: &str = concat!(
+    env!("CARGO_PKG_NAME"),
+    "/",
+    env!("CARGO_PKG_VERSION"),
+    " (macOS; Ordinary CLI)"
+);
+#[cfg(target_os = "linux")]
+pub static SERVER: &str = concat!(
+    env!("CARGO_PKG_NAME"),
+    "/",
+    env!("CARGO_PKG_VERSION"),
+    " (Linux; Ordinary CLI)"
+);
+#[cfg(target_os = "freebsd")]
+pub static SERVER: &str = concat!(
+    env!("CARGO_PKG_NAME"),
+    "/",
+    env!("CARGO_PKG_VERSION"),
+    " (FreeBSD; Ordinary CLI)"
+);
+#[cfg(all(
+    unix,
+    not(target_os = "macos"),
+    not(target_os = "linux"),
+    not(target_os = "freebsd")
+))]
+pub static SERVER: &str = concat!(
+    env!("CARGO_PKG_NAME"),
+    "/",
+    env!("CARGO_PKG_VERSION"),
+    " (Unix; Ordinary CLI)"
+);
+#[cfg(all(
+    not(unix),
+    not(target_os = "macos"),
+    not(target_os = "linux"),
+    not(target_os = "freebsd")
+))]
+pub static SERVER: &str = concat!(
+    env!("CARGO_PKG_NAME"),
+    "/",
+    env!("CARGO_PKG_VERSION"),
+    " (Ordinary CLI)"
+);
 
 pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
     if insecure {
@@ -43,15 +86,15 @@ pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
 #[derive(Debug, Args, Clone)]
 pub struct HostCallFlags {
     /// should only be necessary with localhost or when addressing by IP
-    #[arg(long)]
+    #[arg(long, global = true)]
     pub host_domain: Option<String>,
 
     /// use HTTP instead of HTTPS
-    #[arg(long, default_value_t = false)]
+    #[arg(long, global = true, default_value_t = false)]
     pub insecure: bool,
 
     /// DANGER: only use when working with self-signed localhost certs
-    #[arg(long, default_value_t = false)]
+    #[arg(long, global = true, default_value_t = false)]
     pub danger_accept_invalid_certs: bool,
 }
 

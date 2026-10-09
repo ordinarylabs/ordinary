@@ -53,6 +53,11 @@ pub const HOST_INDEX_HTML_CSP: &str = include_str!(concat!(
     "/generated/api/index.html.csp"
 ));
 
+pub const HOST_INDEX_HTML_INSECURE_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/api/index.html.insecure.csp"
+));
+
 #[derive(Template)]
 #[template(path = "login.html")]
 pub struct HostLoginHtml<'a> {
@@ -63,6 +68,11 @@ pub struct HostLoginHtml<'a> {
 pub const HOST_LOGIN_HTML_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/generated/api/login.html.csp"
+));
+
+pub const HOST_LOGIN_HTML_INSECURE_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/api/login.html.insecure.csp"
 ));
 
 #[derive(Template)]
@@ -76,4 +86,9 @@ pub struct HostRegisterHtml<'a> {
 pub const HOST_REGISTER_HTML_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/generated/api/register.html.csp"
+));
+
+pub const HOST_REGISTER_HTML_INSECURE_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/api/register.html.insecure.csp"
 ));

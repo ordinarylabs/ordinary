@@ -47,7 +47,7 @@ pub async fn start(
 
             invite_token = token;
 
-            let Ok(checked_claims) = state.auth.invite_check(invite_token.as_ref()) else {
+            let Ok(checked_claims) = state.auth.verify_invited_token(invite_token.as_ref()) else {
                 return StatusCode::UNAUTHORIZED.into_response();
             };
 
@@ -236,7 +236,8 @@ pub async fn form(
                 Ok(token) => {
                     invite_token = token;
 
-                    let Ok(checked_claims) = state.auth.invite_check(invite_token.as_ref()) else {
+                    let Ok(checked_claims) = state.auth.verify_invited_token(invite_token.as_ref())
+                    else {
                         return StatusCode::UNAUTHORIZED.into_response();
                     };
 
@@ -424,7 +425,7 @@ pub async fn hash_only(
 
             invite_token = token;
 
-            let Ok(checked_claims) = state.auth.invite_check(invite_token.as_ref()) else {
+            let Ok(checked_claims) = state.auth.verify_invited_token(invite_token.as_ref()) else {
                 return StatusCode::UNAUTHORIZED.into_response();
             };
 

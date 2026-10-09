@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-import {cachedFetch, getHeaders} from "../../../v1/js/utils";
+import {cachedGet, getHeaders} from "../../../v1/js/utils";
 
 export const BASE_ACCOUNTS_ROUTE = "/.ordinary/v1/accounts";
 
@@ -60,13 +60,13 @@ export async function getSchema() {
     };
 
     try {
-        const res = await cachedFetch(SCHEMA_PATH);
+        const res = await cachedGet(SCHEMA_PATH);
         const json = await res.json();
 
         config = {...DEFAULT_CONFIG, ...json};
 
         if (config.version !== DEFAULT_CONFIG.version) {
-            const res = await cachedFetch(SCHEMA_PATH, true);
+            const res = await cachedGet(SCHEMA_PATH, true);
             const json = await res.json();
 
             config = {...DEFAULT_CONFIG, ...json};
