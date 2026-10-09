@@ -103,7 +103,7 @@ tokio = { version = "1.53.2", features = [
     "parking_lot",
     "signal"
 ] }
-tokio-util = "0.7.19"
+tokio-util = "0.7.20"
 futures-util = "0.3.34"
 sync_wrapper = "1.0.2"
 async-recursion = "1.2.0"
@@ -146,7 +146,7 @@ cookie = "0.18.2"
 url = "2.5.8"
 
 http-body-util = "0.1.5"
-hyper = { version = "1.11.1", features = ["full"] }
+hyper = { version = "1.12.0", features = ["full"] }
 hyper-util = { version = "0.1.21", features = ["http2"] }
 tower-service = "0.3.3"
 tower = "0.5.3"
@@ -208,19 +208,19 @@ keyring = "4.2.0"
 totp-rs = "6.0.0"
 qrcodegen = "1.8.0"
 
-swc_html_minifier = "62.0.0"
+swc_html_minifier = "63.0.0"
 swc_html_parser = "26.1.0"
 swc_common = "26.0.0"
 swc_html_codegen = "27.0.0"
-swc_ecma_minifier = "62.0.1"
-swc = "79.0.0"
+swc_ecma_minifier = "63.0.0"
+swc = "80.0.0"
 swc_html_ast = "26.0.0"
 
 lightningcss = "1.0.0-alpha.72"
 
 ref-cast = "1.0.27"
 comfy-table = "8.0.1"
-fs-err = "3.3.1"
+fs-err = "3.3.2"
 dotenvy = "0.15.7"
 open = "5.4.4"
 
