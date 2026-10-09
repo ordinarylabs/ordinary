@@ -1426,7 +1426,7 @@ impl OrdinaryAuth {
         let span = span.in_scope(|| tracing::info_span!("invite"));
         let span = span.in_scope(|| tracing::info_span!("verify"));
 
-        let res = span.in_scope(|| {
+        span.in_scope(|| {
             if let Some(invite_config) = &self.config.invite {
                 let Ok(claims) = verify_hmac(invite_token, &self.invite_token_key) else {
                     return Err(VerificationError::Unauthorized("failed HMAC"));
@@ -1481,9 +1481,7 @@ impl OrdinaryAuth {
             } else {
                 Err(VerificationError::Anyhow(anyhow!("no invite config")))
             }
-        })?;
-
-        Ok(res)
+        })
     }
 
     pub fn create_access_token(
@@ -1496,7 +1494,7 @@ impl OrdinaryAuth {
         let span = span.in_scope(|| tracing::info_span!("access"));
         let span = span.in_scope(|| tracing::info_span!("get"));
 
-        let res = span.in_scope(|| {
+        span.in_scope(|| {
             let mut claims_builder =
                 flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
             let mut dest = claims_builder.start_vector();
@@ -1507,7 +1505,9 @@ impl OrdinaryAuth {
             let account_record: &[u8] = access.get(&self.account_db, account.as_bytes())?;
 
             if account_record == b"deleted" {
-                bail!("{account} has been deleted");
+                return Err(VerificationError::Anyhow(anyhow!(
+                    "{account} has been deleted"
+                )));
             }
 
             let user_claims = flexbuffers::Reader::get_root(&account_record[460..])?.as_vector();
@@ -1541,9 +1541,7 @@ impl OrdinaryAuth {
 
             tracing::info!(token = %token_id, "created");
             Ok(access_token)
-        })?;
-
-        Ok(res)
+        })
     }
 
     /// returns payload as bytes
@@ -1647,7 +1645,7 @@ impl OrdinaryAuth {
         let span = span.in_scope(|| tracing::info_span!("refresh"));
         let span = span.in_scope(|| tracing::info_span!("verify"));
 
-        let res = span.in_scope(|| {
+        span.in_scope(|| {
             let claims = extract_hmac_no_check(token)?;
             let claims_vec = match flexbuffers::Reader::get_root(
                 &claims[..claims
@@ -1700,9 +1698,7 @@ impl OrdinaryAuth {
             );
 
             Ok((claims_account, client_verifying_key))
-        })?;
-
-        Ok(res)
+        })
     }
 
     #[instrument(skip_all, err)]
