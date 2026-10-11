@@ -1499,7 +1499,7 @@ how frequently the key should be rotated
 
 > string
 
-> (enum) HmacBlake2b256
+> (enum) HmacBlake2s256
 
 ## `AccessTokenConfig`
 

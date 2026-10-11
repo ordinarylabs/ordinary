@@ -1494,15 +1494,15 @@ manage accounts connected to `ordinaryd`
 
 register a new account
 
-**Usage:** `ordinary host accounts register [OPTIONS] <HOST> <ACCOUNT>`
+**Usage:** `ordinary host accounts register [OPTIONS] <HOST>`
 
 ###### **Arguments:**
 
-* `<HOST>` — url where `orindaryd` is running
-* `<ACCOUNT>` — name of your account with the host
+* `<HOST>` — url where `orindaryd` host is running
 
 ###### **Options:**
 
+* `--account <ACCOUNT>` — name of your account with the host
 * `--password <PASSWORD>` — password for your new account
 * `--invite <INVITE>` — base64 encoded invite token
 
@@ -1512,15 +1512,15 @@ register a new account
 
 log in to an existing account
 
-**Usage:** `ordinary host accounts login --password <PASSWORD> --mfa <MFA> <HOST> <ACCOUNT>`
+**Usage:** `ordinary host accounts login [OPTIONS] <HOST>`
 
 ###### **Arguments:**
 
-* `<HOST>` — url where `orindaryd` is running
-* `<ACCOUNT>` — name of your account with the host
+* `<HOST>` — url where `orindaryd` host is running
 
 ###### **Options:**
 
+* `--account <ACCOUNT>` — name of your account with the host
 * `--password <PASSWORD>` — password for your existing account
 * `--mfa <MFA>` — 6 digit TOTP MFA code
 
@@ -1684,13 +1684,16 @@ delete account
 
 invite another user to a project
 
-**Usage:** `ordinary host accounts invite <ACCOUNT> <DOMAIN> [PERMISSIONS]...`
+**Usage:** `ordinary host accounts invite [OPTIONS] --account <ACCOUNT> <APP>`
 
 ###### **Arguments:**
 
-* `<ACCOUNT>` — name of the account to be invited & registered
-* `<DOMAIN>` — domain for the invited application
-* `<PERMISSIONS>` — which permissions to include in their set
+* `<APP>` — domain for the invited application
+
+###### **Options:**
+
+* `--account <ACCOUNT>` — name of the account to be invited & registered
+* `--permissions <PERMISSIONS>` [aliases: `perm`, `perms`] — which permissions to include in their set
 
   Possible values: `admin`, `read`, `write`, `update`, `functions`, `deploy`, `bridge`, `kill`, `erase`
 
