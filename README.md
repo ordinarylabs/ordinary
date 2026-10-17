@@ -27,7 +27,7 @@ An installable platform: web server, cache, reverse proxy, auth provider, built-
 
 Language-specific bindings to app & host functionality are generated for each supported language, based on function/extension configuration. 
 
-### Functions
+### App Functions
 
 - Rust
 - C
@@ -35,19 +35,19 @@ Language-specific bindings to app & host functionality are generated for each su
 - Lua
 - JavaScript/TypeScript
 
-### Extensions
+### Host Extensions
 
 - Rust
 
 ## Structure
 
 ```
-| Host 🛠️ (api.example.com)
+| Host 🛠️ (host.example.com)
     | auth 🔒
     | telemetry 📊
     | extensions 🔌
     | deployment 🏗️
-| App 🌐 (you.example.com)
+| App 🌐 (app.example.com)
     | auth 🔒
     | functions 🎬
     | storage 💾
