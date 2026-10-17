@@ -18,6 +18,8 @@ pub mod response;
 mod server;
 pub mod tcp;
 
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 pub use server::*;
 
 use time::format_description::BorrowedFormatItem;
@@ -26,8 +28,120 @@ use tokio::signal;
 
 #[cfg(tracing_unstable)]
 use crate::json::JsonValuable;
+use ordinary_auth::OrdinaryAuthError;
 #[cfg(tracing_unstable)]
 use valuable::{Mappable, Valuable, Value, Visit};
+
+#[derive(thiserror::Error, Debug)]
+pub enum Fail {
+    #[error("{0}")]
+    Forbidden(&'static str),
+    #[error("{0}")]
+    NotFound(&'static str),
+    #[error("{0}")]
+    BadRequest(&'static str),
+    #[error("{0}")]
+    ExpectationFailed(String),
+    #[error("{0}")]
+    Unauthorized(&'static str),
+    #[error("{0} '{1}' already exists")]
+    Conflict(
+        /// item
+        &'static str,
+        /// name
+        String,
+    ),
+    #[error("{0}")]
+    NotImplemented(&'static str),
+    #[error("{0}")]
+    InternalServerError(&'static str),
+    #[error(transparent)]
+    Anyhow(#[from] anyhow::Error),
+    #[error(transparent)]
+    AuthError(#[from] OrdinaryAuthError),
+}
+
+impl IntoResponse for Fail {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Forbidden(msg) => {
+                tracing::warn!("{msg}");
+                (StatusCode::FORBIDDEN, msg).into_response()
+            }
+            Self::NotFound(msg) => {
+                tracing::warn!("{msg}");
+                (StatusCode::NOT_FOUND, msg).into_response()
+            }
+            Self::BadRequest(msg) => {
+                tracing::warn!("{msg}");
+                (StatusCode::BAD_REQUEST, msg).into_response()
+            }
+            Self::Unauthorized(msg) => {
+                tracing::warn!("{msg}");
+                (StatusCode::UNAUTHORIZED, msg).into_response()
+            }
+            Self::ExpectationFailed(msg) => {
+                tracing::warn!("{msg}");
+                (StatusCode::EXPECTATION_FAILED, msg).into_response()
+            }
+            Self::Conflict(..) => {
+                tracing::warn!("{}", self.to_string());
+                (StatusCode::UNAUTHORIZED, self.to_string()).into_response()
+            }
+            Self::NotImplemented(err) => {
+                tracing::error!(%err);
+                (StatusCode::NOT_IMPLEMENTED, err).into_response()
+            }
+            Self::InternalServerError(err) => {
+                tracing::error!(%err);
+                (StatusCode::INTERNAL_SERVER_ERROR, err).into_response()
+            }
+            Self::Anyhow(err) => {
+                tracing::error!(%err);
+                (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
+            }
+            Self::AuthError(err) => {
+                match err {
+                    // todo: audit which if any of these leaks useful information
+                    // todo: to a credential-stuffing entity
+                    OrdinaryAuthError::AccountAlreadyExists(..) => {
+                        tracing::warn!("{err}");
+                        (StatusCode::CONFLICT, err.to_string()).into_response()
+                    }
+                    OrdinaryAuthError::AccountNotFound(..) => {
+                        tracing::warn!("{err}");
+                        (StatusCode::NOT_FOUND, err.to_string()).into_response()
+                    }
+                    OrdinaryAuthError::AccountDeleted(..) => {
+                        tracing::warn!("{err}");
+                        (StatusCode::GONE, err.to_string()).into_response()
+                    }
+                    OrdinaryAuthError::Unauthorized(..) => {
+                        tracing::warn!("{err}");
+                        (StatusCode::UNAUTHORIZED, err.to_string()).into_response()
+                    }
+                    OrdinaryAuthError::InvalidRecoveryCode
+                    | OrdinaryAuthError::NonContributorySharedSecret => {
+                        tracing::warn!("{err}");
+                        (StatusCode::UNAUTHORIZED, err.to_string()).into_response()
+                    }
+                    OrdinaryAuthError::Formatting(msg) => {
+                        tracing::warn!("{msg}");
+                        (StatusCode::BAD_REQUEST, msg).into_response()
+                    }
+                    OrdinaryAuthError::NotConfigured(..) => {
+                        tracing::error!(%err);
+                        (StatusCode::NOT_IMPLEMENTED, err.to_string()).into_response()
+                    }
+                    _ => {
+                        tracing::error!(%err);
+                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                    }
+                }
+            }
+        }
+    }
+}
 
 #[cfg(target_os = "macos")]
 pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (macOS)");

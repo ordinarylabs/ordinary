@@ -24,7 +24,6 @@ use axum::http::{HeaderValue, Uri};
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::{get, post};
-use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::str::FromStr;
@@ -60,8 +59,8 @@ use ordinary_server_utils::middleware::{
 };
 use ordinary_server_utils::tcp::Sni;
 use ordinary_server_utils::{
-    GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events, get_host_fwd,
-    reports,
+    Fail, GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events,
+    get_host_fwd, reports,
 };
 use ordinary_server_utils::{SERVER, dns};
 use parking_lot::RwLock;
@@ -312,26 +311,18 @@ impl OrdinaryAppServer {
 
                     rng.fill_bytes(&mut salt[..]);
 
-                    for secret in secrets {
+                    for name in secrets.keys() {
                         let hash: [u8; 32] = blake2::Blake2sMac256::new_from_slice(&salt[..])?
-                            .chain_update(secret.name.as_bytes())
+                            .chain_update(name.as_bytes())
                             .finalize_fixed()
                             .into();
 
-                        schema_str = schema_str.replace(&secret.name, &b64.encode(&hash[0..9]));
+                        schema_str = schema_str.replace(name, &b64.encode(&hash[0..9]));
                     }
                 }
 
                 Some(schema_str)
             };
-
-            let mut secrets = BTreeMap::new();
-
-            if let Some(secret_configs) = &app_config.secrets {
-                for secret in secret_configs {
-                    secrets.insert(secret.name.clone(), secret);
-                }
-            }
 
             // todo: assess "fuel" config https://github.com/bytecodealliance/wasmtime/blob/c92e8adfe1786c8a936500e1fb573132dd85d957/examples/tokio/main.rs#L50
             let config = wasmtime::Config::new();
@@ -445,7 +436,9 @@ impl OrdinaryAppServer {
             let reports_router = reports::setup_routes("/.ordinary/reports/csp");
             router = router.merge(reports_router);
 
-            if let Some(events_router) = events::setup_routes(app_config.client_events.as_ref()) {
+            if let Some(events_router) =
+                events::setup_routes(app_config.client_events.as_ref(), "/.ordinary/v1/events")
+            {
                 router = router.merge(events_router);
             }
 
@@ -872,10 +865,11 @@ impl OrdinaryAppServer {
         host_domain: &str,
         host_account: &str,
         custom_claims: Option<Bytes>,
-    ) -> anyhow::Result<Bytes> {
-        self.state
+    ) -> Result<Bytes, Fail> {
+        Ok(self
+            .state
             .auth
-            .host_create_invite_token(host_domain, host_account, custom_claims)
+            .host_create_invite_token(host_domain, host_account, custom_claims)?)
     }
 
     pub fn list_accounts(&self) -> anyhow::Result<Bytes> {

@@ -19,6 +19,7 @@ categories = []
 
 [dependencies]
 ordinary-config.workspace = true
+ordinary-auth = { workspace = true, features = ["server"] }
 
 anyhow.workspace = true
 tokio.workspace = true
@@ -37,6 +38,7 @@ time.workspace = true
 ref-cast.workspace = true
 simd-json.workspace = true
 serde.workspace = true
+thiserror.workspace = true
 
 tinyvec.workspace = true
 

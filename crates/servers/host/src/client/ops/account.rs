@@ -10,7 +10,7 @@ use bytes::{Bytes, BytesMut};
 use ed25519_dalek::SigningKey;
 use getrandom::{SysRng, rand_core::UnwrapErr};
 use ordinary_auth::token::check_exp;
-use ordinary_auth::{AuthClient, EXP_LEN};
+use ordinary_auth::{AuthClient, EXP_LEN, OrdinaryAccount};
 use ordinary_config::OrdinaryAppConfig;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
@@ -29,8 +29,10 @@ pub async fn register(
 
     let (password, domain) = host_client.get_password_hash_and_domain(password);
 
-    let (state, registration_start_req) =
-        AuthClient::registration_start_req(host_client.account.as_bytes(), &password)?;
+    let (state, registration_start_req) = AuthClient::registration_start_req(
+        &OrdinaryAccount::Internal(host_client.account),
+        &password,
+    )?;
 
     tracing::info!("registration starting...");
     let res = host_client
@@ -56,7 +58,7 @@ pub async fn register(
     let registration_start_res = res.bytes().await?;
 
     let (private_key, registration_finish_req) = AuthClient::registration_finish_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &password,
         &state,
         &registration_start_res,
@@ -114,7 +116,7 @@ pub async fn login(
     let verifying_key = signing_key.verifying_key();
 
     let (state, login_start_req) =
-        AuthClient::login_start_req(host_client.account.as_bytes(), &password)?;
+        AuthClient::login_start_req(&OrdinaryAccount::Internal(host_client.account), &password)?;
 
     tracing::info!("login starting...");
     let res = host_client
@@ -133,7 +135,7 @@ pub async fn login(
     let login_start_res = res.bytes().await?;
 
     let (login_finish_req, session_key) = AuthClient::login_finish_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &password,
         &mfa_code,
         &state,
@@ -286,8 +288,10 @@ pub async fn reset_password(
 
     tracing::info!("resetting password...");
 
-    let (state, login_start_req) =
-        AuthClient::reset_password_login_start_req(host_client.account.as_bytes(), &old_password)?;
+    let (state, login_start_req) = AuthClient::reset_password_login_start_req(
+        &OrdinaryAccount::Internal(host_client.account),
+        &old_password,
+    )?;
 
     tracing::info!("reset login starting...");
     let login_start_res = host_client
@@ -309,7 +313,7 @@ pub async fn reset_password(
     let verifying_key = signing_key.verifying_key();
 
     let (login_finish_req, session_key) = AuthClient::reset_password_login_finish_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &old_password,
         &mfa_code,
         &state,
@@ -347,7 +351,7 @@ pub async fn reset_password(
     let (new_password, _) = host_client.get_password_hash_and_domain(new_password);
 
     let (state, registration_start_req) = AuthClient::password_reset_registration_start_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &new_password,
     )?;
 
@@ -371,7 +375,7 @@ pub async fn reset_password(
         .await?;
 
     let registration_finish_req = AuthClient::password_reset_registration_finish_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &new_password,
         &state,
         &registration_start_res,
@@ -418,7 +422,7 @@ pub async fn forgot_password(
     let hashed_recovery_code = hasher.finalize().to_vec();
 
     let (state, forgot_password_start_req) = AuthClient::forgot_password_start_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &password,
         &hashed_recovery_code,
     )?;
@@ -446,7 +450,7 @@ pub async fn forgot_password(
     let forgot_password_start_res = res.bytes().await?;
 
     let forgot_password_finish_req = AuthClient::forgot_password_finish_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &password,
         &state,
         &forgot_password_start_res,
@@ -491,8 +495,10 @@ pub async fn mfa_totp_reset(
     let (password, _) = host_client.get_password_hash_and_domain(password);
     let (mfa_code, domain) = host_client.get_password_hash_and_domain(mfa_code);
 
-    let (state, totp_mfa_reset_start_req) =
-        AuthClient::reset_totp_mfa_start_req(host_client.account.as_bytes(), &password)?;
+    let (state, totp_mfa_reset_start_req) = AuthClient::reset_totp_mfa_start_req(
+        &OrdinaryAccount::Internal(host_client.account),
+        &password,
+    )?;
 
     tracing::info!("MFA TOTP reset starting...");
     let res = host_client
@@ -517,7 +523,7 @@ pub async fn mfa_totp_reset(
     let mfa_totp_reset_start_res = res.bytes().await?;
 
     let (mfa_totp_reset_finish_req, session_key) = AuthClient::reset_totp_mfa_finish_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &password,
         &mfa_code,
         &state,
@@ -575,7 +581,7 @@ pub async fn mfa_totp_lost(
     let hashed_recovery_code = hasher.finalize().to_vec();
 
     let (state, totp_mfa_lost_start_req) = AuthClient::lost_totp_mfa_start_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &password,
         &hashed_recovery_code,
     )?;
@@ -603,7 +609,7 @@ pub async fn mfa_totp_lost(
     let mfa_totp_lost_start_res = res.bytes().await?;
 
     let (mfa_totp_lost_finish_req, session_key) = AuthClient::lost_totp_mfa_finish_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &password,
         &state,
         &mfa_totp_lost_start_res,
@@ -657,8 +663,10 @@ pub async fn recovery_codes_reset(
     let (password, _) = host_client.get_password_hash_and_domain(password);
     let (mfa_code, _) = host_client.get_password_hash_and_domain(mfa_code);
 
-    let (state, totp_mfa_lost_start_req) =
-        AuthClient::reset_recovery_codes_start_req(host_client.account.as_bytes(), &password)?;
+    let (state, totp_mfa_lost_start_req) = AuthClient::reset_recovery_codes_start_req(
+        &OrdinaryAccount::Internal(host_client.account),
+        &password,
+    )?;
 
     tracing::info!("recovery codes reset starting...");
     let res = host_client
@@ -683,7 +691,7 @@ pub async fn recovery_codes_reset(
     let mfa_totp_lost_start_res = res.bytes().await?;
 
     let (mfa_totp_lost_finish_req, session_key) = AuthClient::reset_recovery_codes_finish_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &password,
         &mfa_code,
         &state,
@@ -733,8 +741,10 @@ pub async fn delete(
     let (password, _) = host_client.get_password_hash_and_domain(password);
     let (mfa_code, _) = host_client.get_password_hash_and_domain(mfa_code);
 
-    let (state, delete_start_req) =
-        AuthClient::delete_account_start_req(host_client.account.as_bytes(), &password)?;
+    let (state, delete_start_req) = AuthClient::delete_account_start_req(
+        &OrdinaryAccount::Internal(host_client.account),
+        &password,
+    )?;
 
     tracing::info!("delete starting...");
     let res = host_client
@@ -753,7 +763,7 @@ pub async fn delete(
     let delete_start_res = res.bytes().await?;
 
     let delete_finish_req = AuthClient::delete_account_finish_req(
-        host_client.account.as_bytes(),
+        &OrdinaryAccount::Internal(host_client.account),
         &password,
         &mfa_code,
         &state,

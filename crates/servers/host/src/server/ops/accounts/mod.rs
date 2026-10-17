@@ -8,18 +8,19 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum_extra::extract::Query;
 use hyper::HeaderMap;
-use std::fs::create_dir_all;
 
 use crate::server::OrdinaryHostServerState;
-use ordinary_auth::{VerificationError, validate_account, validate_domain};
+use ordinary_auth::{OrdinaryAccount, validate_domain};
 
 use crate::server::openapi::{ADMIN, AUTHENTICATION, ROOT};
-use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use flexbuffers::VectorReader;
-use ordinary_server_utils::get_bearer_token_as_bytes;
+use ordinary_server_utils::{Fail, get_bearer_token_as_bytes};
 use serde::Deserialize;
 use std::sync::Arc;
+use tracing::{Instrument, instrument};
 use utoipa::IntoParams;
+
+pub mod oidc;
 
 // todo: make this a wasm ordinary function
 #[allow(clippy::unnecessary_wraps)]
@@ -62,17 +63,24 @@ pub async fn invite(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(InviteParams { d, a, p }): Query<InviteParams>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("host");
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("invite"));
 
     span.in_scope(|| {
+        let Some(invite_config) = &state.auth.config.invite else {
+            return Err(Fail::NotFound("no invite config found"));
+        };
+
+        if invite_config.claims.is_none() {
+            return Err(Fail::NotFound("no invite claims found"));
+        }
+
         if !validate_domain(&state.app_domains, d.as_str())
             && !state.privileged_domains.contains(&d)
         {
-            tracing::error!("invalid domain");
-            return StatusCode::BAD_REQUEST.into_response();
+            return Err(Fail::BadRequest("invalid domain"));
         }
 
         let invited_domain = d;
@@ -80,42 +88,22 @@ pub async fn invite(
         let inviter_account = match crate::server::auth::check(&state, &headers, 0, &invited_domain)
         {
             Ok(account) => account,
-            Err(code) => return code.into_response(),
+            Err(code) => return Ok(code.into_response()),
         };
 
         let domain_exists = state.apps_dir.join(&invited_domain).exists();
         if domain_exists {
-            tracing::warn!(domain = %invited_domain, "exists");
-            return StatusCode::CONFLICT.into_response();
+            return Err(Fail::Conflict("domain", invited_domain));
         }
 
-        let Ok(invited_account) = validate_account(&a) else {
-            tracing::error!("invalid account");
-            return StatusCode::BAD_REQUEST.into_response();
-        };
+        let invited_account_str = a.as_str();
+        let invited_account = OrdinaryAccount::Internal(invited_account_str);
 
-        match state.auth.account_exists(&invited_account) {
-            Ok(exists) => {
-                if exists {
-                    tracing::warn!(account = %invited_account, "exists");
-                    return StatusCode::CONFLICT.into_response();
-                }
-            }
-            Err(err) => {
-                tracing::error!(%err);
-                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-            }
+        if state.auth.account_exists(&invited_account)? {
+            return Err(Fail::Conflict("account", invited_account.to_string()));
         }
 
         tracing::info!("inviting");
-
-        let Some(invite_config) = &state.auth.config.invite else {
-            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-        };
-
-        if invite_config.claims.is_none() {
-            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-        }
 
         let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut builder_vec = builder.start_vector();
@@ -123,7 +111,7 @@ pub async fn invite(
         // gap for system claims
         builder_vec.push(());
 
-        builder_vec.push(invited_account.as_str());
+        builder_vec.push(invited_account.to_string().as_str());
         builder_vec.push(invited_domain.as_str());
 
         let mut perms_vec = builder_vec.start_vector();
@@ -142,17 +130,13 @@ pub async fn invite(
             invited_domain
         };
 
-        match state.auth.host_create_invite_token(
+        let res = state.auth.host_create_invite_token(
             &inviter_domain,
             &inviter_account,
             Some(Bytes::copy_from_slice(builder.view())),
-        ) {
-            Ok(v) => (StatusCode::OK, v).into_response(),
-            Err(err) => {
-                tracing::error!(%err);
-                StatusCode::INTERNAL_SERVER_ERROR.into_response()
-            }
-        }
+        )?;
+
+        Ok((StatusCode::OK, res).into_response())
     })
 }
 
@@ -191,55 +175,31 @@ pub async fn registration_start(
     State(state): State<Arc<OrdinaryHostServerState>>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth");
 
     span.in_scope(|| {
         let Ok(invite_token) = get_bearer_token_as_bytes(&headers) else {
-            tracing::warn!("failed to get invite token as bytes");
-            return StatusCode::UNAUTHORIZED.into_response();
+            return Err(Fail::Unauthorized("failed to get invite token as bytes"));
         };
 
-        let checked_claims = match state.auth.verify_invited_token(invite_token.as_ref()) {
-            Ok(claims) => claims,
-            Err(err) => {
-                return match err {
-                    VerificationError::Unauthorized(msg) => {
-                        tracing::warn!("{msg}");
-                        StatusCode::UNAUTHORIZED.into_response()
-                    }
-                    VerificationError::Formatting(msg) => {
-                        tracing::warn!("{msg}");
-                        StatusCode::BAD_REQUEST.into_response()
-                    }
-                    _ => {
-                        tracing::error!(%err);
-                        StatusCode::INTERNAL_SERVER_ERROR.into_response()
-                    }
-                };
-            }
-        };
+        let checked_claims = state.auth.verify_invited_token(invite_token.as_ref())?;
 
         let invited_domain = checked_claims.0.idx(2).as_str();
 
         let domain_exists = state.apps_dir.join(invited_domain).exists();
         if domain_exists {
-            tracing::warn!(domain = %invited_domain, "exists");
-            return StatusCode::CONFLICT.into_response();
+            return Err(Fail::Conflict("domain", invited_domain.into()));
         }
 
-        match state.auth.registration_start(
-            body,
+        let res = state.auth.registration_start(
+            &body,
             None,
             Some(invite_claims_validator),
             Some(checked_claims),
-        ) {
-            Ok(v) => (StatusCode::OK, v).into_response(),
-            Err(err) => {
-                tracing::error!(%err);
-                StatusCode::INTERNAL_SERVER_ERROR.into_response()
-            }
-        }
+        )?;
+
+        Ok((StatusCode::OK, res).into_response())
     })
 }
 
@@ -283,63 +243,23 @@ response body:
 pub async fn registration_finish(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth");
 
-    span.in_scope(|| {
-        match state.auth.registration_finish(body, None) {
-            Ok((v, account_bytes, invite_claims)) => {
-                if let Some(invite_claims) = invite_claims {
-                    let mut builder =
-                        flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-                    let mut builder_vec = builder.start_vector();
+    async {
+        let (v, _account_id, account_bytes, invite_claims) =
+            state.auth.registration_finish(&body, None, None)?;
 
-                    let system_claims_gap = builder_vec.start_vector();
-                    system_claims_gap.end_vector();
-
-                    if let Ok(invite_claims_root) =
-                        flexbuffers::Reader::get_root(&invite_claims[..])
-                    {
-                        let invite_claims_vec = invite_claims_root.as_vector();
-
-                        for claim in &state.auth.config.access_token.claims {
-                            if claim.idx == 1 {
-                                let domain = invite_claims_vec.idx(2).as_str();
-                                let app_dir = state.apps_dir.join(domain);
-
-                                // reserves the app dir so that future registrations with that domain fail
-                                if let Err(err) = create_dir_all(app_dir) {
-                                    tracing::error!(%err);
-                                }
-
-                                builder_vec.push(domain);
-                            } else if claim.idx == 2
-                                && let Err(err) = claim.kind.copy_to(
-                                    &invite_claims_vec.idx(3),
-                                    &mut builder_vec,
-                                    None,
-                                )
-                            {
-                                tracing::error!(%err);
-                            }
-                        }
-
-                        builder_vec.end_vector();
-
-                        if let Err(err) = state.auth.set_claims(&account_bytes, builder.view()) {
-                            tracing::error!(%err);
-                        }
-                    }
-                }
-
-                (StatusCode::OK, v)
-            }
-            Err(err) => {
-                tracing::error!(%err);
-                (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-            }
+        if let Some(invite_claims) = invite_claims {
+            state
+                .set_claims(&account_bytes, invite_claims.as_ref())
+                .await;
         }
-    })
+
+        Ok((StatusCode::OK, v).into_response())
+    }
+    .instrument(span)
+    .await
 }
 
 #[utoipa::path(
@@ -370,19 +290,13 @@ response body:
         ),
     ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn login_start(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.login_start(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    let res = state.auth.login_start(&body)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -428,19 +342,13 @@ response body:
         ),
     ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn login_finish(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.login_finish(body, true) {
-        Ok((v, _, _)) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    let (res, ..) = state.auth.login_finish(&body, true)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -461,48 +369,26 @@ pub async fn login_finish(
         ("refresh" = []),
     ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn access_get(
     State(state): State<Arc<OrdinaryHostServerState>>,
     headers: HeaderMap,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
+) -> Result<impl IntoResponse, Fail> {
+    let Ok(refresh_token) = get_bearer_token_as_bytes(&headers) else {
+        return Err(Fail::Unauthorized("failed to get refresh token as bytes"));
+    };
 
-    span.in_scope(|| {
-        let Ok(refresh_token) = get_bearer_token_as_bytes(&headers) else {
-            tracing::warn!("failed to get refresh token as bytes");
-            return StatusCode::UNAUTHORIZED.into_response();
-        };
-
-        match state.auth.create_access_token(&refresh_token.into()) {
-            Ok(v) => (StatusCode::OK, v).into_response(),
-            Err(err) => match err {
-                VerificationError::Unauthorized(msg) => {
-                    tracing::warn!("{msg}");
-                    StatusCode::UNAUTHORIZED.into_response()
-                }
-                VerificationError::Formatting(msg) => {
-                    tracing::warn!("{msg}");
-                    StatusCode::BAD_REQUEST.into_response()
-                }
-                _ => {
-                    tracing::error!(%err);
-                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
-                }
-            },
-        }
-    })
+    let res = state.auth.create_access_token(&refresh_token.into())?;
+    Ok((StatusCode::OK, res).into_response())
 }
 
+#[instrument(name = "auth" skip_all)]
 pub async fn logout(
     State(_state): State<Arc<OrdinaryHostServerState>>,
     _body: Bytes,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| {
-        // todo: add refresh token to block set
-        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-    })
+    // todo: add refresh token to block set
+    (StatusCode::NOT_IMPLEMENTED, Bytes::new())
 }
 
 #[utoipa::path(
@@ -518,19 +404,13 @@ pub async fn logout(
             (status = 200, description = "login start", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn password_reset_login_start(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.reset_password_login_start(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    let res = state.auth.reset_password_login_start(&body)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -546,19 +426,13 @@ pub async fn password_reset_login_start(
             (status = 200, description = "encrypted password reset token", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn password_reset_login_finish(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.reset_password_login_finish(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    let res = state.auth.reset_password_login_finish(&body)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -574,36 +448,20 @@ pub async fn password_reset_login_finish(
             (status = 200, description = "registration start", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn password_reset_registration_start(
     State(state): State<Arc<OrdinaryHostServerState>>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
+) -> Result<impl IntoResponse, Fail> {
+    let Ok(token) = get_bearer_token_as_bytes(&headers) else {
+        return Err(Fail::Unauthorized("failed to get token as bytes"));
+    };
 
-    span.in_scope(|| {
-        let mut token: Vec<u8> = vec![];
-
-        if let Some(val) = headers.get("authorization")
-            && let Ok(str_val) = val.to_str()
-            && let Some(b64_token) = str_val.strip_prefix("Bearer ")
-            && let Ok(t) = b64.decode(b64_token)
-        {
-            token = t;
-        }
-
-        if token.is_empty() {
-            return (StatusCode::UNAUTHORIZED, Bytes::new());
-        }
-
-        match state.auth.reset_password_registration_start(body, &token) {
-            Ok(v) => (StatusCode::OK, v),
-            Err(err) => {
-                tracing::error!(%err);
-                (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-            }
-        }
-    })
+    let res = state
+        .auth
+        .reset_password_registration_start(&body, &token)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -619,36 +477,21 @@ pub async fn password_reset_registration_start(
             (status = 200, description = "success"),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn password_reset_registration_finish(
     State(state): State<Arc<OrdinaryHostServerState>>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
+) -> Result<impl IntoResponse, Fail> {
+    let Ok(token) = get_bearer_token_as_bytes(&headers) else {
+        return Err(Fail::Unauthorized("failed to get token as bytes"));
+    };
 
-    span.in_scope(|| {
-        let mut token: Vec<u8> = vec![];
+    state
+        .auth
+        .reset_password_registration_finish(&body, &token)?;
 
-        if let Some(val) = headers.get("authorization")
-            && let Ok(str_val) = val.to_str()
-            && let Some(b64_token) = str_val.strip_prefix("Bearer ")
-            && let Ok(t) = b64.decode(b64_token)
-        {
-            token = t;
-        }
-
-        if token.is_empty() {
-            return StatusCode::UNAUTHORIZED;
-        }
-
-        match state.auth.reset_password_registration_finish(body, &token) {
-            Ok(()) => StatusCode::OK,
-            Err(err) => {
-                tracing::error!(%err);
-                StatusCode::INTERNAL_SERVER_ERROR
-            }
-        }
-    })
+    Ok(StatusCode::OK)
 }
 
 #[utoipa::path(
@@ -664,19 +507,13 @@ pub async fn password_reset_registration_finish(
             (status = 200, description = "registration start", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn password_forgot_start(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.forgot_password_start(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    let res = state.auth.forgot_password_start(body)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -692,19 +529,13 @@ pub async fn password_forgot_start(
             (status = 200, description = "success"),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn password_forgot_finish(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.forgot_password_finish(body) {
-        Ok(()) => StatusCode::OK,
-        Err(err) => {
-            tracing::error!(%err);
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    state.auth.forgot_password_finish(body)?;
+    Ok(StatusCode::OK)
 }
 
 #[utoipa::path(
@@ -720,19 +551,13 @@ pub async fn password_forgot_finish(
             (status = 200, description = "login start", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn mfa_reset_totp_start(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.reset_totp_mfa_start(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    let res = state.auth.reset_totp_mfa_start(&body)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -748,19 +573,13 @@ pub async fn mfa_reset_totp_start(
             (status = 200, description = "encrypted MFA secret", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn mfa_reset_totp_finish(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.reset_totp_mfa_finish(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    let res = state.auth.reset_totp_mfa_finish(&body)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -776,19 +595,13 @@ pub async fn mfa_reset_totp_finish(
             (status = 200, description = "login start", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn mfa_lost_totp_start(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.lost_totp_mfa_start(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    let res = state.auth.lost_totp_mfa_start(body)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -804,19 +617,13 @@ pub async fn mfa_lost_totp_start(
             (status = 200, description = "encrypted MFA TOTP secret", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn mfa_lost_totp_finish(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.lost_totp_mfa_finish(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    let res = state.auth.lost_totp_mfa_finish(body)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -832,19 +639,13 @@ pub async fn mfa_lost_totp_finish(
             (status = 200, description = "login start", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn recovery_reset_codes_start(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.reset_recovery_codes_start(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    let res = state.auth.reset_recovery_codes_start(&body)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -860,19 +661,13 @@ pub async fn recovery_reset_codes_start(
             (status = 200, description = "encrypted recovery codes", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn recovery_reset_codes_finish(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
-
-    span.in_scope(|| match state.auth.reset_recovery_codes_finish(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(err) => {
-            tracing::error!(%err);
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+) -> Result<impl IntoResponse, Fail> {
+    let res = state.auth.reset_recovery_codes_finish(&body)?;
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -888,32 +683,16 @@ pub async fn recovery_reset_codes_finish(
             (status = 200, description = "login start", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn account_delete_start(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
+) -> Result<impl IntoResponse, Fail> {
+    abort_if_root(&body, "cannot delete root user")?;
 
-    span.in_scope(|| {
-        if body.len() > 4 {
-            let account_len = body[0] as usize;
-            let raw_account = &body[1..=account_len];
-            if let Ok(raw_account_str) = std::str::from_utf8(raw_account)
-                && raw_account_str == "root"
-            {
-                tracing::error!("cannot delete root user");
-                return (StatusCode::FORBIDDEN, "cannot delete root user").into_response();
-            }
-        }
+    let res = state.auth.delete_account_start(&body)?;
 
-        match state.auth.delete_account_start(body) {
-            Ok(v) => (StatusCode::OK, v).into_response(),
-            Err(err) => {
-                tracing::error!(%err);
-                StatusCode::INTERNAL_SERVER_ERROR.into_response()
-            }
-        }
-    })
+    Ok((StatusCode::OK, res))
 }
 
 #[utoipa::path(
@@ -929,32 +708,30 @@ pub async fn account_delete_start(
             (status = 200, description = "success", body = [u8]),
         ),
 )]
+#[instrument(name = "auth" skip_all)]
 pub async fn account_delete_finish(
     State(state): State<Arc<OrdinaryHostServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
-    let span = tracing::info_span!("auth");
+) -> Result<impl IntoResponse, Fail> {
+    abort_if_root(&body, "cannot delete root user")?;
 
-    span.in_scope(|| {
-        if body.len() > 4 {
-            let account_len = body[0] as usize;
-            let raw_account = &body[1..=account_len];
-            if let Ok(raw_account_str) = std::str::from_utf8(raw_account)
-                && raw_account_str == "root"
-            {
-                tracing::error!("cannot delete root user");
-                return (StatusCode::FORBIDDEN, "cannot delete root user").into_response();
-            }
-        }
+    state.auth.delete_account_finish(&body)?;
 
-        match state.auth.delete_account_finish(body) {
-            Ok(()) => StatusCode::OK.into_response(),
-            Err(err) => {
-                tracing::error!(%err);
-                StatusCode::INTERNAL_SERVER_ERROR.into_response()
-            }
+    Ok(StatusCode::OK)
+}
+
+fn abort_if_root(body: &Bytes, reason: &'static str) -> Result<(), Fail> {
+    if body.len() > 4 {
+        let account_len = body[0] as usize;
+        let raw_account = &body[1..=account_len];
+        if let Ok(raw_account_str) = std::str::from_utf8(raw_account)
+            && raw_account_str == "root"
+        {
+            return Err(Fail::Forbidden(reason));
         }
-    })
+    }
+
+    Ok(())
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -998,7 +775,7 @@ pub async fn list(
 
         // todo: list all API accounts
 
-        (StatusCode::OK, Bytes::new()).into_response()
+        (StatusCode::NOT_IMPLEMENTED, Bytes::new()).into_response()
     })
 }
 
@@ -1038,6 +815,6 @@ pub async fn delete(
 
         // todo: delete API account
 
-        StatusCode::OK.into_response()
+        StatusCode::NOT_IMPLEMENTED.into_response()
     })
 }

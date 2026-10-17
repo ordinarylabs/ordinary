@@ -15,7 +15,7 @@ pub async fn reset_codes_start(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.reset_recovery_codes_start(body) {
+    span.in_scope(|| match state.auth.reset_recovery_codes_start(&body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
             tracing::error!("{e}");
@@ -30,7 +30,7 @@ pub async fn reset_codes_finish(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.reset_recovery_codes_finish(body) {
+    span.in_scope(|| match state.auth.reset_recovery_codes_finish(&body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
             tracing::error!("{e}");

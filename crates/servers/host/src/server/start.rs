@@ -5,15 +5,17 @@
 use crate::server::auth::AccountLockManager;
 use crate::server::openapi::ApiDoc;
 use crate::server::{OrdinaryHostServer, OrdinaryHostServerState, ProvisionMode, Server, ops};
+use aes_gcm::aead::rand_core::UnwrapErr;
 use axum::Router;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::Next;
 use axum::response::{Redirect, Response};
 use axum::routing::{delete, get, post, put};
+use getrandom::SysRng;
 use hashbrown::{HashMap, HashSet};
 use hyper::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use hyper_util::rt::TokioIo;
-use ordinary_config::RedactedHashAlg;
+use ordinary_config::{DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, RedactedHashAlg};
 use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_server_utils::tcp::{handle_handshake, handle_stream};
 use ordinary_server_utils::{
@@ -45,6 +47,7 @@ use tower_http::timeout::TimeoutLayer;
 use tracing::Span;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::{Config, SwaggerUi};
+use x25519_dalek::{PublicKey, StaticSecret};
 
 #[allow(
     clippy::too_many_arguments,
@@ -112,12 +115,32 @@ where
         .user_agent(SERVER)
         .build()?;
 
+    let secure = !matches!(mode, SecurityMode::Insecure);
+
+    let oidc_http_client = ordinary_auth::oidc::http_client()?;
+
+    let oidc_redirect_proto = if secure { "s" } else { "" };
+    let oidc_loopback_redirect_url = {
+        let port = if secure {
+            server.config.https_port.unwrap_or(DEFAULT_ALT_HTTPS_PORT)
+        } else {
+            server.config.http_port.unwrap_or(DEFAULT_ALT_HTTP_PORT)
+        };
+
+        format!("http{oidc_redirect_proto}://127.0.0.1:{port}/oidc")
+    };
+    let oidc_redirect_url = format!("http{oidc_redirect_proto}://{}/oidc", server.config.domain);
+
+    let mut rng = UnwrapErr(SysRng);
+    let static_secret = StaticSecret::random_from_rng(&mut rng);
+    let public_key = PublicKey::from(&static_secret);
+
     let state = start_span.in_scope(|| {
         tracing::debug!("initializing API server state");
         Arc::new(OrdinaryHostServerState {
             domain: server.config.domain.clone(),
             app_domains: Arc::new(server.config.limits.app_domains.clone()),
-            secure: !matches!(mode, SecurityMode::Insecure),
+            secure,
             secure_cookies,
             log_headers,
             log_ips,
@@ -159,6 +182,11 @@ where
 
             proxied_metrics,
             reqwest_client,
+            oidc_http_client,
+            oidc_redirect_url,
+            oidc_loopback_redirect_url,
+
+            dh_keypair: (static_secret, public_key),
         })
     });
 
@@ -287,6 +315,7 @@ where
             swagger,
             config.invite_token_link.as_deref().unwrap_or("/"),
             state.secure,
+            config.oidc.clone().unwrap_or_default(),
         )?;
         console_router = console_router.route_layer(ordinaryd_resource_layers.clone());
         service = service.merge(console_router);
@@ -311,6 +340,11 @@ where
             get(ops::extensions::list).route_layer(ordinaryd_resource_layers.clone()),
         )
         // auth ops
+        .route("/v1/accounts/oidc/start", post(ops::accounts::oidc::start))
+        .route(
+            "/v1/accounts/oidc/finish",
+            post(ops::accounts::oidc::finish),
+        )
         .route(
             "/v1/accounts/registration/start",
             post(ops::accounts::registration_start),
@@ -397,6 +431,8 @@ where
         .route("/v1/info", get(ops::root::info))
         .route("/v1/moderation/lock", post(ops::root::lock))
         .route("/v1/moderation/unlock", post(ops::root::unlock))
+        .route("/v1/keys/dh/public", get(ops::keys::host_dh_public_key))
+        .route("/v1/secrets", put(ops::secrets::host_store))
         // admin ops
         .route("/v1/accounts/invite", get(ops::accounts::invite))
         .route("/v1/accounts", get(ops::accounts::list))
@@ -419,9 +455,9 @@ where
         .route("/v1/app/logs/metadata", get(ops::app::log_files_metadata))
         .route("/v1/app/logs/files/{file}", get(ops::app::log_files))
         // app key ops
-        .route("/v1/app/keys/dh/public", get(ops::keys::dh_public_key))
+        .route("/v1/app/keys/dh/public", get(ops::keys::app_dh_public_key))
         // app secret ops
-        .route("/v1/app/secrets", put(ops::secrets::store))
+        .route("/v1/app/secrets", put(ops::secrets::app_store))
         // app assets ops
         .route("/v1/app/assets", put(ops::assets::write))
         .route("/v1/app/assets", delete(ops::assets::delete))

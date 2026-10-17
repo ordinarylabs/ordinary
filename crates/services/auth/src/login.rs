@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+use crate::DefaultCipherSuite;
 use anyhow::bail;
 use blake2::{
     Blake2b,
@@ -23,15 +24,13 @@ use opaque_ke::{
 };
 use opaque_rand::rngs::OsRng;
 
-use crate::DefaultCipherSuite;
-
 type Blake2bVar = Blake2b<U32>;
 
 /// (state, message)
 #[cfg(feature = "server")]
 pub fn server_start(
     setup: &ServerSetup<DefaultCipherSuite>,
-    account: &[u8],
+    account_name: &str,
     password_file: &[u8],
     client_start: &[u8],
 ) -> anyhow::Result<(Vec<u8>, Bytes)> {
@@ -42,7 +41,7 @@ pub fn server_start(
         setup,
         Some(password_file),
         CredentialRequest::deserialize(client_start)?,
-        account,
+        account_name.as_bytes(),
         ServerLoginParameters::default(),
     )?;
 
@@ -54,10 +53,11 @@ pub fn server_start(
 
 /// encrypted token
 #[cfg(feature = "server")]
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 pub fn server_finish(
     auth: &crate::OrdinaryAuth,
-    account: &[u8],
+    account_id: &uuid::Uuid,
+    account_str: &str,
     mfa_hash: &[u8],
     encrypted_mfa_hash: &[u8],
     mfa_hash_nonce: &[u8],
@@ -92,10 +92,14 @@ pub fn server_finish(
 
     let token = if mfa_hash_verifier_key_bytes.len() == 64 {
         verifier = Some(Bytes::copy_from_slice(&mfa_hash_verifier_key_bytes[32..]));
-        auth.create_refresh_token(account, Some(&mfa_hash_verifier_key_bytes[32..]))?
+        auth.create_refresh_token(
+            account_id,
+            account_str,
+            Some(&mfa_hash_verifier_key_bytes[32..]),
+        )?
     } else {
         verifier = None;
-        auth.create_refresh_token(account, None)?
+        auth.create_refresh_token(account_id, account_str, None)?
     };
 
     let nonce = XNonce::generate();

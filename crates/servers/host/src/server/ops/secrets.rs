@@ -20,9 +20,7 @@ use utoipa::IntoParams;
 use x25519_dalek::PublicKey;
 
 #[derive(Deserialize, IntoParams)]
-pub struct StoreParams {
-    /// project domain
-    d: String,
+pub struct HostStoreParams {
     /// secret name
     n: String,
 }
@@ -36,7 +34,7 @@ const ZEROED_KEY: [u8; 32] = [0u8; 32];
     path = "/app/secrets",
     tag = APPLICATION,
     request_body(content = [u8], content_type = "application/octet-stream"),
-    params(StoreParams),
+    params(HostStoreParams),
     responses(
         (status = 401, description = "unauthorized for operation"),
         (status = 200, description = "update an application secret"),
@@ -45,9 +43,114 @@ const ZEROED_KEY: [u8; 32] = [0u8; 32];
         ("access" = []),
     ),
 )]
-pub async fn store(
+pub async fn host_store(
     State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
-    Query(StoreParams { d, n }): Query<StoreParams>,
+    Query(HostStoreParams { n }): Query<HostStoreParams>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> impl IntoResponse {
+    let span = tracing::info_span!("host");
+    let span = span.in_scope(|| tracing::info_span!("secrets"));
+    let span = span.in_scope(|| tracing::info_span!("store"));
+
+    async {
+        if body.len() < MIN_BODY_LEN {
+            tracing::error!(secret = %n, "too small");
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+
+        let config = state.config.read().await;
+
+        if let Ok(max_size) = usize::try_from(config.limits.storage.secrets.max_size)
+            && body.len() > max_size + MIN_BODY_LEN - 1
+        {
+            tracing::error!(secret = %n, "too big");
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        }
+
+        match crate::server::auth::check(&state, &headers, 0, "root") {
+            Ok(account) => account,
+            Err(code) => return code.into_response(),
+        };
+
+        let client_public_key: [u8; 32] = match (&body[0..32]).try_into() {
+            Ok(v) => v,
+            Err(err) => {
+                tracing::error!(%err);
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        };
+
+        if client_public_key == ZEROED_KEY {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+
+        tracing::info!("storing");
+
+        let read_config = state.config.read().await;
+
+        if read_config.secrets.is_none() {
+            tracing::error!("no secrets configured for app");
+            return StatusCode::NOT_FOUND.into_response();
+        }
+
+        if let Some(secrets) = &read_config.secrets
+            && let Some(secret) = secrets.get(&n)
+            && let SecretSource::Stored = secret.source
+        {
+            let public_key = PublicKey::from(client_public_key);
+            let shared_secret = state.dh_keypair.0.diffie_hellman(&public_key);
+
+            let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
+            let Ok(nonce) = XNonce::try_from(&body[32..32 + 24]) else {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            };
+
+            let Ok(secret) = cipher.decrypt(&nonce, &body[32 + 24..]) else {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            };
+
+            if let Err(err) = state.storage.secrets.put(n.as_str(), &secret) {
+                tracing::error!(%err, "failed to store secret");
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            } else {
+                tracing::info!("stored secret");
+                StatusCode::OK.into_response()
+            }
+        } else {
+            tracing::error!(secret = %n, "not found");
+            StatusCode::NOT_FOUND.into_response()
+        }
+    }
+    .instrument(span)
+    .await
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct AppStoreParams {
+    /// project domain
+    d: String,
+    /// secret name
+    n: String,
+}
+
+#[utoipa::path(
+    put,
+    path = "/app/secrets",
+    tag = APPLICATION,
+    request_body(content = [u8], content_type = "application/octet-stream"),
+    params(AppStoreParams),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "update an application secret"),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn app_store(
+    State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
+    Query(AppStoreParams { d, n }): Query<AppStoreParams>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -101,41 +204,31 @@ pub async fn store(
                 return StatusCode::NOT_FOUND.into_response();
             }
 
-            let mut doesnt_exist = true;
+            if let Some(secrets) = &wrapped_app.app.config.secrets
+                && let Some(secret) = secrets.get(&n)
+                && let SecretSource::Stored = secret.source
+            {
+                let public_key = PublicKey::from(client_public_key);
+                let shared_secret = wrapped_app.dh_keypair.0.diffie_hellman(&public_key);
 
-            if let Some(secrets) = &wrapped_app.app.config.secrets {
-                for secret in secrets {
-                    if let SecretSource::Stored = secret.source
-                        && secret.name == n
-                    {
-                        doesnt_exist = false;
-                        break;
-                    }
+                let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
+                let Ok(nonce) = XNonce::try_from(&body[32..32 + 24]) else {
+                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                };
+
+                let Ok(secret) = cipher.decrypt(&nonce, &body[32 + 24..]) else {
+                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                };
+
+                if let Err(err) = wrapped_app.app.put_secret(n.as_str(), &secret) {
+                    tracing::error!(%err, "failed to store secret");
+                } else {
+                    tracing::info!("stored secret");
+                    return StatusCode::OK.into_response();
                 }
-            }
-
-            if doesnt_exist {
+            } else {
                 tracing::error!(secret = %n, "not found");
                 return StatusCode::NOT_FOUND.into_response();
-            }
-
-            let public_key = PublicKey::from(client_public_key);
-            let shared_secret = wrapped_app.dh_keypair.0.diffie_hellman(&public_key);
-
-            let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
-            let Ok(nonce) = XNonce::try_from(&body[32..32 + 24]) else {
-                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-            };
-
-            let Ok(secret) = cipher.decrypt(&nonce, &body[32 + 24..]) else {
-                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-            };
-
-            if let Err(err) = wrapped_app.app.put_secret(n.as_str(), &secret) {
-                tracing::error!(%err, "failed to store secret");
-            } else {
-                tracing::info!("stored secret");
-                return StatusCode::OK.into_response();
             }
         }
 

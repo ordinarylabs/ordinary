@@ -110,6 +110,7 @@ async fn main() -> anyhow::Result<()> {
                 }
 
                 let config = OrdinaryHostConfig::get(&project, true)?;
+                config.validate()?;
 
                 let init_cli = ordinaryd::Cli {
                     commands: ordinaryd::Commands::Init {

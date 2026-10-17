@@ -16,11 +16,13 @@ include = ["/generated", "/src", "LICENSE", "README.md", "SECURITY.md", "askama.
 
 [dependencies]
 askama.workspace = true
+ordinary-config.workspace = true
 
 [build-dependencies]
 wasm-bindgen-cli.workspace = true
 ordinary-build-utils.workspace = true
 anyhow.workspace = true
+fs-err.workspace = true
 
 [package.metadata.docs.rs]
 all-features = true

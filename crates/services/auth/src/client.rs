@@ -16,7 +16,7 @@ use x25519_dalek::{PublicKey, StaticSecret};
 
 use totp_rs::{Algorithm, Totp};
 
-use crate::{ZEROED_KEY, validate_account};
+use crate::{OrdinaryAccount, ZEROED_KEY};
 use anyhow::bail;
 use std::fmt::Write;
 
@@ -25,17 +25,14 @@ type Blake2bVar = Blake2b<U32>;
 pub struct AuthClient {}
 
 impl AuthClient {
-    /// `account_len.account.client_start`
-    /// (`client_state`, payload)
+    /// returns: `(client_state, request)`
     pub fn registration_start_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         let (client_state, client_start) = crate::registration::client_start(password)?;
 
-        let raw_account_str = std::str::from_utf8(account)?;
-
-        let account_str = validate_account(raw_account_str)?;
+        let account_str = account.validate()?;
         let account = account_str.as_bytes();
         let account_len = account.len();
 
@@ -48,10 +45,9 @@ impl AuthClient {
         Ok((client_state, buf.into()))
     }
 
-    /// `account_len.account.client_finish`
-    /// payload
+    /// returns: `(private_key, request)`
     pub fn registration_finish_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
         client_state: &[u8],
         server_message: &[u8],
@@ -59,9 +55,7 @@ impl AuthClient {
         let client_finish =
             crate::registration::client_finish(password, client_state, server_message)?;
 
-        let raw_account_str = std::str::from_utf8(account)?;
-
-        let account_str = validate_account(raw_account_str)?;
+        let account_str = account.validate()?;
         let account = account_str.as_bytes();
         let account_len = account.len();
 
@@ -147,14 +141,14 @@ impl AuthClient {
         Ok((svg, recovery_codes))
     }
 
-    /// `account_len.account.client_start`
-    /// (`client_state`, payload)
-    pub fn login_start_req(account: &[u8], password: &[u8]) -> anyhow::Result<(Vec<u8>, Bytes)> {
+    /// returns: `(client_state, request)`
+    pub fn login_start_req(
+        account: &OrdinaryAccount,
+        password: &[u8],
+    ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         let (client_state, client_start) = crate::login::client_start(password)?;
 
-        let raw_account_str = std::str::from_utf8(account)?;
-
-        let account_str = validate_account(raw_account_str)?;
+        let account_str = account.validate()?;
         let account = account_str.as_bytes();
         let account_len = account.len();
 
@@ -167,10 +161,9 @@ impl AuthClient {
         Ok((client_state, buf.into()))
     }
 
-    /// `account_len.account.client_finish`
-    /// payload
+    /// returns: `(request, session_key)`
     pub fn login_finish_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
         mfa_hash: &[u8],
         client_state: &[u8],
@@ -180,9 +173,7 @@ impl AuthClient {
         let (client_finish, session_key) =
             crate::login::client_finish(password, client_state, server_message)?;
 
-        let raw_account_str = std::str::from_utf8(account)?;
-
-        let account_str = validate_account(raw_account_str)?;
+        let account_str = account.validate()?;
         let account = account_str.as_bytes();
         let account_len = account.len();
 
@@ -224,14 +215,14 @@ impl AuthClient {
     }
 
     pub fn reset_password_login_start_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         Self::login_start_req(account, password)
     }
 
     pub fn reset_password_login_finish_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
         mfa_hash: &[u8],
         client_state: &[u8],
@@ -249,14 +240,14 @@ impl AuthClient {
     }
 
     pub fn password_reset_registration_start_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         Self::registration_start_req(account, password)
     }
 
     pub fn password_reset_registration_finish_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
         client_state: &[u8],
         server_message: &[u8],
@@ -268,7 +259,7 @@ impl AuthClient {
     }
 
     pub fn forgot_password_start_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         new_password: &[u8],
         recovery_code: &[u8],
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
@@ -281,7 +272,7 @@ impl AuthClient {
     }
 
     pub fn forgot_password_finish_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         new_password: &[u8],
         client_state: &[u8],
         server_message: &[u8],
@@ -297,14 +288,14 @@ impl AuthClient {
     }
 
     pub fn reset_totp_mfa_start_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         Self::login_start_req(account, password)
     }
 
     pub fn reset_totp_mfa_finish_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
         mfa_hash: &[u8],
         client_state: &[u8],
@@ -365,7 +356,7 @@ impl AuthClient {
     }
 
     pub fn lost_totp_mfa_start_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
         recovery_code: &[u8],
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
@@ -378,7 +369,7 @@ impl AuthClient {
     }
 
     pub fn lost_totp_mfa_finish_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
         client_state: &[u8],
         server_message: &[u8],
@@ -427,14 +418,14 @@ impl AuthClient {
     }
 
     pub fn reset_recovery_codes_start_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         Self::login_start_req(account, password)
     }
 
     pub fn reset_recovery_codes_finish_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
         mfa_hash: &[u8],
         client_state: &[u8],
@@ -461,14 +452,14 @@ impl AuthClient {
     }
 
     pub fn delete_account_start_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
     ) -> anyhow::Result<(Vec<u8>, Bytes)> {
         Self::login_start_req(account, password)
     }
 
     pub fn delete_account_finish_req(
-        account: &[u8],
+        account: &OrdinaryAccount,
         password: &[u8],
         mfa_hash: &[u8],
         client_state: &[u8],

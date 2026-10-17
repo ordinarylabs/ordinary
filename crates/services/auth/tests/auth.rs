@@ -13,7 +13,7 @@ use getrandom::{SysRng, rand_core::UnwrapErr};
 
 use bytes::{BufMut, BytesMut};
 use ed25519_dalek::{Signer, SigningKey};
-use ordinary_auth::{AuthClient, OrdinaryAuth};
+use ordinary_auth::{AuthClient, OrdinaryAccount, OrdinaryAuth};
 use ordinary_config::{AuthConfig, InviteConfig, InviteMode};
 use ordinary_test_utils::init_tracing_subscriber;
 use saferlmdb::EnvBuilder;
@@ -35,7 +35,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
         env_builder.set_mapsize(16384 * 64 * 10)?;
-        env_builder.set_maxdbs(12)?;
+        env_builder.set_maxdbs(14)?;
         env_builder.open(
             auth_dir.to_str().expect("store dir is not str"),
             // &(saferlmdb::open::Flags::NORDAHEAD
@@ -56,13 +56,18 @@ fn integration() -> Result<(), Box<dyn Error>> {
     // !! register
 
     // registration start
-    let (state, req) = AuthClient::registration_start_req(b"account", b"password")?;
-    let res = auth.registration_start(req, None, None, None)?;
+    let (state, req) =
+        AuthClient::registration_start_req(&OrdinaryAccount::Internal("account"), b"password")?;
+    let res = auth.registration_start(&req, None, None, None)?;
 
     // registration finish
-    let (private_key, req) =
-        AuthClient::registration_finish_req(b"account", b"password", &state, &res)?;
-    let (res, ..) = auth.registration_finish(req, None)?;
+    let (private_key, req) = AuthClient::registration_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password",
+        &state,
+        &res,
+    )?;
+    let (res, ..) = auth.registration_finish(&req, None, None)?;
 
     let (mfa_code, recovery_codes) = AuthClient::decrypt_totp_mfa_code(
         &res,
@@ -87,8 +92,9 @@ fn integration() -> Result<(), Box<dyn Error>> {
     // !! login
 
     // login start
-    let (state, req) = AuthClient::login_start_req(b"account", b"password")?;
-    let res = auth.login_start(req)?;
+    let (state, req) =
+        AuthClient::login_start_req(&OrdinaryAccount::Internal("account"), b"password")?;
+    let res = auth.login_start(&req)?;
 
     // client signing keys
     let mut rng = UnwrapErr(SysRng);
@@ -105,14 +111,14 @@ fn integration() -> Result<(), Box<dyn Error>> {
 
     // login finish
     let (req, session_key) = AuthClient::login_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password",
         &mfa_hash,
         &state,
         &res,
         Some(verifying_key.as_bytes()),
     )?;
-    let (res, _, _) = auth.login_finish(req, true)?;
+    let (res, _, _) = auth.login_finish(&req, true)?;
 
     let mut refresh_token: BytesMut = AuthClient::decrypt_token(&res, &session_key)?.into();
 
@@ -147,66 +153,90 @@ fn integration() -> Result<(), Box<dyn Error>> {
 
     access_token.put(&signature.to_bytes()[..]);
 
-    let (_account, claims) = auth.verify_access_token(&access_token[..])?;
+    let (_account_name, _account_id, claims) = auth.verify_access_token(&access_token[..])?;
 
     assert_eq!(claims.idx(0).as_vector().idx(0).as_blob().0.len(), 16);
 
     // !! tokens without client signature
 
     // login start
-    let (state, req) = AuthClient::login_start_req(b"account", b"password")?;
-    let res = auth.login_start(req)?;
+    let (state, req) =
+        AuthClient::login_start_req(&OrdinaryAccount::Internal("account"), b"password")?;
+    let res = auth.login_start(&req)?;
 
     // login finish
-    let (req, session_key) =
-        AuthClient::login_finish_req(b"account", b"password", &mfa_hash, &state, &res, None)?;
-    let (res, _, _) = auth.login_finish(req, true)?;
-
-    let refresh_token = AuthClient::decrypt_token(&res, &session_key)?;
-
-    // get access
-    let access_token = auth.create_access_token(&refresh_token)?;
-
-    let (_account, claims) = auth.verify_access_token(&access_token[..])?;
-
-    assert_eq!(claims.idx(0).as_vector().idx(0).as_blob().0.len(), 16);
-
-    // !! reset password
-
-    // reset login start
-    let (state, req) = AuthClient::reset_password_login_start_req(b"account", b"password")?;
-    let res = auth.reset_password_login_start(req)?;
-
-    // reset login finish
-    let (req, session_key) = AuthClient::reset_password_login_finish_req(
-        b"account",
+    let (req, session_key) = AuthClient::login_finish_req(
+        &OrdinaryAccount::Internal("account"),
         b"password",
         &mfa_hash,
         &state,
         &res,
         None,
     )?;
-    let res = auth.reset_password_login_finish(req)?;
+    let (res, _, _) = auth.login_finish(&req, true)?;
+
+    let refresh_token = AuthClient::decrypt_token(&res, &session_key)?;
+
+    // get access
+    let access_token = auth.create_access_token(&refresh_token)?;
+
+    let (_account_name, _account_id, claims) = auth.verify_access_token(&access_token[..])?;
+
+    assert_eq!(claims.idx(0).as_vector().idx(0).as_blob().0.len(), 16);
+
+    // !! reset password
+
+    // reset login start
+    let (state, req) = AuthClient::reset_password_login_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password",
+    )?;
+    let res = auth.reset_password_login_start(&req)?;
+
+    // reset login finish
+    let (req, session_key) = AuthClient::reset_password_login_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password",
+        &mfa_hash,
+        &state,
+        &res,
+        None,
+    )?;
+    let res = auth.reset_password_login_finish(&req)?;
 
     let password_reset_token = AuthClient::decrypt_token(&res, &session_key)?;
 
     // reset re-register start
-    let (state, req) = AuthClient::password_reset_registration_start_req(b"account", b"password2")?;
-    let res = auth.reset_password_registration_start(req, &password_reset_token)?;
+    let (state, req) = AuthClient::password_reset_registration_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password2",
+    )?;
+    let res = auth.reset_password_registration_start(&req, &password_reset_token)?;
 
     // reset re-register finish
-    let req =
-        AuthClient::password_reset_registration_finish_req(b"account", b"password2", &state, &res)?;
-    auth.reset_password_registration_finish(req, &password_reset_token)?;
+    let req = AuthClient::password_reset_registration_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password2",
+        &state,
+        &res,
+    )?;
+    auth.reset_password_registration_finish(&req, &password_reset_token)?;
 
     // login start
-    let (state, req) = AuthClient::login_start_req(b"account", b"password2")?;
-    let res = auth.login_start(req)?;
+    let (state, req) =
+        AuthClient::login_start_req(&OrdinaryAccount::Internal("account"), b"password2")?;
+    let res = auth.login_start(&req)?;
 
     // login finish
-    let (req, _) =
-        AuthClient::login_finish_req(b"account", b"password2", &mfa_hash, &state, &res, None)?;
-    auth.login_finish(req, true)?;
+    let (req, _) = AuthClient::login_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password2",
+        &mfa_hash,
+        &state,
+        &res,
+        None,
+    )?;
+    auth.login_finish(&req, true)?;
 
     // !! forgot password
 
@@ -215,13 +245,16 @@ fn integration() -> Result<(), Box<dyn Error>> {
     hasher.update(recovery_code1.as_bytes());
     let hashed_recovery_code1 = hasher.finalize().to_vec();
 
-    let (state, req) =
-        AuthClient::forgot_password_start_req(b"account", b"password3", &hashed_recovery_code1)?;
+    let (state, req) = AuthClient::forgot_password_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &hashed_recovery_code1,
+    )?;
     let res = auth.forgot_password_start(req)?;
 
     // forgot finish
     let req = AuthClient::forgot_password_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password3",
         &state,
         &res,
@@ -230,24 +263,37 @@ fn integration() -> Result<(), Box<dyn Error>> {
     auth.forgot_password_finish(req)?;
 
     // login start
-    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
-    let res = auth.login_start(req)?;
+    let (state, req) =
+        AuthClient::login_start_req(&OrdinaryAccount::Internal("account"), b"password3")?;
+    let res = auth.login_start(&req)?;
 
     // login finish
-    let (req, _) =
-        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash, &state, &res, None)?;
-    auth.login_finish(req, true)?;
+    let (req, _) = AuthClient::login_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &mfa_hash,
+        &state,
+        &res,
+        None,
+    )?;
+    auth.login_finish(&req, true)?;
 
     // !! reset totp mfa
 
     // mfa reset start
-    let (state, req) = AuthClient::reset_totp_mfa_start_req(b"account", b"password3")?;
-    let res = auth.reset_totp_mfa_start(req)?;
+    let (state, req) =
+        AuthClient::reset_totp_mfa_start_req(&OrdinaryAccount::Internal("account"), b"password3")?;
+    let res = auth.reset_totp_mfa_start(&req)?;
 
     // mfa reset finish
-    let (req, session_key) =
-        AuthClient::reset_totp_mfa_finish_req(b"account", b"password3", &mfa_hash, &state, &res)?;
-    let res = auth.reset_totp_mfa_finish(req)?;
+    let (req, session_key) = AuthClient::reset_totp_mfa_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &mfa_hash,
+        &state,
+        &res,
+    )?;
+    let res = auth.reset_totp_mfa_finish(&req)?;
 
     let mfa_code2 = AuthClient::decrypt_reset_totp_mfa_code(
         &res,
@@ -265,13 +311,20 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let mfa_hash2 = hasher2.finalize().to_vec();
 
     // login 2 start
-    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
-    let res = auth.login_start(req)?;
+    let (state, req) =
+        AuthClient::login_start_req(&OrdinaryAccount::Internal("account"), b"password3")?;
+    let res = auth.login_start(&req)?;
 
     // login 2 finish
-    let (req, _) =
-        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash2, &state, &res, None)?;
-    auth.login_finish(req, true)?;
+    let (req, _) = AuthClient::login_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &mfa_hash2,
+        &state,
+        &res,
+        None,
+    )?;
+    auth.login_finish(&req, true)?;
 
     // !! lost totp mfa
 
@@ -280,13 +333,16 @@ fn integration() -> Result<(), Box<dyn Error>> {
     hasher.update(recovery_code2.as_bytes());
     let hashed_recovery_code2 = hasher.finalize().to_vec();
 
-    let (state, req) =
-        AuthClient::lost_totp_mfa_start_req(b"account", b"password3", &hashed_recovery_code2)?;
+    let (state, req) = AuthClient::lost_totp_mfa_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &hashed_recovery_code2,
+    )?;
     let res = auth.lost_totp_mfa_start(req)?;
 
     // mfa lost finish
     let (req, session_key) = AuthClient::lost_totp_mfa_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password3",
         &state,
         &res,
@@ -310,29 +366,39 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let mfa_hash3 = hasher3.finalize().to_vec();
 
     // login 3 start
-    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
-    let res = auth.login_start(req)?;
+    let (state, req) =
+        AuthClient::login_start_req(&OrdinaryAccount::Internal("account"), b"password3")?;
+    let res = auth.login_start(&req)?;
 
     // login 3 finish
-    let (req, _) =
-        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash3, &state, &res, None)?;
-    auth.login_finish(req, true)?;
+    let (req, _) = AuthClient::login_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &mfa_hash3,
+        &state,
+        &res,
+        None,
+    )?;
+    auth.login_finish(&req, true)?;
 
     // !! reset recovery codes
 
     // reset recovery codes start
-    let (state, req) = AuthClient::reset_recovery_codes_start_req(b"account", b"password3")?;
-    let res = auth.reset_recovery_codes_start(req)?;
+    let (state, req) = AuthClient::reset_recovery_codes_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+    )?;
+    let res = auth.reset_recovery_codes_start(&req)?;
 
     // reset recovery codes finish
     let (req, session_key) = AuthClient::reset_recovery_codes_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password3",
         &mfa_hash3,
         &state,
         &res,
     )?;
-    let res = auth.reset_recovery_codes_finish(req)?;
+    let res = auth.reset_recovery_codes_finish(&req)?;
 
     // extract recovery code
     let recovery_codes = AuthClient::decrypt_reset_recovery_codes(&res, &session_key)?;
@@ -352,13 +418,16 @@ fn integration() -> Result<(), Box<dyn Error>> {
     hasher.update(recovery_code3.as_bytes());
     let hashed_recovery_code3 = hasher.finalize().to_vec();
 
-    let (state, req) =
-        AuthClient::forgot_password_start_req(b"account", b"password4", &hashed_recovery_code3)?;
+    let (state, req) = AuthClient::forgot_password_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password4",
+        &hashed_recovery_code3,
+    )?;
     let res = auth.forgot_password_start(req)?;
 
     // forgot finish
     let req = AuthClient::forgot_password_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password4",
         &state,
         &res,
@@ -369,13 +438,19 @@ fn integration() -> Result<(), Box<dyn Error>> {
     // !! delete account
 
     // delete account start
-    let (state, req) = AuthClient::delete_account_start_req(b"account", b"password4")?;
-    let res = auth.delete_account_start(req)?;
+    let (state, req) =
+        AuthClient::delete_account_start_req(&OrdinaryAccount::Internal("account"), b"password4")?;
+    let res = auth.delete_account_start(&req)?;
 
     // delete account finish
-    let req =
-        AuthClient::delete_account_finish_req(b"account", b"password4", &mfa_hash3, &state, &res)?;
-    auth.delete_account_finish(req)?;
+    let req = AuthClient::delete_account_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password4",
+        &mfa_hash3,
+        &state,
+        &res,
+    )?;
+    auth.delete_account_finish(&req)?;
 
     // todo: test that all operations fail when using "account" as account name
 
@@ -396,7 +471,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
         env_builder.set_mapsize(16384 * 64 * 10)?;
-        env_builder.set_maxdbs(12)?;
+        env_builder.set_maxdbs(14)?;
         env_builder.open(
             invite_dir.to_str().expect("store dir is not str"),
             // &(saferlmdb::open::Flags::NORDAHEAD
@@ -423,15 +498,20 @@ fn integration() -> Result<(), Box<dyn Error>> {
     let invite_token = auth.host_create_invite_token("api.example.com", "root", None)?;
 
     // registration start
-    let (state, req) = AuthClient::registration_start_req(b"account", b"password")?;
+    let (state, req) =
+        AuthClient::registration_start_req(&OrdinaryAccount::Internal("account"), b"password")?;
 
     let checked_claims = auth.verify_invited_token(&invite_token)?;
-    let res = auth.registration_start(req, None, None, Some(checked_claims))?;
+    let res = auth.registration_start(&req, None, None, Some(checked_claims))?;
 
     // registration finish
-    let (private_key, req) =
-        AuthClient::registration_finish_req(b"account", b"password", &state, &res)?;
-    let (res, ..) = auth.registration_finish(req, None)?;
+    let (private_key, req) = AuthClient::registration_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password",
+        &state,
+        &res,
+    )?;
+    let (res, ..) = auth.registration_finish(&req, None, None)?;
 
     AuthClient::decrypt_totp_mfa_code(&res, private_key, "example.com".into(), "account".into())?;
 

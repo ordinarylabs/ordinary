@@ -56,6 +56,7 @@ impl Extensions {
                 }
 
                 let config = OrdinaryHostConfig::get(project, true)?;
+                config.validate()?;
 
                 if let Some(name) = name {
                     if let Some(extension_config) = config

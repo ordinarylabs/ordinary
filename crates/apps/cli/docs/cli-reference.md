@@ -58,6 +58,8 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary host extensions add`↴](#ordinary-host-extensions-add)
 * [`ordinary host extensions build`↴](#ordinary-host-extensions-build)
 * [`ordinary host extensions upload`↴](#ordinary-host-extensions-upload)
+* [`ordinary host secrets`↴](#ordinary-host-secrets)
+* [`ordinary host secrets store`↴](#ordinary-host-secrets-store)
 * [`ordinary host info`↴](#ordinary-host-info)
 * [`ordinary host metrics`↴](#ordinary-host-metrics)
 * [`ordinary host logs`↴](#ordinary-host-logs)
@@ -889,8 +891,6 @@ manage secrets in your Ordinary app
 
 store an application secret
 
-Note: currently requires a restart via `ordinary app restart` after being stored.
-
 **Usage:** `ordinary app secrets store [OPTIONS] <NAME> <SECRET>`
 
 ###### **Arguments:**
@@ -1047,6 +1047,7 @@ manage an `ordinaryd` instance
 * `publish` — combines `build`, `deploy` and `extensions upload`
 * `deploy` — deploy changes to `ordinaryd.json`
 * `extensions` — manage extensions on your Ordinary app
+* `secrets` — manage secrets in your Ordinary app
 * `info` — get system and process info for the Ordinary API server
 * `metrics` — get proxied service metrics
 * `logs` — query system and application logs
@@ -1254,6 +1255,47 @@ upload extensions to Ordinary host
 
   Default value: `false`
 * `-n`, `--name <NAME>` — name of a specific extension to upload (optional). will upload all when the `--name` flag is not passed
+
+
+
+## `ordinary host secrets`
+
+manage secrets in your Ordinary app
+
+**Usage:** `ordinary host secrets [OPTIONS] <COMMAND>`
+
+###### **Subcommands:**
+
+* `store` — store a host secret
+
+###### **Options:**
+
+* `-p`, `--project <PROJECT>` — project path
+
+  Default value: `.`
+
+
+
+## `ordinary host secrets store`
+
+store a host secret
+
+**Usage:** `ordinary host secrets store [OPTIONS] <NAME> <SECRET>`
+
+###### **Arguments:**
+
+* `<NAME>` — secret name
+* `<SECRET>` — secret value
+
+###### **Options:**
+
+* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
+* `--insecure` — use HTTP instead of HTTPS
+
+  Default value: `false`
+* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
+
+  Default value: `false`
 
 
 
@@ -1503,6 +1545,7 @@ register a new account
 ###### **Options:**
 
 * `--account <ACCOUNT>` — name of your account with the host
+* `--oidc <OIDC>` — domain of the OIDC provider you intend to register with
 * `--password <PASSWORD>` — password for your new account
 * `--invite <INVITE>` — base64 encoded invite token
 
@@ -1521,6 +1564,7 @@ log in to an existing account
 ###### **Options:**
 
 * `--account <ACCOUNT>` — name of your account with the host
+* `--oidc <OIDC>` — domain of the OIDC provider you intend to log in with
 * `--password <PASSWORD>` — password for your existing account
 * `--mfa <MFA>` — 6 digit TOTP MFA code
 

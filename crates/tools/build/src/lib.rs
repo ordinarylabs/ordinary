@@ -44,6 +44,7 @@ pub fn host(path: &str, force: bool) -> anyhow::Result<()> {
     let project_dir = current_dir()?;
 
     let config = OrdinaryHostConfig::get(".", true)?;
+    config.validate()?;
 
     for extension_config in &config.extensions {
         match extension_config.ffi_validated().version {

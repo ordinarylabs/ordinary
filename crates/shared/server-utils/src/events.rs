@@ -95,13 +95,13 @@ impl Valuable for ClientEvent {
 }
 
 #[must_use]
-pub fn setup_routes<S>(client_events: Option<&bool>) -> Option<Router<S>>
+pub fn setup_routes<S>(client_events: Option<&bool>, route: &str) -> Option<Router<S>>
 where
     S: Clone + Send + Sync + 'static,
 {
     if client_events == Some(&true) {
         let router = Router::new().route(
-            "/.ordinary/v1/events",
+            route,
             post(|body: Bytes| async move {
                 let mut decoder = ZlibDecoder::new(Vec::new());
                 if let Err(err) = decoder.write_all(body.as_ref()).await {

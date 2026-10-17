@@ -9,8 +9,6 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum SecretSource {
-    /// Name of the host provided environment variable/secret.
-    ///
     /// `Env` secrets are available to every tenant for a given
     /// API server (when running in "multi" mode).
     ///
@@ -22,8 +20,6 @@ pub enum SecretSource {
     /// application and do not need a more complicated secrets management
     /// paradigm.
     Env,
-    /// Name of a stored secret.
-    ///
     /// `Stored` secrets are application scoped, and can be set
     /// through an API server on which the application runs.
     ///
@@ -41,14 +37,9 @@ pub enum SecretSource {
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum SecretVisibility {
-    // `Functions` visibility level should only be set in cases
-    // where you're confident in the code that's being executed,
-    // or the secret is not shared between trusted/untrusted modules.
-    //
-    // Because `Function` visible secrets are passed into the module,
-    // they can be (intentionally OR unintentionally) leaked if
-    // included in what's returned by the module.
-    // todo: Functions,
+    // todo: enforce in validation step
+    Oidc,
+    Functions,
     Extensions,
 }
 
@@ -57,8 +48,6 @@ pub enum SecretVisibility {
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct Secret {
-    /// Name of the secret.
-    pub name: String,
     /// Where to retrieve the secret from.
     pub source: SecretSource,
     /// Where the secret is to be used.

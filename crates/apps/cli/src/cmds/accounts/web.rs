@@ -30,16 +30,39 @@ pub async fn register(
     host: &str,
     host_domain: Option<&str>,
     accept_invalid_certs: bool,
+    oidc_provider: Option<&str>,
+    invite_token: Option<&str>,
+    account_name: Option<&str>,
 ) -> anyhow::Result<String> {
-    get_refresh_token_via_web(host, host_domain, accept_invalid_certs, "register").await
+    get_refresh_token_via_web(
+        host,
+        host_domain,
+        accept_invalid_certs,
+        "register",
+        oidc_provider,
+        invite_token,
+        account_name,
+    )
+    .await
 }
 
 pub async fn login(
     host: &str,
     host_domain: Option<&str>,
     accept_invalid_certs: bool,
+    oidc_provider: Option<&str>,
+    account_name: Option<&str>,
 ) -> anyhow::Result<String> {
-    get_refresh_token_via_web(host, host_domain, accept_invalid_certs, "login").await
+    get_refresh_token_via_web(
+        host,
+        host_domain,
+        accept_invalid_certs,
+        "login",
+        oidc_provider,
+        None,
+        account_name,
+    )
+    .await
 }
 
 #[allow(clippy::too_many_lines)]
@@ -48,6 +71,9 @@ async fn get_refresh_token_via_web(
     host_domain: Option<&str>,
     accept_invalid_certs: bool,
     route: &str,
+    oidc_provider: Option<&str>,
+    invite_token: Option<&str>,
+    account_name: Option<&str>,
 ) -> anyhow::Result<String> {
     let device_id = OrdinaryHostClient::get_device_id()?;
     let client = crate::USER_AGENT;
@@ -92,13 +118,35 @@ async fn get_refresh_token_via_web(
         task.abort();
     }
 
+    let mut params = vec![
+        ("device", device_id.as_str()),
+        ("client", client),
+        ("public", b64_encoded_pub_key.as_str()),
+        ("verifying", b64_encoded_verifying_key.as_str()),
+        ("redirect", redirect.as_str()),
+    ];
+
+    if let Some(account_name) = account_name {
+        params.push(("account", account_name));
+    }
+
+    if let Some(invite_token) = invite_token {
+        params.push(("invite", invite_token));
+    }
+
+    if let Some(oidc_provider) = oidc_provider {
+        params.push(("provider", oidc_provider));
+    }
+
     let mut integrity_data = vec![];
 
-    integrity_data.extend_from_slice(device_id.as_bytes());
-    integrity_data.extend_from_slice(client.as_bytes());
-    integrity_data.extend_from_slice(pub_key.as_bytes());
-    integrity_data.extend_from_slice(verifying_key.as_bytes());
-    integrity_data.extend_from_slice(redirect.as_bytes());
+    for &(key, val) in &params {
+        match key {
+            "public" => integrity_data.extend_from_slice(pub_key.as_bytes()),
+            "verifying" => integrity_data.extend_from_slice(verifying_key.as_bytes()),
+            _ => integrity_data.extend_from_slice(val.as_bytes()),
+        }
+    }
 
     let b64_encoded_integrity = {
         use sha2::{Digest, Sha256};
@@ -108,14 +156,15 @@ async fn get_refresh_token_via_web(
         b64.encode(hasher.finalize())
     };
 
-    let qs_params = serde_urlencoded::to_string(vec![
-        ("device", device_id.as_str()),
-        ("client", client),
-        ("public", b64_encoded_pub_key.as_str()),
-        ("verifying", b64_encoded_verifying_key.as_str()),
-        ("redirect", redirect.as_str()),
-        ("integrity", b64_encoded_integrity.as_str()),
-    ])?;
+    params.push(("integrity", b64_encoded_integrity.as_str()));
+
+    let qs_params = serde_urlencoded::to_string(params)?;
+
+    let route = if oidc_provider.is_some() {
+        "oidc"
+    } else {
+        route
+    };
 
     open::that(format!("{host}/{route}?{qs_params}"))?;
 
@@ -142,6 +191,10 @@ async fn get_refresh_token_via_web(
 
         let browser_pub_key = x25519_dalek::PublicKey::from(browser_pub_key_bytes);
         let shared_secret = priv_key.diffie_hellman(&browser_pub_key);
+
+        if !shared_secret.was_contributory() {
+            bail!("non-contributory shared secret");
+        }
 
         let key = Key::<Aes256Gcm>::try_from(&shared_secret.as_bytes()[..])
             .expect("failed to convert shared secret to AES key");

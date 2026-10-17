@@ -9,6 +9,7 @@
 
 use anyhow::bail;
 use regex::Regex;
+use std::fmt::Formatter;
 
 /// `^[a-z][a-z0-9_]{0,13}[a-z0-9]$`
 ///
@@ -51,7 +52,7 @@ pub mod token;
 #[cfg(feature = "server")]
 mod server;
 #[cfg(feature = "server")]
-pub use server::{OrdinaryAuth, VerificationError};
+pub use server::{OrdinaryAuth, OrdinaryAuthError, oidc};
 
 #[cfg(feature = "server")]
 pub mod recovery;
@@ -69,14 +70,49 @@ impl CipherSuite for DefaultCipherSuite {
     type Ksf = Argon2<'static>;
 }
 
-pub fn validate_account(account: &str) -> anyhow::Result<String> {
+pub enum OrdinaryAccount<'a> {
+    /// account name
+    Internal(&'a str),
+    /// external subject, provider
+    Oidc(&'a str, &'a str),
+}
+
+impl OrdinaryAccount<'_> {
+    pub fn validate(&self) -> anyhow::Result<String> {
+        match self {
+            Self::Internal(account) => validate_account(account),
+            Self::Oidc(subject, provider) => validate_oidc_account(subject, provider),
+        }
+    }
+}
+
+impl std::fmt::Display for OrdinaryAccount<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Internal(account) => write!(f, "{account}"),
+            Self::Oidc(subject, provider) => write!(f, "{subject}@{provider}"),
+        }
+    }
+}
+
+fn validate_account(account: &str) -> anyhow::Result<String> {
     let lowercase_account = account.to_ascii_lowercase();
 
     if !ACCOUNT_REGEX.is_match(&lowercase_account) {
-        bail!("invalid account name");
+        bail!("invalid account name: '{account}'");
     }
 
     Ok(lowercase_account)
+}
+
+fn validate_oidc_account(subject: &str, provider: &str) -> anyhow::Result<String> {
+    use ordinary_config::DOMAIN_REGEX;
+
+    if !DOMAIN_REGEX.is_match(provider) {
+        bail!("invalid provider: '{provider}' for OIDC account; must be valid domain");
+    }
+
+    Ok(format!("{subject}@{provider}"))
 }
 
 pub fn validate_domain(base_domains: &Vec<String>, domain: &str) -> bool {

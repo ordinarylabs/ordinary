@@ -36,7 +36,7 @@ use std::sync::Arc;
 use tokio_rustls::rustls::ServerConfig;
 use tracing::{Instrument, Span};
 
-use ordinary_auth::{AuthClient, OrdinaryAuth};
+use ordinary_auth::{AuthClient, OrdinaryAccount, OrdinaryAuth};
 
 use crate::server::auth::AccountLockManager;
 use crate::server::start::start;
@@ -109,6 +109,7 @@ pub struct OrdinaryHostServerState {
     pub config: Arc<tokio::sync::RwLock<OrdinaryHostConfig>>,
     pub proxied_metrics: HashMap<String, ProxiedMetric>,
     pub reqwest_client: reqwest::Client,
+    pub oidc_http_client: ordinary_auth::oidc::reqwest::Client,
 
     pub signal_tx: Arc<RwLock<Option<Sender<()>>>>,
     pub close_rx: Arc<RwLock<Option<Receiver<()>>>>,
@@ -121,6 +122,51 @@ pub struct OrdinaryHostServerState {
     pub account_lock_manager: Arc<AccountLockManager>,
 
     pub danger_dns_no_verify: bool,
+    pub oidc_redirect_url: String,
+    pub oidc_loopback_redirect_url: String,
+
+    pub dh_keypair: (StaticSecret, PublicKey),
+}
+
+impl OrdinaryHostServerState {
+    async fn set_claims(&self, account_str: &str, invite_claims: &[u8]) {
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder_vec = builder.start_vector();
+
+        let system_claims_gap = builder_vec.start_vector();
+        system_claims_gap.end_vector();
+
+        if let Ok(invite_claims_root) = flexbuffers::Reader::get_root(invite_claims) {
+            let invite_claims_vec = invite_claims_root.as_vector();
+
+            for claim in &self.auth.config.access_token.claims {
+                if claim.idx == 1 {
+                    let domain = invite_claims_vec.idx(2).as_str();
+                    let app_dir = self.apps_dir.join(domain);
+
+                    // reserves the app dir so that future registrations with that domain fail
+                    if let Err(err) = tokio::fs::create_dir_all(app_dir).await {
+                        tracing::error!(%err);
+                    }
+
+                    builder_vec.push(domain);
+                } else if claim.idx == 2
+                    && let Err(err) =
+                        claim
+                            .kind
+                            .copy_to(&invite_claims_vec.idx(3), &mut builder_vec, None)
+                {
+                    tracing::error!(%err);
+                }
+            }
+
+            builder_vec.end_vector();
+
+            if let Err(err) = self.auth.set_claims(account_str, builder.view()) {
+                tracing::error!(%err);
+            }
+        }
+    }
 }
 
 pub struct OrdinaryHostServer {
@@ -197,20 +243,27 @@ impl OrdinaryHostServer {
                 .auth
                 .host_create_invite_token(domain, "root", None)?;
 
-            let (state, reg_start_req) = AuthClient::registration_start_req(b"root", &password)?;
+            let (state, reg_start_req) =
+                AuthClient::registration_start_req(&OrdinaryAccount::Internal("root"), &password)?;
 
             let checked_claims = host_server.auth.verify_invited_token(&invite_token)?;
             let reg_start_res = host_server.auth.registration_start(
-                reg_start_req,
+                &reg_start_req,
                 None,
                 None,
                 Some(checked_claims),
             )?;
 
-            let (private_key, reg_finish_req) =
-                AuthClient::registration_finish_req(b"root", &password, &state, &reg_start_res)?;
+            let (private_key, reg_finish_req) = AuthClient::registration_finish_req(
+                &OrdinaryAccount::Internal("root"),
+                &password,
+                &state,
+                &reg_start_res,
+            )?;
             let (reg_finish_res, ..) =
-                host_server.auth.registration_finish(reg_finish_req, None)?;
+                host_server
+                    .auth
+                    .registration_finish(&reg_finish_req, None, None)?;
 
             let (totp, _recovery_codes) = AuthClient::decrypt_totp_mfa(
                 &reg_finish_res,
@@ -254,7 +307,7 @@ impl OrdinaryHostServer {
                 let mut env_builder = EnvBuilder::new()?;
                 env_builder.set_maxreaders(126)?;
                 env_builder.set_mapsize(mapsize)?;
-                env_builder.set_maxdbs(12)?;
+                env_builder.set_maxdbs(14)?;
                 env_builder.open(
                     match data_path.to_str() {
                         Some(v) => v,

@@ -1,87 +1,121 @@
 <!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ordinaryd | register</title>
 
-    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg"/>
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
 
     <script type="module">
-        async function init() {
-            const registerForm = document.getElementById("register-form");
+      import { events } from "/events.js";
 
-            const params = new URLSearchParams(window.location.search);
+      async function init() {
+        const registerForm = document.getElementById("register-form");
 
-            const paramsDeviceId = params.get("device");
-            const paramsClient = params.get("client");
-            const paramsPubKey = params.get("public");
-            const paramsVerifyingKey = params.get("verifying");
-            const paramsRedirect = params.get("redirect");
-            const paramsIntegrity = params.get("integrity");
+        const params = new URLSearchParams(window.location.search);
 
-            const isForExternalClient = paramsDeviceId && paramsClient && paramsPubKey && paramsVerifyingKey && paramsRedirect && paramsIntegrity;
+        const paramsDeviceId = params.get("device");
+        const paramsClient = params.get("client");
+        const paramsPubKey = params.get("public");
+        const paramsVerifyingKey = params.get("verifying");
+        const paramsRedirect = params.get("redirect");
 
-            let pubKeyBytes;
-            let verifyingKeyBytes;
+        const paramsAccount = params.get("account");
+        const paramsInvite = params.get("invite");
+        const paramsIntegrity = params.get("integrity");
 
-            if (isForExternalClient) {
-                const enc = new TextEncoder();
+        const isForExternalClient =
+          paramsDeviceId &&
+          paramsClient &&
+          paramsPubKey &&
+          paramsVerifyingKey &&
+          paramsRedirect &&
+          paramsIntegrity;
 
-                const deviceIdBytes = enc.encode(paramsDeviceId);
-                const clientBytes = enc.encode(paramsClient);
+        let pubKeyBytes;
+        let verifyingKeyBytes;
 
-                pubKeyBytes = Uint8Array.fromBase64(paramsPubKey, {
-                    alphabet: "base64url",
-                });
+        if (isForExternalClient) {
+          const enc = new TextEncoder();
 
-                if (pubKeyBytes.every((val) => val === 0)) {
-                    alert("external public key cannot be all 0s");
-                    redirectToSafe();
-                }
+          const deviceIdBytes = enc.encode(paramsDeviceId);
+          const clientBytes = enc.encode(paramsClient);
 
-                verifyingKeyBytes = Uint8Array.fromBase64(paramsVerifyingKey, {
-                    alphabet: "base64url",
-                });
+          pubKeyBytes = Uint8Array.fromBase64(paramsPubKey, {
+            alphabet: "base64url",
+          });
 
-                const redirectBytes = enc.encode(paramsRedirect);
+          if (pubKeyBytes.every((val) => val === 0)) {
+            events.warn("all zero pub key");
 
-                const payload = new Uint8Array([
-                    ...deviceIdBytes,
-                    ...clientBytes,
-                    ...pubKeyBytes,
-                    ...verifyingKeyBytes,
-                    ...redirectBytes,
-                ]);
+            alert("external public key cannot be all 0s");
+            redirectToSafe();
+          }
 
-                const hash = new Uint8Array(await window.crypto.subtle.digest("SHA-256", payload));
+          verifyingKeyBytes = Uint8Array.fromBase64(paramsVerifyingKey, {
+            alphabet: "base64url",
+          });
 
-                const integrityBytes = Uint8Array.fromBase64(paramsIntegrity, {
-                    alphabet: "base64url",
-                });
+          const redirectBytes = enc.encode(paramsRedirect);
+          const accountBytes = paramsAccount
+            ? enc.encode(paramsAccount)
+            : new Uint8Array([]);
+          const inviteToken = paramsInvite
+            ? enc.encode(paramsInvite)
+            : new Uint8Array([]);
 
-                const checkIsFailed = hash.length !== integrityBytes.length || !hash.every((val, i) => val === integrityBytes[i]);
+          const payload = new Uint8Array([
+            ...deviceIdBytes,
+            ...clientBytes,
+            ...pubKeyBytes,
+            ...verifyingKeyBytes,
+            ...redirectBytes,
+            ...accountBytes,
+            ...inviteToken,
+          ]);
 
-                if (checkIsFailed) {
-                    alert("integrity check failed. redirecting to safe register...");
-                    redirectToSafe();
-                } else {
-                    const redirectUrl = new URL(paramsRedirect);
+          const hash = new Uint8Array(
+            await window.crypto.subtle.digest("SHA-256", payload),
+          );
 
-                    if (redirectUrl.hostname !== "127.0.0.1") {
-                        // todo: check with server that the redirect is in approved list?
-                        // todo: maybe fine to just handle it with the CSP.
+          const integrityBytes = Uint8Array.fromBase64(paramsIntegrity, {
+            alphabet: "base64url",
+          });
 
-                        alert("redirect URI is not in approved set. redirecting to safe register...");
-                        redirectToSafe();
-                    }
+          const checkIsFailed =
+            hash.length !== integrityBytes.length ||
+            !hash.every((val, i) => val === integrityBytes[i]);
 
-                    const externalNoticeSection = document.getElementById("external-notice");
-                    externalNoticeSection.classList -= "hidden";
+          if (checkIsFailed) {
+            events.warn("failed integrity check");
 
-                    const externalNoticeText = document.getElementById("external-notice-text");
-                    externalNoticeText.textContent = `
+            alert("integrity check failed. redirecting to safe register...");
+            redirectToSafe();
+          } else {
+            const redirectUrl = new URL(paramsRedirect);
+
+            if (redirectUrl.hostname !== "127.0.0.1") {
+              // todo: check with server that the redirect is in approved list?
+              // todo: maybe fine to just handle it with the CSP.
+
+              events.warn("non-approved redirect URI");
+
+              alert(
+                "redirect URI is not in approved set. redirecting to safe register...",
+              );
+              redirectToSafe();
+            }
+
+            const externalNoticeSection =
+              document.getElementById("external-notice");
+            externalNoticeSection.classList -= "hidden";
+
+            const externalNoticeText = document.getElementById(
+              "external-notice-text",
+            );
+            externalNoticeText.textContent = `
 NOTICE: you are registering on behalf of an external client
 
 - client: ${paramsClient}
@@ -89,146 +123,258 @@ NOTICE: you are registering on behalf of an external client
 - device ID: ${paramsDeviceId}
                     `;
 
-                    const cliLogin = document.getElementById("cli-register");
-                    cliLogin.classList += "hidden";
+            const cliLogin = document.getElementById("cli-register");
+            cliLogin.classList += "hidden";
+          }
+
+          if (paramsAccount) {
+            document
+              .getElementById("register-account")
+              ?.setAttribute("value", paramsAccount);
+            document
+              .getElementById("sso-account")
+              ?.setAttribute("value", paramsAccount);
+          }
+          if (paramsInvite) {
+            document
+              .getElementById("register-invite-token")
+              ?.setAttribute("value", paramsInvite);
+            document
+              .getElementById("sso-invite-token")
+              ?.setAttribute("value", paramsInvite);
+          }
+        }
+
+        registerForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+
+          const domain = document.getElementById("domain").dataset.domain;
+
+          const account = registerForm.elements["register-account"].value;
+          const password = registerForm.elements["register-password"].value;
+          const invite_token =
+            registerForm.elements["register-invite-token"].value;
+
+          const { auth } = await import("/auth.js");
+
+          try {
+            // todo: should also return the secret string
+            const [mfa_svg, recovery_codes] = await auth.register(
+              account,
+              password,
+              domain,
+              invite_token,
+            );
+
+            const mfaConfirmForm = document.getElementById("mfa-confirm-form");
+
+            registerForm.classList.add("hidden");
+            mfaConfirmForm.classList.remove("hidden");
+
+            const qrCodeElement = document.getElementById("confirm-qr-code");
+            qrCodeElement.innerHTML = mfa_svg;
+
+            displayRecoveryCodes(recovery_codes);
+
+            mfaConfirmForm.addEventListener("submit", async (e) => {
+              e.preventDefault();
+
+              const mfa_code =
+                mfaConfirmForm.elements["register-mfa-code"].value;
+
+              try {
+                if (isForExternalClient) {
+                  const refreshToken = await auth.login(
+                    account,
+                    password,
+                    mfa_code,
+                    domain,
+                    verifyingKeyBytes,
+                  );
+
+                  await auth.redirectOut(
+                    redirectToSafe,
+                    refreshToken,
+                    pubKeyBytes,
+                    paramsRedirect,
+                    account,
+                  );
+                } else {
+                  await auth.login(account, password, mfa_code, domain);
                 }
+              } catch (err) {
+                if (typeof err == "string") {
+                  events.error(err);
+                } else if (err instanceof Error) {
+                  events.error(err.message);
+                }
+              }
+            });
+          } catch (err) {
+            if (typeof err == "string") {
+              events.error(err);
+            } else if (err instanceof Error) {
+              events.error(err.message);
             }
+          }
+        });
 
-            registerForm.addEventListener("submit", async (e) => {
-                e.preventDefault();
+        const oidcButtons = document.getElementsByClassName("oidc-provider");
 
-                const domain = document.getElementById("domain").dataset.domain;
+        async function handleOidcProviderClick(provider) {
+          if (isForExternalClient) {
+            // todo: if register initiated by CLI then redirect to the oidc.html
+            // todo: page with the query string params to kick off a redirect
+            // todo: flow back to the client
+            // todo:
+            // todo: could also kick it back to the client via the redirect URI
+            // todo: so the client can sign the parameters with a key tied to device ID
 
-                const account = registerForm.elements["register-account"].value;
-                const password = registerForm.elements["register-password"].value;
-                const invite_token = registerForm.elements["register-invite-token"].value;
+            events.warn("attempted OIDC login for external client");
 
-                const {auth} = await import("/client.js");
+            alert(
+              "registering on behalf of an external client, using OIDC is not supported from this location.\n if you'd like to try again please use the `--oidc` flag from the CLI",
+            );
+          }
 
-                try {
-                    // todo: should also return the secret string
-                    const [mfa_svg, recovery_codes] = await auth.register(account, password, domain, invite_token);
+          const { auth } = await import("/auth.js");
 
-                    const mfaConfirmForm =
-                        document.getElementById("mfa-confirm-form");
+          const ssoInviteToken = document.getElementById("sso-invite-token");
+          const ssoAccount = document.getElementById("sso-account");
 
-                    registerForm.classList.add("hidden");
-                    mfaConfirmForm.classList.remove("hidden");
+          if (!ssoAccount.value) {
+            alert("must enter SSO account");
+            return;
+          }
 
-                    const qrCodeElement =
-                        document.getElementById("confirm-qr-code");
-                    qrCodeElement.innerHTML = mfa_svg;
+          if (!ssoInviteToken.value) {
+            alert("must enter SSO invite token");
+            return;
+          }
 
-                    displayRecoveryCodes(recovery_codes);
+          auth.setOidcInviteToken(ssoInviteToken.value);
 
-                    mfaConfirmForm.addEventListener("submit", async (e) => {
-                        e.preventDefault();
-
-                        const mfa_code =
-                            mfaConfirmForm.elements["register-mfa-code"].value;
-
-                        try {
-                            if (isForExternalClient) {
-                                const refreshToken = await auth.login(account, password, mfa_code, domain, verifyingKeyBytes);
-
-                                await auth.redirectOut(
-                                    redirectToSafe,
-                                    refreshToken,
-                                    pubKeyBytes,
-                                    paramsRedirect,
-                                    account,
-                                );
-                            } else {
-                                await auth.login(account, password, mfa_code, domain);
-                            }
-                        } catch (err) {
-                            console.error(err);
-                        }
-                    });
-                } catch (err) {
-                    console.error(err);
-                }
-            });
+          window.location = await auth.oidcStart(ssoAccount.value, provider);
         }
 
-        function displayRecoveryCodes(codes) {
-            const recoveryCodes = document.getElementById("recovery-codes");
+        for (let i = 0; i < oidcButtons.length; i++) {
+          const oidcButton = oidcButtons.item(i);
 
-            codes.forEach((code) => {
-                const li = document.createElement("li");
-                li.textContent = code;
-
-                recoveryCodes.appendChild(li);
-            });
+          oidcButton.addEventListener("click", async () => {
+            await handleOidcProviderClick(oidcButton.dataset.provider);
+          });
         }
+      }
 
-        function redirectToSafe() {
-            window.location = window.location.protocol + '//' + window.location.host + '/register';
-        }
+      function displayRecoveryCodes(codes) {
+        const recoveryCodes = document.getElementById("recovery-codes");
 
-        document.addEventListener("DOMContentLoaded", init);
+        codes.forEach((code) => {
+          const li = document.createElement("li");
+          li.textContent = code;
+
+          recoveryCodes.appendChild(li);
+        });
+      }
+
+      function redirectToSafe() {
+        window.location =
+          window.location.protocol + "//" + window.location.host + "/register";
+      }
+
+      document.addEventListener("DOMContentLoaded", init);
     </script>
-</head>
-<body>
-{% include "header.html" %}
-<main>
-    <span id="domain" data-domain="{{ domain }}"></span>
+  </head>
+  <body>
+    {% include "header.html" %}
+    <main>
+      <span id="domain" data-domain="{{ domain }}"></span>
 
-    <section id="register">
+      <section id="register">
         <span id="external-notice" class="hidden">
-            <pre><code id="external-notice-text"></code></pre>
-            <br>
+          <pre><code id="external-notice-text"></code></pre>
+          <br />
         </span>
 
         <form id="register-form">
-            <h1>register</h1>
+          <h1>register</h1>
 
-            <label for="register-account">account</label>
-            <br>
-            <input id="register-account" name="account" type="text"/>
-            <br>
-            <label for="register-password">password</label>
-            <br>
-            <input id="register-password" name="password" type="password"/>
-            <br>
-            <label for="register-invite-token">invite token</label>
-            <br>
-            <input id="register-invite-token" name="invite" type="text"/>
-            <br>
-            <br>
-            <input type="submit" value="submit"/>
+          <label for="register-account">account</label>
+          <br />
+          <input id="register-account" name="account" type="text" />
+          <br />
+          <label for="register-password">password</label>
+          <br />
+          <input id="register-password" name="password" type="password" />
+          <br />
+          <label for="register-invite-token">invite token</label>
+          <br />
+          <input id="register-invite-token" name="invite" type="text" />
+          <br />
+          <br />
+          <input type="submit" value="submit" />
         </form>
 
         <form id="mfa-confirm-form" class="hidden">
-            <h1>confirmation</h1>
+          <h1>confirmation</h1>
 
-            <div id="confirm-qr-code"></div>
+          <div id="confirm-qr-code"></div>
 
-            <h3>recovery codes</h3>
-            <ul id="recovery-codes"></ul>
-            <p>store some place safe.</p>
+          <h3>recovery codes</h3>
+          <ul id="recovery-codes"></ul>
+          <p>store some place safe.</p>
 
-            <label for="register-mfa-code">MFA code</label>
-            <br>
-            <input id="register-mfa-code" type="text"/>
-            <br>
-            <br>
-            <input type="submit" value="submit"/>
+          <label for="register-mfa-code">MFA code</label>
+          <br />
+          <input id="register-mfa-code" type="text" />
+          <br />
+          <br />
+          <input type="submit" value="submit" />
         </form>
 
-        <span id="cli-register">
-            <p>
-                <i>OR</i> register with the <a
-                    href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/apps/cli/docs/cli-reference.md#ordinary-accounts-register">
-                CLI</a>
-            </p>
+        {% if !oidc_providers.is_empty() %}
+        <h2>SSO</h2>
 
-            <pre><code>ordinary host accounts register https://{{ domain }}</code></pre>
-            <br>
-            <strong>instructions on how to get an invite token:</strong> <a href="{{ invite_token_link }}">here</a>
-        </span>
-    </section>
-</main>
-{% include "footer.html" %}
-</body>
+        <label for="sso-account">account</label>
+        <br />
+        <input id="sso-account" name="account" type="text" />
+        <br />
+        <label for="sso-invite-token">invite token</label>
+        <br />
+        <input id="sso-invite-token" name="invite" type="text" />
+
+        <section id="sso">
+          {% for provider in oidc_providers %}
+          <button
+            class="oidc-provider"
+            data-provider="{{ provider.provider() }}"
+          >
+            <span class="icon"
+              >{% if let Some(icon) = provider.icon() %}{{ icon | safe }}{%
+              endif %}</span
+            >
+            <span>Register with {{ provider.display() }}</span>
+          </button>
+          {% endfor %}
+        </section>
+        {% endif %}
+
+        <section id="cli-register">
+          <h2>
+            <a
+              href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/crates/apps/cli/docs/cli-reference.md#ordinary-host-accounts-register"
+            >
+              CLI</a
+            >
+          </h2>
+
+          <pre><code>ordinary host accounts register https://{{ domain }}</code></pre>
+          <br />
+          <strong>instructions on how to get an invite token:</strong>
+          <a href="{{ invite_token_link }}">here</a>
+        </section>
+      </section>
+    </main>
+    {% include "footer.html" %}
+  </body>
 </html>

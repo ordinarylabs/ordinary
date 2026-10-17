@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ordinaryd | oidc</title>
+
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+
+    <script>
+      async function init() {
+        const params = new URLSearchParams(window.location.search);
+
+        const paramsCode = params.get("code");
+        const paramsState = params.get("state");
+
+        if (paramsCode && paramsState) {
+          // finish
+
+          try {
+            const { auth } = await import("/auth.js");
+
+            const externalRedirectUrl = auth.getOidcExternalRedirect();
+
+            if (externalRedirectUrl) {
+              const [account, public_key, token, iv] = await auth.oidcFinish(
+                paramsCode,
+                paramsState,
+                false,
+              );
+
+              await auth.redirectOut(
+                redirectToSafe,
+                token,
+                public_key,
+                externalRedirectUrl,
+                account,
+                iv,
+              );
+            } else {
+              await auth.oidcFinish(paramsCode, paramsState);
+              window.location =
+                window.location.protocol + "//" + window.location.host;
+            }
+          } catch (err) {
+            console.error(err);
+          }
+        } else {
+          // start for external
+
+          const paramsDeviceId = params.get("device");
+          const paramsClient = params.get("client");
+          const paramsProvider = params.get("provider");
+          const paramsPubKey = params.get("public");
+          const paramsVerifyingKey = params.get("verifying");
+          const paramsRedirect = params.get("redirect");
+          const paramsAccount = params.get("account");
+
+          const paramsInvite = params.get("invite");
+          const paramsIntegrity = params.get("integrity");
+
+          const isForExternalClient =
+            paramsDeviceId &&
+            paramsClient &&
+            paramsProvider &&
+            paramsPubKey &&
+            paramsVerifyingKey &&
+            paramsRedirect &&
+            paramsAccount &&
+            paramsIntegrity;
+
+          if (!isForExternalClient) {
+            alert("parameters not correct for OIDC");
+            redirectToSafe();
+          }
+
+          const enc = new TextEncoder();
+
+          const deviceIdBytes = enc.encode(paramsDeviceId);
+          const clientBytes = enc.encode(paramsClient);
+
+          const pubKeyBytes = Uint8Array.fromBase64(paramsPubKey, {
+            alphabet: "base64url",
+          });
+
+          if (pubKeyBytes.every((val) => val === 0)) {
+            alert("external public key cannot be all 0s");
+            redirectToSafe();
+          }
+
+          const verifyingKeyBytes = Uint8Array.fromBase64(paramsVerifyingKey, {
+            alphabet: "base64url",
+          });
+
+          const redirectBytes = enc.encode(paramsRedirect);
+          const accountBytes = enc.encode(paramsAccount);
+          const inviteToken = paramsInvite
+            ? enc.encode(paramsInvite)
+            : new Uint8Array([]);
+          const providerBytes = enc.encode(paramsProvider);
+
+          const payload = new Uint8Array([
+            ...deviceIdBytes,
+            ...clientBytes,
+            ...pubKeyBytes,
+            ...verifyingKeyBytes,
+            ...redirectBytes,
+            ...accountBytes,
+            ...inviteToken,
+            ...providerBytes,
+          ]);
+
+          const hash = new Uint8Array(
+            await window.crypto.subtle.digest("SHA-256", payload),
+          );
+
+          const integrityBytes = Uint8Array.fromBase64(paramsIntegrity, {
+            alphabet: "base64url",
+          });
+
+          const checkIsFailed =
+            hash.length !== integrityBytes.length ||
+            !hash.every((val, i) => val === integrityBytes[i]);
+
+          if (checkIsFailed) {
+            alert("integrity check failed. redirecting to safe login...");
+            redirectToSafe();
+          }
+
+          const redirectUrl = new URL(paramsRedirect);
+
+          if (redirectUrl.hostname !== "127.0.0.1") {
+            // todo: check with server that the redirect is in approved list?
+            // todo: maybe fine to just handle it with the CSP.
+
+            alert(
+              "redirect URI is not in approved set. redirecting to safe login...",
+            );
+            redirectToSafe();
+          }
+
+          try {
+            const { auth } = await import("/auth.js");
+
+            auth.setOidcExternalRedirect(paramsRedirect);
+
+            if (paramsInvite) {
+              auth.setOidcInviteToken(paramsInvite);
+            }
+
+            window.location = await auth.oidcStart(
+              paramsAccount,
+              paramsProvider,
+              paramsPubKey,
+              paramsVerifyingKey,
+            );
+          } catch (err) {
+            console.error(err);
+          }
+        }
+      }
+
+      function redirectToSafe() {
+        window.location =
+          window.location.protocol + "//" + window.location.host + "/login";
+      }
+
+      document.addEventListener("DOMContentLoaded", init);
+    </script>
+
+    <style>
+      .spinner {
+        width: 210px;
+        height: 210px;
+        border: 4px solid #3c3c43;
+        border-top-color: white;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        position: relative;
+        left: 60px;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      #logo {
+        width: 120px;
+        position: relative;
+        right: 105px;
+      }
+    </style>
+  </head>
+  <body>
+    {% include "header.html" %}
+    <main>
+      <div class="spinner"></div>
+      <img
+        id="logo"
+        src="/favicon.svg"
+        alt="white hexagon with 5 white lines crossing through it at an angle"
+      />
+    </main>
+    {% include "footer.html" %}
+  </body>
+</html>

@@ -70,6 +70,8 @@ impl Modify for Security {
 
 #[derive(OpenApi)]
 #[openapi(paths(
+    ops::accounts::oidc::start,
+    ops::accounts::oidc::finish,
     ops::accounts::invite,
     ops::accounts::list,
     ops::accounts::delete,
@@ -104,8 +106,10 @@ impl Modify for Security {
     ops::app::kill,
     ops::app::restart,
     ops::app::erase,
-    ops::secrets::store,
-    ops::keys::dh_public_key,
+    ops::secrets::host_store,
+    ops::secrets::app_store,
+    ops::keys::host_dh_public_key,
+    ops::keys::app_dh_public_key,
     ops::assets::write,
     ops::database::items_list,
     ops::database::item_put,

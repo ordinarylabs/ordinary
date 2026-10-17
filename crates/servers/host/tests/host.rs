@@ -29,10 +29,10 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
     let data_dir = Path::new(".ordinary");
 
     if data_dir.exists() {
-        std::fs::remove_dir_all(&data_dir)?;
+        std::fs::remove_dir_all(data_dir)?;
     }
 
-    std::fs::create_dir_all(&data_dir)?;
+    std::fs::create_dir_all(data_dir)?;
 
     let storage_size = 16384 * 64 * 10;
 
@@ -52,7 +52,8 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
     .await?;
 
     let config =
-        OrdinaryHostConfig::get(&data_dir.join("hosts").join("testhost.example.com"), true)?;
+        OrdinaryHostConfig::get(data_dir.join("hosts").join("testhost.example.com"), true)?;
+    config.validate()?;
     let host_server = OrdinaryHostServer::new(config, &data_dir, storage_size, None, false).await?;
 
     tokio::spawn(async move {
@@ -281,7 +282,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
     // !! store a secret
 
     host_client
-        .secrets_store(project, "TEST_SECRET", &[1, 2, 3, 4])
+        .app_secrets_store(project, "TEST_SECRET", &[1, 2, 3, 4])
         .await?;
 
     // !! restart

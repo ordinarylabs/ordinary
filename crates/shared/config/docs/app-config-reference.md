@@ -126,9 +126,9 @@ Global constants that can be accessed from functions
 
 
 
-> array<[Secret](#secret)> | null
+> object | null
 
-Secrets that can be used by functions.
+Secrets that can be used by functions or extensions.
 
 ### `database`
 
@@ -2016,14 +2016,6 @@ anyone who has been invited can invite anyone else
 
 Mechanism for leveraging secrets.
 
-### `name`
-
-
-
-> string
-
-Name of the secret.
-
 ### `source`
 
 > [SecretSource](#secretsource)
@@ -2040,8 +2032,6 @@ Where the secret is to be used.
 
 > (one of)
 
-Name of the host provided environment variable/secret.
-
 `Env` secrets are available to every tenant for a given
 API server (when running in "multi" mode).
 
@@ -2054,8 +2044,6 @@ application and do not need a more complicated secrets management
 paradigm.
 
 > Env (string)
-
-Name of a stored secret.
 
 `Stored` secrets are application scoped, and can be set
 through an API server on which the application runs.
@@ -2073,7 +2061,7 @@ Where Ordinary will look for the secret.
 
 > string
 
-> (enum) Extensions
+> (enum) Oidc | Functions | Extensions
 
 Where the secret is accessible from.
 

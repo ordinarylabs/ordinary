@@ -6,9 +6,6 @@ use tracing::instrument;
 #[derive(Subcommand, Debug)]
 pub enum Secrets {
     /// store an application secret
-    ///
-    /// Note: currently requires a restart via `ordinary app restart`
-    /// after being stored.
     Store {
         #[command(flatten)]
         host: HostCallFlags,
@@ -16,6 +13,7 @@ pub enum Secrets {
         /// secret name
         name: String,
         // todo: also be able to load this from a file
+        // todo: or environment
         /// secret value
         secret: String,
     },
@@ -30,7 +28,7 @@ impl Secrets {
                 let client = host.client(&account)?;
 
                 client
-                    .secrets_store(project, name, secret.as_bytes())
+                    .app_secrets_store(project, name, secret.as_bytes())
                     .await?;
             }
         }

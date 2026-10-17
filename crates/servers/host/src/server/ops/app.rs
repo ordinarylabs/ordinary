@@ -999,7 +999,7 @@ async fn inner_dbs(
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
         env_builder.set_mapsize(usize::try_from(mapsize)?)?;
-        env_builder.set_maxdbs(12)?;
+        env_builder.set_maxdbs(14)?;
         env_builder.open(
             match data_dir.to_str() {
                 Some(v) => v,

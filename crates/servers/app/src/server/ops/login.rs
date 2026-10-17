@@ -2,8 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use std::sync::Arc;
-
+use anyhow::anyhow;
 use axum::body::Bytes;
 use axum::extract::{Form, State};
 use axum::http::StatusCode;
@@ -11,11 +10,13 @@ use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use cookie::time::Duration;
-use ordinary_auth::AuthClient;
+use ordinary_auth::{AuthClient, OrdinaryAccount};
 use ordinary_config::{AuthConfig, ClientPasswordHash};
 use serde::Deserialize;
+use std::sync::Arc;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use ordinary_server_utils::Fail;
 use sha2::{Digest, Sha256};
 
 fn refresh_token_cookie(
@@ -47,30 +48,26 @@ fn refresh_token_cookie(
 pub async fn start(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.login_start(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(e) => {
-            tracing::error!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
+    span.in_scope(|| {
+        let res = state.auth.login_start(&body)?;
+
+        Ok((StatusCode::OK, res).into_response())
     })
 }
 
 pub async fn finish(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.login_finish(body, true) {
-        Ok((token, _, _)) => (StatusCode::OK, token),
-        Err(e) => {
-            tracing::error!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
+    span.in_scope(|| {
+        let (token, ..) = state.auth.login_finish(&body, true)?;
+
+        Ok((StatusCode::OK, token).into_response())
     })
 }
 
@@ -86,14 +83,14 @@ pub async fn form(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     jar: CookieJar,
     Form(login_form): Form<LoginForm>,
-) -> Result<(CookieJar, Redirect), StatusCode> {
+) -> Result<(CookieJar, Redirect), Fail> {
     let span = tracing::info_span!("auth", flv = %"noscript");
 
     span.in_scope(|| {
         let account = login_form.account.as_bytes();
 
         if account.len() > 255 {
-            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+            return Err(Fail::BadRequest("account length exceeds 255"));
         }
 
         let password = login_form.password.as_bytes();
@@ -110,7 +107,7 @@ pub async fn form(
         mfa_input.extend_from_slice(mfa_code);
 
         let mut password = vec![];
-        let mut mfa_code = vec![];
+        let mut mfa_hash = vec![];
 
         if let Some(auth) = &state.config.auth {
             match &auth.client_hash {
@@ -121,46 +118,34 @@ pub async fn form(
 
                     let mut hasher = Sha256::new();
                     hasher.update(&mfa_input);
-                    mfa_code = hasher.finalize().to_vec();
+                    mfa_hash = hasher.finalize().to_vec();
                 }
             }
         }
 
-        match AuthClient::login_start_req(account, &password[..]) {
-            Ok((client_state, req)) => match state.auth.login_start(req) {
-                Ok(server_message) => match AuthClient::login_finish_req(
-                    account,
-                    &password[..],
-                    &mfa_code[..],
-                    &client_state,
-                    &server_message[..],
-                    None,
-                ) {
-                    Ok((req, session_key)) => match state.auth.login_finish(req, true) {
-                        Ok((res, _, _)) => match AuthClient::decrypt_token(&res, &session_key) {
-                            Ok(token) => {
-                                return Ok((
-                                    refresh_token_cookie(
-                                        jar,
-                                        &token,
-                                        &state.auth.config,
-                                        state.secure_cookies,
-                                    ),
-                                    Redirect::to("/accounts/access/redirect"),
-                                ));
-                            }
-                            Err(err) => tracing::error!("{err}"),
-                        },
-                        Err(err) => tracing::error!("{err}"),
-                    },
-                    Err(err) => tracing::error!("{err}"),
-                },
-                Err(err) => tracing::error!("{err}"),
-            },
-            Err(err) => tracing::error!("{err}"),
-        }
+        let account_str = std::str::from_utf8(account).map_err(|err| anyhow!(err))?;
+        let account = OrdinaryAccount::Internal(account_str);
 
-        Err(StatusCode::INTERNAL_SERVER_ERROR)
+        let (client_state, req) = AuthClient::login_start_req(&account, &password[..])?;
+
+        let server_message = state.auth.login_start(&req)?;
+
+        let (req, session_key) = AuthClient::login_finish_req(
+            &account,
+            &password[..],
+            &mfa_hash[..],
+            &client_state,
+            &server_message[..],
+            None,
+        )?;
+        let (res, ..) = state.auth.login_finish(&req, true)?;
+
+        let token = AuthClient::decrypt_token(&res, &session_key)?;
+
+        Ok((
+            refresh_token_cookie(jar, &token, &state.auth.config, state.secure_cookies),
+            Redirect::to("/accounts/access/redirect"),
+        ))
     })
 }
 
@@ -168,7 +153,7 @@ pub async fn hash_only(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     jar: CookieJar,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"js");
 
     span.in_scope(|| {
@@ -176,7 +161,7 @@ pub async fn hash_only(
             let account_len = *account_len as usize;
 
             if body.len() < account_len + 1 + 32 + 32 {
-                return (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new());
+                return Err(Fail::BadRequest("payload is too small"));
             }
 
             let account = &body[1..=account_len];
@@ -190,46 +175,39 @@ pub async fn hash_only(
                     Some(&body[account_len + 1 + 32 + 32..account_len + 1 + 32 + 32 + 32]);
             }
 
-            match AuthClient::login_start_req(account, password) {
-                Ok((client_state, req)) => match state.auth.login_start(req) {
-                    Ok(server_message) => match AuthClient::login_finish_req(
-                        account,
-                        password,
-                        mfa_code,
-                        &client_state,
-                        &server_message[..],
-                        client_verifier,
-                    ) {
-                        Ok((req, session_key)) => match state.auth.login_finish(req, true) {
-                            Ok((res, _, _)) => {
-                                match AuthClient::decrypt_token(&res, &session_key) {
-                                    Ok(token) => {
-                                        let cookie = if state.auth.config.cookies_enabled {
-                                            Some(refresh_token_cookie(
-                                                jar,
-                                                &token,
-                                                &state.auth.config,
-                                                state.secure_cookies,
-                                            ))
-                                        } else {
-                                            None
-                                        };
+            let account_str = std::str::from_utf8(account).map_err(|err| anyhow!(err))?;
+            let account = OrdinaryAccount::Internal(account_str);
 
-                                        return (StatusCode::OK, cookie, token);
-                                    }
-                                    Err(err) => tracing::error!("{err}"),
-                                }
-                            }
-                            Err(err) => tracing::error!("{err}"),
-                        },
-                        Err(err) => tracing::error!("{err}"),
-                    },
-                    Err(err) => tracing::error!("{err}"),
-                },
-                Err(err) => tracing::error!("{err}"),
-            }
+            let (client_state, req) = AuthClient::login_start_req(&account, password)?;
+
+            let server_message = state.auth.login_start(&req)?;
+
+            let (req, session_key) = AuthClient::login_finish_req(
+                &account,
+                password,
+                mfa_code,
+                &client_state,
+                &server_message[..],
+                client_verifier,
+            )?;
+
+            let (res, ..) = state.auth.login_finish(&req, true)?;
+
+            let token = AuthClient::decrypt_token(&res, &session_key)?;
+            let cookie = if state.auth.config.cookies_enabled {
+                Some(refresh_token_cookie(
+                    jar,
+                    &token,
+                    &state.auth.config,
+                    state.secure_cookies,
+                ))
+            } else {
+                None
+            };
+
+            return Ok((StatusCode::OK, cookie, token).into_response());
         }
 
-        (StatusCode::INTERNAL_SERVER_ERROR, None, Bytes::new())
+        Err(Fail::BadRequest("body has no bytes"))
     })
 }

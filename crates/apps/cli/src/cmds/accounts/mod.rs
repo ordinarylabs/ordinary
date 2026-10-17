@@ -30,16 +30,27 @@ pub enum Accounts {
         host: String,
 
         /// name of your account with the host
-        #[arg(
-            long,
-            requires("password"),
-            requires("invite"),
-            env = "ORDINARY_ACCOUNT"
-        )]
+        #[arg(long, env = "ORDINARY_ACCOUNT")]
         account: Option<String>,
 
+        /// domain of the OIDC provider you intend to
+        /// register with.
+        #[arg(
+            long,
+            requires("account"),
+            requires("invite"),
+            conflicts_with = "password",
+            env = "ORDINARY_OIDC_PROVIDER"
+        )]
+        oidc: Option<String>,
+
         /// password for your new account
-        #[arg(long, env = "ORDINARY_ACCOUNT_PASSWORD")]
+        #[arg(
+            long,
+            requires("account"),
+            requires("invite"),
+            env = "ORDINARY_ACCOUNT_PASSWORD"
+        )]
         password: Option<String>,
 
         /// base64 encoded invite token
@@ -52,11 +63,26 @@ pub enum Accounts {
         host: String,
 
         /// name of your account with the host
-        #[arg(long, requires("password"), requires("mfa"), env = "ORDINARY_ACCOUNT")]
+        #[arg(long, env = "ORDINARY_ACCOUNT")]
         account: Option<String>,
 
+        /// domain of the OIDC provider you intend to
+        /// log in with.
+        #[arg(
+            long,
+            requires("account"),
+            conflicts_with = "password",
+            env = "ORDINARY_OIDC_PROVIDER"
+        )]
+        oidc: Option<String>,
+
         /// password for your existing account
-        #[arg(long, env = "ORDINARY_ACCOUNT_PASSWORD")]
+        #[arg(
+            long,
+            requires("account"),
+            requires("mfa"),
+            env = "ORDINARY_ACCOUNT_PASSWORD"
+        )]
         password: Option<String>,
 
         /// 6 digit TOTP MFA code
@@ -281,6 +307,7 @@ impl Accounts {
                 account,
                 password,
                 invite,
+                oidc,
             } => {
                 if let Some(account) = account
                     && let Some(password) = password
@@ -302,7 +329,15 @@ impl Accounts {
 
                     println!("\nlog in: `ordinary host accounts login --help`");
                 } else {
-                    let account = web::register(host, host_domain, accept_invalid_certs).await?;
+                    let account = web::register(
+                        host,
+                        host_domain,
+                        accept_invalid_certs,
+                        oidc.as_deref(),
+                        invite.as_deref(),
+                        account.as_deref(),
+                    )
+                    .await?;
                     switch_account(host, host_domain.unwrap_or(host), &account)?;
                 }
             }
@@ -311,6 +346,7 @@ impl Accounts {
                 account,
                 password,
                 mfa,
+                oidc,
             } => {
                 if let Some(account) = account
                     && let Some(password) = password
@@ -328,7 +364,14 @@ impl Accounts {
                     client.host_login(password, mfa).await?;
                     switch_account(host, host_domain.unwrap_or(host), account)?;
                 } else {
-                    let account = web::login(host, host_domain, accept_invalid_certs).await?;
+                    let account = web::login(
+                        host,
+                        host_domain,
+                        accept_invalid_certs,
+                        oidc.as_deref(),
+                        account.as_deref(),
+                    )
+                    .await?;
                     switch_account(host, host_domain.unwrap_or(host), &account)?;
                 }
             }

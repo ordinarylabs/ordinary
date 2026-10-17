@@ -52,7 +52,7 @@ impl Display for ProvisionMode {
 
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Parser, Debug)]
-#[command(version, about, long_about = None)]
+#[command(version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("COMMIT_HASH"), ")"), about, long_about = None)]
 #[command(propagate_version = true)]
 pub struct Cli {
     #[command(subcommand)]
@@ -219,6 +219,7 @@ pub fn setup(
         ),
         Commands::Host { app_host, .. } => {
             let config = OrdinaryHostConfig::get(app_host.project.to_path_buf(), true)?;
+            config.validate()?;
 
             (
                 Path::new(&cli.global_args.data_dir)

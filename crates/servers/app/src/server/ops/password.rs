@@ -17,7 +17,7 @@ pub async fn reset_login_start(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.reset_password_login_start(body) {
+    span.in_scope(|| match state.auth.reset_password_login_start(&body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
             tracing::error!("{e}");
@@ -32,7 +32,7 @@ pub async fn reset_login_finish(
 ) -> impl IntoResponse {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.reset_password_login_finish(body) {
+    span.in_scope(|| match state.auth.reset_password_login_finish(&body) {
         Ok(v) => (StatusCode::OK, v),
         Err(e) => {
             tracing::error!("{e}");
@@ -63,7 +63,7 @@ pub async fn reset_registration_start(
             return (StatusCode::UNAUTHORIZED, Bytes::new());
         }
 
-        match state.auth.reset_password_registration_start(body, &token) {
+        match state.auth.reset_password_registration_start(&body, &token) {
             Ok(v) => (StatusCode::OK, v),
             Err(e) => {
                 tracing::error!("{e}");
@@ -95,7 +95,7 @@ pub async fn reset_registration_finish(
             return StatusCode::UNAUTHORIZED;
         }
 
-        match state.auth.reset_password_registration_finish(body, &token) {
+        match state.auth.reset_password_registration_finish(&body, &token) {
             Ok(()) => StatusCode::OK,
             Err(e) => {
                 tracing::error!("{e}");

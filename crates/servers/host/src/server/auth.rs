@@ -92,15 +92,15 @@ pub(crate) fn check(
 ) -> Result<String, StatusCode> {
     if let Ok(token) = get_bearer_token_as_bytes(headers) {
         match state.auth.verify_access_token(token.as_ref()) {
-            Ok((account, claims)) => {
-                let span = tracing::info_span!("permission", account);
+            Ok((account_name, account_id, claims)) => {
+                let span = tracing::info_span!("permission", account.name = %account_name, account.id = %account_id);
 
                 span.in_scope(|| {
                     tracing::info!("checking");
 
-                    if account == "root" {
+                    if account_name == "root" {
                         tracing::info!(role = "root", "granted");
-                        return Ok(account.to_string());
+                        return Ok(account_name.to_string());
                     }
 
                     if domain == "root" {
@@ -136,7 +136,7 @@ pub(crate) fn check(
                                 "granted"
                             );
 
-                            match state.account_lock_manager.is_locked(account) {
+                            match state.account_lock_manager.is_locked(account_name) {
                                 Ok(is_locked) => {
                                     if is_locked {
                                         return Err(StatusCode::UNAUTHORIZED);
@@ -148,7 +148,7 @@ pub(crate) fn check(
                                 }
                             }
 
-                            return Ok(account.to_string());
+                            return Ok(account_name.to_string());
                         }
                     }
 

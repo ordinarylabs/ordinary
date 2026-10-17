@@ -63,7 +63,7 @@ heck = "0.5.0"
 scopeguard = "1.2.0"
 
 pulldown-cmark = "0.13.4"
-schemars = { version = "1.2.2", features = ["preserve_order", "smallvec1"] }
+schemars = { version = "1.2.2", features = ["preserve_order", "smallvec1", "url2"] }
 askama = "0.16.1"
 
 anyhow = "1.0.104"
@@ -138,12 +138,12 @@ reqwest = { version = "0.13.5", default-features = false, features = [
 axum = { version = "0.8.9", features = ["macros", "ws", "http2"] }
 axum-extra = { version = "0.12.6", features = ["cookie", "query"] }
 utoipa-swagger-ui = { version = "10.0.1", features = ["axum", "vendored"] }
-utoipa = { version = "6.0.0", features = ["smallvec"] }
+utoipa = { version = "6.0.0", features = ["smallvec", "uuid", "url"] }
 
 http = "1.5.0"
 mime = "0.3.17"
 cookie = "0.18.2"
-url = "2.5.8"
+url = { version = "2.5.8", features = ["serde"] }
 
 http-body-util = "0.1.5"
 hyper = { version = "1.12.0", features = ["full"] }
@@ -204,6 +204,7 @@ xxhash-rust = { version = "0.8.19", features = ["xxh3"] }
 ahash = "0.8.12"
 foldhash = "0.2.0"
 
+openidconnect = "4.0.1"
 keyring = "4.2.0"
 totp-rs = "6.0.0"
 qrcodegen = "1.8.0"

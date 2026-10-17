@@ -590,12 +590,10 @@ impl App {
             }
             Self::Assets { assets, project } => {
                 let project = project.to_str().expect("failed to get string from project");
-
                 assets.handle(project).await?;
             }
             Self::Functions { functions, project } => {
                 let project = project.to_str().expect("failed to get string from project");
-
                 functions.handle(project).await?;
             }
             Self::Database {
@@ -603,12 +601,10 @@ impl App {
                 project,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-
                 models.handle(project).await?;
             }
             Self::Secrets { secrets, project } => {
                 let project = project.to_str().expect("failed to get string from project");
-
                 secrets.handle(project).await?;
             }
             Self::Config {

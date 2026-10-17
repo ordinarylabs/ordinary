@@ -35,6 +35,7 @@ pub async fn deploy(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> an
         .to_string();
 
     let mut config = OrdinaryHostConfig::get(proj_path, true)?;
+    config.validate()?;
     set_contacts(&mut config)?;
 
     let access_token = host_client

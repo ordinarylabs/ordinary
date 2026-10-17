@@ -44,6 +44,12 @@ contacts used for Let's Encrypt certs
 
 > integer | null
 
+### `oidc`
+
+
+
+> array<[OidcProvider](#oidcprovider)> | null
+
 ### `proxied_metrics`
 
 
@@ -65,6 +71,14 @@ whether to serve the web console
 > string | null
 
 link to the location where you are able to obtain an invite token
+
+### `secrets`
+
+
+
+> object | null
+
+Secrets that can be used by OIDC or extensions.
 
 ### `extensions`
 
@@ -265,6 +279,80 @@ whether span timing should be logged.
 
 > (enum) None | Blake2 | Blake3
 
+## `OidcProvider`
+
+> (one of)
+
+> object
+
+### `Custom`
+
+
+
+> object
+
+### `provider`
+
+
+
+> string
+
+should be the provider's domain name. must be unique across
+providers (if there are multiple).
+
+### `display`
+
+
+
+> string
+
+display name (what will be shown on a button)
+
+### `svg_icon`
+
+
+
+> string | null
+
+SVG icon that represents the linked provider
+
+### `issuer_url`
+
+
+
+> string
+
+the issuer URL supplied by your OIDC/OAuth provider
+
+### `client_id`
+
+
+
+> string
+
+the client ID supplied for your service by your OIDC/OAuth provider
+
+### `client_secret`
+
+
+
+> string | null
+
+references which host secret to use for this provider's `client_secret`
+
+### `use_port_for_redirect`
+
+
+
+> boolean
+
+will set the redirect URL to use `http(s)://127.0.0.1:{http_port|https_port}/oidc`
+instead of `http(s)://{domain}/oidc` (should mostly be useful for testing)
+
+
+
+
+
 ## `ProxiedMetric`
 
 ### `name`
@@ -278,6 +366,59 @@ whether span timing should be logged.
 
 
 > string
+
+## `Secret`
+
+Mechanism for leveraging secrets.
+
+### `source`
+
+> [SecretSource](#secretsource)
+
+Where to retrieve the secret from.
+
+### `visibility`
+
+> [SecretVisibility](#secretvisibility)
+
+Where the secret is to be used.
+
+## `SecretSource`
+
+> (one of)
+
+`Env` secrets are available to every tenant for a given
+API server (when running in "multi" mode).
+
+This is useful in scenarios where a provider running the API
+server would like to expose convenient integrations with 3rd parties, for
+which it only wants to maintain a single set of credentials.
+
+`Env` secrets are also useful when you're running a standalone
+application and do not need a more complicated secrets management
+paradigm.
+
+> Env (string)
+
+`Stored` secrets are application scoped, and can be set
+through an API server on which the application runs.
+
+`Stored` secrets live in their own database and are only
+accessible to components with permissions.
+
+> Stored (string)
+
+Where Ordinary will look for the secret.
+
+## `SecretVisibility`
+
+
+
+> string
+
+> (enum) Oidc | Functions | Extensions
+
+Where the secret is accessible from.
 
 ## `HostExtensionConfig`
 

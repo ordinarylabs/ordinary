@@ -3,9 +3,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 pub mod extensions;
+pub mod secrets;
 
 use crate::cmds::accounts::get_current_account;
 use crate::cmds::host::extensions::Extensions;
+use crate::cmds::host::secrets::Secrets;
 use crate::cmds::logs::{Logs, Sync, print_logs_metadata_table};
 use crate::{Accounts, HostCallFlags, deploy_host_local};
 use anyhow::bail;
@@ -85,6 +87,15 @@ pub enum Host {
     Extensions {
         #[command(subcommand)]
         extensions: Extensions,
+
+        /// project path
+        #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
+        project: ClioPath,
+    },
+    /// manage secrets in your Ordinary app
+    Secrets {
+        #[command(subcommand)]
+        secrets: Secrets,
 
         /// project path
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
@@ -203,6 +214,7 @@ impl Host {
                     };
 
                     let config = OrdinaryHostConfig::get(project, true)?;
+                    config.validate()?;
 
                     deploy_host_local(data_dir, project, &config)?;
                 } else {
@@ -225,6 +237,10 @@ impl Host {
             } => {
                 let project = project.to_str().expect("failed to get string from project");
                 extensions.handle(project).await?;
+            }
+            Self::Secrets { secrets, project } => {
+                let project = project.to_str().expect("failed to get string from project");
+                secrets.handle(project).await?;
             }
             Self::Metrics { service, host } => {
                 let account = get_current_account(host.insecure)?;

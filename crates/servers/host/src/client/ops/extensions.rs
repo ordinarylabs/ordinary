@@ -14,6 +14,7 @@ pub async fn upload(
     extension_name: &str,
 ) -> anyhow::Result<()> {
     let config = OrdinaryHostConfig::get(proj_path, true)?;
+    config.validate()?;
 
     let correlation_id = host_client
         .correlation_id
@@ -65,6 +66,7 @@ pub async fn upload_all(
     proj_path: &str,
 ) -> anyhow::Result<()> {
     let config = OrdinaryHostConfig::get(proj_path, true)?;
+    config.validate()?;
 
     let correlation_id = host_client
         .correlation_id

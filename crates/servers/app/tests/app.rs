@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::{net::SocketAddr, path::Path, sync::Arc};
 use tokio::net::TcpListener;
 
-use ordinary_auth::{AuthClient, OrdinaryAuth};
+use ordinary_auth::{AuthClient, OrdinaryAccount, OrdinaryAuth};
 
 use ordinary_app::{self, server::OrdinaryAppServer};
 use ordinary_config::{
@@ -73,7 +73,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
         env_builder.set_mapsize(16384 * 64 * 10)?;
-        env_builder.set_maxdbs(12)?;
+        env_builder.set_maxdbs(14)?;
         env_builder.open(
             store_dir.to_str().expect("store dir is not str"),
             // &(saferlmdb::open::Flags::NORDAHEAD
@@ -148,7 +148,8 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     // !! register (wasm)
 
-    let (state, reg_start_req) = AuthClient::registration_start_req(b"account", b"password")?;
+    let (state, reg_start_req) =
+        AuthClient::registration_start_req(&OrdinaryAccount::Internal("account"), b"password")?;
 
     let reg_start_res = client
         .post(format!(
@@ -160,8 +161,12 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .bytes()
         .await?;
 
-    let (private_key, reg_finish_req) =
-        AuthClient::registration_finish_req(b"account", b"password", &state, &reg_start_res)?;
+    let (private_key, reg_finish_req) = AuthClient::registration_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password",
+        &state,
+        &reg_start_res,
+    )?;
 
     let reg_finish_res = client
         .post(format!(
@@ -195,7 +200,8 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     // !! login (wasm)
 
-    let (state, login_start_req) = AuthClient::login_start_req(b"account", b"password")?;
+    let (state, login_start_req) =
+        AuthClient::login_start_req(&OrdinaryAccount::Internal("account"), b"password")?;
     let login_start_res = client
         .post(format!("http://{addr}/.ordinary/v1/accounts/login/start"))
         .body(login_start_req)
@@ -215,7 +221,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // ?? without client signature
 
     let (login_finish_req, session_key) = AuthClient::login_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password",
         &mfa_hash,
         &state,
@@ -248,7 +254,10 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // !! reset password
 
     // login start
-    let (state, req) = AuthClient::reset_password_login_start_req(b"account", b"password")?;
+    let (state, req) = AuthClient::reset_password_login_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password",
+    )?;
     let res = client
         .post(format!(
             "http://{addr}/.ordinary/v1/accounts/password/reset/login/start"
@@ -261,7 +270,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     // login finish
     let (req, session_key) = AuthClient::reset_password_login_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password",
         &mfa_hash,
         &state,
@@ -282,7 +291,10 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let b64_password_reset_token = b64.encode(password_reset_token);
 
     // re-register start
-    let (state, req) = AuthClient::password_reset_registration_start_req(b"account", b"password2")?;
+    let (state, req) = AuthClient::password_reset_registration_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password2",
+    )?;
     let res = client
         .post(format!(
             "http://{addr}/.ordinary/v1/accounts/password/reset/registration/start"
@@ -298,8 +310,12 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .await?;
 
     // re-register finish
-    let req =
-        AuthClient::password_reset_registration_finish_req(b"account", b"password2", &state, &res)?;
+    let req = AuthClient::password_reset_registration_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password2",
+        &state,
+        &res,
+    )?;
     client
         .post(format!(
             "http://{addr}/.ordinary/v1/accounts/password/reset/registration/finish"
@@ -314,7 +330,8 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .status();
 
     // login start
-    let (state, login_start_req) = AuthClient::login_start_req(b"account", b"password2")?;
+    let (state, login_start_req) =
+        AuthClient::login_start_req(&OrdinaryAccount::Internal("account"), b"password2")?;
     let login_start_res = client
         .post(format!("http://{addr}/.ordinary/v1/accounts/login/start"))
         .body(login_start_req)
@@ -325,7 +342,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     // login finish
     let (login_finish_req, _) = AuthClient::login_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password2",
         &mfa_hash,
         &state,
@@ -346,8 +363,11 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     hasher.update(recovery_code1.as_bytes());
     let hashed_recovery_code1 = hasher.finalize().to_vec();
 
-    let (state, req) =
-        AuthClient::forgot_password_start_req(b"account", b"password3", &hashed_recovery_code1)?;
+    let (state, req) = AuthClient::forgot_password_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &hashed_recovery_code1,
+    )?;
     let res = client
         .post(format!(
             "http://{addr}/.ordinary/v1/accounts/password/forgot/start"
@@ -360,7 +380,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     // forgot finish
     let req = AuthClient::forgot_password_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password3",
         &state,
         &res,
@@ -376,7 +396,8 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .status();
 
     // login start
-    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
+    let (state, req) =
+        AuthClient::login_start_req(&OrdinaryAccount::Internal("account"), b"password3")?;
     let res = client
         .post(format!("http://{addr}/.ordinary/v1/accounts/login/start"))
         .body(req)
@@ -386,8 +407,14 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .await?;
 
     // login finish
-    let (req, _) =
-        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash, &state, &res, None)?;
+    let (req, _) = AuthClient::login_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &mfa_hash,
+        &state,
+        &res,
+        None,
+    )?;
     client
         .post(format!("http://{addr}/.ordinary/v1/accounts/login/finish"))
         .body(req)
@@ -398,7 +425,8 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // !! reset totp mfa
 
     // mfa reset start
-    let (state, req) = AuthClient::reset_totp_mfa_start_req(b"account", b"password3")?;
+    let (state, req) =
+        AuthClient::reset_totp_mfa_start_req(&OrdinaryAccount::Internal("account"), b"password3")?;
     let res = client
         .post(format!(
             "http://{addr}/.ordinary/v1/accounts/mfa/totp/reset/start"
@@ -410,8 +438,13 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .await?;
 
     // mfa reset finish
-    let (req, session_key) =
-        AuthClient::reset_totp_mfa_finish_req(b"account", b"password3", &mfa_hash, &state, &res)?;
+    let (req, session_key) = AuthClient::reset_totp_mfa_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &mfa_hash,
+        &state,
+        &res,
+    )?;
     let res = client
         .post(format!(
             "http://{addr}/.ordinary/v1/accounts/mfa/totp/reset/finish"
@@ -438,7 +471,8 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let mfa_hash2 = hasher2.finalize().to_vec();
 
     // login 2 start
-    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
+    let (state, req) =
+        AuthClient::login_start_req(&OrdinaryAccount::Internal("account"), b"password3")?;
     let res = client
         .post(format!("http://{addr}/.ordinary/v1/accounts/login/start"))
         .body(req)
@@ -448,8 +482,14 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .await?;
 
     // login 2 finish
-    let (req, _) =
-        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash2, &state, &res, None)?;
+    let (req, _) = AuthClient::login_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &mfa_hash2,
+        &state,
+        &res,
+        None,
+    )?;
     client
         .post(format!("http://{addr}/.ordinary/v1/accounts/login/finish"))
         .body(req)
@@ -464,8 +504,11 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     hasher.update(recovery_code2.as_bytes());
     let hashed_recovery_code2 = hasher.finalize().to_vec();
 
-    let (state, req) =
-        AuthClient::lost_totp_mfa_start_req(b"account", b"password3", &hashed_recovery_code2)?;
+    let (state, req) = AuthClient::lost_totp_mfa_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &hashed_recovery_code2,
+    )?;
     let res = client
         .post(format!(
             "http://{addr}/.ordinary/v1/accounts/mfa/totp/lost/start"
@@ -478,7 +521,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     // mfa lost finish
     let (req, session_key) = AuthClient::lost_totp_mfa_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password3",
         &state,
         &res,
@@ -510,7 +553,8 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let mfa_hash3 = hasher3.finalize().to_vec();
 
     // login 3 start
-    let (state, req) = AuthClient::login_start_req(b"account", b"password3")?;
+    let (state, req) =
+        AuthClient::login_start_req(&OrdinaryAccount::Internal("account"), b"password3")?;
     let res = client
         .post(format!("http://{addr}/.ordinary/v1/accounts/login/start"))
         .body(req)
@@ -520,8 +564,14 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         .await?;
 
     // login 3 finish
-    let (req, _) =
-        AuthClient::login_finish_req(b"account", b"password3", &mfa_hash3, &state, &res, None)?;
+    let (req, _) = AuthClient::login_finish_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+        &mfa_hash3,
+        &state,
+        &res,
+        None,
+    )?;
     client
         .post(format!("http://{addr}/.ordinary/v1/accounts/login/finish"))
         .body(req)
@@ -532,7 +582,10 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     // !! reset recovery codes
 
     // reset recovery codes start
-    let (state, req) = AuthClient::reset_recovery_codes_start_req(b"account", b"password3")?;
+    let (state, req) = AuthClient::reset_recovery_codes_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password3",
+    )?;
     let res = client
         .post(format!(
             "http://{addr}/.ordinary/v1/accounts/recovery-codes/reset/start"
@@ -545,7 +598,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     // reset recovery codes finish
     let (req, session_key) = AuthClient::reset_recovery_codes_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password3",
         &mfa_hash3,
         &state,
@@ -579,8 +632,11 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     hasher.update(recovery_code3.as_bytes());
     let hashed_recovery_code3 = hasher.finalize().to_vec();
 
-    let (state, req) =
-        AuthClient::forgot_password_start_req(b"account", b"password4", &hashed_recovery_code3)?;
+    let (state, req) = AuthClient::forgot_password_start_req(
+        &OrdinaryAccount::Internal("account"),
+        b"password4",
+        &hashed_recovery_code3,
+    )?;
     let res = client
         .post(format!(
             "http://{addr}/.ordinary/v1/accounts/password/forgot/start"
@@ -593,7 +649,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
 
     // forgot finish
     let req = AuthClient::forgot_password_finish_req(
-        b"account",
+        &OrdinaryAccount::Internal("account"),
         b"password4",
         &state,
         &res,

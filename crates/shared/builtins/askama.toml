@@ -1,2 +1,6 @@
 [general]
 dirs = ["generated/api"]
+
+[[escaper]]
+path = "askama::filters::Text"
+extensions = ["js"]

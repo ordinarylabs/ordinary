@@ -10,10 +10,10 @@ mod function;
 mod middleware;
 mod proxy;
 mod redirects;
-mod secrets;
+mod validate;
 
 use crate::extension::native::NATIVE_HTTP_CONFIG;
-use crate::validate::validate;
+pub use crate::secrets::*;
 use crate::{
     AuthConfig, ErrorConfig, HostExtensionConfig, HttpConfig, LoggingConfig, NATIVE_REGISTRY,
     OrdinaryHostConfig, OrdinaryHostLimits, RuntimeMode, TopLevelLifecycle,
@@ -29,13 +29,13 @@ use hashbrown::{HashMap, HashSet};
 pub use middleware::*;
 pub use proxy::*;
 pub use redirects::*;
-pub use secrets::*;
 use serde::{Deserialize, Serialize};
 use smallvec::smallvec;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use tracing::instrument;
+use validate::validate;
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
@@ -160,10 +160,10 @@ pub struct OrdinaryAppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub globals: Option<BTreeMap<String, String>>,
-    /// Secrets that can be used by functions.
+    /// Secrets that can be used by functions or extensions.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub secrets: Option<Vec<Secret>>,
+    pub secrets: Option<BTreeMap<String, Secret>>,
     /// Definitions for the models that will be stored in the Ordinary database.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]

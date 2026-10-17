@@ -3,15 +3,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use anyhow::Context;
-use std::fs;
-use std::fs::read_to_string;
+use fs_err::{copy, create_dir_all, read_dir, read_to_string, write};
 use std::path::Path;
 use std::process::Command;
 
 /// (entry point, bundled output)
 const JS_BUNDLES: &[(&str, &str)] = &[
     ("static/app/v1/js/index.js", "generated/app/v1/js/index.js"),
-    ("static/api/js/index.js", "generated/api/js/index.js"),
+    ("static/api/js/auth.ts", "generated/api/js/auth.js"),
+    ("static/api/js/events.ts", "generated/api/js/events.js"),
 ];
 
 fn main() -> anyhow::Result<()> {
@@ -70,7 +70,7 @@ fn main() -> anyhow::Result<()> {
         let wasm_client_js_path = wasm_gen_path.join("client.js");
         let mut client_js = read_to_string(&wasm_client_js_path)?;
         client_js = client_js.replace(remove_block, "    const imports = __wbg_get_imports();");
-        fs::write(wasm_client_js_path, client_js.as_bytes())?;
+        write(wasm_client_js_path, client_js.as_bytes())?;
 
         if run("esbuild", &["--version"]).is_ok() {
             for &(entry, outfile) in JS_BUNDLES {
@@ -87,33 +87,50 @@ fn main() -> anyhow::Result<()> {
         }
 
         let generated_wasm_dir = Path::new("generated").join("v1").join("wasm");
-        fs::create_dir_all(&generated_wasm_dir)?;
+        create_dir_all(&generated_wasm_dir)?;
 
         let source_wasm_path = Path::new("static")
             .join("v1")
             .join("wasm")
             .join("client_bg.wasm");
-        fs::copy(source_wasm_path, generated_wasm_dir.join("client.wasm"))?;
+        copy(source_wasm_path, generated_wasm_dir.join("client.wasm"))?;
 
         let v1_img_dir = Path::new("generated").join("img");
-        fs::create_dir_all(&v1_img_dir)?;
+        create_dir_all(&v1_img_dir)?;
 
-        fs::copy(
+        copy(
             Path::new("static").join("img").join("px.png"),
             v1_img_dir.join("px.png"),
         )?;
 
         let host_src_dir = Path::new("static").join("api");
         let host_dest_dir = Path::new("generated").join("api");
-        fs::create_dir_all(&host_dest_dir)?;
+        create_dir_all(&host_dest_dir)?;
 
-        for html_file in [
-            "header.html",
-            "footer.html",
-            "index.html",
-            "login.html",
-            "register.html",
-        ] {
+        let mut html_files = vec![];
+
+        if host_src_dir.exists()
+            && host_src_dir.is_dir()
+            && let Ok(read_dir) = read_dir(&host_src_dir)
+        {
+            for entry in read_dir {
+                let Ok(entry) = entry else {
+                    continue;
+                };
+
+                let path = entry.path();
+                if path.is_file()
+                    && let Some(ext) = path.extension()
+                    && ext == "html"
+                    && let Some(file_name) = path.file_name()
+                    && let Some(file_str) = file_name.to_str()
+                {
+                    html_files.push(file_str.to_string());
+                }
+            }
+        }
+
+        for html_file in &html_files {
             let html_path = host_src_dir.join(html_file);
             let html_string = read_to_string(&html_path)?;
             let minified = ordinary_build_utils::html::minify(&html_string)?;
@@ -132,20 +149,20 @@ fn main() -> anyhow::Result<()> {
                 )
             };
 
-            fs::write(
+            write(
                 host_dest_dir.join(format!("{html_file}.insecure.csp")),
                 insecure_csp,
             )?;
-            fs::write(host_dest_dir.join(format!("{html_file}.csp")), csp)?;
-            fs::write(host_dest_dir.join(html_file), minified)?;
+            write(host_dest_dir.join(format!("{html_file}.csp")), csp)?;
+            write(host_dest_dir.join(html_file), minified)?;
         }
 
         let host_css_path = host_src_dir.join("styles.css");
         let host_css_string = read_to_string(host_css_path)?;
         let minified_css = ordinary_build_utils::css::minify(&host_css_string)?;
-        fs::write(host_dest_dir.join("styles.css"), minified_css)?;
+        write(host_dest_dir.join("styles.css"), minified_css)?;
 
-        fs::copy(
+        copy(
             host_src_dir.join("favicon.svg"),
             host_dest_dir.join("favicon.svg"),
         )?;

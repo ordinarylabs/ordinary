@@ -9,11 +9,10 @@
   ],
   "version": "0.1.0",
   "storage_size": 2000000,
-  "secrets": [
-    {
-      "name": "TEST_SECRET",
+  "secrets": {
+    "TEST_SECRET": {
       "source": "Stored",
       "visibility": "Extensions"
     }
-  ]
+  }
 }

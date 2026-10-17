@@ -18,7 +18,7 @@ mod app;
 pub mod auth;
 mod host;
 mod http;
-mod validate;
+pub mod secrets;
 mod wasi;
 
 pub use app::*;
@@ -27,9 +27,8 @@ pub use host::*;
 pub use http::*;
 pub use wasi::*;
 
-pub use crate::validate::DOMAIN_REGEX;
-
 use anyhow::bail;
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::fmt::{Display, Write};
@@ -43,6 +42,12 @@ pub const DEFAULT_ALT_HTTP_PORT: u16 = 8080;
 pub const DEFAULT_ALT_HTTPS_PORT: u16 = 8443;
 
 pub const NATIVE_REGISTRY: &str = "native";
+
+// todo: use DnsName to validate: https://docs.rs/rustls-pki-types/latest/src/rustls_pki_types/server_name.rs.html#177
+pub static DOMAIN_REGEX: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+    Regex::new(r"^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$")
+        .expect("failed to create regex")
+});
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]

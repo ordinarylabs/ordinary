@@ -27,7 +27,7 @@ async fn integration() -> Result<(), Box<dyn std::error::Error>> {
         let mut env_builder = EnvBuilder::new()?;
         env_builder.set_maxreaders(126)?;
         env_builder.set_mapsize(16384 * 64 * 10)?;
-        env_builder.set_maxdbs(12)?;
+        env_builder.set_maxdbs(14)?;
         env_builder.open(
             store_dir.to_str().expect("store dir to str"),
             // &(saferlmdb::open::Flags::NORDAHEAD

@@ -4,7 +4,7 @@
 
 /// generated
 use bytes::Bytes;
-use ordinary_auth::AuthClient;
+use ordinary_auth::{AuthClient, OrdinaryAccount};
 use ordinary_types::{Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use std::error::Error;
 use wasm_bindgen::prelude::*;
@@ -32,7 +32,10 @@ pub fn registration_start_req(
     account: String,
     password: Vec<u8>,
 ) -> Result<RegistrationStartReq, String> {
-    match AuthClient::registration_start_req(account.as_bytes(), &password) {
+    match AuthClient::registration_start_req(
+        &OrdinaryAccount::Internal(account.as_str()),
+        &password,
+    ) {
         Ok((client_state, request)) => Ok(RegistrationStartReq {
             client_state,
             request: request.to_vec(),
@@ -67,7 +70,7 @@ pub fn registration_finish_req(
     server_message: Vec<u8>,
 ) -> Result<RegistrationFinishReq, String> {
     match AuthClient::registration_finish_req(
-        account.as_bytes(),
+        &OrdinaryAccount::Internal(account.as_str()),
         &password,
         &client_state,
         &server_message,
@@ -123,7 +126,7 @@ impl LoginStartReq {
 
 #[wasm_bindgen]
 pub fn login_start_req(account: String, password: Vec<u8>) -> Result<LoginStartReq, String> {
-    match AuthClient::login_start_req(account.as_bytes(), &password) {
+    match AuthClient::login_start_req(&OrdinaryAccount::Internal(account.as_str()), &password) {
         Ok((client_state, request)) => Ok(LoginStartReq {
             client_state,
             request: request.to_vec(),
@@ -160,7 +163,7 @@ pub fn login_finish_req(
     client_verifier: Vec<u8>,
 ) -> Result<LoginFinishReq, String> {
     match AuthClient::login_finish_req(
-        account.as_bytes(),
+        &OrdinaryAccount::Internal(account.as_str()),
         &password,
         &mfa_code,
         &client_state,

@@ -2,17 +2,12 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::{MiddlewareMechanism, OrdinaryAppConfig, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
+use crate::{
+    DOMAIN_REGEX, MiddlewareMechanism, OrdinaryAppConfig, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT,
+};
 use anyhow::bail;
 use hashbrown::HashSet;
-use regex::Regex;
 use url::Url;
-
-// todo: use DnsName to validate: https://docs.rs/rustls-pki-types/latest/src/rustls_pki_types/server_name.rs.html#177
-pub static DOMAIN_REGEX: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
-    Regex::new(r"^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$")
-        .expect("failed to create regex")
-});
 
 #[allow(clippy::too_many_lines, clippy::similar_names)]
 pub fn validate(config: &OrdinaryAppConfig, host: Option<&str>) -> anyhow::Result<()> {

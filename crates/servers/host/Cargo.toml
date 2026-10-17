@@ -25,6 +25,7 @@ server = [
     "dep:ordinary-storage",
     "dep:ordinary-server-utils",
     "dep:ordinary-builtins",
+    "dep:aes-gcm",
     "dep:axum-extra",
     "dep:tokio-util",
     "dep:tokio-rustls",
@@ -57,6 +58,7 @@ rustls-acme = { workspace = true, optional = true }
 rand_chacha = { workspace = true, optional = true }
 utoipa = { workspace = true, features = ["axum_extras"], optional = true }
 utoipa-swagger-ui = { workspace = true, features = ["axum", "vendored"], optional = true }
+aes-gcm = { workspace = true, optional = true }
 
 # client
 keyring = { workspace = true, optional = true }

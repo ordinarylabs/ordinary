@@ -1187,8 +1187,8 @@ fn check_authn(
 
     if let Ok(token) = b64.decode(&b64_token) {
         return match state.auth.verify_access_token(&token) {
-            Ok((account, claims_root)) => {
-                claims_vec.push(account);
+            Ok((account_name, _account_id, claims_root)) => {
+                claims_vec.push(account_name);
 
                 for field in &state.auth.config.access_token.claims {
                     if let Err(err) =

@@ -42,6 +42,8 @@ pub async fn run(
 
     tracing::debug!("reading config...");
     let config = OrdinaryHostConfig::get(project_dir, true)?;
+    config.validate()?;
+
     let host_dir = Path::new(&data_dir).join("hosts").join(&config.domain);
 
     fs_err::create_dir_all(&host_dir)?;

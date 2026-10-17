@@ -34,21 +34,21 @@ pub static USER_AGENT: &str = concat!(
     env!("CARGO_PKG_NAME"),
     "/",
     env!("CARGO_PKG_VERSION"),
-    " (macOS; Ordinary CLI)"
+    " (macOS)"
 );
 #[cfg(target_os = "linux")]
 pub static SERVER: &str = concat!(
     env!("CARGO_PKG_NAME"),
     "/",
     env!("CARGO_PKG_VERSION"),
-    " (Linux; Ordinary CLI)"
+    " (Linux)"
 );
 #[cfg(target_os = "freebsd")]
 pub static SERVER: &str = concat!(
     env!("CARGO_PKG_NAME"),
     "/",
     env!("CARGO_PKG_VERSION"),
-    " (FreeBSD; Ordinary CLI)"
+    " (FreeBSD)"
 );
 #[cfg(all(
     unix,
@@ -60,7 +60,7 @@ pub static SERVER: &str = concat!(
     env!("CARGO_PKG_NAME"),
     "/",
     env!("CARGO_PKG_VERSION"),
-    " (Unix; Ordinary CLI)"
+    " (Unix)"
 );
 #[cfg(all(
     not(unix),
@@ -68,12 +68,7 @@ pub static SERVER: &str = concat!(
     not(target_os = "linux"),
     not(target_os = "freebsd")
 ))]
-pub static SERVER: &str = concat!(
-    env!("CARGO_PKG_NAME"),
-    "/",
-    env!("CARGO_PKG_VERSION"),
-    " (Ordinary CLI)"
-);
+pub static SERVER: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
 pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
     if insecure {
@@ -114,7 +109,7 @@ impl HostCallFlags {
 }
 
 #[derive(Parser, Debug)]
-#[command(version, about, long_about = None)]
+#[command(version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("COMMIT_HASH"), ")"), about, long_about = None)]
 #[command(propagate_version = true, arg_required_else_help = true)]
 pub struct Cli {
     #[command(subcommand)]

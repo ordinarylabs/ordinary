@@ -1,87 +1,114 @@
 <!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ordinaryd | login</title>
 
-    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg"/>
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
 
     <script type="module">
-        async function init() {
-            const loginForm = document.getElementById("login-form");
+      import { events } from "/events.js";
 
-            const params = new URLSearchParams(window.location.search);
+      async function init() {
+        const params = new URLSearchParams(window.location.search);
 
-            const paramsDeviceId = params.get("device");
-            const paramsClient = params.get("client");
-            const paramsPubKey = params.get("public");
-            const paramsVerifyingKey = params.get("verifying");
-            const paramsRedirect = params.get("redirect");
-            const paramsIntegrity = params.get("integrity");
+        const paramsDeviceId = params.get("device");
+        const paramsClient = params.get("client");
+        const paramsPubKey = params.get("public");
+        const paramsVerifyingKey = params.get("verifying");
+        const paramsRedirect = params.get("redirect");
 
-            const isForExternalClient = paramsDeviceId && paramsClient && paramsPubKey && paramsVerifyingKey && paramsRedirect && paramsIntegrity;
+        const paramsAccount = params.get("account");
+        const paramsIntegrity = params.get("integrity");
 
-            let pubKeyBytes;
-            let verifyingKeyBytes;
+        const isForExternalClient =
+          paramsDeviceId &&
+          paramsClient &&
+          paramsPubKey &&
+          paramsVerifyingKey &&
+          paramsRedirect &&
+          paramsIntegrity;
 
-            if (isForExternalClient) {
-                const enc = new TextEncoder();
+        let pubKeyBytes;
+        let verifyingKeyBytes;
 
-                const deviceIdBytes = enc.encode(paramsDeviceId);
-                const clientBytes = enc.encode(paramsClient);
+        if (isForExternalClient) {
+          const enc = new TextEncoder();
 
-                pubKeyBytes = Uint8Array.fromBase64(paramsPubKey, {
-                    alphabet: "base64url",
-                });
+          const deviceIdBytes = enc.encode(paramsDeviceId);
+          const clientBytes = enc.encode(paramsClient);
 
-                if (pubKeyBytes.every((val) => val === 0)) {
-                    alert("external public key cannot be all 0s");
-                    redirectToSafe();
-                }
+          pubKeyBytes = Uint8Array.fromBase64(paramsPubKey, {
+            alphabet: "base64url",
+          });
 
-                verifyingKeyBytes = Uint8Array.fromBase64(paramsVerifyingKey, {
-                    alphabet: "base64url",
-                });
+          if (pubKeyBytes.every((val) => val === 0)) {
+            events.warn("all zero pub key");
 
-                const redirectBytes = enc.encode(paramsRedirect);
+            alert("external public key cannot be all 0s");
+            redirectToSafe();
+          }
 
-                const payload = new Uint8Array([
-                    ...deviceIdBytes,
-                    ...clientBytes,
-                    ...pubKeyBytes,
-                    ...verifyingKeyBytes,
-                    ...redirectBytes,
-                ]);
+          verifyingKeyBytes = Uint8Array.fromBase64(paramsVerifyingKey, {
+            alphabet: "base64url",
+          });
 
-                const hash = new Uint8Array(await window.crypto.subtle.digest("SHA-256", payload));
+          const redirectBytes = enc.encode(paramsRedirect);
+          const accountBytes = paramsAccount
+            ? enc.encode(paramsAccount)
+            : new Uint8Array([]);
 
-                const integrityBytes = Uint8Array.fromBase64(paramsIntegrity, {
-                    alphabet: "base64url",
-                });
+          const payload = new Uint8Array([
+            ...deviceIdBytes,
+            ...clientBytes,
+            ...pubKeyBytes,
+            ...verifyingKeyBytes,
+            ...redirectBytes,
+            ...accountBytes,
+          ]);
 
-                const checkIsFailed = hash.length !== integrityBytes.length || !hash.every((val, i) => val === integrityBytes[i]);
+          const hash = new Uint8Array(
+            await window.crypto.subtle.digest("SHA-256", payload),
+          );
 
-                if (checkIsFailed) {
-                    alert("integrity check failed. redirecting to safe login...");
-                    redirectToSafe();
-                } else {
-                    const redirectUrl = new URL(paramsRedirect);
+          const integrityBytes = Uint8Array.fromBase64(paramsIntegrity, {
+            alphabet: "base64url",
+          });
 
-                    if (redirectUrl.hostname !== "127.0.0.1") {
-                        // todo: check with server that the redirect is in approved list?
-                        // todo: maybe fine to just handle it with the CSP.
+          const checkIsFailed =
+            hash.length !== integrityBytes.length ||
+            !hash.every((val, i) => val === integrityBytes[i]);
 
-                        alert("redirect URI is not in approved set. redirecting to safe login...");
-                        redirectToSafe();
-                    }
+          if (checkIsFailed) {
+            events.warn("failed integrity check");
 
-                    const externalNoticeSection = document.getElementById("external-notice");
-                    externalNoticeSection.classList -= "hidden";
+            alert("integrity check failed. redirecting to safe login...");
+            redirectToSafe();
+          } else {
+            const redirectUrl = new URL(paramsRedirect);
 
-                    const externalNoticeText = document.getElementById("external-notice-text");
-                    externalNoticeText.textContent = `
+            if (redirectUrl.hostname !== "127.0.0.1") {
+              // todo: check with server that the redirect is in approved list?
+              // todo: maybe fine to just handle it with the CSP.
+
+              events.warn("non-approved redirect URI");
+
+              alert(
+                "redirect URI is not in approved set. redirecting to safe login...",
+              );
+              redirectToSafe();
+            }
+
+            const externalNoticeSection =
+              document.getElementById("external-notice");
+            externalNoticeSection.classList -= "hidden";
+
+            const externalNoticeText = document.getElementById(
+              "external-notice-text",
+            );
+            externalNoticeText.textContent = `
 NOTICE: you are logging in on behalf of an external client
 
 - client: ${paramsClient}
@@ -89,89 +116,175 @@ NOTICE: you are logging in on behalf of an external client
 - device ID: ${paramsDeviceId}
                     `;
 
-                    const cliLogin = document.getElementById("cli-login");
-                    cliLogin.classList += "hidden";
-                }
+            const cliLogin = document.getElementById("cli-login");
+            cliLogin.classList += "hidden";
+          }
+
+          if (paramsAccount) {
+            document
+              .getElementById("login-account")
+              ?.setAttribute("value", paramsAccount);
+            document
+              .getElementById("sso-account")
+              ?.setAttribute("value", paramsAccount);
+          }
+        }
+
+        const loginForm = document.getElementById("login-form");
+
+        loginForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+
+          const domain = document.getElementById("domain").dataset.domain;
+
+          const account = loginForm.elements["login-account"].value;
+          const password = loginForm.elements["login-password"].value;
+          const mfa_code = loginForm.elements["login-mfa-code"].value;
+
+          const { auth } = await import("/auth.js");
+
+          try {
+            if (isForExternalClient) {
+              const refreshToken = await auth.login(
+                account,
+                password,
+                mfa_code,
+                domain,
+                verifyingKeyBytes,
+              );
+
+              await auth.redirectOut(
+                redirectToSafe,
+                refreshToken,
+                pubKeyBytes,
+                paramsRedirect,
+                account,
+              );
+            } else {
+              await auth.login(account, password, mfa_code, domain);
             }
+          } catch (err) {
+            if (typeof err == "string") {
+              events.error(err);
+            } else if (err instanceof Error) {
+              events.error(err.message);
+            }
+          }
+        });
 
-            loginForm.addEventListener("submit", async (e) => {
-                e.preventDefault();
+        const oidcButtons = document.getElementsByClassName("oidc-provider");
 
-                const domain = document.getElementById("domain").dataset.domain;
+        async function handleOidcProviderClick(provider) {
+          if (isForExternalClient) {
+            // todo: if login initiated by CLI then redirect to the oidc.html
+            // todo: page with the query string params to kick off a redirect
+            // todo: flow back to the client
+            // todo:
+            // todo: could also kick it back to the client via the redirect URI
+            // todo: so the client can sign the parameters with a key tied to device ID
 
-                const account = loginForm.elements["login-account"].value;
-                const password = loginForm.elements["login-password"].value;
-                const mfa_code = loginForm.elements["login-mfa-code"].value;
+            events.warn("attempted OIDC login for external client");
 
-                const {auth} = await import("/client.js");
+            alert(
+              "logging in on behalf of an external client, using OIDC is not supported from this location.\n if you'd like to try again please use the `--oidc` flag from the CLI",
+            );
+          }
 
-                try {
-                    if (isForExternalClient) {
-                        const refreshToken = await auth.login(account, password, mfa_code, domain, verifyingKeyBytes);
+          const { auth } = await import("/auth.js");
 
-                        await auth.redirectOut(
-                            redirectToSafe,
-                            refreshToken,
-                            pubKeyBytes,
-                            paramsRedirect,
-                            account,
-                        );
-                    } else {
-                        await auth.login(account, password, mfa_code, domain);
-                    }
-                } catch (err) {
-                    console.error(err);
-                }
-            });
+          const ssoAccount = document.getElementById("sso-account");
+
+          if (!ssoAccount.value) {
+            alert("must enter SSO account");
+            return;
+          }
+
+          window.location = await auth.oidcStart(ssoAccount.value, provider);
         }
 
-        function redirectToSafe() {
-            window.location = window.location.protocol + '//' + window.location.host + '/login';
-        }
+        for (let i = 0; i < oidcButtons.length; i++) {
+          const oidcButton = oidcButtons.item(i);
 
-        document.addEventListener("DOMContentLoaded", init);
+          oidcButton.addEventListener("click", async () => {
+            await handleOidcProviderClick(oidcButton.dataset.provider);
+          });
+        }
+      }
+
+      function redirectToSafe() {
+        window.location =
+          window.location.protocol + "//" + window.location.host + "/login";
+      }
+
+      document.addEventListener("DOMContentLoaded", init);
     </script>
-</head>
-<body>
-{% include "header.html" %}
-<main>
-    <span id="domain" data-domain="{{ domain }}"></span>
+  </head>
+  <body>
+    {% include "header.html" %}
+    <main>
+      <span id="domain" data-domain="{{ domain }}"></span>
 
-    <section id="login">
+      <section id="login">
         <span id="external-notice" class="hidden">
-            <pre><code id="external-notice-text"></code></pre>
-            <br>
+          <pre><code id="external-notice-text"></code></pre>
+          <br />
         </span>
 
         <h1>login</h1>
 
         <form id="login-form">
-            <label for="login-account">account</label>
-            <br>
-            <input id="login-account" name="account" type="text"/>
-            <br>
-            <label for="login-password">password</label>
-            <br>
-            <input id="login-password" name="password" type="password"/>
-            <br>
-            <label for="login-mfa-code">MFA code</label>
-            <br>
-            <input id="login-mfa-code" name="mfa-code" type="text"/>
-            <br>
-            <br>
-            <input type="submit" value="submit"/>
+          <label for="login-account">account</label>
+          <br />
+          <input id="login-account" name="account" type="text" />
+          <br />
+          <label for="login-password">password</label>
+          <br />
+          <input id="login-password" name="password" type="password" />
+          <br />
+          <label for="login-mfa-code">MFA code</label>
+          <br />
+          <input id="login-mfa-code" name="mfa-code" type="text" />
+          <br />
+          <br />
+          <input type="submit" value="submit" />
         </form>
 
-        <span id="cli-login">
-            <p>
-                <i>OR</i> log in with the <a
-                    href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/apps/cli/docs/cli-reference.md#ordinary-accounts-login">
-                CLI</a>
-            </p>
-            <pre><code>ordinary host accounts login https://{{ domain }}</code></pre>
-        </span>
-    </section>
-</main>
-{% include "footer.html" %}
-</body>
+        {% if !oidc_providers.is_empty() %}
+        <h2>SSO</h2>
+
+        <label for="sso-account">account</label>
+        <br />
+        <input id="sso-account" name="account" type="text" />
+
+        <section id="sso">
+          {% for provider in oidc_providers %}
+          <button
+            class="oidc-provider"
+            data-provider="{{ provider.provider() }}"
+          >
+            <span class="icon"
+              >{% if let Some(icon) = provider.icon() %}{{ icon | safe }}{%
+              endif %}</span
+            >
+            <span>Log in with {{ provider.display() }}</span>
+          </button>
+          {% endfor %}
+        </section>
+        {% endif %}
+
+        <section id="cli-login">
+          <h2>
+            <a
+              href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/crates/apps/cli/docs/cli-reference.md#ordinary-host-accounts-login"
+            >
+              CLI</a
+            >
+          </h2>
+
+          <pre><code>ordinary host accounts login https://{{ domain }}</code></pre>
+        </section>
+      </section>
+    </main>
+    {% include "footer.html" %}
+  </body>
 </html>

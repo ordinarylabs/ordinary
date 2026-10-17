@@ -691,15 +691,26 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::functions::upload_all(self, proj_path).await
     }
 
-    /// store secret
+    /// store host secret
     #[instrument(skip(self, secret), err)]
-    pub async fn secrets_store(
+    pub async fn host_secrets_store(
         &self,
         proj_path: &str,
         name: &str,
         secret: &[u8],
     ) -> anyhow::Result<()> {
-        ops::secrets::store(self, proj_path, name, secret).await
+        ops::secrets::host_store(self, proj_path, name, secret).await
+    }
+
+    /// store app secret
+    #[instrument(skip(self, secret), err)]
+    pub async fn app_secrets_store(
+        &self,
+        proj_path: &str,
+        name: &str,
+        secret: &[u8],
+    ) -> anyhow::Result<()> {
+        ops::secrets::app_store(self, proj_path, name, secret).await
     }
 
     fn sign_token(

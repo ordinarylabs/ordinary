@@ -30,7 +30,6 @@ impl Host for ComponentRunStates {
 
         match flexbuffers::Reader::get_root(claims.as_ref()) {
             Ok(root) => {
-                let account = account.as_bytes();
                 let src_claims = root.as_vector();
 
                 let mut builder =
@@ -57,7 +56,7 @@ impl Host for ComponentRunStates {
 
                 Ok(self
                     .auth
-                    .set_claims(account, builder.view())
+                    .set_claims(&account, builder.view())
                     .map_err(|err| err.to_string()))
             }
             Err(err) => Ok(Err(err.to_string())),

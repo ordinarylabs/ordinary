@@ -2,78 +2,80 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-import {cachedGet, getHeaders} from "../../../v1/js/utils";
+import { cachedGet, getHeaders } from "../../../v1/js/utils";
 
 export const BASE_ACCOUNTS_ROUTE = "/.ordinary/v1/accounts";
 
 let version: string;
 
 export async function getVersion() {
-    if (version) return version;
+  if (version) return version;
 
-    try {
-        const res = await fetch('/.ordinary/version', {
-            headers: await getHeaders(BASE_ACCOUNTS_ROUTE, false),
-        });
+  try {
+    const res = await fetch("/.ordinary/version", {
+      headers: await getHeaders(BASE_ACCOUNTS_ROUTE, false),
+    });
 
-        version = await res.text();
-        return version;
-    } catch (err) {
-        console.error(err);
-        return '0.0.0';
-    }
+    version = await res.text();
+    return version;
+  } catch (err) {
+    console.error(err);
+    return "0.0.0";
+  }
 }
 
 interface Flag {
-    name: string,
-    options: { name: string, percentage: number }[]
+  name: string;
+  options: { name: string; percentage: number }[];
 }
 
 interface OrdinaryAppConfig {
-    version: string,
-    logging?: {
-        client?: {
-            max_delay?: number,
-            min_delay?: number,
-            max_buffer?: number,
-            min_buffer?: number,
-        }
-    },
-    flags?: Flag[],
-    auth?: {
-        cookies_enabled?: boolean,
-    }
+  version: string;
+  logging?: {
+    client?: {
+      max_delay?: number;
+      min_delay?: number;
+      max_buffer?: number;
+      max_batch?: number;
+    };
+  };
+  flags?: Flag[];
+  auth?: {
+    cookies_enabled?: boolean;
+  };
 }
 
-const SCHEMA_PATH = '/.ordinary/schema';
+const SCHEMA_PATH = "/.ordinary/schema";
 let config: OrdinaryAppConfig;
 
 export async function getSchema() {
-    if (config) return config;
+  if (config) return config;
 
-    const DEFAULT_CONFIG = {
-        version: await getVersion(),
-        flags: [],
-        auth: {
-            cookies_enabled: false,
-        }
-    };
+  const DEFAULT_CONFIG = {
+    version: await getVersion(),
+    flags: [],
+    auth: {
+      cookies_enabled: false,
+    },
+  };
 
-    try {
-        const res = await cachedGet(SCHEMA_PATH);
-        const json = await res.json();
+  try {
+    const res = await cachedGet(SCHEMA_PATH);
+    const json = await res.json();
 
-        config = {...DEFAULT_CONFIG, ...json};
+    config = { ...DEFAULT_CONFIG, ...json };
 
-        if (config.version !== DEFAULT_CONFIG.version) {
-            const res = await cachedGet(SCHEMA_PATH, true);
-            const json = await res.json();
+    if (config.version !== DEFAULT_CONFIG.version) {
+      const res = await cachedGet(SCHEMA_PATH, true);
+      const json = await res.json();
 
-            config = {...DEFAULT_CONFIG, ...json};
-        }
-    } catch (e) {
-        config = DEFAULT_CONFIG;
+      config = { ...DEFAULT_CONFIG, ...json };
     }
+  } catch (err) {
+    console.error(err);
 
-    return config;
+    config = DEFAULT_CONFIG;
+  }
+
+  return config;
 }

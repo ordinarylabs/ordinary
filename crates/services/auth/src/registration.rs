@@ -18,13 +18,13 @@ use opaque_rand::rngs::OsRng;
 #[cfg(feature = "server")]
 pub fn server_start(
     setup: &ServerSetup<DefaultCipherSuite>,
-    account: &[u8],
+    account_name: &str,
     client_start: &[u8],
 ) -> anyhow::Result<Bytes> {
     match ServerRegistration::<DefaultCipherSuite>::start(
         setup,
         RegistrationRequest::deserialize(client_start)?,
-        account,
+        account_name.as_bytes(),
     ) {
         Ok(start_result) => Ok(Bytes::copy_from_slice(
             &start_result.message.serialize()[..],
