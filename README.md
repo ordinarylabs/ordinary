@@ -16,12 +16,28 @@ SPDX-License-Identifier: BSD-3-Clause
 
 An installable platform: web server, cache, reverse proxy, auth provider, built-in telemetry, attached database, and universal runtime, all rolled into one.
 
-### Details
+## Details
 
 - Storage built atop [LMDB](https://docs.rs/saferlmdb/latest/saferlmdb/) ⚡️
 - Host and App servers written in [Rust](https://rust-lang.org) 🦀
 - Guest code execution sandboxed using [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
 - Authentication extends the [OPAQUE](https://docs.rs/opaque-ke/latest/opaque_ke/) protocol 🔐
+
+## Supported Languages
+
+Language-specific bindings to app & host functionality are generated for each supported language, based on function/extension configuration. 
+
+### Functions
+
+- Rust
+- C
+- Go
+- Lua
+- JavaScript/TypeScript
+
+### Extensions
+
+- Rust
 
 ## Structure
 
@@ -41,21 +57,10 @@ An installable platform: web server, cache, reverse proxy, auth provider, built-
         | cache ⏳️
 ```
 
-## Supported Extension Languages
-
-- Rust
-
-## Supported Function Languages
-
-- Rust
-- C
-- Go
-- Lua
-- JavaScript/TypeScript
-
 ## Features
 
 - Automatic TLS with Let's Encrypt
+- OpenID Connect (OIDC) based authentication
 - Strict Content Security Policy with reports on by default
 - Route-level CSP, CORS, timeout and caching configuration
 - Client-signed tokens for all API interaction
