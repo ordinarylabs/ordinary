@@ -56,14 +56,14 @@ ordinaryd = { path = "crates/apps/daemon", version = "0.12.0" }
 time = { version = "0.3.55", features = ["macros"] }
 bytes = { version = "1.12.1", features = ["serde"] }
 base64 = "0.23.1"
-uuid = { version = "1.27.0", features = ["v7", "v4", "fast-rng", "serde"] }
+uuid = { version = "1.28.0", features = ["v7", "v4", "fast-rng", "serde"] }
 regex = "1.13.1"
 heck = "0.5.0"
 
 scopeguard = "1.2.0"
 
 pulldown-cmark = "0.13.4"
-schemars = { version = "1.2.2", features = ["preserve_order", "smallvec1", "url2"] }
+schemars = { version = "1.2.3", features = ["preserve_order", "smallvec1", "url2"] }
 askama = "0.16.1"
 
 anyhow = "1.0.104"
@@ -83,7 +83,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_urlencoded = "0.7.1"
 serde_html_form = "0.4.1"
 simd-json = "0.18.1"
-serde_json = "1.0.151"
+serde_json = "1.0.154"
 
 bytesize = "2.7.0"
 
@@ -92,7 +92,7 @@ quick_cache = "0.7.0"
 tantivy = "0.26.1"
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 
-tokio = { version = "1.53.2", features = [
+tokio = { version = "1.54.0", features = [
     "rt",
     "rt-multi-thread",
     "io-util",
@@ -137,7 +137,7 @@ reqwest = { version = "0.13.5", default-features = false, features = [
 
 axum = { version = "0.8.9", features = ["macros", "ws", "http2"] }
 axum-extra = { version = "0.12.6", features = ["cookie", "query"] }
-utoipa-swagger-ui = { version = "10.0.1", features = ["axum", "vendored"] }
+utoipa-swagger-ui = { version = "10.0.2", features = ["axum", "vendored"] }
 utoipa = { version = "6.0.0", features = ["smallvec", "uuid", "url"] }
 
 http = "1.5.0"
@@ -163,8 +163,8 @@ tower-http = { version = "0.7.1", features = [
     "propagate-header"
 ] }
 
-wasmtime = "49.0.2"
-wasmtime-wasi = "49.0.2"
+wasmtime = "50.0.0"
+wasmtime-wasi = "50.0.0"
 
 wasm-bindgen = "0.2.129"
 wasm-bindgen-cli = "0.2.129"
@@ -177,7 +177,7 @@ clap_mangen = "0.3.3"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 
 zstd = "=0.13.3"
-async-compression = { version = "0.4.50", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
+async-compression = { version = "0.4.51", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
 
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
 ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
@@ -186,7 +186,7 @@ rcgen = "0.14.10"
 
 argon2 = "0.6.0"
 blake2 = "0.11.0"
-sha2 = "0.11.0"
+sha2 = "0.11.1"
 
 aes-gcm = "0.11.1"
 chacha20poly1305 = "0.11.0"
@@ -213,8 +213,8 @@ swc_html_minifier = "63.0.0"
 swc_html_parser = "26.1.0"
 swc_common = "26.0.0"
 swc_html_codegen = "27.0.0"
-swc_ecma_minifier = "63.0.0"
-swc = "80.0.0"
+swc_ecma_minifier = "63.0.2"
+swc = "80.0.1"
 swc_html_ast = "26.0.0"
 
 lightningcss = "1.0.0-alpha.72"
@@ -229,7 +229,7 @@ mimalloc = "0.1.52"
 tikv-jemallocator = "0.7.0"
 
 sysinfo = "0.39.6"
-num_threads = "0.1.7"
+num_threads = "0.1.8"
 page_size = "0.6.0"
 
 criterion = "0.8.2"
