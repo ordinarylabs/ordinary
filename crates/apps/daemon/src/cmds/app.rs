@@ -389,13 +389,10 @@ pub async fn run(
         } else {
             SecurityMode::Secure(
                 Path::new(&app_dir).join(&domain).join("certs"),
-                match provision {
-                    ProvisionMode::Localhost => ordinary_server_utils::ProvisionMode::Localhost,
-                    ProvisionMode::Staging => ordinary_server_utils::ProvisionMode::Staging,
-                    ProvisionMode::Production => ordinary_server_utils::ProvisionMode::Production,
-                },
+                provision.clone(),
             )
         },
+        None,
         None,
         shutdown_signal,
     )

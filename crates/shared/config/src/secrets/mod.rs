@@ -35,12 +35,13 @@ pub enum SecretSource {
 /// Where the secret is accessible from.
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 pub enum SecretVisibility {
     // todo: enforce in validation step
     Oidc,
     Functions,
     Extensions,
+    Tls, // todo: enforce that `Env` is not a valid `SecretSource` for `Tls`
 }
 
 /// Mechanism for leveraging secrets.

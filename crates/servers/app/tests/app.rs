@@ -132,6 +132,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
             None,
             ordinary_server_utils::SecurityMode::Insecure,
             None,
+            None,
             shutdown_signal,
         )
         .await

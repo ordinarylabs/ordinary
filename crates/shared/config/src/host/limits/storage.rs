@@ -22,10 +22,15 @@ pub struct StorageLimits {
     /// Default: 50 MB
     pub max_app_storage: u64,
 
+    #[serde(default)]
     pub assets: AssetsLimits,
+    #[serde(default)]
     pub artifact: ArtifactLimits,
+    #[serde(default)]
     pub cache: CacheLimits,
+    #[serde(default)]
     pub database: DatabaseLimits,
+    #[serde(default)]
     pub secrets: SecretsLimits,
 }
 

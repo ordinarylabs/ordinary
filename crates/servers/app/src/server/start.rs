@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::server::OrdinaryAppServer;
+use anyhow::bail;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::Redirect;
 use hashbrown::{HashMap, HashSet};
@@ -10,7 +11,7 @@ use hyper_util::rt::TokioIo;
 use ordinary_server_utils::tcp::{handle_handshake, handle_stream};
 use ordinary_server_utils::{
     ProvisionMode, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd, get_mapped_ip_for_addr,
-    redirect_service, rustls_server_config,
+    redirect_service, rustls_server_config_from_bytes, rustls_server_config_from_paths,
 };
 use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
@@ -35,7 +36,8 @@ pub async fn start<P, F>(
     redirect_listener: Option<TcpListener>,
     proxy_listeners: Option<HashMap<String, TcpListener>>,
     mode: SecurityMode<P>,
-    configs: Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
+    acme_config: Option<Arc<ServerConfig>>,
+    server_config: Option<Arc<ServerConfig>>,
     signal: fn() -> F,
 ) -> anyhow::Result<()>
 where
@@ -182,15 +184,34 @@ where
             });
 
             match provision {
-                ProvisionMode::Localhost => {
-                    let cert_dir_path = cert_dir_path.as_ref();
+                ProvisionMode::SelfSigned | ProvisionMode::Custom => {
+                    let rustls_config;
 
-                    ordinary_server_utils::generate_self_signed_localhost_certs(cert_dir_path)?;
+                    if provision == ProvisionMode::SelfSigned {
+                        let cert_dir_path = cert_dir_path.as_ref();
 
-                    let rustls_config = rustls_server_config(
-                        cert_dir_path.join("key.pem"),
-                        cert_dir_path.join("crt.pem"),
-                    )?;
+                        ordinary_server_utils::generate_self_signed_loopback_certs(cert_dir_path)?;
+
+                        rustls_config = rustls_server_config_from_paths(
+                            cert_dir_path.join("key.pem"),
+                            cert_dir_path.join("crt.pem"),
+                        )?;
+                    } else if let Some((key_name, cert_name)) =
+                        server.config.app_tls_from_secrets(host)
+                    {
+                        let key_secret = server.state.storage.secrets.get(&key_name)?;
+                        let cert_secret = server.state.storage.secrets.get(&cert_name)?;
+
+                        rustls_config = rustls_server_config_from_bytes(
+                            key_secret.as_ref(),
+                            cert_secret.as_ref(),
+                        )?;
+                    } else if let Some((key_path, cert_path)) = server.config.app_tls_from_fs(host)
+                    {
+                        rustls_config = rustls_server_config_from_paths(key_path, cert_path)?;
+                    } else {
+                        bail!("no valid cert configuration");
+                    }
 
                     if let Some(proxy_listeners) = proxy_listeners {
                         let rustls_config = rustls_config.clone();
@@ -206,7 +227,7 @@ where
                             if let Some((router, _)) = server.proxies.get(&domain) {
                                 let tls_acceptor = TlsAcceptor::from(rustls_config.clone());
                                 span_clone.in_scope(|| {
-                                    tracing::info!(domain = %domain, server = %"proxy", addr = %local_addr, provision = %"localhost", "listening");
+                                    tracing::info!(domain = %domain, server = %"proxy", addr = %local_addr, %provision, "listening");
                                 });
 
                                 let service = router.clone();
@@ -234,8 +255,11 @@ where
 
                                             tokio::spawn(async move {
                                                 // todo: determine a better timeout
-                                                match timeout(
-                                                    Duration::from_secs(3),
+                                                let deadline = tokio::time::Instant::now()
+                                                    + Duration::from_secs(3);
+
+                                                match tokio::time::timeout_at(
+                                                    deadline,
                                                     tls_acceptor.accept(cnx),
                                                 )
                                                 .await
@@ -296,7 +320,7 @@ where
 
                     let tls_acceptor = TlsAcceptor::from(rustls_config);
                     span.in_scope(|| {
-                        tracing::info!(%domain, server = %"primary", addr = %local_addr, provision = %"localhost", "listening");
+                        tracing::info!(%domain, server = %"primary", addr = %local_addr, %provision, "listening");
                     });
 
                     loop {
@@ -367,10 +391,12 @@ where
                         });
                     }
                 }
-                ProvisionMode::Staging | ProvisionMode::Production => {
-                    let (state, (challenge_rustls_config, default_rustls_config)) =
-                        if let Some(configs) = configs {
-                            (None, configs)
+                ProvisionMode::LetsEncryptStaging | ProvisionMode::LetsEncryptProduction => {
+                    let (state, challenge_rustls_config, default_rustls_config) =
+                        if let Some(acme_config) = acme_config
+                            && let Some(server_config) = server_config
+                        {
+                            (None, acme_config, server_config)
                         } else {
                             let contacts = server
                                 .config
@@ -404,7 +430,9 @@ where
                             let state = AcmeConfig::new(domains)
                                 .contact(contacts)
                                 .cache_option(Some(DirCache::new(cache_path)))
-                                .directory_lets_encrypt(provision == ProvisionMode::Production)
+                                .directory_lets_encrypt(
+                                    provision == ProvisionMode::LetsEncryptProduction,
+                                )
                                 .state();
 
                             let challenge_rustls_config = state.challenge_rustls_config();
@@ -420,17 +448,8 @@ where
 
                             let default_rustls_config = Arc::new(default_rustls_config);
 
-                            (
-                                Some(state),
-                                (challenge_rustls_config, default_rustls_config),
-                            )
+                            (Some(state), challenge_rustls_config, default_rustls_config)
                         };
-
-                    let provision_str = match provision {
-                        ProvisionMode::Production => "production",
-                        ProvisionMode::Staging => "staging",
-                        _ => unreachable!(),
-                    };
 
                     let acme_span = span.in_scope(|| {
                         let cnames_list = server.config.cnames(host).unwrap_or_default();
@@ -444,7 +463,7 @@ where
                             "acme",
                             %domain,
                             cnames,
-                            provision = %provision_str
+                            %provision
                         )
                     });
 
@@ -458,7 +477,7 @@ where
                     }
 
                     span.in_scope(|| {
-                        tracing::info!(%domain, server = %"primary", addr = %local_addr, provision = %provision_str, "listening");
+                        tracing::info!(%domain, server = %"primary", addr = %local_addr, %provision, "listening");
                     });
 
                     let domain = domain_string.clone();
@@ -489,8 +508,10 @@ where
 
                         tokio::spawn(async move {
                             // todo: determine a better timeout
-                            match timeout(
-                                Duration::from_secs(3),
+                            let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+
+                            match tokio::time::timeout_at(
+                                deadline,
                                 LazyConfigAcceptor::new(Acceptor::default(), cnx),
                             )
                             .await
@@ -546,11 +567,12 @@ where
                                                 start_handshake,
                                                 tower_service,
                                                 addr,
-                                                challenge_rustls_config,
+                                                Some(challenge_rustls_config),
                                                 default_rustls_config,
                                                 &signal_tx,
                                                 &close_rx,
                                                 None,
+                                                deadline,
                                             )
                                             .await
                                             {
@@ -568,11 +590,12 @@ where
                                                 start_handshake,
                                                 proxy_service,
                                                 addr,
-                                                challenge_rustls_config,
+                                                Some(challenge_rustls_config),
                                                 default_rustls_config,
                                                 &signal_tx,
                                                 &close_rx,
                                                 None,
+                                                deadline,
                                             )
                                             .await
                                             {

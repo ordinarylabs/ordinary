@@ -1170,7 +1170,8 @@ impl OrdinaryAppServer {
         redirect_listener: Option<TcpListener>,
         proxy_listeners: Option<HashMap<String, TcpListener>>,
         mode: SecurityMode<P>,
-        configs: Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
+        acme_config: Option<Arc<ServerConfig>>,
+        server_config: Option<Arc<ServerConfig>>,
         signal: fn() -> F,
     ) -> anyhow::Result<()>
     where
@@ -1184,7 +1185,8 @@ impl OrdinaryAppServer {
             redirect_listener,
             proxy_listeners,
             mode,
-            configs,
+            acme_config,
+            server_config,
             signal,
         )
         .await

@@ -13,6 +13,7 @@ pub mod monitor;
 pub mod proxy;
 pub mod secrets;
 pub mod storage;
+mod tls;
 
 pub use artifact::*;
 pub use assets::*;
@@ -28,26 +29,38 @@ pub use storage::*;
 
 use serde::{Deserialize, Serialize};
 
+use crate::limits::tls::{Source, TlsLimits};
+use crate::{AppTls, MiddlewareMechanism, OrdinaryAppConfig};
+use anyhow::bail;
+use hashbrown::HashSet;
+use regex::Regex;
+
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct OrdinaryHostLimits {
+    #[serde(default)]
     pub app_domains: Vec<String>,
+    #[serde(default)]
     pub privileged_domains: Vec<String>,
 
+    #[serde(default)]
+    pub tls: TlsLimits,
+
+    #[serde(default)]
     pub proxy: ProxyLimits,
+    #[serde(default)]
     pub middleware: MiddlewareLimits,
 
+    #[serde(default)]
     pub function: FunctionLimits,
+    #[serde(default)]
     pub auth: AuthLimits,
+    #[serde(default)]
     pub monitor: MonitorLimits,
+    #[serde(default)]
     pub storage: StorageLimits,
 }
-
-use crate::{MiddlewareMechanism, OrdinaryAppConfig};
-use anyhow::bail;
-use hashbrown::HashSet;
-use regex::Regex;
 
 #[allow(clippy::too_many_lines)]
 pub fn check_config_against_limits(
@@ -57,6 +70,10 @@ pub fn check_config_against_limits(
     privileged_domains: &HashSet<String>,
 ) -> anyhow::Result<()> {
     let domain = config.domain(host)?;
+
+    if let Some(tls_config) = config.tls(host) {
+        check_app_tls_against_limits(limits, &tls_config)?;
+    }
 
     if privileged_domains.contains(&domain) {
         return Ok(());
@@ -102,6 +119,10 @@ pub fn check_config_against_limits(
         }
 
         for proxy in proxies {
+            if let Some(tls_config) = &proxy.tls {
+                check_app_tls_against_limits(limits, tls_config)?;
+            }
+
             for re in &disallowed_target_regexes {
                 if re.is_match(&proxy.target) {
                     bail!(
@@ -206,6 +227,31 @@ pub fn check_config_against_limits(
             secrets.len(),
             limits.storage.secrets.max_count
         );
+    }
+
+    Ok(())
+}
+
+fn check_app_tls_against_limits(
+    limits: &OrdinaryHostLimits,
+    tls_config: &AppTls,
+) -> anyhow::Result<()> {
+    match tls_config {
+        AppTls::FileSystem { .. } => {
+            if !limits.tls.source.contains(&Source::FileSystem) {
+                bail!("cannot use the file system as a TLS cert/secret source");
+            }
+        }
+        AppTls::Secrets { .. } => {
+            if !limits.tls.source.contains(&Source::Secrets) {
+                bail!("cannot use the secret store as a TLS cert/secret source");
+            }
+        }
+        AppTls::LetsEncrypt => {
+            if !limits.tls.source.contains(&Source::LetsEncrypt) {
+                bail!("cannot use let's encrypt as a TLS cert/secret source");
+            }
+        }
     }
 
     Ok(())

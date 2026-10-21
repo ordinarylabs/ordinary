@@ -10,6 +10,7 @@ mod function;
 mod middleware;
 mod proxy;
 mod redirects;
+mod tls;
 mod validate;
 
 use crate::extension::native::NATIVE_HTTP_CONFIG;
@@ -33,7 +34,8 @@ use serde::{Deserialize, Serialize};
 use smallvec::smallvec;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+pub use tls::AppTls;
 use tracing::instrument;
 use validate::validate;
 
@@ -71,6 +73,10 @@ pub struct ParentHostConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub https_port: Option<u16>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub tls: Option<AppTls>,
 }
 
 /// Config definition for an Ordinary Application
@@ -218,6 +224,112 @@ impl OrdinaryAppConfig {
         Ok(config)
     }
 
+    /// `(key_name, cert_name)`
+    #[must_use]
+    pub fn app_tls_from_secrets(&self, host: Option<&str>) -> Option<(String, String)> {
+        if let Some(host) = &self.host(host)
+            && let Some(parent_host_config) = self.hosts.get(host)
+            && let Some(tls) = &parent_host_config.tls
+            && let AppTls::Secrets {
+                key_name,
+                cert_name,
+            } = tls
+            && let Some(secrets) = &self.secrets
+        {
+            let key_secret = secrets.get(key_name)?;
+            let cert_secret = secrets.get(cert_name)?;
+
+            if key_secret.visibility != SecretVisibility::Tls
+                || cert_secret.visibility != SecretVisibility::Tls
+            {
+                return None;
+            }
+
+            return Some((key_name.clone(), cert_name.clone()));
+        }
+
+        None
+    }
+
+    /// `(key_path, cert_path)`
+    #[must_use]
+    pub fn app_tls_from_fs(&self, host: Option<&str>) -> Option<(PathBuf, PathBuf)> {
+        if let Some(host) = &self.host(host)
+            && let Some(parent_host_config) = self.hosts.get(host)
+            && let Some(tls) = &parent_host_config.tls
+            && let AppTls::FileSystem {
+                key_path,
+                cert_path,
+            } = tls
+        {
+            return Some((
+                Path::new(key_path).to_path_buf(),
+                Path::new(cert_path).to_path_buf(),
+            ));
+        }
+
+        None
+    }
+
+    /// `(key_name, cert_name)`
+    #[must_use]
+    pub fn proxy_tls_from_secrets(&self, domain: &str) -> Option<(String, String)> {
+        if let Some(http) = &self.http
+            && let Some(proxies) = &http.proxies
+            && let Some(secrets) = &self.secrets
+        {
+            for proxy in proxies {
+                if let Some(proxy_domain) = &proxy.domain
+                    && proxy_domain == domain
+                    && let Some(tls) = &proxy.tls
+                    && let AppTls::Secrets {
+                        key_name,
+                        cert_name,
+                    } = tls
+                {
+                    let key_secret = secrets.get(key_name)?;
+                    let cert_secret = secrets.get(cert_name)?;
+
+                    if key_secret.visibility != SecretVisibility::Tls
+                        || cert_secret.visibility != SecretVisibility::Tls
+                    {
+                        return None;
+                    }
+
+                    return Some((key_name.clone(), cert_name.clone()));
+                }
+            }
+        }
+
+        None
+    }
+
+    /// `(key_path, cert_path)`
+    #[must_use]
+    pub fn proxy_tls_from_fs(&self, domain: &str) -> Option<(PathBuf, PathBuf)> {
+        if let Some(http) = &self.http
+            && let Some(proxies) = &http.proxies
+        {
+            for proxy in proxies {
+                if let Some(proxy_domain) = &proxy.domain
+                    && proxy_domain == domain
+                    && let Some(tls) = &proxy.tls
+                    && let AppTls::FileSystem {
+                        key_path,
+                        cert_path,
+                    } = tls
+                {
+                    return Some((
+                        Path::new(key_path).to_path_buf(),
+                        Path::new(cert_path).to_path_buf(),
+                    ));
+                }
+            }
+        }
+
+        None
+    }
+
     pub fn host(&self, host: Option<&str>) -> Option<String> {
         if let Some(host) = host {
             Some(host.to_string())
@@ -286,6 +398,17 @@ impl OrdinaryAppConfig {
             && let Some(parent_host_config) = self.hosts.get(host)
         {
             return parent_host_config.https_port;
+        }
+
+        None
+    }
+
+    #[must_use]
+    pub fn tls(&self, host: Option<&str>) -> Option<AppTls> {
+        if let Some(host) = &self.host(host)
+            && let Some(parent_host_config) = self.hosts.get(host)
+        {
+            return parent_host_config.tls.clone();
         }
 
         None

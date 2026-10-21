@@ -103,17 +103,25 @@ pub async fn handle_handshake(
     start_handshake: StartHandshake<TcpStream>,
     tower_service: Router,
     addr: SocketAddr,
-    challenge_rustls_config: Arc<ServerConfig>,
+    challenge_rustls_config: Option<Arc<ServerConfig>>,
     default_rustls_config: Arc<ServerConfig>,
     signal_tx: &Sender<()>,
     close_rx: &Receiver<()>,
     terminate_rx: Option<&mut Receiver<bool>>,
+    deadline: tokio::time::Instant,
 ) -> anyhow::Result<()> {
-    if is_tls_alpn_challenge(&start_handshake.client_hello()) {
+    if is_tls_alpn_challenge(&start_handshake.client_hello())
+        && let Some(challenge_rustls_config) = challenge_rustls_config
+    {
         async {
             tracing::info!(evt = %"validation", "TLS-ALPN-01");
 
-            let mut tls = start_handshake.into_stream(challenge_rustls_config).await?;
+            let mut tls = tokio::time::timeout_at(
+                deadline,
+                start_handshake.into_stream(challenge_rustls_config),
+            )
+            .await??;
+
             tls.shutdown().await?;
 
             anyhow::Ok(())
@@ -122,7 +130,9 @@ pub async fn handle_handshake(
         .await?;
     } else {
         tls_span.in_scope(|| tracing::info!("connecting"));
-        let as_stream = start_handshake.into_stream(default_rustls_config).await?;
+        let as_stream =
+            tokio::time::timeout_at(deadline, start_handshake.into_stream(default_rustls_config))
+                .await??;
 
         let stream = TokioIo::new(as_stream);
 

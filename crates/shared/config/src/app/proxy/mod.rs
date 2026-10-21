@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+use crate::app::tls::AppTls;
 use serde::{Deserialize, Serialize};
 
 /// proxy configuration.
@@ -53,4 +54,9 @@ pub struct ProxyConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub middlewares: Option<Vec<String>>,
+
+    /// TLS config for the proxy
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub tls: Option<AppTls>,
 }

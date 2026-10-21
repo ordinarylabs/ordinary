@@ -89,16 +89,7 @@ pub async fn run(
             if insecure {
                 SecurityMode::Insecure
             } else {
-                SecurityMode::Secure(
-                    cert_dir_path,
-                    match provision {
-                        ProvisionMode::Localhost => ordinary_server_utils::ProvisionMode::Localhost,
-                        ProvisionMode::Staging => ordinary_server_utils::ProvisionMode::Staging,
-                        ProvisionMode::Production => {
-                            ordinary_server_utils::ProvisionMode::Production
-                        }
-                    },
-                )
+                SecurityMode::Secure(cert_dir_path, provision.clone())
             },
             primary_http_listener,
             !insecure_cookies,

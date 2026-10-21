@@ -6,6 +6,7 @@ use crate::server::auth::AccountLockManager;
 use crate::server::openapi::ApiDoc;
 use crate::server::{OrdinaryHostServer, OrdinaryHostServerState, ProvisionMode, Server, ops};
 use aes_gcm::aead::rand_core::UnwrapErr;
+use anyhow::bail;
 use axum::Router;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::Next;
@@ -20,7 +21,7 @@ use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_server_utils::tcp::{handle_handshake, handle_stream};
 use ordinary_server_utils::{
     GMT_FORMAT, REPORTING_ENDPOINTS, SERVER, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd,
-    redirect_service, reports, rustls_server_config, shutdown_signal,
+    redirect_service, reports, rustls_server_config_from_paths, shutdown_signal,
 };
 use parking_lot::{Mutex, RwLock};
 use reqwest::redirect::Policy;
@@ -39,12 +40,11 @@ use sysinfo::{Pid, System};
 use time::UtcDateTime;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
-use tokio::time::timeout;
 use tokio_rustls::{LazyConfigAcceptor, TlsAcceptor};
 use tower::ServiceBuilder;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
-use tracing::Span;
+use tracing::{Instrument, Span};
 use utoipa::OpenApi;
 use utoipa_swagger_ui::{Config, SwaggerUi};
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -581,8 +581,12 @@ where
                 );
             });
 
-            tracing::debug!("starting apps");
-            crate::server::apps::start(&server.apps_dir, &span, &state).await?;
+            async {
+                tracing::debug!("starting apps");
+                Box::pin(crate::server::apps::start(&server.apps_dir, &state)).await;
+            }
+            .instrument(span.clone())
+            .await;
 
             axum::serve(
                 listener,
@@ -623,28 +627,42 @@ where
             });
 
             match provision {
-                ProvisionMode::Localhost => {
-                    let cert_dir_path = cert_dir_path.as_ref();
+                ProvisionMode::SelfSigned | ProvisionMode::Custom => {
+                    let rustls_config;
 
-                    ordinary_server_utils::generate_self_signed_localhost_certs(cert_dir_path)?;
+                    if provision == ProvisionMode::SelfSigned {
+                        let cert_dir_path = cert_dir_path.as_ref();
 
-                    let rustls_config = rustls_server_config(
-                        cert_dir_path.join("key.pem"),
-                        cert_dir_path.join("crt.pem"),
-                    )?;
+                        ordinary_server_utils::generate_self_signed_loopback_certs(cert_dir_path)?;
+
+                        rustls_config = rustls_server_config_from_paths(
+                            cert_dir_path.join("key.pem"),
+                            cert_dir_path.join("crt.pem"),
+                        )?;
+                    } else if let Some((key_path, cert_path)) =
+                        server.config.tls_key_and_cert_paths()
+                    {
+                        rustls_config = rustls_server_config_from_paths(key_path, cert_path)?;
+                    } else {
+                        bail!("no valid cert configuration");
+                    }
 
                     let tls_acceptor = TlsAcceptor::from(rustls_config);
                     span.in_scope(|| {
                         tracing::info!(
                             server = %"primary",
                             addr = %local_addr,
-                            provision = %"localhost",
+                            %provision,
                             "listening"
                         );
                     });
 
-                    tracing::debug!("starting apps");
-                    crate::server::apps::start(&server.apps_dir, &span, &state).await?;
+                    async {
+                        tracing::debug!("starting apps");
+                        Box::pin(crate::server::apps::start(&server.apps_dir, &state)).await;
+                    }
+                    .instrument(span.clone())
+                    .await;
 
                     loop {
                         let span = span.clone();
@@ -666,7 +684,10 @@ where
 
                         tokio::spawn(async move {
                             // todo: determine a better timeout
-                            match timeout(Duration::from_secs(3), tls_acceptor.accept(cnx)).await {
+                            let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+
+                            match tokio::time::timeout_at(deadline, tls_acceptor.accept(cnx)).await
+                            {
                                 Ok(stream) => {
                                     let stream = match stream {
                                         Ok(stream) => TokioIo::new(stream),
@@ -716,7 +737,7 @@ where
                         });
                     }
                 }
-                ProvisionMode::Staging | ProvisionMode::Production => {
+                ProvisionMode::LetsEncryptStaging | ProvisionMode::LetsEncryptProduction => {
                     let contacts = server
                         .config
                         .contacts
@@ -731,7 +752,7 @@ where
                     let acme_state = AcmeConfig::new([&server.config.domain])
                         .contact(contacts)
                         .cache_option(Some(DirCache::new(cache_path)))
-                        .directory_lets_encrypt(provision == ProvisionMode::Production)
+                        .directory_lets_encrypt(provision == ProvisionMode::LetsEncryptProduction)
                         .state();
 
                     let challenge_rustls_config = acme_state.challenge_rustls_config();
@@ -749,22 +770,21 @@ where
                     let host_domain_clone = server.config.domain.clone();
                     let span_clone = span.clone();
 
-                    let provision_str = match provision {
-                        ProvisionMode::Production => "production",
-                        ProvisionMode::Staging => "staging",
-                        _ => unreachable!(),
-                    };
-
                     let acme_span = span_clone.in_scope(|| {
                         tracing::info_span!(
                             "acme",
                             domain = %host_domain_clone,
-                            provision = %provision_str
+                            %provision,
                         )
                     });
 
-                    tracing::debug!("starting apps");
-                    crate::server::apps::start(&server.apps_dir, &span, &state).await?;
+                    async {
+                        tracing::debug!("starting apps");
+                        Box::pin(crate::server::apps::start(&server.apps_dir, &state)).await;
+                    }
+                    .instrument(span.clone())
+                    .await;
+
                     ordinary_server_utils::acme_task(
                         acme_span.clone(),
                         acme_state,
@@ -776,7 +796,7 @@ where
                         tracing::info!(
                             server = %"primary",
                             addr = %local_addr,
-                            provision = %provision_str,
+                            %provision,
                             "listening"
                         );
                     });
@@ -809,8 +829,10 @@ where
 
                         tokio::spawn(async move {
                             // todo: determine a better timeout
-                            match timeout(
-                                Duration::from_secs(3),
+                            let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+
+                            match tokio::time::timeout_at(
+                                deadline,
                                 LazyConfigAcceptor::new(Acceptor::default(), cnx),
                             )
                             .await
@@ -869,11 +891,12 @@ where
                                                 start_handshake,
                                                 tower_service,
                                                 addr,
-                                                challenge_rustls_config,
+                                                Some(challenge_rustls_config),
                                                 default_rustls_config,
                                                 &signal_tx,
                                                 &close_rx,
                                                 None,
+                                                deadline,
                                             )
                                             .await
                                             {
@@ -894,6 +917,7 @@ where
                                                             addr,
                                                             sni,
                                                             tls_span.clone(),
+                                                            deadline,
                                                         )) {
                                                             tls_span.in_scope(
                                                                 || tracing::error!(%err, "handoff"),
@@ -907,10 +931,10 @@ where
                                                         let (
                                                             challenge_rustls_config,
                                                             default_rustls_config,
-                                                        ) = if let Some((
-                                                            challenge_rustls_config,
-                                                            default_rustls_config,
-                                                        )) = &proxy.configs
+                                                        ) = if let Some(challenge_rustls_config) =
+                                                            &proxy.acme_config
+                                                            && let Some(default_rustls_config) =
+                                                                &proxy.server_config
                                                         {
                                                             (
                                                                 challenge_rustls_config.clone(),
@@ -930,11 +954,12 @@ where
                                                             start_handshake,
                                                             proxy.service.clone(),
                                                             addr,
-                                                            challenge_rustls_config,
+                                                            Some(challenge_rustls_config),
                                                             default_rustls_config,
                                                             &signal_tx,
                                                             &close_rx,
                                                             Some(&mut terminate_rx_clone),
+                                                            deadline,
                                                         )
                                                         .await
                                                         {

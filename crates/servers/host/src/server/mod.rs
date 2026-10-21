@@ -23,12 +23,9 @@ use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::process;
 use tokio::net::TcpListener;
-use tokio::net::TcpStream;
-use tokio_rustls::StartHandshake;
 
 use axum::Router;
 
-use std::net::SocketAddr;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -39,6 +36,7 @@ use tracing::{Instrument, Span};
 use ordinary_auth::{AuthClient, OrdinaryAccount, OrdinaryAuth};
 
 use crate::server::auth::AccountLockManager;
+use crate::server::ops::app::AppMessage;
 use crate::server::start::start;
 use crate::{host_account_claims, host_invite_claims};
 use anyhow::bail;
@@ -59,16 +57,15 @@ pub struct WrappedOrdinaryAppServer {
     port: u16,
     app: Arc<OrdinaryAppServer>,
     terminate_tx: Sender<bool>,
-    stream_tx:
-        tokio::sync::mpsc::UnboundedSender<(StartHandshake<TcpStream>, SocketAddr, String, Span)>,
+    stream_tx: tokio::sync::mpsc::UnboundedSender<AppMessage>,
     dh_keypair: (StaticSecret, PublicKey),
 }
 
 pub struct WrappedOrdinaryProxyServer {
     service: Router,
     terminate_rx: Receiver<bool>,
-    /// (challenge, default)
-    configs: Option<(Arc<ServerConfig>, Arc<ServerConfig>)>,
+    acme_config: Option<Arc<ServerConfig>>,
+    server_config: Option<Arc<ServerConfig>>,
 }
 
 type Dbs = Arc<

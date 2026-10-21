@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 fn set_contacts(host_config: &mut OrdinaryHostConfig) -> anyhow::Result<()> {
     if host_config.contacts.is_none() || host_config.contacts.as_ref().is_some_and(Vec::is_empty) {
-        if let Ok(contacts) = std::env::var("ORDINARY_CONTACTS") {
+        if let Ok(contacts) = std::env::var("ORDINARYD_CONTACTS") {
             host_config.contacts = Some(
                 contacts
                     .split(',')
@@ -19,8 +19,8 @@ fn set_contacts(host_config: &mut OrdinaryHostConfig) -> anyhow::Result<()> {
             );
         } else {
             bail!(
-                r#""contacts" array is empty in `ordinary.json` and no `ORDINARY_CONTACTS` environment variable is present.
-add email address(es) to "contacts" array or [comma delimited] to `ORDINARY_CONTACTS` (e.g. ORDINARY_CONTACTS=qwer@example.com,asdf@example.com)."#
+                r#""contacts" array is empty in `ordinaryd.json` and no `ORDINARYD_CONTACTS` environment variable is present.
+add email address(es) to "contacts" array or [comma delimited] to `ORDINARYD_CONTACTS` (e.g. ORDINARYD_CONTACTS=qwer@example.com,asdf@example.com)."#
             );
         }
     }
