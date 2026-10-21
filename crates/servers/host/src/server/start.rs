@@ -27,9 +27,10 @@ use parking_lot::{Mutex, RwLock};
 use reqwest::redirect::Policy;
 use rustls_acme::AcmeConfig;
 use rustls_acme::caches::DirCache;
-use rustls_acme::rustls::ServerConfig;
 use rustls_acme::rustls::crypto::ring;
 use rustls_acme::rustls::server::Acceptor;
+use rustls_acme::rustls::{ClientConfig, ServerConfig};
+use rustls_platform_verifier::BuilderVerifierExt;
 use std::future::ready;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -749,18 +750,29 @@ where
 
                     let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
 
-                    let acme_state = AcmeConfig::new([&server.config.domain])
-                        .contact(contacts)
-                        .cache_option(Some(DirCache::new(cache_path)))
-                        .directory_lets_encrypt(provision == ProvisionMode::LetsEncryptProduction)
-                        .state();
+                    let provider = Arc::new(ring::default_provider());
+
+                    let client_config = Arc::new(
+                        ClientConfig::builder_with_provider(provider.clone())
+                            .with_safe_default_protocol_versions()?
+                            .with_platform_verifier()?
+                            .with_no_client_auth(),
+                    );
+
+                    let acme_state =
+                        AcmeConfig::new_with_client_config([&server.config.domain], client_config)
+                            .contact(contacts)
+                            .cache_option(Some(DirCache::new(cache_path)))
+                            .directory_lets_encrypt(
+                                provision == ProvisionMode::LetsEncryptProduction,
+                            )
+                            .state();
 
                     let challenge_rustls_config = acme_state.challenge_rustls_config();
-                    let mut default_rustls_config =
-                        ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
-                            .with_safe_default_protocol_versions()?
-                            .with_no_client_auth()
-                            .with_cert_resolver(acme_state.resolver());
+                    let mut default_rustls_config = ServerConfig::builder_with_provider(provider)
+                        .with_safe_default_protocol_versions()?
+                        .with_no_client_auth()
+                        .with_cert_resolver(acme_state.resolver());
 
                     default_rustls_config.alpn_protocols =
                         vec![b"h2".to_vec(), b"http/1.1".to_vec()];

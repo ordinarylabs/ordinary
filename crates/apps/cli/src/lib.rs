@@ -37,14 +37,14 @@ pub static USER_AGENT: &str = concat!(
     " (macOS)"
 );
 #[cfg(target_os = "linux")]
-pub static SERVER: &str = concat!(
+pub static USER_AGENT: &str = concat!(
     env!("CARGO_PKG_NAME"),
     "/",
     env!("CARGO_PKG_VERSION"),
     " (Linux)"
 );
 #[cfg(target_os = "freebsd")]
-pub static SERVER: &str = concat!(
+pub static USER_AGENT: &str = concat!(
     env!("CARGO_PKG_NAME"),
     "/",
     env!("CARGO_PKG_VERSION"),
@@ -56,7 +56,7 @@ pub static SERVER: &str = concat!(
     not(target_os = "linux"),
     not(target_os = "freebsd")
 ))]
-pub static SERVER: &str = concat!(
+pub static USER_AGENT: &str = concat!(
     env!("CARGO_PKG_NAME"),
     "/",
     env!("CARGO_PKG_VERSION"),
@@ -68,7 +68,7 @@ pub static SERVER: &str = concat!(
     not(target_os = "linux"),
     not(target_os = "freebsd")
 ))]
-pub static SERVER: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
+pub static USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
 pub(crate) fn add_http(domain: &str, insecure: bool) -> String {
     if insecure {

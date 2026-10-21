@@ -192,7 +192,8 @@ aes-gcm = "0.11.1"
 chacha20poly1305 = "0.11.0"
 
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "ring"] }
-rustls-acme = { version = "0.15.4", default-features = false, features = ["tls12", "webpki-roots", "ring"] }
+rustls-acme = { version = "0.15.4", default-features = false, features = ["tls12", "ring"] }
+rustls-platform-verifier = "0.7.1"
 
 rand_chacha = { version = "0.10.0" }
 rand = "0.10.3"
@@ -204,7 +205,7 @@ xxhash-rust = { version = "0.8.19", features = ["xxh3"] }
 ahash = "0.8.12"
 foldhash = "0.2.0"
 
-openidconnect = "4.0.1"
+openidconnect = { version = "4.0.1", features = ["timing-resistant-secret-traits"] }
 keyring = "4.2.0"
 totp-rs = "6.0.0"
 qrcodegen = "1.8.0"

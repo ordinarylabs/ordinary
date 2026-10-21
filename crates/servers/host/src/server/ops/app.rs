@@ -11,6 +11,7 @@ use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use rustls_acme::caches::DirCache;
 use rustls_acme::{AcmeConfig, AcmeState};
+use rustls_platform_verifier::BuilderVerifierExt;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use tokio::io::AsyncWriteExt;
@@ -42,6 +43,7 @@ use ordinary_server_utils::{ProvisionMode, SecurityMode};
 use ordinary_server_utils::{
     rustls_server_config_from_bytes, rustls_server_config_from_paths, shutdown_signal,
 };
+use rustls_acme::rustls::ClientConfig;
 use std::fs;
 use std::fs::File;
 use std::io::{Error, Write};
@@ -1654,22 +1656,30 @@ fn get_acme_and_rustls_components(
                 }
             }
 
-            let state = AcmeConfig::new(domains)
+            let provider = Arc::new(ring::default_provider());
+
+            let client_config = Arc::new(
+                ClientConfig::builder_with_provider(provider.clone())
+                    .with_safe_default_protocol_versions()?
+                    .with_platform_verifier()?
+                    .with_no_client_auth(),
+            );
+
+            let state = AcmeConfig::new_with_client_config(domains, client_config)
                 .contact(contacts)
                 .cache_option(Some(DirCache::new(cache_path)))
                 .directory_lets_encrypt(*provision == ProvisionMode::LetsEncryptProduction)
                 .state();
 
             let challenge_rustls_config = state.challenge_rustls_config();
-            let mut default_rustls_config =
-                (match ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
-                    .with_safe_default_protocol_versions()
-                {
-                    Ok(v) => v,
-                    Err(_) => bail!("failed to get default protocol versions"),
-                })
-                .with_no_client_auth()
-                .with_cert_resolver(state.resolver());
+            let mut default_rustls_config = (match ServerConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+            {
+                Ok(v) => v,
+                Err(_) => bail!("failed to get default protocol versions"),
+            })
+            .with_no_client_auth()
+            .with_cert_resolver(state.resolver());
 
             default_rustls_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
 
