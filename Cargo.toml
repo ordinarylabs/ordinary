@@ -74,7 +74,7 @@ arrayvec = { version = "0.7.8", features = ["serde"] }
 smallvec = { version = "1.15.2", features = ["serde"] }
 
 rayon = "1.12.0"
-parking_lot = "0.12.5"
+parking_lot = "0.13.0"
 oneshot = { version = "0.2.1", default-features = false, features = ["std"] }
 crossbeam-channel = "0.5.17"
 
@@ -214,7 +214,7 @@ swc_html_minifier = "63.0.0"
 swc_html_parser = "26.1.0"
 swc_common = "26.0.0"
 swc_html_codegen = "27.0.0"
-swc_ecma_minifier = "63.0.2"
+swc_ecma_minifier = "63.0.4"
 swc = "80.0.1"
 swc_html_ast = "26.0.0"
 
