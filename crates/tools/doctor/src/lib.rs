@@ -96,12 +96,12 @@ pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
             tracing::error!("rustup-1.29.0 is not installed");
         }
 
-        if installed_components.contains(&"cargo-1.98.0".into()) {
+        if installed_components.contains(&"cargo-1.99.1".into()) {
             tracing::info!("cargo up to date!");
         } else if fix.contains(&Fix::Rust) || fix_all {
             update_cargo()?;
         } else {
-            tracing::error!("cargo-1.98.0 is not installed");
+            tracing::error!("cargo-1.99.1 is not installed");
         }
 
         anyhow::Ok(())
@@ -157,7 +157,7 @@ pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
                     "you will need to install Go yourself at https://go.dev/doc/install"
                 );
             }
-        } else if (fix.contains(&Fix::Go) && installed_components.contains(&"cargo-1.98.0".into()))
+        } else if (fix.contains(&Fix::Go) && installed_components.contains(&"cargo-1.99.1".into()))
             || fix_all
         {
             install_componentize_go()?;

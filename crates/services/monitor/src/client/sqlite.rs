@@ -108,7 +108,6 @@ pub fn query(
     let mut stmt = conn.prepare(query)?;
     let cols = stmt
         .column_names()
-        .iter()
         .map(ToString::to_string)
         .collect::<Vec<_>>();
 
