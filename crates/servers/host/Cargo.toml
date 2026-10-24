@@ -29,7 +29,6 @@ server = [
     "dep:axum-extra",
     "dep:tokio-util",
     "dep:tokio-rustls",
-    "dep:rustls-platform-verifier",
     "dep:rustls-acme",
     "dep:rand_chacha",
     "dep:utoipa",
@@ -54,7 +53,6 @@ axum-extra = { workspace = true, optional = true }
 tokio-util = { workspace = true, optional = true }
 saferlmdb = { workspace = true, optional = true }
 
-rustls-platform-verifier = { workspace = true, optional = true }
 tokio-rustls = { workspace = true, optional = true }
 rustls-acme = { workspace = true, optional = true }
 rand_chacha = { workspace = true, optional = true }
@@ -71,6 +69,7 @@ ordinary-monitor.workspace = true
 
 reqwest.workspace = true
 
+rustc-hash.workspace = true
 simd-json.workspace = true
 anyhow.workspace = true
 tokio.workspace = true

@@ -39,6 +39,7 @@ ref-cast.workspace = true
 simd-json.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+rustls-platform-verifier.workspace = true
 
 tinyvec.workspace = true
 

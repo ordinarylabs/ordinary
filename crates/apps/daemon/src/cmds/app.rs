@@ -8,6 +8,7 @@ use getrandom::SysRng;
 use getrandom::rand_core::Rng;
 use hashbrown::HashMap;
 use ordinary_app::server::OrdinaryAppServer;
+use ordinary_app::server::start::ProxyListeners;
 use ordinary_auth::OrdinaryAuth;
 use ordinary_config::{
     FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT,
@@ -19,6 +20,7 @@ use ordinary_storage::{OrdinaryStorage, saferlmdb};
 use ordinary_types::json_to_flexbuffer_vec;
 use parking_lot::Mutex;
 use rand_chacha::rand_core::SeedableRng;
+use rustc_hash::FxHashMap;
 use std::fs::File;
 use std::io::Write;
 use std::net::Ipv6Addr;
@@ -214,7 +216,7 @@ pub async fn run(
             !insecure_cookies,
             log_headers,
             log_ips,
-            Some(tracing::info_span!("server", pid = std::process::id())),
+            Some(tracing::info_span!("ordiaryd", v = %env!("CARGO_PKG_VERSION"), pid = std::process::id())),
             None,
             None,
         )
@@ -335,17 +337,22 @@ pub async fn run(
         }
     }
 
-    let mut proxy_listeners = HashMap::new();
+    let mut proxy_listeners: ProxyListeners = FxHashMap::default();
 
     tracing::debug!("initializing listeners...");
 
-    for (domain, (_, proxy_port)) in &*app.proxies {
-        if let Some(proxy_port) = proxy_port {
-            let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, *proxy_port)).await?;
-            proxy_listeners.insert(domain.clone(), listener);
-        } else {
-            let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await?;
-            proxy_listeners.insert(domain.clone(), listener);
+    for (port, routers) in &*app.proxy_routers {
+        for (domain, _) in routers {
+            let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, *port)).await?;
+
+            if let Some(map) = proxy_listeners.get_mut(port) {
+                map.insert(domain.clone(), listener);
+            } else {
+                let mut map = HashMap::new();
+                map.insert(domain.clone(), listener);
+
+                proxy_listeners.insert(*port, map);
+            }
         }
     }
 

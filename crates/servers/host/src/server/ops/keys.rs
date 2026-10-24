@@ -88,7 +88,7 @@ pub async fn app_dh_public_key(
 
         let servers = state.servers.read().await;
 
-        if let Some(server) = servers.get(&domain)
+        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server
         {
             return (StatusCode::OK, wrapped_app.dh_keypair.1.to_bytes()).into_response();

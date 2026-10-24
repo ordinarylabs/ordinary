@@ -90,7 +90,9 @@ pub async fn finish(
         let path = uri.path();
         let query = uri.query().map(ToString::to_string);
 
-        let Some(host) = get_host_fwd(&headers, &uri, sni.map(|e| e.0).as_ref()) else {
+        let sni = sni.map(|e| e.0);
+
+        let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
             tracing::error!("no host");
             return StatusCode::BAD_REQUEST.into_response();
         };
@@ -127,7 +129,7 @@ pub async fn finish(
                                 None,
                                 &addr.0.ip(),
                                 addr.port(),
-                                &host,
+                                host,
                                 &method,
                                 rid.as_str(),
                                 &headers,
@@ -184,7 +186,9 @@ pub async fn form(
         let path = uri.path();
         let query = uri.query().map(ToString::to_string);
 
-        let Some(host) = get_host_fwd(&headers, &uri, sni.map(|e| e.0).as_ref()) else {
+        let sni = sni.map(|e| e.0);
+
+        let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
             return Err(Fail::BadRequest("no host"));
         };
 
@@ -303,7 +307,7 @@ pub async fn form(
                         RenderMode::Input(None),
                         &addr.0.ip(),
                         addr.port(),
-                        &host,
+                        host,
                         &method,
                         rid.as_str(),
                         &headers,
@@ -365,7 +369,9 @@ pub async fn hash_only(
         let path = uri.path();
         let query = uri.query().map(ToString::to_string);
 
-        let Some(host) = get_host_fwd(&headers, &uri, sni.map(|e| e.0).as_ref()) else {
+        let sni = sni.map(|e| e.0);
+
+        let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
             return Err(Fail::BadRequest("no host"));
         };
 
@@ -455,7 +461,7 @@ pub async fn hash_only(
                             None,
                             &addr.0.ip(),
                             addr.port(),
-                            &host,
+                            host,
                             &method,
                             rid.as_str(),
                             &headers,

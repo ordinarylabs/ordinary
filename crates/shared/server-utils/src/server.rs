@@ -12,8 +12,9 @@ use tower::ServiceBuilder;
 use tower_http::timeout::TimeoutLayer;
 use tracing::{Instrument, Span};
 
+use crate::SERVER;
 use crate::middleware::{ServiceKind, apply_common_middleware};
-use crate::tcp::Sni;
+use crate::tcp::{Sni, get_conn_span, get_handshake_and_deadline, handle_tls_handshake};
 use anyhow::anyhow;
 use axum::Router;
 use axum::body::Body;
@@ -30,20 +31,27 @@ use hyper::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE};
 use hyper::{HeaderMap, StatusCode, Uri, header};
 use ordinary_config::RedactedHashAlg;
 use rcgen::{CertifiedKey, generate_simple_self_signed};
-use rustls_acme::{AcmeState, EventError, EventOk};
+use reqwest::redirect::Policy;
+use rustls_acme::caches::DirCache;
+use rustls_acme::rustls::ClientConfig;
+use rustls_acme::rustls::crypto::ring;
+use rustls_acme::{AcmeConfig, AcmeState, EventError, EventOk};
 use std::any::Any;
+use std::env::home_dir;
 use std::fmt;
 use std::fmt::{Debug, Display};
 use std::fs::File;
-use std::io::Write;
+use std::io::{Error, Write};
 use std::path::Path;
 use std::sync::Arc;
+use tokio::net::TcpListener;
 use tokio::sync::watch::{Receiver, Sender};
 use tokio_rustls::{
     rustls::ServerConfig,
     rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
 use tracing::field::DisplayValue;
+use uuid::Uuid;
 #[cfg(tracing_unstable)]
 use valuable::{Mappable, Valuable, Value, Visit};
 
@@ -107,7 +115,7 @@ impl Display for ProvisionMode {
 
 type Blake2bVar = Blake2b<U32>;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum SecurityMode<T: AsRef<Path>> {
     Insecure,
     Secure(T, ProvisionMode),
@@ -261,7 +269,11 @@ pub fn get_bearer_token_as_bytes(headers: &HeaderMap) -> anyhow::Result<Vec<u8>>
     }
 }
 
-pub fn get_host_fwd(headers: &HeaderMap, uri: &Uri, sni: Option<&Sni>) -> Option<String> {
+pub fn get_host_fwd<'a>(
+    headers: &'a HeaderMap,
+    uri: &'a Uri,
+    sni: Option<&'a Sni>,
+) -> Option<&'a str> {
     if let Some(forwarded_values) = headers.get(header::FORWARDED)
         && let Ok(forwarded_values_str) = forwarded_values.to_str()
         && let Some(first_value) = forwarded_values_str.split(',').next()
@@ -272,29 +284,29 @@ pub fn get_host_fwd(headers: &HeaderMap, uri: &Uri, sni: Option<&Sni>) -> Option
                 .then(|| value.trim().trim_matches('"'))
         })
     {
-        return Some(host.to_owned());
+        return Some(host);
     }
 
     if let Some(host) = headers
         .get(X_FORWARDED_HOST)
         .and_then(|host| host.to_str().ok())
     {
-        return Some(host.to_owned());
+        return Some(host);
     }
 
     if let Some(host) = headers
         .get(header::HOST)
         .and_then(|host| host.to_str().ok())
     {
-        return Some(host.to_owned());
+        return Some(host);
     }
 
     if let Some(sni) = sni {
-        return Some(sni.0.clone());
+        return Some(sni.0.as_str());
     }
 
     if let Some(authority) = uri.authority() {
-        return authority.as_str().rsplit('@').next().map(ToOwned::to_owned);
+        return authority.as_str().rsplit('@').next();
     }
 
     None
@@ -489,7 +501,6 @@ pub fn acme_task(
 pub fn redirect_service<H, T, S>(
     span_clone: &Span,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
-    log_ips: bool,
     log_headers: bool,
     handler: H,
     state: S,
@@ -508,9 +519,8 @@ where
         router,
         &state,
         Some(span_clone),
-        String::new(),
+        None,
         log_headers,
-        log_ips,
         redacted_hash,
         ServiceKind::Redirect,
         Some(host_domain.unwrap_or("redirect".to_owned())),
@@ -519,4 +529,165 @@ where
         StatusCode::REQUEST_TIMEOUT,
         Duration::from_secs(5),
     )))
+}
+
+#[allow(clippy::missing_panics_doc)]
+pub fn get_node_id() -> anyhow::Result<String> {
+    let node_path = home_dir()
+        .expect("failed to get home dir")
+        .join(".ordinary")
+        .join("node");
+
+    if !node_path.exists() {
+        std::fs::create_dir_all(&node_path)?;
+    }
+
+    let node_id_path = node_path.join("node");
+
+    if node_id_path.exists() {
+        Ok(std::fs::read_to_string(node_id_path)?)
+    } else {
+        let uuid_string = Uuid::new_v4().to_string();
+
+        let mut device_id_file = File::create(node_id_path)?;
+        device_id_file.write_all(uuid_string.as_bytes())?;
+
+        Ok(uuid_string)
+    }
+}
+
+pub fn build_lets_encrypt_tls<P>(
+    cert_dir_path: P,
+    provision: &ProvisionMode,
+    domains: &[String],
+    contacts: Vec<String>,
+) -> anyhow::Result<(AcmeState<Error>, Arc<ServerConfig>, Arc<ServerConfig>)>
+where
+    P: AsRef<Path>,
+{
+    use rustls_platform_verifier::BuilderVerifierExt;
+
+    let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
+
+    let provider = Arc::new(ring::default_provider());
+
+    let client_config = Arc::new(
+        ClientConfig::builder_with_provider(provider.clone())
+            .with_safe_default_protocol_versions()?
+            .with_platform_verifier()?
+            .with_no_client_auth(),
+    );
+
+    let acme_state = AcmeConfig::new_with_client_config(domains, client_config)
+        .contact(contacts)
+        .cache_option(Some(DirCache::new(cache_path)))
+        .directory_lets_encrypt(*provision == ProvisionMode::LetsEncryptProduction)
+        .state();
+
+    let challenge_rustls_config = acme_state.challenge_rustls_config();
+    let mut default_rustls_config = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()?
+        .with_no_client_auth()
+        .with_cert_resolver(acme_state.resolver());
+
+    default_rustls_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+
+    Ok((
+        acme_state,
+        challenge_rustls_config,
+        Arc::new(default_rustls_config),
+    ))
+}
+
+pub async fn start_local_certs(
+    listener: &TcpListener,
+    log_ips: bool,
+    service: &Router,
+    signal_tx: &Sender<()>,
+    close_rx: &Receiver<()>,
+    rustls_config: Arc<ServerConfig>,
+    listener_span: &Span,
+) -> anyhow::Result<()> {
+    loop {
+        let fut = tokio::select! {
+            conn = listener.accept() => conn,
+            () = signal_tx.closed() => {
+                listener_span.in_scope(|| {
+                   tracing::warn!("not accepting new connections");
+                });
+                break;
+            }
+        };
+
+        let (cnx, addr) = match fut {
+            Ok(res) => res,
+            Err(err) => {
+                let tls_span = get_conn_span(log_ips, listener_span, None, None);
+
+                tls_span.in_scope(|| {
+                    tracing::warn!(%err, "failed");
+                });
+
+                continue;
+            }
+        };
+
+        let tower_service = service.clone();
+        let rustls_config = rustls_config.clone();
+
+        let signal_tx = signal_tx.clone();
+        let close_rx = close_rx.clone();
+
+        let listener_span = listener_span.clone();
+
+        tokio::spawn(async move {
+            let Ok((deadline, start_handshake)) =
+                get_handshake_and_deadline(log_ips, cnx, &addr, &listener_span).await
+            else {
+                return;
+            };
+
+            let client_hello = start_handshake.client_hello();
+
+            let tls_span = get_conn_span(log_ips, &listener_span, Some(&addr), Some(&client_hello));
+
+            let tls_span_clone = tls_span.clone();
+
+            async {
+                if let Err(err) = handle_tls_handshake(
+                    tls_span_clone,
+                    &Span::current(),
+                    start_handshake,
+                    tower_service,
+                    addr,
+                    None,
+                    rustls_config,
+                    &signal_tx,
+                    &close_rx,
+                    None,
+                    deadline,
+                )
+                .await
+                {
+                    tracing::error!(%err, "handshake");
+                }
+            }
+            .instrument(tls_span)
+            .await;
+        });
+    }
+
+    Ok(())
+}
+
+pub fn get_no_decompression_reqwest_client() -> anyhow::Result<reqwest::Client> {
+    Ok(reqwest::Client::builder()
+        .use_rustls_tls()
+        .no_brotli()
+        .no_deflate()
+        .no_gzip()
+        .no_zstd()
+        .redirect(Policy::none())
+        .user_agent(SERVER)
+        .build()?)
 }

@@ -43,6 +43,7 @@ use tower::ServiceBuilder;
 use tracing::{Instrument, Span};
 
 use crate::server::assets::get_asset_to_res;
+use crate::server::start::ProxyListeners;
 use anyhow::bail;
 use async_compression::Level;
 use axum::middleware::Next;
@@ -54,18 +55,18 @@ use hyper::{HeaderMap, Method, header};
 use mime::Mime;
 use ordinary_builtins::{APP_V1_JS, APP_V1_JS_PX, IMG_PX, V1_WASM};
 use ordinary_server_utils::compression::{get_compressed, get_compressed_all};
+use ordinary_server_utils::dns;
 use ordinary_server_utils::middleware::{
     ServiceKind, apply_common_middleware, check_if_none_match, get_etag_hash,
 };
 use ordinary_server_utils::tcp::Sni;
 use ordinary_server_utils::{
     Fail, GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events,
-    get_host_fwd, reports,
+    get_host_fwd, get_no_decompression_reqwest_client, reports,
 };
-use ordinary_server_utils::{SERVER, dns};
 use parking_lot::RwLock;
 use rand_chacha::rand_core::{Rng, SeedableRng};
-use reqwest::redirect::Policy;
+use rustc_hash::FxHashMap;
 use time::UtcDateTime;
 use tokio_rustls::rustls::ServerConfig;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -78,12 +79,14 @@ static V1_JS_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 static V1_JS_PX_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 static V1_WASM_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 
+type ProxyRouters = FxHashMap<u16, HashMap<String, Router>>;
+
 pub struct OrdinaryAppServer {
     pub config: Arc<OrdinaryAppConfig>,
     state: Arc<OrdinaryAppServerState>,
     limits: OrdinaryHostLimits,
     pub service: Router,
-    pub proxies: Arc<HashMap<String, (Router, Option<u16>)>>,
+    pub proxy_routers: Arc<ProxyRouters>,
     pub log_ips: bool,
     pub log_headers: bool,
 }
@@ -404,15 +407,7 @@ impl OrdinaryAppServer {
                     HeaderValue::from_str(reporting_endpoints.as_str())?,
                 ),
                 is_killed: is_killed.clone(),
-                reqwest_client: reqwest::Client::builder()
-                    .use_rustls_tls()
-                    .no_brotli()
-                    .no_deflate()
-                    .no_gzip()
-                    .no_zstd()
-                    .redirect(Policy::none())
-                    .user_agent(SERVER)
-                    .build()?,
+                reqwest_client: get_no_decompression_reqwest_client()?,
                 redacted_hash: redacted_hash.clone(),
                 log_headers,
             });
@@ -699,7 +694,7 @@ impl OrdinaryAppServer {
             )?;
             router = router.merge(proxy_router);
 
-            let forwarded_by = format!("_{}", Uuid::now_v7());
+            let forwarded_by = format!("_{}", Uuid::new_v4());
             let forwarded_proto = format!("http{}", if secure { "s" } else { "" });
 
             if let Some(functions_router) = functions::setup_router(
@@ -751,9 +746,8 @@ impl OrdinaryAppServer {
                 router,
                 &state,
                 server_span.as_ref(),
-                domain_clone.clone(),
+                Some(domain_clone.clone()),
                 log_headers,
-                log_ips,
                 redacted_hash,
                 ServiceKind::App,
                 Some(host_domain.unwrap_or(domain_clone)),
@@ -782,7 +776,7 @@ impl OrdinaryAppServer {
                             let sni = req.extensions().get::<Sni>();
 
                             if let Some(host) = get_host_fwd(req.headers(), uri, sni) {
-                                return match redirect_map_clone.get(&host) {
+                                return match redirect_map_clone.get(host) {
                                     Some((to, method)) => {
                                         if let Ok(location) = Uri::builder()
                                             .scheme("https")
@@ -851,7 +845,7 @@ impl OrdinaryAppServer {
                 state,
                 limits: host_config.limits.clone(),
                 service,
-                proxies: Arc::new(proxy_services),
+                proxy_routers: Arc::new(proxy_services),
                 log_ips,
                 log_headers,
             })
@@ -1168,14 +1162,14 @@ impl OrdinaryAppServer {
         host: Option<&str>,
         listener: TcpListener,
         redirect_listener: Option<TcpListener>,
-        proxy_listeners: Option<HashMap<String, TcpListener>>,
+        proxy_listeners: Option<ProxyListeners>,
         mode: SecurityMode<P>,
         acme_config: Option<Arc<ServerConfig>>,
         server_config: Option<Arc<ServerConfig>>,
         signal: fn() -> F,
     ) -> anyhow::Result<()>
     where
-        P: AsRef<Path>,
+        P: AsRef<Path> + std::fmt::Debug,
         F: Future<Output = ()> + Send + 'static,
     {
         start::start(

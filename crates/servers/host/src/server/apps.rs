@@ -3,6 +3,7 @@ use crate::server::{
     WrappedOrdinaryProxyServer, ops,
 };
 use getrandom::{SysRng, rand_core::UnwrapErr};
+use hashbrown::HashMap;
 use ordinary_auth::validate_domain;
 use ordinary_config::{OrdinaryAppConfig, check_config_against_limits};
 use std::fs;
@@ -151,16 +152,34 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
                 }
             };
 
-        for (domain, router) in &*app.proxies {
-            servers.insert(
-                domain.clone(),
-                Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
-                    service: router.0.clone(),
-                    terminate_rx: terminate_rx.clone(),
-                    acme_config: acme_config.clone(),
-                    server_config: server_config.clone(),
-                })),
-            );
+        for (port, routers) in &*app.proxy_routers {
+            for (domain, router) in routers {
+                if let Some(map) = servers.get_mut(port) {
+                    map.insert(
+                        domain.clone(),
+                        Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
+                            service: router.clone(),
+                            terminate_rx: terminate_rx.clone(),
+                            acme_config: acme_config.clone(),
+                            server_config: server_config.clone(),
+                        })),
+                    );
+                } else {
+                    let mut map = HashMap::new();
+
+                    map.insert(
+                        domain.clone(),
+                        Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
+                            service: router.clone(),
+                            terminate_rx: terminate_rx.clone(),
+                            acme_config: acme_config.clone(),
+                            server_config: server_config.clone(),
+                        })),
+                    );
+
+                    servers.insert(*port, map);
+                }
+            }
         }
 
         let cnames = app.config.cnames(Some(state.domain.as_ref()));
@@ -177,13 +196,15 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
             dh_keypair: (static_secret, public_key),
         });
 
-        if let Some(cnames) = cnames {
-            for cname in cnames {
-                servers.insert(cname, Server::App(app.clone()));
+        if let Some(map) = servers.get_mut(&0) {
+            if let Some(cnames) = cnames {
+                for cname in cnames {
+                    map.insert(cname, Server::App(app.clone()));
+                }
             }
-        }
 
-        servers.insert(domain, Server::App(app));
+            map.insert(domain, Server::App(app));
+        }
 
         if killed_path.exists() {
             async {

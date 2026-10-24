@@ -9,7 +9,7 @@ use crate::{
 };
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{HeaderMap, HeaderValue, header};
-use hyper::{Method, Version};
+use hyper::Version;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Instant;
@@ -18,7 +18,6 @@ pub fn log_request(
     log_headers: bool,
     headers: &HeaderMap,
     redacted_hash: &Arc<Option<WrappedRedactedHashingAlg>>,
-    method: &Method,
 ) {
     {
         let hd = log_headers.then_some(HeadersDebug(headers, redacted_hash.clone()));
@@ -28,11 +27,7 @@ pub fn log_request(
         #[cfg(not(tracing_unstable))]
         let headers = log_headers.then_some(tracing::field::debug(&hd));
 
-        tracing::info!(
-            %method,
-            headers,
-            "req"
-        );
+        tracing::info!(headers, "req");
     }
 }
 
@@ -121,7 +116,7 @@ pub fn get_request_headers_for_forward(
     if let Some(host) = get_host_fwd(req.headers(), req.uri(), sni) {
         forwarded = format!("{forwarded};host={host}");
 
-        if let Ok(forwarded_host) = HeaderValue::from_str(host.as_str()) {
+        if let Ok(forwarded_host) = HeaderValue::from_str(host) {
             headers.insert(X_FORWARDED_HOST, forwarded_host);
         }
     }

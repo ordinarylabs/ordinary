@@ -43,6 +43,7 @@ clap_complete = { workspace = true, optional = true }
 clap-markdown = { workspace = true, optional = true }
 clap_mangen = { workspace = true, optional = true }
 
+rustc-hash.workspace = true
 uuid.workspace = true
 flexbuffers.workspace = true
 anyhow.workspace = true

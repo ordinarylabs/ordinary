@@ -9,9 +9,7 @@ use ordinary_config::{OrdinaryAppConfig, RuntimeMode};
 use ordinary_storage::OrdinaryStorage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use rand_chacha::rand_core::{Rng, SeedableRng};
-use rustls_acme::caches::DirCache;
-use rustls_acme::{AcmeConfig, AcmeState};
-use rustls_platform_verifier::BuilderVerifierExt;
+use rustls_acme::AcmeState;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use tokio::io::AsyncWriteExt;
@@ -24,7 +22,6 @@ use axum::response::IntoResponse;
 use tokio::net::TcpStream;
 use tokio_rustls::StartHandshake;
 use tokio_rustls::rustls::ServerConfig;
-use tokio_rustls::rustls::crypto::ring;
 use tracing::{Instrument, Span};
 
 use crate::PortsResponse;
@@ -37,13 +34,14 @@ use crate::server::{Server, WrappedOrdinaryAppServer, WrappedOrdinaryProxyServer
 use anyhow::{anyhow, bail};
 use getrandom::{SysRng, rand_core::UnwrapErr};
 use hashbrown::HashMap;
+use ordinary_app::server::start::ProxyListeners;
 use ordinary_monitor::{LOG_FILE_FORMAT, LogFileMetadata, LogLine};
-use ordinary_server_utils::tcp::handle_handshake;
-use ordinary_server_utils::{ProvisionMode, SecurityMode};
+use ordinary_server_utils::tcp::handle_tls_handshake;
+use ordinary_server_utils::{ProvisionMode, SecurityMode, build_lets_encrypt_tls};
 use ordinary_server_utils::{
     rustls_server_config_from_bytes, rustls_server_config_from_paths, shutdown_signal,
 };
-use rustls_acme::rustls::ClientConfig;
+use rustc_hash::FxHashMap;
 use std::fs;
 use std::fs::File;
 use std::io::{Error, Write};
@@ -312,7 +310,7 @@ pub async fn deploy(
                 acme_config,
                 server_config,
             )) => {
-                if let Some(server) = servers.get(&domain)
+                if let Some(server) = servers.get(&0).and_then(|s| s.get(&domain))
                     && let Server::App(wrapped_app) = server
                 {
                     if let Err(err) = wrapped_app.terminate_tx.send(false) {
@@ -349,16 +347,34 @@ pub async fn deploy(
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 }
 
-                for (domain, router) in &*app.proxies {
-                    servers.insert(
-                        domain.clone(),
-                        Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
-                            service: router.0.clone(),
-                            terminate_rx: terminate_rx.clone(),
-                            acme_config: acme_config.clone(),
-                            server_config: server_config.clone(),
-                        })),
-                    );
+                for (port, routers) in &*app.proxy_routers {
+                    for (domain, router) in routers {
+                        if let Some(map) = servers.get_mut(port) {
+                            map.insert(
+                                domain.clone(),
+                                Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
+                                    service: router.clone(),
+                                    terminate_rx: terminate_rx.clone(),
+                                    acme_config: acme_config.clone(),
+                                    server_config: server_config.clone(),
+                                })),
+                            );
+                        } else {
+                            let mut map = HashMap::new();
+
+                            map.insert(
+                                domain.clone(),
+                                Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
+                                    service: router.clone(),
+                                    terminate_rx: terminate_rx.clone(),
+                                    acme_config: acme_config.clone(),
+                                    server_config: server_config.clone(),
+                                })),
+                            );
+
+                            servers.insert(*port, map);
+                        }
+                    }
                 }
 
                 let cnames = app.config.cnames(Some(state.domain.as_ref()));
@@ -375,13 +391,15 @@ pub async fn deploy(
                     dh_keypair: (static_secret, public_key),
                 });
 
-                if let Some(cnames) = cnames {
-                    for cname in cnames {
-                        servers.insert(cname, Server::App(app.clone()));
+                if let Some(map) = servers.get_mut(&0) {
+                    if let Some(cnames) = cnames {
+                        for cname in cnames {
+                            map.insert(cname, Server::App(app.clone()));
+                        }
                     }
-                }
 
-                servers.insert(domain, Server::App(app));
+                    map.insert(domain, Server::App(app));
+                }
 
                 if let Some(app_port) = &ports_res.app {
                     #[cfg(tracing_unstable)]
@@ -456,7 +474,7 @@ pub async fn migrate(
 
         let servers = state.servers.read().await;
 
-        if servers.get(&domain).is_some() {
+        if servers.get(&0).and_then(|map| map.get(&domain)).is_some() {
             // todo: update the app config
             // todo: and rip over all the models and content to reformat them
         }
@@ -550,7 +568,7 @@ pub async fn kill(
         let mut config = None;
         let servers = state.servers.read().await;
 
-        if let Some(server) = servers.get(&domain)
+        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server
         {
             let killed_path = state.apps_dir.join(&domain).join("killed");
@@ -690,7 +708,7 @@ pub async fn restart(
                         acme_config,
                         server_config,
                     )) => {
-                        if let Some(server) = servers.get(&domain)
+                        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
                             && let Server::App(wrapped_app) = server
                         {
                             if let Err(err) = wrapped_app.terminate_tx.send(false) {
@@ -704,16 +722,34 @@ pub async fn restart(
                             }
                         }
 
-                        for (domain, router) in &*app.proxies {
-                            servers.insert(
-                                domain.clone(),
-                                Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
-                                    service: router.0.clone(),
-                                    terminate_rx: terminate_rx.clone(),
-                                    acme_config: acme_config.clone(),
-                                    server_config: server_config.clone(),
-                                })),
-                            );
+                        for (port, routers) in &*app.proxy_routers {
+                            for (domain, router) in routers {
+                                if let Some(map) = servers.get_mut(port) {
+                                    map.insert(
+                                        domain.clone(),
+                                        Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
+                                            service: router.clone(),
+                                            terminate_rx: terminate_rx.clone(),
+                                            acme_config: acme_config.clone(),
+                                            server_config: server_config.clone(),
+                                        })),
+                                    );
+                                } else {
+                                    let mut map = HashMap::new();
+
+                                    map.insert(
+                                        domain.clone(),
+                                        Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
+                                            service: router.clone(),
+                                            terminate_rx: terminate_rx.clone(),
+                                            acme_config: acme_config.clone(),
+                                            server_config: server_config.clone(),
+                                        })),
+                                    );
+
+                                    servers.insert(*port, map);
+                                }
+                            }
                         }
 
                         let cnames = app.config.cnames(Some(state.domain.as_ref()));
@@ -730,13 +766,15 @@ pub async fn restart(
                             dh_keypair: (static_secret, public_key),
                         });
 
-                        if let Some(cnames) = cnames {
-                            for cname in cnames {
-                                servers.insert(cname, Server::App(app.clone()));
+                        if let Some(map) = servers.get_mut(&0) {
+                            if let Some(cnames) = cnames {
+                                for cname in cnames {
+                                    map.insert(cname, Server::App(app.clone()));
+                                }
                             }
-                        }
 
-                        servers.insert(domain, Server::App(app));
+                            map.insert(domain, Server::App(app));
+                        }
 
                         if let Some(app_port) = &ports_res.app {
                             #[cfg(tracing_unstable)]
@@ -802,7 +840,7 @@ pub async fn erase(
 
         let servers = state.servers.read().await;
 
-        if let Some(server) = servers.get(&domain)
+        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server
         {
             if let Err(err) = wrapped_app.terminate_tx.send(false) {
@@ -905,7 +943,7 @@ pub async fn accounts_list(
 
         let servers = state.servers.read().await;
 
-        if let Some(server) = servers.get(&domain)
+        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server
         {
             match wrapped_app.app.list_accounts() {
@@ -940,7 +978,7 @@ pub async fn invite(
 
         let servers = state.servers.read().await;
 
-        if let Some(server) = servers.get(&domain)
+        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server
         {
             match wrapped_app.app.get_invite(&state.domain, &account, None) {
@@ -1205,7 +1243,7 @@ pub async fn start(
         SecurityMode::Insecure
     };
 
-    let (signal_tx, close_rx) = {
+    let (signal_tx_option, close_rx_option) = {
         let signal_tx_read = state.signal_tx.read();
         let close_rx_read = state.close_rx.read();
 
@@ -1237,7 +1275,7 @@ pub async fn start(
                 });
 
         if let Some(state) = acme_state
-            && let Some(signal_tx) = &signal_tx
+            && let Some(signal_tx) = &signal_tx_option
         {
             ordinary_server_utils::acme_task(
                 acme_span.clone(),
@@ -1260,11 +1298,15 @@ pub async fn start(
         let mut terminate_rx_clone = terminate_rx_clone.clone();
 
         let channel_fut = async move {
-            if let Some(default_rustls_config) = &server_config_clone2
-                && let Some(signal_tx) = &signal_tx
-                && let Some(close_rx) = &close_rx
-            {
-                while let Some((start_handshake, addr, sni, tls_span, deadline)) = tokio::select! {
+            let Some(signal_tx) = &signal_tx_option else {
+                bail!("no signal tx");
+            };
+            let Some(close_rx) = &close_rx_option else {
+                bail!("no close rx");
+            };
+
+            if let Some(default_rustls_config) = &server_config_clone2 {
+                while let Some((start_handshake, addr, _sni, tls_span, deadline)) = tokio::select! {
                     message = stream_rx.recv() => {
                         message
                     }
@@ -1301,37 +1343,63 @@ pub async fn start(
                     let mut terminate_rx_clone = terminate_rx_clone2.clone();
 
                     tokio::spawn(async move {
-                        if let Err(err) = handle_handshake(
-                            &tls_span,
-                            &acme_span,
-                            sni,
-                            start_handshake,
-                            app_service,
-                            addr,
-                            challenge_rustls_config,
-                            default_rustls_config,
-                            &signal_tx,
-                            &close_rx,
-                            Some(&mut terminate_rx_clone),
-                            deadline,
-                        )
-                        .await
-                        {
-                            tls_span.in_scope(|| {
+                        let tls_span_clone = tls_span.clone();
+
+                        async {
+                            if let Err(err) = handle_tls_handshake(
+                                tls_span_clone,
+                                &acme_span,
+                                start_handshake,
+                                app_service,
+                                addr,
+                                challenge_rustls_config,
+                                default_rustls_config,
+                                &signal_tx,
+                                &close_rx,
+                                Some(&mut terminate_rx_clone),
+                                deadline,
+                            )
+                            .await
+                            {
                                 tracing::error!(%err, "handshake");
-                            });
+                            }
                         }
+                        .instrument(tls_span)
+                        .await;
                     });
                 }
             } else {
-                // todo: implement for insecure
-
-                // while let Some((..)) = stream_rx.recv().await {
-                // }
+                while let Some((_start_handshake, _addr, _sni, _tls_span, _deadline)) = tokio::select! {
+                    message = stream_rx.recv() => {
+                        message
+                    }
+                    () = signal_tx.closed() => {
+                        if let Some(span) = &app_span_clone2 {
+                            span.in_scope(|| {
+                              tracing::warn!("handshake channel closed");
+                            });
+                        } else {
+                            tracing::warn!(domain = %domain_clone2, "handshake channel closed");
+                        }
+                        None
+                    }
+                    _ = terminate_rx_clone2.changed() => {
+                        if let Some(span) = &app_span_clone2 {
+                            span.in_scope(|| {
+                              tracing::warn!("handshake channel closed");
+                            });
+                        } else {
+                            tracing::warn!(domain = %domain_clone2, "handshake channel closed");
+                        }
+                        None
+                    }
+                } {
+                    // todo: handle for insecure (will need to handle non TLS streams)
+                }
             }
 
-            drop(signal_tx);
-            drop(close_rx);
+            drop(signal_tx_option);
+            drop(close_rx_option);
 
             Ok(())
         };
@@ -1344,13 +1412,23 @@ pub async fn start(
                     {
                         listener
                     } else {
-                        tracing::warn!(
-                            "failed to assign preferred port {preferred_port} for domain {domain}",
-                        );
+                        if let Some(span) = &app_span_clone {
+                            span.in_scope(|| {
+                                tracing::warn!(port = preferred_port, "failed to assign preferred");
+                            });
+                        } else {
+                            tracing::warn!(port = preferred_port, "failed to assign preferred");
+                        }
 
                         let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await
                         else {
-                            tracing::error!("failed to assign port for domain {domain}",);
+                            if let Some(span) = &app_span_clone {
+                                span.in_scope(|| {
+                                    tracing::error!("failed to assign port");
+                                });
+                            } else {
+                                tracing::error!("failed to assign port");
+                            }
                             return;
                         };
 
@@ -1358,7 +1436,13 @@ pub async fn start(
                     }
                 } else {
                     let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
-                        tracing::error!("failed to assign port for domain {domain}",);
+                        if let Some(span) = &app_span_clone {
+                            span.in_scope(|| {
+                                tracing::error!("failed to assign port");
+                            });
+                        } else {
+                            tracing::error!("failed to assign port");
+                        }
                         return;
                     };
 
@@ -1366,19 +1450,33 @@ pub async fn start(
                 }
             };
 
-            let mut proxy_listeners = HashMap::new();
+            let mut proxy_listeners: ProxyListeners = FxHashMap::default();
             let mut proxy_ports = BTreeMap::new();
 
-            for (domain, (_, port)) in &*app_clone.proxies {
-                let listener = if let Some(port) = port {
-                    if let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, *port)).await {
+            for preferred_port in (*app_clone.proxy_routers).keys() {
+                let listener = if *preferred_port != 0 {
+                    if let Ok(listener) =
+                        TcpListener::bind((Ipv6Addr::UNSPECIFIED, *preferred_port)).await
+                    {
                         listener
                     } else {
-                        tracing::warn!("failed to assign preferred port for domain {}", domain);
+                        if let Some(span) = &app_span_clone {
+                            span.in_scope(|| {
+                                tracing::warn!(port = preferred_port, "failed to assign preferred");
+                            });
+                        } else {
+                            tracing::warn!(port = preferred_port, "failed to assign preferred");
+                        }
 
                         let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await
                         else {
-                            tracing::error!("failed to assign port for domain {}", domain);
+                            if let Some(span) = &app_span_clone {
+                                span.in_scope(|| {
+                                    tracing::error!("failed to assign port");
+                                });
+                            } else {
+                                tracing::error!("failed to assign port");
+                            }
                             return;
                         };
 
@@ -1386,7 +1484,13 @@ pub async fn start(
                     }
                 } else {
                     let Ok(listener) = TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).await else {
-                        tracing::error!("failed to assign port for domain {}", domain);
+                        if let Some(span) = &app_span_clone {
+                            span.in_scope(|| {
+                                tracing::error!("failed to assign port");
+                            });
+                        } else {
+                            tracing::error!("failed to assign port");
+                        }
                         return;
                     };
 
@@ -1397,7 +1501,16 @@ pub async fn start(
                     .local_addr()
                     .expect("no local addr for listener")
                     .port();
-                proxy_listeners.insert(domain.clone(), listener);
+
+                if let Some(map) = proxy_listeners.get_mut(&proxy_port) {
+                    map.insert(domain.clone(), listener);
+                } else {
+                    let mut map = HashMap::new();
+                    map.insert(domain.clone(), listener);
+
+                    proxy_listeners.insert(proxy_port, map);
+                }
+
                 proxy_ports.insert(domain.clone(), proxy_port);
             }
 
@@ -1636,8 +1749,6 @@ fn get_acme_and_rustls_components(
                 .map(|c| format!("mailto:{c}"))
                 .collect::<Vec<String>>();
 
-            let cache_path = cert_dir_path.join("cache");
-
             let mut domains = vec![domain.to_string()];
 
             if let Some(cnames) = config.cnames(Some(state.domain.as_ref())) {
@@ -1656,37 +1767,13 @@ fn get_acme_and_rustls_components(
                 }
             }
 
-            let provider = Arc::new(ring::default_provider());
-
-            let client_config = Arc::new(
-                ClientConfig::builder_with_provider(provider.clone())
-                    .with_safe_default_protocol_versions()?
-                    .with_platform_verifier()?
-                    .with_no_client_auth(),
-            );
-
-            let state = AcmeConfig::new_with_client_config(domains, client_config)
-                .contact(contacts)
-                .cache_option(Some(DirCache::new(cache_path)))
-                .directory_lets_encrypt(*provision == ProvisionMode::LetsEncryptProduction)
-                .state();
-
-            let challenge_rustls_config = state.challenge_rustls_config();
-            let mut default_rustls_config = (match ServerConfig::builder_with_provider(provider)
-                .with_safe_default_protocol_versions()
-            {
-                Ok(v) => v,
-                Err(_) => bail!("failed to get default protocol versions"),
-            })
-            .with_no_client_auth()
-            .with_cert_resolver(state.resolver());
-
-            default_rustls_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+            let (acme_state, challenge_rustls_config, default_rustls_config) =
+                build_lets_encrypt_tls(cert_dir_path, provision, &domains, contacts)?;
 
             (
-                Some(state),
+                Some(acme_state),
                 Some(challenge_rustls_config),
-                Some(Arc::new(default_rustls_config)),
+                Some(default_rustls_config),
             )
         }
     };

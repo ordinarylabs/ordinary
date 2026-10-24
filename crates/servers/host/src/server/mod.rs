@@ -47,6 +47,7 @@ use ordinary_config::{
 };
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_server_utils::{ProvisionMode, SecurityMode};
+use rustc_hash::FxHashMap;
 use std::fs;
 use std::fs::File;
 use sysinfo::{Pid, System};
@@ -79,7 +80,7 @@ pub enum Server {
     Proxy(Arc<WrappedOrdinaryProxyServer>),
 }
 
-type AppServers = Arc<tokio::sync::RwLock<HashMap<String, Server>>>;
+type AppServers = Arc<tokio::sync::RwLock<FxHashMap<u16, HashMap<String, Server>>>>;
 
 #[allow(clippy::struct_excessive_bools)]
 pub struct OrdinaryHostServerState {
@@ -411,12 +412,15 @@ impl OrdinaryHostServer {
                 OrdinaryMonitorService::new(logger).expect("failed to set up monitor service")
             }));
 
+            let mut servers_map = FxHashMap::default();
+            servers_map.insert(0, HashMap::new());
+
             Ok(OrdinaryHostServer {
                 config,
                 auth,
                 storage,
                 env,
-                servers: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
+                servers: Arc::new(tokio::sync::RwLock::new(servers_map)),
                 host_dir,
                 apps_dir,
                 monitor,

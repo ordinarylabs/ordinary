@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::tracing::StrString;
-use crate::tracing::visitor::{DomainVisitor, HostVisitor, JsonVisitor, SniVisitor};
+use crate::tracing::visitor::{DomainVisitor, JsonVisitor, SniVisitor};
 pub(crate) use crate::tracing::worker::{Msg, OrdinaryWorker, OrdinaryWorkerGuard, Route};
 use bytes::{BufMut, Bytes};
 use crossbeam_channel::Sender;
 use serde::Serializer;
-use serde::ser::SerializeMap;
+use serde::ser::{SerializeMap, SerializeSeq};
 use smallvec::SmallVec;
 use std::cell::RefCell;
 use std::path::Path;
@@ -66,7 +66,7 @@ impl OrdinaryLayer {
 
     fn insert_route(span_name: &str, attrs: &Attributes<'_>, ext: &mut ExtensionsMut) {
         match span_name {
-            "app" | "acme" | "proxy" => {
+            "app" | "acme" | "proxy" | "redirect" => {
                 let mut visitor = DomainVisitor(None);
                 attrs.record(&mut visitor);
 
@@ -74,15 +74,7 @@ impl OrdinaryLayer {
                     ext.insert(Route(route));
                 }
             }
-            "redirect" => {
-                let mut visitor = HostVisitor(None);
-                attrs.record(&mut visitor);
-
-                if let Some(route) = visitor.0 {
-                    ext.insert(Route(route));
-                }
-            }
-            "tls" => {
+            "conn" => {
                 let mut visitor = SniVisitor(None);
                 attrs.record(&mut visitor);
 
@@ -96,7 +88,7 @@ impl OrdinaryLayer {
 }
 
 struct OrdinarySpans<'a> {
-    internal: SmallVec<[(StrString<'a>, JsonVisitor<'a>); 6]>,
+    internal: SmallVec<[JsonVisitor<'a>; 9]>,
 }
 
 impl<'a> OrdinarySpans<'a> {
@@ -106,8 +98,8 @@ impl<'a> OrdinarySpans<'a> {
         }
     }
 
-    fn insert(&mut self, key: StrString<'a>, val: JsonVisitor<'a>) {
-        self.internal.push((key, val));
+    fn push(&mut self, val: JsonVisitor<'a>) {
+        self.internal.push(val);
     }
 }
 
@@ -116,10 +108,10 @@ impl serde::Serialize for OrdinarySpans<'_> {
     where
         S: Serializer,
     {
-        let mut serializer = serializer.serialize_map(Some(self.internal.len()))?;
+        let mut serializer = serializer.serialize_seq(Some(self.internal.len()))?;
 
-        for (key, val) in &self.internal {
-            serializer.serialize_entry(key.as_str(), val)?;
+        for val in &self.internal {
+            serializer.serialize_element(val)?;
         }
 
         serializer.end()
@@ -259,7 +251,7 @@ where
                     };
 
                     if let Some(leaf_span) = ctx.lookup_current() {
-                        for (i, span) in leaf_span.scope().from_root().enumerate() {
+                        for span in leaf_span.scope().from_root() {
                             let mut ext = span.extensions_mut();
 
                             if route.is_none()
@@ -269,18 +261,13 @@ where
                             }
 
                             if let Some(span_visitor) = ext.get_mut::<JsonVisitor>() {
-                                span_visitor.set_i(i);
-                                let span_name = if let Some(name) = &span_visitor.name {
-                                    StrString::String(name.to_owned())
-                                } else {
-                                    StrString::Str(span.metadata().name())
-                                };
+                                span_visitor.set_name(span.name().to_string());
 
                                 if let Some(spn) = evt.spn.as_mut() {
-                                    spn.insert(span_name, span_visitor.clone());
+                                    spn.push(span_visitor.clone());
                                 } else {
                                     let mut spn = OrdinarySpans::new();
-                                    spn.insert(span_name, span_visitor.clone());
+                                    spn.push(span_visitor.clone());
                                     evt.spn = Some(spn);
                                 }
                             }

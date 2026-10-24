@@ -332,15 +332,17 @@ pub(crate) async fn call(
 
     let span = tracing::info_span!(
         "fn",
-        nm = %function.name,
         kind = %"call",
+        nm = %function.name,
     );
 
     async {
         let path = uri.path();
         let query = uri.query().map(ToString::to_string);
 
-        let Some(host) = get_host_fwd(&headers, &uri, sni.map(|e| e.0).as_ref()) else {
+        let sni = sni.map(|e| e.0);
+
+        let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
             tracing::error!("no host");
             return StatusCode::BAD_REQUEST.into_response();
         };
@@ -384,7 +386,7 @@ pub(crate) async fn call(
                 claims,
                 &addr.0.ip(),
                 addr.port(),
-                &host,
+                host,
                 &method,
                 rid.as_str(),
                 &headers,
@@ -457,12 +459,14 @@ pub(crate) async fn render(
 
     let span = tracing::info_span!(
         "fn",
-        nm = %function.name,
         kind = %"render",
+        nm = %function.name,
     );
 
     async {
-        let Some(host) = get_host_fwd(&headers, &uri, sni.map(|s| s.0).as_ref()) else {
+        let sni = sni.map(|s| s.0);
+
+        let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
             tracing::error!("no host");
             return StatusCode::BAD_REQUEST.into_response();
         };
@@ -867,7 +871,7 @@ pub(crate) async fn render(
                 RenderMode::Input(claims),
                 &addr.0.ip(),
                 addr.port(),
-                &host,
+                host,
                 &method,
                 rid.as_str(),
                 &headers,

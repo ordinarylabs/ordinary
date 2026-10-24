@@ -182,7 +182,10 @@ pub fn validate(config: &OrdinaryAppConfig, host: Option<&str>) -> anyhow::Resul
                     bail!("proxy domain '{custom_domain}' is not valid domain name");
                 }
 
-                if custom_domain == &domain {
+                if custom_domain == &domain
+                    && (proxy.port.unwrap_or_default() == https_port
+                        || proxy.port.unwrap_or_default() == http_port)
+                {
                     bail!(
                         "proxy domain {custom_domain} for target {} is the same as the primary app domain.",
                         proxy.target

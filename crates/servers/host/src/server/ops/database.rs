@@ -59,7 +59,7 @@ pub async fn item_put(
 
         let servers = state.servers.read().await;
 
-        if let Some(server) = servers.get(&domain)
+        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server
         {
             match wrapped_app
@@ -117,7 +117,7 @@ pub async fn items_list(
 
         let servers = state.servers.read().await;
 
-        if let Some(server) = servers.get(&domain)
+        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server
         {
             match wrapped_app.app.list_items(idx, None) {

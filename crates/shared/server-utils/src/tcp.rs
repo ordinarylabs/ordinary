@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+use crate::get_mapped_ip_for_addr;
 use axum::extract::ConnectInfo;
 use axum::http::Request;
 use axum::{Extension, Router};
@@ -10,23 +11,31 @@ use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use rustls_acme::is_tls_alpn_challenge;
 use rustls_acme::rustls::ServerConfig;
+use rustls_acme::rustls::server::{Acceptor, ClientHello};
+use std::fmt;
+use std::fmt::{Display, Formatter};
 use std::net::SocketAddr;
 use std::pin::pin;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 use tokio::sync::watch::{Receiver, Sender};
-use tokio_rustls::StartHandshake;
 use tokio_rustls::server::TlsStream;
+use tokio_rustls::{LazyConfigAcceptor, StartHandshake};
 use tower::{Layer, Service, ServiceBuilder};
 use tracing::{Instrument, Span};
+use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct Sni(pub String);
+#[derive(Clone)]
+pub struct ConnSpan(pub Span);
 
 #[allow(clippy::too_many_arguments)]
+#[inline]
 pub async fn handle_stream(
-    span: &Span,
+    conn_span: Span,
     sni: Option<String>,
     tower_service: Router,
     addr: SocketAddr,
@@ -36,10 +45,13 @@ pub async fn handle_stream(
     terminate_rx: Option<&mut Receiver<bool>>,
 ) {
     let hyper_service = hyper::service::service_fn(move |request: Request<Incoming>| {
-        let mut tower_service =
-            Extension(ConnectInfo(addr)).layer(tower_service.clone().layer(
-                ServiceBuilder::new().option_layer(sni.clone().map(|sni| Extension(Sni(sni)))),
-            ));
+        let mut tower_service = Extension(ConnectInfo(addr)).layer(
+            tower_service.clone().layer(
+                ServiceBuilder::new()
+                    .layer(Extension(ConnSpan(conn_span.clone())))
+                    .option_layer(sni.clone().map(|sni| Extension(Sni(sni)))),
+            ),
+        );
         tower_service.call(request)
     });
 
@@ -48,7 +60,6 @@ pub async fn handle_stream(
 
     let signal_tx = signal_tx.clone();
     let close_rx = close_rx.clone();
-    let span = span.clone();
 
     let mut conn = pin!(builder.serve_connection_with_upgrades(stream, hyper_service));
     let mut signal_closed = pin!(signal_tx.closed().fuse());
@@ -58,18 +69,18 @@ pub async fn handle_stream(
             tokio::select! {
                 result = conn.as_mut() => {
                     match result {
-                        Ok(()) => span.in_scope(|| tracing::info!("closed")),
-                        Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
+                        Ok(()) => tracing::info!("closed"),
+                        Err(err) => tracing::warn!(%err, "connection"),
                     }
 
                     break;
                 }
                 () = &mut signal_closed => {
-                    span.in_scope(|| tracing::warn!("shutdown"));
+                    tracing::warn!("shutdown");
                     conn.as_mut().graceful_shutdown();
                 }
                 _ = terminate_rx.changed() => {
-                    span.in_scope(|| tracing::warn!("shutdown"));
+                    tracing::warn!("shutdown");
                     conn.as_mut().graceful_shutdown();
                 }
             }
@@ -79,14 +90,14 @@ pub async fn handle_stream(
             tokio::select! {
                 result = conn.as_mut() => {
                     match result {
-                        Ok(()) => span.in_scope(|| tracing::info!("closed")),
-                        Err(err) => span.in_scope(|| tracing::warn!(%err, "connection")),
+                        Ok(()) => tracing::info!("closed"),
+                        Err(err) => tracing::warn!(%err, "connection"),
                     }
 
                     break;
                 }
                 () = &mut signal_closed => {
-                    span.in_scope(|| tracing::warn!("shutdown"));
+                    tracing::warn!("shutdown");
                     conn.as_mut().graceful_shutdown();
                 }
             }
@@ -96,10 +107,9 @@ pub async fn handle_stream(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn handle_handshake(
-    tls_span: &Span,
+pub async fn handle_tls_handshake(
+    conn_span: Span,
     acme_span: &Span,
-    sni: String,
     start_handshake: StartHandshake<TcpStream>,
     tower_service: Router,
     addr: SocketAddr,
@@ -110,8 +120,8 @@ pub async fn handle_handshake(
     terminate_rx: Option<&mut Receiver<bool>>,
     deadline: tokio::time::Instant,
 ) -> anyhow::Result<()> {
-    if is_tls_alpn_challenge(&start_handshake.client_hello())
-        && let Some(challenge_rustls_config) = challenge_rustls_config
+    if let Some(challenge_rustls_config) = challenge_rustls_config
+        && is_tls_alpn_challenge(&start_handshake.client_hello())
     {
         async {
             tracing::info!(evt = %"validation", "TLS-ALPN-01");
@@ -129,16 +139,26 @@ pub async fn handle_handshake(
         .instrument(acme_span.clone())
         .await?;
     } else {
-        tls_span.in_scope(|| tracing::info!("connecting"));
+        let sni = start_handshake
+            .client_hello()
+            .server_name()
+            .map(ToString::to_string);
+
         let as_stream =
             tokio::time::timeout_at(deadline, start_handshake.into_stream(default_rustls_config))
                 .await??;
 
+        if let Some(cs) = as_stream.get_ref().1.negotiated_cipher_suite() {
+            tracing::info!(suite = ?cs.suite(), "opened");
+        } else {
+            tracing::info!("opened");
+        }
+
         let stream = TokioIo::new(as_stream);
 
         handle_stream(
-            tls_span,
-            Some(sni),
+            conn_span,
+            sni,
             tower_service,
             addr,
             stream,
@@ -150,4 +170,95 @@ pub async fn handle_handshake(
     }
 
     Ok(())
+}
+
+pub enum ListenerProto {
+    Tcp,
+}
+
+impl Display for ListenerProto {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Tcp => write!(f, "tcp"),
+        }
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn get_listener_span(
+    server_span: &Span,
+    local_addr: &SocketAddr,
+    proto: &ListenerProto,
+) -> Span {
+    server_span.in_scope(
+        || tracing::info_span!("listener", %proto, ip = %local_addr.ip(), port = local_addr.port()),
+    )
+}
+
+#[must_use]
+#[inline]
+pub fn get_conn_span(
+    log_ips: bool,
+    listener_span: &Span,
+    addr: Option<&SocketAddr>,
+    client_hello: Option<&ClientHello>,
+) -> Span {
+    listener_span.in_scope(|| {
+        let sni = client_hello.and_then(|ch| ch.server_name().map(tracing::field::display));
+
+        if log_ips
+            && let Some((ip, port)) = addr.map(|addr| (get_mapped_ip_for_addr(addr), addr.port()))
+        {
+            tracing::info_span!("conn", id = %Uuid::new_v4(), sni, ip = %ip, port = port)
+        } else {
+            tracing::info_span!("conn", id = %Uuid::new_v4(), sni)
+        }
+    })
+}
+
+#[derive(thiserror::Error, Debug)]
+pub struct NullError;
+
+impl Display for NullError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "null")
+    }
+}
+
+#[inline]
+pub async fn get_handshake_and_deadline(
+    log_ips: bool,
+    cnx: TcpStream,
+    addr: &SocketAddr,
+    listener_span: &Span,
+) -> Result<(tokio::time::Instant, StartHandshake<TcpStream>), NullError> {
+    // todo: determine a better timeout
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+
+    let Ok(stream) =
+        tokio::time::timeout_at(deadline, LazyConfigAcceptor::new(Acceptor::default(), cnx)).await
+    else {
+        let tls_span = get_conn_span(log_ips, listener_span, Some(addr), None);
+
+        tls_span.in_scope(|| {
+            tracing::warn!("timeout");
+        });
+
+        return Err(NullError);
+    };
+
+    let start_handshake = match stream {
+        Ok(start_handshake) => start_handshake,
+        Err(err) => {
+            let tls_span = get_conn_span(log_ips, listener_span, Some(addr), None);
+
+            tls_span.in_scope(|| {
+                tracing::warn!(%err, "accept");
+            });
+
+            return Err(NullError);
+        }
+    };
+    Ok((deadline, start_handshake))
 }

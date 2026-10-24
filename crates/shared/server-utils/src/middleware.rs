@@ -5,10 +5,10 @@
 #[cfg(tracing_unstable)]
 use crate::json::JsonValuable;
 use crate::response::IsProxy;
-use crate::tcp::Sni;
+use crate::tcp::{ConnSpan, Sni};
 use crate::{
     GMT_FORMAT, HeadersDebug, LatencyDisplay, SERVER, WrappedRedactedHashingAlg, X_CORRELATION_ID,
-    X_REQUEST_ID, get_http_version_str, response_for_panic,
+    X_REQUEST_ID, get_host_fwd, get_http_version_str, response_for_panic,
 };
 use ahash::AHasher;
 use axum::Router;
@@ -21,6 +21,7 @@ use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b6
 use hyper::HeaderMap;
 use hyper::header::LAST_MODIFIED;
 use ordinary_config::{HttpCache, HttpEtagAlgorithm, XXH3Variation};
+use std::fmt::{Display, Formatter};
 use std::hash::{BuildHasher, Hasher};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -73,14 +74,24 @@ pub enum ServiceKind {
     Proxy,
 }
 
+impl Display for ServiceKind {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::App => write!(f, "app"),
+            Self::Host => write!(f, "host"),
+            Self::Redirect => write!(f, "redirect"),
+            Self::Proxy => write!(f, "proxy"),
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn apply_common_middleware<T>(
     router: Router<T>,
     state: &T,
     server_span: Option<&Span>,
-    domain: String,
+    domain: Option<String>,
     log_headers: bool,
-    log_ips: bool,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     kind: ServiceKind,
     via_domain: Option<String>,
@@ -88,7 +99,7 @@ pub fn apply_common_middleware<T>(
 where
     T: Clone + Send + Sync + 'static,
 {
-    let server_span = server_span.map(ToOwned::to_owned);
+    let server_span = server_span.map(|span| ConnSpan(span.to_owned()));
     let redacted_hash_clone = redacted_hash.clone();
 
     router
@@ -105,6 +116,12 @@ where
                 .layer(
                     TraceLayer::new_for_http()
                         .make_span_with(move |req: &axum::http::Request<_>| {
+                            let mut conn_span = req.extensions().get::<ConnSpan>();
+
+                            if conn_span.is_none() {
+                                conn_span = server_span.as_ref();
+                            }
+
                             let request_id = req.extensions().get::<RequestId>().and_then(|rid| {
                                 rid.header_value()
                                     .to_str()
@@ -112,134 +129,47 @@ where
                                     .map(tracing::field::display)
                             });
 
-                            let correlation_id = req
-                                .headers()
+                            let headers = req.headers();
+                            let correlation_id = headers
                                 .get(X_CORRELATION_ID)
                                 .and_then(|cid| cid.to_str().ok().map(tracing::field::display));
 
                             let uri = req.uri();
-
-                            let host = {
-                                if let Some(sni) = req.extensions().get::<Sni>() {
-                                    Some(tracing::field::display(sni.0.as_str()))
-                                } else {
-                                    req.headers()
-                                        .get(header::HOST)
-                                        .and_then(|host| host.to_str().ok())
-                                        .map(tracing::field::display)
-                                }
-                            };
-
-                            let ip = crate::get_display_ip(log_ips, req);
                             let query = uri.query().map(tracing::field::display);
 
-                            match kind {
-                                ServiceKind::App => {
-                                    if let Some(server_span) = &server_span {
-                                        server_span.in_scope(|| {
-                                            tracing::info_span!(
-                                                "app",
-                                                %domain,
-                                                host,
-                                                ip,
-                                                rid = request_id,
-                                                cid = correlation_id,
-                                                path = %uri.path(),
-                                                query,
-                                            )
-                                        })
-                                    } else {
-                                        tracing::info_span!(
-                                            "app",
-                                            %domain,
-                                            host,
-                                            ip,
-                                            rid = request_id,
-                                            cid = correlation_id,
-                                            path = %uri.path(),
-                                            query,
-                                        )
-                                    }
-                                }
-                                ServiceKind::Proxy => {
-                                    if let Some(server_span) = &server_span {
-                                        server_span.in_scope(|| {
-                                            tracing::info_span!(
-                                                "proxy",
-                                                %domain,
-                                                host,
-                                                ip,
-                                                rid = request_id,
-                                                cid = correlation_id,
-                                                path = %uri.path(),
-                                                query,
-                                            )
-                                        })
-                                    } else {
-                                        tracing::info_span!(
-                                            "proxy",
-                                            %domain,
-                                            host,
-                                            ip,
-                                            rid = request_id,
-                                            cid = correlation_id,
-                                            path = %uri.path(),
-                                            query,
-                                        )
-                                    }
-                                }
-                                ServiceKind::Host => {
-                                    if let Some(server_span) = &server_span {
-                                        server_span.in_scope(|| {
-                                            tracing::info_span!(
-                                                "host",
-                                                %domain,
-                                                host,
-                                                ip,
-                                                rid = request_id,
-                                                cid = correlation_id,
-                                                path = %uri.path(),
-                                                query,
-                                            )
-                                        })
-                                    } else {
-                                        tracing::info_span!(
-                                            "host",
-                                            %domain,
-                                            host,
-                                            ip,
-                                            rid = request_id,
-                                            cid = correlation_id,
-                                            path = %uri.path(),
-                                            query,
-                                        )
-                                    }
-                                }
-                                ServiceKind::Redirect => {
-                                    if let Some(server_span) = &server_span {
-                                        server_span.in_scope(|| {
-                                            tracing::info_span!(
-                                                "redirect",
-                                                host,
-                                                ip,
-                                                rid = request_id,
-                                                cid = correlation_id,
-                                                path = %uri.path(),
-                                                query,
-                                            )
-                                        })
-                                    } else {
-                                        tracing::info_span!(
-                                            "redirect",
-                                            host,
-                                            ip,
-                                            rid = request_id,
-                                            cid = correlation_id,
-                                            path = %uri.path(),
-                                            query,
-                                        )
-                                    }
-                                }
+                            let domain = if let Some(domain) = &domain {
+                                domain.as_str()
+                            } else {
+                                get_host_fwd(headers, uri, req.extensions().get::<Sni>())
+                                    .unwrap_or("unknown")
+                            };
+
+                            if let Some(conn_span) = conn_span {
+                                conn_span.0.in_scope(|| {
+                                    tracing::info_span!(
+                                        "server",
+                                        %kind,
+                                        rid = request_id,
+                                        cid = correlation_id,
+                                        version = ?req.version(),
+                                        %domain,
+                                        method = %req.method(),
+                                        path = %uri.path(),
+                                        query,
+                                    )
+                                })
+                            } else {
+                                tracing::info_span!(
+                                    "server",
+                                    %kind,
+                                    rid = request_id,
+                                    cid = correlation_id,
+                                    version = ?req.version(),
+                                    %domain,
+                                    method = %req.method(),
+                                    path = %uri.path(),
+                                    query,
+                                )
                             }
                         })
                         .on_request(move |req: &axum::http::Request<_>, _: &Span| {
@@ -251,12 +181,7 @@ where
                             #[cfg(not(tracing_unstable))]
                             let headers = log_headers.then_some(tracing::field::debug(&hd));
 
-                            tracing::info!(
-                                version = ?req.version(),
-                                method = %req.method(),
-                                headers,
-                                "req"
-                            );
+                            tracing::info!(headers, "req");
                         })
                         .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
                             let hd = log_headers.then_some(HeadersDebug(

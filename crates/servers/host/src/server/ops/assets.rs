@@ -59,7 +59,7 @@ pub async fn write(
 
         let servers = state.servers.read().await;
 
-        if let Some(server) = servers.get(&domain)
+        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server
         {
             if let Err(err) = wrapped_app.app.put_asset(&path, &body).await {
@@ -125,7 +125,7 @@ pub async fn delete(
 
         let servers = state.servers.read().await;
 
-        if let Some(server) = servers.get(&domain)
+        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server
         {
             if let Err(err) = wrapped_app.app.delete_assets(&skip_list) {

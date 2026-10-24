@@ -26,22 +26,6 @@ impl Visit for DomainVisitor {
     }
 }
 
-pub struct HostVisitor(pub Option<String>);
-
-impl Visit for HostVisitor {
-    fn record_str(&mut self, field: &Field, value: &str) {
-        if field.name() == "host" {
-            self.0 = Some(value.to_owned());
-        }
-    }
-
-    fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
-        if field.name() == "host" {
-            self.0 = Some(format!("{value:?}"));
-        }
-    }
-}
-
 pub struct SniVisitor(pub Option<String>);
 
 impl Visit for SniVisitor {
@@ -60,7 +44,6 @@ impl Visit for SniVisitor {
 
 #[derive(Clone)]
 pub struct JsonVisitor<'a> {
-    i: Option<usize>,
     pub name: Option<String>,
     values: SmallVec<[(StrString<'a>, serde_json::Value); 9]>,
 }
@@ -68,14 +51,9 @@ pub struct JsonVisitor<'a> {
 impl<'a> JsonVisitor<'a> {
     pub fn new(initial: Option<SmallVec<[(StrString<'a>, serde_json::Value); 9]>>) -> Self {
         Self {
-            i: None,
             name: None,
             values: initial.unwrap_or_default(),
         }
-    }
-
-    pub fn set_i(&mut self, i: usize) {
-        self.i = Some(i);
     }
 
     pub fn set_name(&mut self, name: String) {
@@ -91,8 +69,8 @@ impl serde::Serialize for JsonVisitor<'_> {
         let mut serializer = serializer.serialize_map(Some(self.values.len() + 1))?;
 
         // if span
-        if let Some(i) = &self.i {
-            serializer.serialize_entry("_", i)?;
+        if let Some(name) = &self.name {
+            serializer.serialize_entry("nm", name)?;
 
             for (key, value) in &self.values {
                 serializer.serialize_entry(key.as_str(), value)?;

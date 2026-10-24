@@ -196,7 +196,7 @@ pub async fn app_store(
 
         let servers = state.servers.read().await;
 
-        if let Some(server) = servers.get(&domain)
+        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server
         {
             if wrapped_app.app.config.secrets.is_none() {

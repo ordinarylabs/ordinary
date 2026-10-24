@@ -178,16 +178,11 @@ async fn run_custom(
                                 let port = url.port().map(tracing::field::display);
                                 let query = url.query().map(tracing::field::display);
 
-                                tracing::info_span!("mdw", nm = %middleware.name, host, port, path = %url.path(), query)
+                                tracing::info_span!("mdw", nm = %middleware.name, by = %forwarded_by, host, port, method = %out_req.method(), path = %url.path(), query)
                             };
 
                             span.in_scope(|| {
-                                log_request(
-                                    log_headers,
-                                    out_req.headers(),
-                                    &redacted_hash,
-                                    out_req.method(),
-                                );
+                                log_request(log_headers, out_req.headers(), &redacted_hash);
                             });
 
                             match state.reqwest_client.execute(out_req).await {

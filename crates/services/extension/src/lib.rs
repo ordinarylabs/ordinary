@@ -124,10 +124,6 @@ impl OrdinaryExtension {
         let reqwest_client = (is_native && name == "http").then_some(
             reqwest::Client::builder()
                 .use_rustls_tls()
-                .no_brotli()
-                .no_deflate()
-                .no_gzip()
-                .no_zstd()
                 .redirect(Policy::none())
                 .user_agent(SERVER)
                 .build()?,

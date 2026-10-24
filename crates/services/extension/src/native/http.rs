@@ -217,15 +217,16 @@ async fn send_req(
     let query = uri.query().map(tracing::field::display);
 
     let span = tracing::info_span!(
-        "out",
-        host,
+        "http",
         rid = %request_id,
+        host,
+        method = %req.method(),
         path = %uri.path(),
         query,
     );
 
     let (res, status) = async {
-        log_request(log_headers, req.headers(), redacted_hash, req.method());
+        log_request(log_headers, req.headers(), redacted_hash);
 
         let start = Instant::now();
 
