@@ -56,13 +56,13 @@ ordinaryd = { path = "crates/apps/daemon", version = "0.12.0" }
 time = { version = "0.3.55", features = ["macros"] }
 bytes = { version = "1.12.1", features = ["serde"] }
 base64 = "0.23.1"
-uuid = { version = "1.28.0", features = ["v7", "v4", "fast-rng", "serde"] }
+uuid = { version = "1.29.0", features = ["v7", "v4", "fast-rng", "serde"] }
 regex = "1.13.1"
 heck = "0.5.0"
 
 scopeguard = "1.2.0"
 
-pulldown-cmark = "0.13.4"
+pulldown-cmark = "0.13.5"
 schemars = { version = "1.2.3", features = ["preserve_order", "smallvec1", "url2"] }
 askama = "0.16.1"
 
@@ -71,7 +71,7 @@ thiserror = "2.0.21"
 
 hashbrown = "0.17.1"
 arrayvec = { version = "0.7.8", features = ["serde"] }
-smallvec = { version = "1.15.2", features = ["serde"] }
+smallvec = { version = "1.16.3", features = ["serde"] }
 
 rayon = "1.12.0"
 parking_lot = "0.13.0"
@@ -92,7 +92,7 @@ quick_cache = "0.7.0"
 tantivy = "0.26.1"
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 
-tokio = { version = "1.54.0", features = [
+tokio = { version = "1.54.1", features = [
     "rt",
     "rt-multi-thread",
     "io-util",
@@ -224,7 +224,7 @@ ref-cast = "1.0.27"
 comfy-table = "8.0.1"
 fs-err = "3.3.2"
 dotenvy = "0.15.7"
-open = "5.4.4"
+open = "5.4.5"
 
 mimalloc = "0.1.52"
 tikv-jemallocator = "0.7.0"
