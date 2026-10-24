@@ -7,40 +7,6 @@ use comfy_table::Table;
 use ordinary_monitor::LogFileMetadata;
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug)]
-pub enum LogFormat {
-    /// all logs that match query
-    All,
-    /// top logs that match query
-    Top,
-    /// count of logs that match query
-    Count,
-}
-
-impl LogFormat {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Top => "top",
-            Self::Count => "count",
-        }
-    }
-}
-
-impl clap::ValueEnum for LogFormat {
-    fn value_variants<'a>() -> &'a [Self] {
-        &[Self::All, Self::Top, Self::Count]
-    }
-
-    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
-        match self {
-            Self::All => Some(clap::builder::PossibleValue::new("all")),
-            Self::Top => Some(clap::builder::PossibleValue::new("top")),
-            Self::Count => Some(clap::builder::PossibleValue::new("count")),
-        }
-    }
-}
-
 #[derive(Subcommand, Debug)]
 pub enum Logs {
     /// sync files, indexes and tables
@@ -97,22 +63,6 @@ pub enum Logs {
         ///     --json-columns spn,fld
         /// ```
         json_columns: Option<Vec<String>>,
-
-        #[arg(short, long)]
-        /// whether to sync from remote
-        sync: Option<bool>,
-    },
-    /// search the tantivy index
-    Search {
-        /// format
-        format: LogFormat,
-
-        /// [reference](https://quickwit.io/docs/reference/query-language)
-        query: String,
-
-        #[arg(long)]
-        /// limit (when using 'top' format)
-        limit: Option<usize>,
 
         #[arg(short, long)]
         /// whether to sync from remote

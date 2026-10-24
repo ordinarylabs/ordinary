@@ -54,8 +54,7 @@ The following structure is a WIP concept for how to more efficiently store and q
 - `events` (`id` TEXT, `fields` JSONB | NULL, `trace_id` TEXT, `span_id` TEXT, `level` TEXT, `timestamp` TEXT, `file` TEXT)
   - insert on `evt`
 
-Long-term the intention is also to switch away from `tantivy` and just use `SQLite`'s FTS5 extension where
-full-text search is needed.
+Long-term the intention is to use `SQLite`'s FTS5 extension where full-text search is needed.
 
 An inverted index relating `x-request-id`s and `x-correlation-id`s back to `trace_id`s will be necessary. `rid` and `cid` should be `UUIDv4`
 but `event_id`s, `span_id`s and `trace_id`s should all be `UUIDv7`.

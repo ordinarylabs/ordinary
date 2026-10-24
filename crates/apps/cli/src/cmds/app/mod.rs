@@ -445,28 +445,6 @@ impl App {
                         )?;
                         print!("{res}");
                     }
-                    Logs::Search {
-                        format,
-                        query,
-                        limit,
-                        sync,
-                    } => {
-                        if sync == &Some(true) {
-                            client
-                                .app_logs_sync(project, None, None, Some(host))
-                                .await?;
-                        }
-
-                        let res = client.app_logs_search(
-                            project,
-                            query,
-                            format.as_str(),
-                            *limit,
-                            Some(host),
-                        )?;
-
-                        print!("{res}");
-                    }
                     Logs::List => client.app_logs_file_list(project, Some(host))?,
                     Logs::Read { name } => {
                         if let Some(name) = name {

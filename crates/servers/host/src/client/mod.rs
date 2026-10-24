@@ -500,17 +500,6 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::logs::logs_query("root", query, json_columns, None)
     }
 
-    /// search system logs
-    #[instrument(skip_all, err)]
-    pub fn root_logs_search(
-        &self,
-        query: &str,
-        format: &str,
-        limit: Option<usize>,
-    ) -> anyhow::Result<String> {
-        ops::logs::logs_search("root", query, format, limit, None)
-    }
-
     /// list system log files
     #[instrument(skip_all, err)]
     pub fn root_logs_file_list(&self) -> anyhow::Result<()> {
@@ -571,19 +560,6 @@ impl<'a> OrdinaryHostClient<'a> {
         host: Option<&str>,
     ) -> anyhow::Result<String> {
         ops::logs::logs_query(proj_path, query, json_columns, host)
-    }
-
-    /// search an app's logs
-    #[instrument(skip_all, err)]
-    pub fn app_logs_search(
-        &self,
-        proj_path: &str,
-        query: &str,
-        format: &str,
-        limit: Option<usize>,
-        host: Option<&str>,
-    ) -> anyhow::Result<String> {
-        ops::logs::logs_search(proj_path, query, format, limit, host)
     }
 
     /// list app log files

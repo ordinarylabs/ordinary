@@ -89,7 +89,6 @@ bytesize = "2.7.0"
 
 saferlmdb = "0.9.35"
 quick_cache = "0.7.0"
-tantivy = "0.26.1"
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 
 tokio = { version = "1.54.1", features = [
