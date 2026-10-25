@@ -234,6 +234,64 @@ are not empty.
 
 > integer | null
 
+### `tls`
+
+> (any of) [AppTls](#apptls) | null
+
+## `AppTls`
+
+> (one of)
+
+> (enum) LetsEncrypt
+
+> object
+
+### `Secrets`
+
+
+
+> object
+
+### `key_name`
+
+
+
+> string
+
+### `cert_name`
+
+
+
+> string
+
+
+
+
+
+> object
+
+### `FileSystem`
+
+
+
+> object
+
+### `key_path`
+
+
+
+> string
+
+### `cert_path`
+
+
+
+> string
+
+
+
+
+
 ## `AppExtensionConfig`
 
 ### `registry`
@@ -992,6 +1050,12 @@ i.e. `https://example.com`
 > array<string> | null
 
 list of names of middleware to include for this proxy
+
+### `tls`
+
+> (any of) [AppTls](#apptls) | null
+
+TLS config for the proxy
 
 ## `MiddlewareConfig`
 
@@ -2061,7 +2125,7 @@ Where Ordinary will look for the secret.
 
 > string
 
-> (enum) Oidc | Functions | Extensions
+> (enum) Oidc | Functions | Extensions | Tls
 
 Where the secret is accessible from.
 

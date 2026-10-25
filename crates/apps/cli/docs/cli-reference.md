@@ -22,7 +22,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app logs list`↴](#ordinary-app-logs-list)
 * [`ordinary app logs read`↴](#ordinary-app-logs-read)
 * [`ordinary app logs query`↴](#ordinary-app-logs-query)
-* [`ordinary app logs search`↴](#ordinary-app-logs-search)
 * [`ordinary app assets`↴](#ordinary-app-assets)
 * [`ordinary app assets write`↴](#ordinary-app-assets-write)
 * [`ordinary app assets prune`↴](#ordinary-app-assets-prune)
@@ -70,7 +69,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary host logs list`↴](#ordinary-host-logs-list)
 * [`ordinary host logs read`↴](#ordinary-host-logs-read)
 * [`ordinary host logs query`↴](#ordinary-host-logs-query)
-* [`ordinary host logs search`↴](#ordinary-host-logs-search)
 * [`ordinary host accounts`↴](#ordinary-host-accounts)
 * [`ordinary host accounts register`↴](#ordinary-host-accounts-register)
 * [`ordinary host accounts login`↴](#ordinary-host-accounts-login)
@@ -215,9 +213,9 @@ start the app, locally
   Default value: `.`
 * `--provision <PROVISION>` — what mode TLS certs should be provisioned in
 
-  Default value: `localhost`
+  Default value: `self-signed`
 
-  Possible values: `staging`, `production`, `localhost`
+  Possible values: `self-signed`, `staging`, `production`, `custom`
 
 * `--https-port <HTTPS_PORT>` — specify HTTPS port for server
 * `--http-port <HTTP_PORT>` — specify HTTP port for server
@@ -394,7 +392,6 @@ query application logs
 * `list` — list all log files
 * `read` — read one or all files to stdout
 * `query` — query logs with SQL
-* `search` — search the tantivy index
 
 ###### **Options:**
 
@@ -515,30 +512,6 @@ results are logged to stdout as JSON lines.
    i.e.
 
    ```sh ordinary app logs query \ 'SELECT file, id, ts, lvl, json(spn) as spn, json(fld) as fld FROM events'  \ --json-columns spn,fld ```
-* `-s`, `--sync <SYNC>` — whether to sync from remote
-
-  Possible values: `true`, `false`
-
-
-
-
-## `ordinary app logs search`
-
-search the tantivy index
-
-**Usage:** `ordinary app logs search [OPTIONS] <FORMAT> <QUERY>`
-
-###### **Arguments:**
-
-* `<FORMAT>` — format
-
-  Possible values: `all`, `top`, `count`
-
-* `<QUERY>` — [reference](https://quickwit.io/docs/reference/query-language)
-
-###### **Options:**
-
-* `--limit <LIMIT>` — limit (when using 'top' format)
 * `-s`, `--sync <SYNC>` — whether to sync from remote
 
   Possible values: `true`, `false`
@@ -1108,9 +1081,9 @@ start the host, locally
   Default value: `.`
 * `--provision <PROVISION>` — what mode TLS certs should be provisioned in
 
-  Default value: `localhost`
+  Default value: `self-signed`
 
-  Possible values: `staging`, `production`, `localhost`
+  Possible values: `self-signed`, `staging`, `production`, `custom`
 
 * `--https-port <HTTPS_PORT>` — specify HTTPS port for server
 * `--http-port <HTTP_PORT>` — specify HTTP port for server
@@ -1348,7 +1321,6 @@ query system and application logs
 * `list` — list all log files
 * `read` — read one or all files to stdout
 * `query` — query logs with SQL
-* `search` — search the tantivy index
 
 ###### **Options:**
 
@@ -1466,30 +1438,6 @@ results are logged to stdout as JSON lines.
    i.e.
 
    ```sh ordinary app logs query \ 'SELECT file, id, ts, lvl, json(spn) as spn, json(fld) as fld FROM events'  \ --json-columns spn,fld ```
-* `-s`, `--sync <SYNC>` — whether to sync from remote
-
-  Possible values: `true`, `false`
-
-
-
-
-## `ordinary host logs search`
-
-search the tantivy index
-
-**Usage:** `ordinary host logs search [OPTIONS] <FORMAT> <QUERY>`
-
-###### **Arguments:**
-
-* `<FORMAT>` — format
-
-  Possible values: `all`, `top`, `count`
-
-* `<QUERY>` — [reference](https://quickwit.io/docs/reference/query-language)
-
-###### **Options:**
-
-* `--limit <LIMIT>` — limit (when using 'top' format)
 * `-s`, `--sync <SYNC>` — whether to sync from remote
 
   Possible values: `true`, `false`

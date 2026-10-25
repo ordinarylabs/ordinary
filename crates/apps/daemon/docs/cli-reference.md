@@ -70,9 +70,9 @@ start the Ordinary Host server
   Default value: `.`
 * `--provision <PROVISION>` — what mode TLS certs should be provisioned in
 
-  Default value: `localhost`
+  Default value: `self-signed`
 
-  Possible values: `staging`, `production`, `localhost`
+  Possible values: `self-signed`, `staging`, `production`, `custom`
 
 * `--https-port <HTTPS_PORT>` — specify HTTPS port for server
 * `--http-port <HTTP_PORT>` — specify HTTP port for server
@@ -114,9 +114,9 @@ start an Ordinary Application server
   Default value: `.`
 * `--provision <PROVISION>` — what mode TLS certs should be provisioned in
 
-  Default value: `localhost`
+  Default value: `self-signed`
 
-  Possible values: `staging`, `production`, `localhost`
+  Possible values: `self-signed`, `staging`, `production`, `custom`
 
 * `--https-port <HTTPS_PORT>` — specify HTTPS port for server
 * `--http-port <HTTP_PORT>` — specify HTTP port for server

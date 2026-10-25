@@ -28,6 +28,10 @@ i.e `api.example.com`.
 
 contacts used for Let's Encrypt certs
 
+### `tls`
+
+> (any of) [HostTls](#hosttls) | null
+
 ### `logging`
 
 > (any of) [LoggingConfig](#loggingconfig) | null
@@ -93,6 +97,36 @@ configuration for extensions
 > [OrdinaryHostLimits](#ordinaryhostlimits)
 
 limits for applications running on the host
+
+## `HostTls`
+
+> (one of)
+
+> (enum) LetsEncrypt
+
+> object
+
+### `FileSystem`
+
+
+
+> object
+
+### `key_path`
+
+
+
+> string
+
+### `cert_path`
+
+
+
+> string
+
+
+
+
 
 ## `LoggingConfig`
 
@@ -416,7 +450,7 @@ Where Ordinary will look for the secret.
 
 > string
 
-> (enum) Oidc | Functions | Extensions
+> (enum) Oidc | Functions | Extensions | Tls
 
 Where the secret is accessible from.
 
@@ -1254,6 +1288,10 @@ apps that are explicitly disallowed to call ops on this extension.
 
 > array<string>
 
+### `tls`
+
+> [TlsLimits](#tlslimits)
+
 ### `proxy`
 
 > [ProxyLimits](#proxylimits)
@@ -1277,6 +1315,24 @@ apps that are explicitly disallowed to call ops on this extension.
 ### `storage`
 
 > [StorageLimits](#storagelimits)
+
+## `TlsLimits`
+
+### `source`
+
+
+
+> array<[Source](#source)>
+
+## `Source`
+
+
+
+> string
+
+> (enum) LetsEncrypt | Secrets | FileSystem
+
+where the application secrets can be stored/retrieved from
 
 ## `ProxyLimits`
 
