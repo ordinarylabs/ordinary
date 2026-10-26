@@ -20,9 +20,11 @@ use functions::Functions;
 use ordinary_build::traverse;
 use ordinary_config::OrdinaryAppConfig;
 use ordinaryd::{AppHost, GlobalArgs};
+use saferlmdb::Environment;
 use secrets::Secrets;
 use std::env::home_dir;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
@@ -290,7 +292,7 @@ impl clap::ValueEnum for For {
 impl App {
     #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
     #[instrument(skip_all, name = "app")]
-    pub async fn handle(&self) -> anyhow::Result<()> {
+    pub async fn handle(&self, env: &Arc<Environment>) -> anyhow::Result<()> {
         match self {
             Self::New { dir, domain } => ordinary_modify::app::new(dir.as_deref(), domain)?,
             Self::Build { force, project } => {
@@ -323,8 +325,8 @@ impl App {
 
                 ordinary_build::app(project, true)?;
 
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
 
                 let config = OrdinaryAppConfig::get(project, Some(client.host()), true)?;
 
@@ -366,8 +368,8 @@ impl App {
                     deploy_app_local(host.host_domain.as_deref(), data_dir, project, &config)?;
                     tracing::info!("app deployed");
                 } else {
-                    let account = get_current_account(host.insecure)?;
-                    let client = host.client(&account)?;
+                    let account = get_current_account(true, host.insecure)?;
+                    let client = host.client(&account, env)?;
 
                     let env_file = Path::new(project).join(".env");
                     if env_file.exists() {
@@ -386,8 +388,8 @@ impl App {
             }
             Self::Kill { project, host } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
 
                 client.app_kill(project).await?;
             }
@@ -398,8 +400,8 @@ impl App {
                 host,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
 
                 let ports_res = client.app_restart(project, *tls_staging).await?;
                 tracing::info!("app restarted");
@@ -410,8 +412,8 @@ impl App {
             }
             Self::Erase { project, host } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
 
                 client.app_erase(project).await?;
             }
@@ -421,8 +423,8 @@ impl App {
                 host,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
                 let host = client.host();
 
                 match logs {
@@ -480,8 +482,8 @@ impl App {
 
                 match accounts {
                     Accounts::List { host } => {
-                        let account = get_current_account(host.insecure)?;
-                        let client = host.client(&account)?;
+                        let account = get_current_account(true, host.insecure)?;
+                        let client = host.client(&account, env)?;
 
                         let res = client.app_accounts_list(project).await?;
 
@@ -568,22 +570,22 @@ impl App {
             }
             Self::Assets { assets, project } => {
                 let project = project.to_str().expect("failed to get string from project");
-                assets.handle(project).await?;
+                assets.handle(project, env).await?;
             }
             Self::Functions { functions, project } => {
                 let project = project.to_str().expect("failed to get string from project");
-                functions.handle(project).await?;
+                functions.handle(project, env).await?;
             }
             Self::Database {
                 database: models,
                 project,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                models.handle(project).await?;
+                models.handle(project, env).await?;
             }
             Self::Secrets { secrets, project } => {
                 let project = project.to_str().expect("failed to get string from project");
-                secrets.handle(project).await?;
+                secrets.handle(project, env).await?;
             }
             Self::Config {
                 config,
@@ -591,8 +593,8 @@ impl App {
                 host,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
                 let host = client.host();
 
                 let app_config = OrdinaryAppConfig::get(project, Some(host), true)?;

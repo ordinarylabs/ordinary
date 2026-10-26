@@ -14,19 +14,23 @@ mod units;
 use clap::{Args, Parser, Subcommand};
 use clap_verbosity_flag::{Verbosity, WarnLevel};
 use clio::ClioPath;
+use saferlmdb::{EnvBuilder, Environment};
+use std::env::home_dir;
 use std::path::Path;
+use std::sync::Arc;
 use tracing::{Level, instrument};
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+use crate::cmds::accounts::HostDomainAccount;
 use crate::cmds::ssg::Ssg;
 use crate::cmds::utils::Utils;
 pub use cmds::app::assets::Assets;
 pub use cmds::app::database::Database;
 pub use cmds::{accounts::Accounts, app::App, host::Host};
 use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
-use ordinary_host::client::{AccountMeta, OrdinaryHostClient};
+use ordinary_host::client::OrdinaryHostClient;
 pub use permission::Permission;
 
 #[cfg(target_os = "macos")]
@@ -94,14 +98,19 @@ pub struct HostCallFlags {
 }
 
 impl HostCallFlags {
-    fn client<'a>(&'a self, account: &'a AccountMeta) -> anyhow::Result<OrdinaryHostClient<'a>> {
+    fn client<'a>(
+        &'a self,
+        HostDomainAccount(host, _domain, account): &'a HostDomainAccount,
+        env: &Arc<Environment>,
+    ) -> anyhow::Result<OrdinaryHostClient<'a>> {
         let client = OrdinaryHostClient::new(
-            &account.host,
-            &account.name,
+            host,
+            account,
             self.host_domain.as_deref(),
             self.danger_accept_invalid_certs,
             USER_AGENT,
             false,
+            OrdinaryHostClient::secrets_store("cli", env)?,
         )?;
 
         Ok(client)
@@ -241,16 +250,46 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
 #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[instrument(name = "ordinary", skip_all, err)]
 pub async fn run(cli: &Cli) -> anyhow::Result<()> {
+    let storage_size = 16384 * 64 * 10;
+    let ps = page_size::get() as u64;
+
+    let remainder = storage_size % ps;
+    let mapsize = (storage_size - remainder) + ps;
+
+    tracing::debug!(mapsize = %bytesize::ByteSize(mapsize).display().si_short());
+
+    let cli_path = home_dir()
+        .expect("failed to get home dir")
+        .join(".ordinary")
+        .join("cli")
+        .join("data");
+
+    let env = Arc::new(unsafe {
+        let mut env_builder = EnvBuilder::new()?;
+        env_builder.set_maxreaders(126)?;
+        env_builder.set_mapsize(usize::try_from(mapsize)?)?;
+        env_builder.set_maxdbs(14)?;
+        env_builder.open(
+            cli_path.to_str().expect("store_path not a str"),
+            // todo: flags should be configurable
+            // &(saferlmdb::open::Flags::NORDAHEAD
+            //                | saferlmdb::open::Flags::WRITEMAP
+            //                | saferlmdb::open::Flags::MAPASYNC),
+            &saferlmdb::open::Flags::NORDAHEAD,
+            0o600,
+        )?
+    });
+
     match &cli.commands {
         Commands::Ssg { ssg, project } => {
             let project = project.to_str().expect("failed to get string from project");
             ssg.handle(project)?;
         }
         Commands::App { app } => {
-            app.handle().await?;
+            app.handle(&env).await?;
         }
         Commands::Host { host } => {
-            host.handle().await?;
+            host.handle(&env).await?;
         }
         Commands::Doctor { fix } => {
             ordinary_doctor::doctor(&fix.clone().unwrap_or(vec![]))?;

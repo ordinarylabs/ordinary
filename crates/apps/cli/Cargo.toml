@@ -36,6 +36,7 @@ ordinary-doctor.workspace = true
 ordinary-modify.workspace = true
 ordinary-monitor.workspace = true
 ordinary-types.workspace = true
+ordinary-storage.workspace = true
 ordinary-auth = { workspace = true, features = ["client"] }
 ordinary-build.workspace = true
 ordinary-build-utils.workspace = true
@@ -59,6 +60,8 @@ clap_complete = { workspace = true }
 clap-markdown = { workspace = true, optional = true }
 clap_mangen = { workspace = true, optional = true }
 
+page_size.workspace = true
+saferlmdb.workspace = true
 bytesize.workspace = true
 anyhow.workspace = true
 tokio.workspace = true

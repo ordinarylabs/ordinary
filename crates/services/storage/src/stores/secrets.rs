@@ -92,4 +92,22 @@ impl SecretsStore {
             Err(err) => bail!("{err}"),
         }
     }
+
+    /// Deletes a secret for the application.
+    #[instrument(skip_all, err)]
+    pub fn del(&self, name: &str) -> anyhow::Result<()> {
+        tracing::info!(name);
+
+        let txn = WriteTransaction::new(self.env.clone())?;
+
+        {
+            let mut access = txn.access();
+
+            access.del_key::<[u8]>(&self.secrets_db, name.as_bytes())?;
+        }
+
+        txn.commit()?;
+
+        Ok(())
+    }
 }

@@ -4,6 +4,7 @@
 
 mod ops;
 
+use aes_gcm::aead::rand_core::Rng;
 use anyhow::bail;
 use bytes::{BufMut, Bytes, BytesMut};
 use fs_err::DirEntry;
@@ -12,13 +13,18 @@ use std::env::home_dir;
 use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tracing::{Level, instrument};
 
 use crate::{HostInfo, PortsResponse};
 use ed25519_dalek::{Signer, SigningKey};
+use getrandom::SysRng;
 use ordinary_monitor::LogFileMetadata;
+use ordinary_storage::SecretsStore;
+use rand_chacha::rand_core::SeedableRng;
 use reqwest::Client;
+use saferlmdb::Environment;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use totp_rs::Totp;
@@ -31,6 +37,7 @@ pub struct OrdinaryHostClient<'a> {
     pub(crate) host_domain: Option<&'a str>,
     pub(crate) client: Client,
     pub(crate) correlation_id: Option<Uuid>,
+    pub(crate) secrets_store: Arc<SecretsStore>,
 }
 
 fn compress_zstd(val: &[u8]) -> std::io::Result<Vec<u8>> {
@@ -84,6 +91,7 @@ impl<'a> OrdinaryHostClient<'a> {
         danger_accept_invalid_certs: bool,
         user_agent: &str,
         correlation_id: bool,
+        secrets_store: Arc<SecretsStore>,
     ) -> anyhow::Result<OrdinaryHostClient<'a>> {
         tracing::debug!("initializing Ordinary host client");
 
@@ -104,7 +112,34 @@ impl<'a> OrdinaryHostClient<'a> {
             host_domain,
             client,
             correlation_id: correlation_id.then(Uuid::new_v4),
+            secrets_store,
         })
+    }
+
+    pub fn secrets_store(
+        username: &str,
+        env: &Arc<Environment>,
+    ) -> anyhow::Result<Arc<SecretsStore>> {
+        let entry = keyring::Entry::new("ordinary", username)?;
+
+        let secret_key: [u8; 32] = if let Ok(secret) = entry.get_secret() {
+            match secret.try_into() {
+                Ok(key) => key,
+                Err(_) => bail!("failed to convert stored secret to 32 byte key"),
+            }
+        } else {
+            let mut key = [0u8; 32];
+            let mut rng = rand_chacha::ChaCha20Rng::try_from_rng(&mut SysRng)?;
+
+            rng.fill_bytes(&mut key[..]);
+
+            entry.set_secret(key.as_ref())?;
+
+            key
+        };
+
+        let secrets_store = SecretsStore::new(env, secret_key)?;
+        Ok(Arc::new(secrets_store))
     }
 
     #[must_use]
@@ -172,8 +207,8 @@ impl<'a> OrdinaryHostClient<'a> {
         }
     }
 
-    #[allow(clippy::missing_panics_doc)]
-    pub fn list_accounts() -> anyhow::Result<Vec<AccountMeta>> {
+    #[expect(clippy::missing_panics_doc)]
+    pub fn list_accounts() -> anyhow::Result<Vec<(String, String, String)>> {
         let clients = home_dir()
             .expect("failed to get home dir")
             .join(".ordinary")
@@ -198,7 +233,7 @@ impl<'a> OrdinaryHostClient<'a> {
                         && let Some(account) = path.strip_prefix(clients.join(domain))?.to_str()
                     {
                         let host = Self::get_host(domain, account)?;
-                        out.push(Self::get_account(&host, domain, account)?);
+                        out.push((host, domain.to_string(), account.to_string()));
                     }
                 }
             }
@@ -207,39 +242,78 @@ impl<'a> OrdinaryHostClient<'a> {
         Ok(out)
     }
 
-    pub fn get_account(host: &str, domain: &str, account: &str) -> anyhow::Result<AccountMeta> {
+    #[expect(clippy::missing_panics_doc)]
+    pub fn list_accounts_meta(&self) -> anyhow::Result<Vec<AccountMeta>> {
+        let clients = home_dir()
+            .expect("failed to get home dir")
+            .join(".ordinary")
+            .join("clients");
+
+        if !clients.exists() {
+            return Ok(vec![]);
+        }
+
+        let mut out = vec![];
+
+        for entry in fs_err::read_dir(&clients)? {
+            let path = entry?.path();
+
+            if path.is_dir()
+                && let Some(domain) = &path.strip_prefix(&clients)?.to_str()
+            {
+                for entry in fs_err::read_dir(&path)? {
+                    let path = entry?.path();
+
+                    if path.is_dir()
+                        && let Some(account) = path.strip_prefix(clients.join(domain))?.to_str()
+                    {
+                        let host = Self::get_host(domain, account)?;
+                        out.push(self.get_account(&host, domain, account)?);
+                    }
+                }
+            }
+        }
+
+        Ok(out)
+    }
+
+    pub fn get_account(
+        &self,
+        host: &str,
+        domain: &str,
+        account: &str,
+    ) -> anyhow::Result<AccountMeta> {
         tracing::debug!("getting account");
 
-        let mut refresh_token = vec![];
+        let refresh_token;
 
-        let (refresh_id, refresh_exp) =
-            if let Ok(rt) = OrdinaryHostClient::read_refresh_token(domain, account) {
-                refresh_token = rt;
+        let (refresh_id, refresh_exp) = if let Ok(rt) = self.read_refresh_token(domain, account) {
+            refresh_token = rt;
 
-                tracing::debug!("extracting refresh token claims");
-                let claims = extract_hmac_no_check(&refresh_token)?;
+            tracing::debug!("extracting refresh token claims");
+            let claims = extract_hmac_no_check(&refresh_token)?;
 
-                let system_claims = match flexbuffers::Reader::get_root(
-                    &claims[..claims.len().checked_sub(8 + 64).unwrap_or(claims.len())],
-                ) {
-                    Ok(v) => v.as_vector(),
-                    Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
-                };
-
-                let token_uuid_bytes: [u8; 16] = system_claims.idx(0).as_blob().0.try_into()?;
-
-                let token_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
-
-                (token_uuid_str, get_exp(&refresh_token)?)
-            } else {
-                tracing::warn!(%domain, %account, %host, "refresh token not in keyring");
-                ("token not stored".to_string(), 0)
+            let system_claims = match flexbuffers::Reader::get_root(
+                &claims[..claims.len().checked_sub(8 + 64).unwrap_or(claims.len())],
+            ) {
+                Ok(v) => v.as_vector(),
+                Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
             };
 
-        let mut access_token = vec![];
+            let token_uuid_bytes: [u8; 16] = system_claims.idx(0).as_blob().0.try_into()?;
+
+            let token_uuid_str = Uuid::from_bytes(token_uuid_bytes).to_string();
+
+            (token_uuid_str, get_exp(&refresh_token)?)
+        } else {
+            tracing::warn!(%domain, %account, %host, "refresh token not stored");
+            ("token not stored".to_string(), 0)
+        };
+
+        let access_token;
 
         let (access_id, access_exp, project, permissions) =
-            if let Ok(at) = OrdinaryHostClient::read_access_token(domain, account) {
+            if let Ok(at) = self.read_access_token(domain, account) {
                 access_token = at;
 
                 tracing::debug!("extracting access token claims");
@@ -272,7 +346,7 @@ impl<'a> OrdinaryHostClient<'a> {
                     permissions,
                 )
             } else {
-                tracing::warn!(%domain, %account, %host, "access token not in keyring");
+                tracing::warn!(%domain, %account, %host, "access token not stored");
                 ("token not stored".to_string(), 0, "", vec![])
             };
 
@@ -690,6 +764,7 @@ impl<'a> OrdinaryHostClient<'a> {
     }
 
     fn sign_token(
+        &self,
         domain: &str,
         account: &str,
         token: &mut BytesMut,
@@ -711,7 +786,7 @@ impl<'a> OrdinaryHostClient<'a> {
             sk
         } else {
             let signing_key_bytes: [u8; 32] =
-                match Self::read_signing_key(domain, account)?.try_into() {
+                match self.read_signing_key(domain, account)?.as_ref().try_into() {
                     Ok(v) => v,
                     Err(_) => bail!("failed to convert"),
                 };
@@ -727,98 +802,101 @@ impl<'a> OrdinaryHostClient<'a> {
         Ok(())
     }
 
-    #[instrument(skip(key), err(level = Level::WARN))]
-    fn save_signing_key(domain: &str, account: &str, key: &[u8]) -> anyhow::Result<()> {
+    #[instrument(skip(self, key), err(level = Level::WARN))]
+    fn save_signing_key(&self, domain: &str, account: &str, key: &[u8]) -> anyhow::Result<()> {
         let domain = strip_http(domain);
-        let entry = keyring::Entry::new(&format!("{domain} (signing-key)"), account)?;
-        entry.set_secret(key)?;
+        let id = format!("ORDINARY#CLI#SIGNING_KEY#{domain}#{account}");
+
+        self.secrets_store.put(&id, key)?;
 
         Ok(())
     }
 
-    #[instrument(err(level = Level::WARN))]
-    fn read_signing_key(domain: &str, account: &str) -> anyhow::Result<Vec<u8>> {
+    #[instrument(skip(self), err(level = Level::WARN))]
+    fn read_signing_key(&self, domain: &str, account: &str) -> anyhow::Result<Bytes> {
         let domain = strip_http(domain);
-        let entry = keyring::Entry::new(&format!("{domain} (signing-key)"), account)?;
-        let signing_key = entry.get_secret()?;
+        let id = format!("ORDINARY#CLI#SIGNING_KEY#{domain}#{account}");
+
+        let signing_key = self.secrets_store.get(&id)?;
 
         Ok(signing_key)
     }
 
-    #[instrument(skip(token), err(level = Level::WARN))]
-    fn save_refresh_token(domain: &str, account: &str, token: &[u8]) -> anyhow::Result<()> {
+    #[instrument(skip(self, token), err(level = Level::WARN))]
+    fn save_refresh_token(&self, domain: &str, account: &str, token: &[u8]) -> anyhow::Result<()> {
         let domain = strip_http(domain);
-        let entry = keyring::Entry::new(&format!("{domain} (refresh-token)"), account)?;
-        entry.set_secret(token)?;
+        let id = format!("ORDINARY#CLI#REFRESH_TOKEN#{domain}#{account}");
+
+        self.secrets_store.put(&id, token)?;
 
         Ok(())
     }
 
-    #[instrument(err(level = Level::WARN))]
-    fn read_refresh_token(domain: &str, account: &str) -> anyhow::Result<Vec<u8>> {
+    #[instrument(skip(self), err(level = Level::WARN))]
+    fn read_refresh_token(&self, domain: &str, account: &str) -> anyhow::Result<Bytes> {
         let domain = strip_http(domain);
-        let entry = keyring::Entry::new(&format!("{domain} (refresh-token)"), account)?;
-        let refresh_token = entry.get_secret()?;
+        let id = format!("ORDINARY#CLI#REFRESH_TOKEN#{domain}#{account}");
+
+        let refresh_token = self.secrets_store.get(&id)?;
 
         Ok(refresh_token)
     }
 
-    #[instrument(skip(signing_key, refresh_token), err(level = Level::WARN))]
+    #[instrument(skip(self, signing_key, refresh_token), err(level = Level::WARN))]
     pub fn save_credentials(
+        &self,
         domain: &str,
         account: &str,
         signing_key: &[u8],
         refresh_token: &[u8],
     ) -> anyhow::Result<()> {
-        Self::save_signing_key(domain, account, signing_key)?;
-        Self::save_refresh_token(domain, account, refresh_token)?;
+        self.save_signing_key(domain, account, signing_key)?;
+        self.save_refresh_token(domain, account, refresh_token)?;
 
         Ok(())
     }
 
-    #[instrument(err(level = Level::WARN))]
-    pub fn clear_credentials(domain: &str, account: &str) -> anyhow::Result<()> {
+    #[instrument(skip(self))]
+    pub fn clear_credentials(&self, domain: &str, account: &str) {
         let domain = strip_http(domain);
 
-        let entry = keyring::Entry::new(&format!("{domain} (signing-key)"), account)?;
-        if entry.get_secret().is_ok() {
-            entry.delete_credential()?;
+        let id = format!("ORDINARY#CLI#SIGNING_KEY#{domain}#{account}");
+        if let Err(err) = self.secrets_store.del(&id) {
+            tracing::warn!(%err);
         }
 
-        let entry = keyring::Entry::new(&format!("{domain} (refresh-token)"), account)?;
-        if entry.get_secret().is_ok() {
-            entry.delete_credential()?;
+        let id = format!("ORDINARY#CLI#REFRESH_TOKEN#{domain}#{account}");
+        if let Err(err) = self.secrets_store.del(&id) {
+            tracing::warn!(%err);
         }
-
-        Ok(())
     }
 
-    #[instrument(err(level = Level::WARN))]
-    pub fn clear_access_token(domain: &str, account: &str) -> anyhow::Result<()> {
+    #[instrument(skip(self))]
+    pub fn clear_access_token(&self, domain: &str, account: &str) {
         let domain = strip_http(domain);
-        let entry = keyring::Entry::new(&format!("{domain} (access-token)"), account)?;
+        let id = format!("ORDINARY#CLI#ACCESS_TOKEN#{domain}#{account}");
 
-        if entry.get_secret().is_ok() {
-            entry.delete_credential()?;
+        if let Err(err) = self.secrets_store.del(&id) {
+            tracing::warn!(%err);
         }
+    }
+
+    #[instrument(skip(token, self), err(level = Level::WARN))]
+    fn save_access_token(&self, domain: &str, account: &str, token: &[u8]) -> anyhow::Result<()> {
+        let domain = strip_http(domain);
+        let id = format!("ORDINARY#CLI#ACCESS_TOKEN#{domain}#{account}");
+
+        self.secrets_store.put(&id, token)?;
 
         Ok(())
     }
 
-    #[instrument(skip(token), err(level = Level::WARN))]
-    fn save_access_token(domain: &str, account: &str, token: &[u8]) -> anyhow::Result<()> {
+    #[instrument(skip(self), err(level = Level::WARN))]
+    fn read_access_token(&self, domain: &str, account: &str) -> anyhow::Result<Bytes> {
         let domain = strip_http(domain);
-        let entry = keyring::Entry::new(&format!("{domain} (access-token)"), account)?;
-        entry.set_secret(token)?;
+        let id = format!("ORDINARY#CLI#ACCESS_TOKEN#{domain}#{account}");
 
-        Ok(())
-    }
-
-    #[instrument(err(level = Level::WARN))]
-    fn read_access_token(domain: &str, account: &str) -> anyhow::Result<Vec<u8>> {
-        let domain = strip_http(domain);
-        let entry = keyring::Entry::new(&format!("{domain} (access-token)"), account)?;
-        let access_token = entry.get_secret()?;
+        let access_token = self.secrets_store.get(&id)?;
 
         Ok(access_token)
     }

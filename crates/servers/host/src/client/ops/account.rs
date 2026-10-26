@@ -164,14 +164,14 @@ pub async fn login(
 
     OrdinaryHostClient::set_host(domain, host_client.account, host_client.addr)?;
 
-    OrdinaryHostClient::save_credentials(
+    host_client.save_credentials(
         domain,
         host_client.account,
         signing_key.as_bytes(),
         &refresh_token,
     )?;
 
-    OrdinaryHostClient::clear_access_token(domain, host_client.account)?;
+    host_client.clear_access_token(domain, host_client.account);
 
     host_client
         .host_get_access(None, Some(correlation_id))
@@ -194,7 +194,7 @@ pub async fn get_access(
         None => strip_http(host_client.addr),
     };
 
-    let access_token = OrdinaryHostClient::read_access_token(domain, host_client.account);
+    let access_token = host_client.read_access_token(domain, host_client.account);
 
     let need_new_token = if let Ok(access_token) = &access_token {
         if access_token.len() < EXP_LEN {
@@ -213,7 +213,7 @@ pub async fn get_access(
 
     let mut access_token: BytesMut = if need_new_token {
         let mut refresh_token: BytesMut = Bytes::copy_from_slice(
-            &OrdinaryHostClient::read_refresh_token(domain, host_client.account)?[..],
+            &host_client.read_refresh_token(domain, host_client.account)?[..],
         )
         .into();
 
@@ -221,13 +221,7 @@ pub async fn get_access(
             bail!("expired refresh token. login again");
         }
 
-        OrdinaryHostClient::sign_token(
-            domain,
-            host_client.account,
-            &mut refresh_token,
-            None,
-            None,
-        )?;
+        host_client.sign_token(domain, host_client.account, &mut refresh_token, None, None)?;
 
         let mut req = host_client
             .client
@@ -249,7 +243,7 @@ pub async fn get_access(
 
         let access_token = res.bytes().await?;
 
-        OrdinaryHostClient::save_access_token(domain, host_client.account, access_token.as_ref())?;
+        host_client.save_access_token(domain, host_client.account, access_token.as_ref())?;
 
         tracing::info!("access granted.");
         access_token
@@ -260,7 +254,7 @@ pub async fn get_access(
     }
     .into();
 
-    OrdinaryHostClient::sign_token(
+    host_client.sign_token(
         domain,
         host_client.account,
         &mut access_token,
@@ -340,7 +334,7 @@ pub async fn reset_password(
     let mut reset_token: BytesMut =
         AuthClient::decrypt_token(&login_finish_res, &session_key)?.into();
 
-    OrdinaryHostClient::sign_token(
+    host_client.sign_token(
         domain,
         host_client.account,
         &mut reset_token,

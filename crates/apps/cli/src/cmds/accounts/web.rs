@@ -15,7 +15,9 @@ use getrandom::{SysRng, rand_core::UnwrapErr};
 use ordinary_auth::{ACCOUNT_REGEX, ZEROED_KEY};
 use ordinary_host::client::OrdinaryHostClient;
 use ordinary_server_utils::shutdown_signal;
+use saferlmdb::Environment;
 use std::path::Path;
+use std::sync::Arc;
 use tokio::net::TcpListener;
 
 #[derive(serde::Deserialize)]
@@ -33,6 +35,7 @@ pub async fn register(
     oidc_provider: Option<&str>,
     invite_token: Option<&str>,
     account_name: Option<&str>,
+    env: &Arc<Environment>,
 ) -> anyhow::Result<String> {
     get_refresh_token_via_web(
         host,
@@ -42,6 +45,7 @@ pub async fn register(
         oidc_provider,
         invite_token,
         account_name,
+        env,
     )
     .await
 }
@@ -52,6 +56,7 @@ pub async fn login(
     accept_invalid_certs: bool,
     oidc_provider: Option<&str>,
     account_name: Option<&str>,
+    env: &Arc<Environment>,
 ) -> anyhow::Result<String> {
     get_refresh_token_via_web(
         host,
@@ -61,11 +66,12 @@ pub async fn login(
         oidc_provider,
         None,
         account_name,
+        env,
     )
     .await
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines, clippy::too_many_arguments)]
 async fn get_refresh_token_via_web(
     host: &str,
     host_domain: Option<&str>,
@@ -74,6 +80,7 @@ async fn get_refresh_token_via_web(
     oidc_provider: Option<&str>,
     invite_token: Option<&str>,
     account_name: Option<&str>,
+    env: &Arc<Environment>,
 ) -> anyhow::Result<String> {
     let device_id = OrdinaryHostClient::get_device_id()?;
     let client = crate::USER_AGENT;
@@ -215,15 +222,6 @@ async fn get_refresh_token_via_web(
 
         OrdinaryHostClient::set_host(host_domain.unwrap_or(host), account, host)?;
 
-        OrdinaryHostClient::save_credentials(
-            host_domain.unwrap_or(host),
-            account,
-            &signing_key.as_bytes()[..],
-            &refresh_token,
-        )?;
-
-        OrdinaryHostClient::clear_access_token(host_domain.unwrap_or(host), account)?;
-
         let client = OrdinaryHostClient::new(
             host,
             account,
@@ -231,7 +229,17 @@ async fn get_refresh_token_via_web(
             accept_invalid_certs,
             crate::USER_AGENT,
             false,
+            OrdinaryHostClient::secrets_store("cli", env)?,
         )?;
+
+        client.save_credentials(
+            host_domain.unwrap_or(host),
+            account,
+            &signing_key.as_bytes()[..],
+            &refresh_token,
+        )?;
+
+        client.clear_access_token(host_domain.unwrap_or(host), account);
 
         client.host_get_access(None, None).await?;
 

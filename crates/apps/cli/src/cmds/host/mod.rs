@@ -15,8 +15,10 @@ use clap::Subcommand;
 use clio::ClioPath;
 use ordinary_config::OrdinaryHostConfig;
 use ordinaryd::{AppHost, GlobalArgs};
+use saferlmdb::Environment;
 use std::env::home_dir;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
@@ -162,7 +164,7 @@ pub enum Moderation {
 impl Host {
     #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
     #[instrument(skip_all, name = "host")]
-    pub async fn handle(&self) -> anyhow::Result<()> {
+    pub async fn handle(&self, env: &Arc<Environment>) -> anyhow::Result<()> {
         match self {
             Self::New { domain, dir } => ordinary_modify::host::new(dir.as_deref(), domain)?,
             Self::Build { force, project } => {
@@ -191,8 +193,8 @@ impl Host {
 
                 let config = OrdinaryHostConfig::get(project, true)?;
 
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
 
                 client.host_deploy(project).await?;
 
@@ -218,8 +220,8 @@ impl Host {
 
                     deploy_host_local(data_dir, project, &config)?;
                 } else {
-                    let account = get_current_account(host.insecure)?;
-                    let client = host.client(&account)?;
+                    let account = get_current_account(true, host.insecure)?;
+                    let client = host.client(&account, env)?;
 
                     let env_file = Path::new(project).join(".env");
                     if env_file.exists() {
@@ -236,29 +238,29 @@ impl Host {
                 project,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                extensions.handle(project).await?;
+                extensions.handle(project, env).await?;
             }
             Self::Secrets { secrets, project } => {
                 let project = project.to_str().expect("failed to get string from project");
-                secrets.handle(project).await?;
+                secrets.handle(project, env).await?;
             }
             Self::Metrics { service, host } => {
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
 
                 let metrics = client.root_get_metrics(service.to_owned()).await?;
                 println!("{metrics}");
             }
             Self::Info { host } => {
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
 
                 let host_info = client.root_get_info().await?;
                 println!("{}", serde_json::to_string(&host_info)?);
             }
             Self::Logs { logs, host } => {
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
 
                 match logs {
                     Logs::Query {
@@ -298,8 +300,8 @@ impl Host {
                 }
             }
             Self::Moderation { moderation, host } => {
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
 
                 match moderation {
                     Moderation::Lock { account } => {
@@ -316,6 +318,7 @@ impl Host {
                         host.host_domain.as_deref(),
                         host.danger_accept_invalid_certs,
                         host.insecure,
+                        env,
                     )
                     .await?;
             }

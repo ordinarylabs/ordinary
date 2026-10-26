@@ -11,7 +11,9 @@ use clap::Subcommand;
 use clap_complete::{ArgValueCompleter, CompletionCandidate};
 use ordinary_host::client::{AccountMeta, OrdinaryHostClient};
 use qrcodegen::{QrCode, QrCodeEcc};
+use saferlmdb::Environment;
 use std::env::home_dir;
+use std::sync::Arc;
 use time::UtcDateTime;
 use time::format_description::BorrowedFormatItem;
 use time::macros::format_description;
@@ -269,7 +271,9 @@ fn switch_account(host: &str, domain: &str, account: &str) -> anyhow::Result<()>
     Ok(())
 }
 
-pub fn get_current_account(insecure: bool) -> anyhow::Result<AccountMeta> {
+pub struct HostDomainAccount(pub String, pub String, pub String);
+
+pub fn get_current_account(_with_http: bool, _insecure: bool) -> anyhow::Result<HostDomainAccount> {
     tracing::debug!("getting current account");
 
     let account_path = home_dir()
@@ -285,10 +289,25 @@ pub fn get_current_account(insecure: bool) -> anyhow::Result<AccountMeta> {
     let pair = fs_err::read_to_string(account_path)?;
 
     let split_pair = pair.split('@').collect::<Vec<&str>>();
-    let mut account_meta =
-        OrdinaryHostClient::get_account(split_pair[2], split_pair[1], split_pair[0])?;
 
+    Ok(HostDomainAccount(
+        split_pair[2].to_string(),
+        split_pair[1].to_string(),
+        split_pair[0].to_string(),
+    ))
+}
+
+pub fn get_current_account_meta(
+    insecure: bool,
+    client: &OrdinaryHostClient,
+) -> anyhow::Result<AccountMeta> {
+    tracing::debug!("getting current account meta");
+
+    let HostDomainAccount(host, domain, account) = get_current_account(false, false)?;
+
+    let mut account_meta = client.get_account(&host, &domain, &account)?;
     account_meta.host = add_http(&account_meta.host, insecure);
+
     Ok(account_meta)
 }
 
@@ -300,6 +319,7 @@ impl Accounts {
         host_domain: Option<&str>,
         accept_invalid_certs: bool,
         insecure: bool,
+        env: &Arc<Environment>,
     ) -> anyhow::Result<()> {
         match self {
             Self::Register {
@@ -320,6 +340,7 @@ impl Accounts {
                         accept_invalid_certs,
                         crate::USER_AGENT,
                         false,
+                        OrdinaryHostClient::secrets_store("cli", env)?,
                     )?;
 
                     let (totp, recovery_codes_str) = client.host_register(password, invite).await?;
@@ -336,6 +357,7 @@ impl Accounts {
                         oidc.as_deref(),
                         invite.as_deref(),
                         account.as_deref(),
+                        env,
                     )
                     .await?;
                     switch_account(host, host_domain.unwrap_or(host), &account)?;
@@ -359,6 +381,7 @@ impl Accounts {
                         accept_invalid_certs,
                         crate::USER_AGENT,
                         false,
+                        OrdinaryHostClient::secrets_store("cli", env)?,
                     )?;
 
                     client.host_login(password, mfa).await?;
@@ -370,6 +393,7 @@ impl Accounts {
                         accept_invalid_certs,
                         oidc.as_deref(),
                         account.as_deref(),
+                        env,
                     )
                     .await?;
                     switch_account(host, host_domain.unwrap_or(host), &account)?;
@@ -380,11 +404,8 @@ impl Accounts {
             }
             Self::Access { access } => match access {
                 Access::Get { min } => {
-                    let AccountMeta {
-                        host,
-                        name: account,
-                        ..
-                    } = get_current_account(insecure)?;
+                    let HostDomainAccount(host, _domain, account) =
+                        get_current_account(true, insecure)?;
                     let client = OrdinaryHostClient::new(
                         &host,
                         &account,
@@ -392,6 +413,7 @@ impl Accounts {
                         accept_invalid_certs,
                         crate::USER_AGENT,
                         false,
+                        OrdinaryHostClient::secrets_store("cli", env)?,
                     )?;
                     let access_token = client
                         .host_get_access(min.map(|m| u32::from(m) * 60), None)
@@ -402,11 +424,8 @@ impl Accounts {
                 }
             },
             Self::Password { password } => {
-                let AccountMeta {
-                    host,
-                    name: account,
-                    ..
-                } = get_current_account(insecure)?;
+                let HostDomainAccount(host, _domain, account) =
+                    get_current_account(true, insecure)?;
                 let client = OrdinaryHostClient::new(
                     &host,
                     &account,
@@ -414,6 +433,7 @@ impl Accounts {
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
+                    OrdinaryHostClient::secrets_store("cli", env)?,
                 )?;
 
                 match password {
@@ -435,20 +455,6 @@ impl Accounts {
                         new_password,
                         recovery_code,
                     } => {
-                        let AccountMeta {
-                            host,
-                            name: account,
-                            ..
-                        } = get_current_account(insecure)?;
-                        let client = OrdinaryHostClient::new(
-                            &host,
-                            &account,
-                            host_domain,
-                            accept_invalid_certs,
-                            crate::USER_AGENT,
-                            false,
-                        )?;
-
                         // todo: pull from elsewhere if None
                         let new_password = new_password.to_owned().unwrap_or_default();
                         let recovery_code = recovery_code.to_owned().unwrap_or_default();
@@ -460,11 +466,8 @@ impl Accounts {
                 }
             }
             Self::Mfa { mfa } => {
-                let AccountMeta {
-                    host,
-                    name: account,
-                    ..
-                } = get_current_account(insecure)?;
+                let HostDomainAccount(host, _domain, account) =
+                    get_current_account(true, insecure)?;
                 let client = OrdinaryHostClient::new(
                     &host,
                     &account,
@@ -472,6 +475,7 @@ impl Accounts {
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
+                    OrdinaryHostClient::secrets_store("cli", env)?,
                 )?;
 
                 match mfa {
@@ -499,11 +503,8 @@ impl Accounts {
                 }
             }
             Self::RecoveryCodes { recovery_codes } => {
-                let AccountMeta {
-                    host,
-                    name: account,
-                    ..
-                } = get_current_account(insecure)?;
+                let HostDomainAccount(host, _domain, account) =
+                    get_current_account(true, insecure)?;
                 let client = OrdinaryHostClient::new(
                     &host,
                     &account,
@@ -511,6 +512,7 @@ impl Accounts {
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
+                    OrdinaryHostClient::secrets_store("cli", env)?,
                 )?;
 
                 match recovery_codes {
@@ -538,6 +540,7 @@ impl Accounts {
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
+                    OrdinaryHostClient::secrets_store("cli", env)?,
                 )?;
 
                 // todo: pull from elsewhere if None
@@ -548,15 +551,10 @@ impl Accounts {
             }
             Self::Invite {
                 account: their_account,
-                app: domain,
+                app: _domain,
                 permissions,
             } => {
-                let AccountMeta {
-                    host,
-                    name: account,
-                    project,
-                    ..
-                } = get_current_account(insecure)?;
+                let HostDomainAccount(host, domain, account) = get_current_account(true, insecure)?;
                 let client = OrdinaryHostClient::new(
                     &host,
                     &account,
@@ -564,15 +562,18 @@ impl Accounts {
                     accept_invalid_certs,
                     crate::USER_AGENT,
                     false,
+                    OrdinaryHostClient::secrets_store("cli", env)?,
                 )?;
 
-                if !project.is_empty() && &project != domain {
+                let AccountMeta { project, .. } = get_current_account_meta(insecure, &client)?;
+
+                if !project.is_empty() && project != domain {
                     bail!("projects do not match");
                 }
 
                 let invite_token = client
                     .host_invite_account(
-                        domain,
+                        &domain,
                         their_account,
                         permissions
                             .iter()
@@ -584,8 +585,21 @@ impl Accounts {
                 println!("INVITE TOKEN: {invite_token}");
             }
             Self::Current => {
-                let curr = get_current_account(insecure)?;
-                let accounts = OrdinaryHostClient::list_accounts()?
+                let HostDomainAccount(host, _domain, account) =
+                    get_current_account(true, insecure)?;
+                let client = OrdinaryHostClient::new(
+                    &host,
+                    &account,
+                    host_domain,
+                    accept_invalid_certs,
+                    crate::USER_AGENT,
+                    false,
+                    OrdinaryHostClient::secrets_store("cli", env)?,
+                )?;
+
+                let curr = get_current_account_meta(insecure, &client)?;
+                let accounts = client
+                    .list_accounts_meta()?
                     .iter()
                     .filter(|&account| account.name == curr.name && account.domain == curr.domain)
                     .cloned()
@@ -594,7 +608,19 @@ impl Accounts {
                 Self::account_meta_to_readable(accounts)?;
             }
             Self::List => {
-                Self::account_meta_to_readable(OrdinaryHostClient::list_accounts()?)?;
+                let HostDomainAccount(host, _domain, account) =
+                    get_current_account(true, insecure)?;
+                let client = OrdinaryHostClient::new(
+                    &host,
+                    &account,
+                    host_domain,
+                    accept_invalid_certs,
+                    crate::USER_AGENT,
+                    false,
+                    OrdinaryHostClient::secrets_store("cli", env)?,
+                )?;
+
+                Self::account_meta_to_readable(client.list_accounts_meta()?)?;
             }
             Self::Switch { domain, account } => {
                 let host = OrdinaryHostClient::get_host(domain, account)?;
@@ -711,8 +737,8 @@ fn list_domains(current: &std::ffi::OsStr) -> Vec<CompletionCandidate> {
     match accounts {
         Ok(accounts) => accounts
             .iter()
-            .filter(|&a| a.domain.starts_with(current))
-            .map(|a| CompletionCandidate::new(a.domain.clone()))
+            .filter(|&a| a.1.starts_with(current))
+            .map(|a| CompletionCandidate::new(a.1.clone()))
             .collect::<Vec<CompletionCandidate>>(),
         Err(_) => {
             vec![]

@@ -7,8 +7,10 @@ use crate::cmds::accounts::get_current_account;
 use anyhow::bail;
 use clap::Subcommand;
 use ordinary_config::{FfiVersion, LanguageToolchain, OrdinaryAppConfig};
+use saferlmdb::Environment;
 use std::env::home_dir;
 use std::path::Path;
+use std::sync::Arc;
 use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
@@ -57,7 +59,7 @@ pub enum Functions {
 
 impl Functions {
     #[instrument(skip_all, name = "functions")]
-    pub async fn handle(&self, project: &str) -> anyhow::Result<()> {
+    pub async fn handle(&self, project: &str, env: &Arc<Environment>) -> anyhow::Result<()> {
         match self {
             Self::Add { name, toolchain } => {
                 ordinary_function::modify::add(Path::new(project), name, toolchain)?;
@@ -119,8 +121,8 @@ impl Functions {
                 ordinary_function::modify::remove(Path::new(project), name)?;
             }
             Self::Upload { name, host } => {
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
 
                 if let Some(name) = name {
                     client.functions_upload(project, name).await?;

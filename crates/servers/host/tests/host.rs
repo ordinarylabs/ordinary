@@ -6,7 +6,9 @@ use ordinary_config::OrdinaryHostConfig;
 use ordinary_host::{client::OrdinaryHostClient, server::OrdinaryHostServer};
 use ordinary_server_utils::{SecurityMode, shutdown_signal};
 use ordinary_test_utils::init_tracing_subscriber;
-use std::{error::Error, net::SocketAddr, path::Path};
+use saferlmdb::EnvBuilder;
+use std::sync::Arc;
+use std::{net::SocketAddr, path::Path};
 use tokio::net::TcpListener;
 
 static USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
@@ -83,7 +85,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
 }
 
 #[tokio::test]
-async fn admin() -> Result<(), Box<dyn Error>> {
+async fn admin() -> anyhow::Result<()> {
     let project_path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join("project");
@@ -116,17 +118,44 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     std::fs::create_dir_all(&client_dir)?;
 
-    scopeguard::defer! {
-        OrdinaryHostClient::clear_credentials("testhost.example.com", "root")
-            .expect("failed to clear creds for root");
-        OrdinaryHostClient::clear_credentials("testhost.example.com", "admin")
-            .expect("failed to clear creds for admin");
+    let storage_size = 16384 * 64 * 10;
+    let ps = page_size::get() as u64;
 
-        OrdinaryHostClient::clear_access_token("testhost.example.com", "root")
-            .expect("failed to clear access token for root");
-        OrdinaryHostClient::clear_access_token("testhost.example.com", "admin")
-            .expect("failed to clear access token for admin");
+    let remainder = storage_size % ps;
+    let mapsize = (storage_size - remainder) + ps;
+
+    tracing::debug!(mapsize = %bytesize::ByteSize(mapsize).display().si_short());
+
+    let data_path = Path::new(".ordinary").join("cli").join("data");
+
+    if data_path.exists() {
+        std::fs::remove_dir_all(&data_path)?;
     }
+
+    std::fs::create_dir_all(&data_path)?;
+
+    let env = Arc::new(unsafe {
+        let mut env_builder = EnvBuilder::new()?;
+        env_builder.set_maxreaders(126)?;
+        env_builder.set_mapsize(usize::try_from(mapsize)?)?;
+        env_builder.set_maxdbs(14)?;
+        env_builder.open(
+            data_path.to_str().expect("store_path not a str"),
+            // todo: flags should be configurable
+            // &(saferlmdb::open::Flags::NORDAHEAD
+            //                | saferlmdb::open::Flags::WRITEMAP
+            //                | saferlmdb::open::Flags::MAPASYNC),
+            &saferlmdb::open::Flags::NORDAHEAD,
+            0o600,
+        )?
+    });
+
+    scopeguard::defer! {
+        let entry = keyring::Entry::new("ordinary", "test").expect("failed to get keyring entry");
+        entry.delete_credential().expect("failed to delete cred");
+    }
+
+    let secrets_store = OrdinaryHostClient::secrets_store("test", &env)?;
 
     // !! `testhost.example.com` API root login
 
@@ -137,6 +166,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
         false,
         USER_AGENT,
         true,
+        secrets_store.clone(),
     )?;
 
     root_client.host_login("root_password", &mfa_code).await?;
@@ -149,16 +179,25 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // `example.com` API registration
 
-    let host_client = OrdinaryHostClient::new(
+    let admin_client = OrdinaryHostClient::new(
         &addr,
         "admin",
         Some("testhost.example.com"),
         false,
         USER_AGENT,
         true,
+        secrets_store,
     )?;
 
-    let (totp, recovery_codes_str) = host_client
+    scopeguard::defer! {
+        root_client.clear_credentials("testhost.example.com", "root");
+        admin_client.clear_credentials("testhost.example.com", "admin");
+
+        root_client.clear_access_token("testhost.example.com", "root");
+        admin_client.clear_access_token("testhost.example.com", "admin");
+    }
+
+    let (totp, recovery_codes_str) = admin_client
         .host_register("host_password", &invite_token)
         .await?;
 
@@ -179,29 +218,29 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     let mfa_code = totp.generate_current().to_string();
 
-    host_client.host_login("host_password", &mfa_code).await?;
+    admin_client.host_login("host_password", &mfa_code).await?;
 
     // !! deploy
 
-    host_client.app_deploy(project, false, false).await?;
+    admin_client.app_deploy(project, false, false).await?;
 
     // !! deploy x2
 
-    host_client.app_deploy(project, false, false).await?;
+    admin_client.app_deploy(project, false, false).await?;
 
     // !! kill
 
-    host_client.app_kill(project).await?;
+    admin_client.app_kill(project).await?;
 
     // !! restart
 
-    host_client.app_restart(project, false).await?;
+    admin_client.app_restart(project, false).await?;
 
     // !! reset password
 
     let mfa_code = totp.generate_current().to_string();
 
-    host_client
+    admin_client
         .host_reset_password("host_password", &mfa_code, "host_password1")
         .await?;
 
@@ -209,11 +248,11 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     let mfa_code = totp.generate_current().to_string();
 
-    host_client.host_login("host_password1", &mfa_code).await?;
+    admin_client.host_login("host_password1", &mfa_code).await?;
 
     // !! forgot password
 
-    host_client
+    admin_client
         .host_forgot_password("host_password2", &recovery_code1)
         .await?;
 
@@ -221,13 +260,13 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     let mfa_code = totp.generate_current().to_string();
 
-    host_client.host_login("host_password2", &mfa_code).await?;
+    admin_client.host_login("host_password2", &mfa_code).await?;
 
     // !! MFA TOTP reset
 
     let mfa_code = totp.generate_current().to_string();
 
-    let totp = host_client
+    let totp = admin_client
         .host_mfa_totp_reset("host_password2", &mfa_code)
         .await?;
 
@@ -235,11 +274,11 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     let mfa_code = totp.generate_current().to_string();
 
-    host_client.host_login("host_password2", &mfa_code).await?;
+    admin_client.host_login("host_password2", &mfa_code).await?;
 
     // !! MFA TOTP lost
 
-    let totp = host_client
+    let totp = admin_client
         .host_mfa_totp_lost("host_password2", &recovery_code2)
         .await?;
 
@@ -247,13 +286,13 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     let mfa_code = totp.generate_current().to_string();
 
-    host_client.host_login("host_password2", &mfa_code).await?;
+    admin_client.host_login("host_password2", &mfa_code).await?;
 
     // !! recovery codes reset
 
     let mfa_code = totp.generate_current().to_string();
 
-    let recovery_codes_str = host_client
+    let recovery_codes_str = admin_client
         .host_recovery_codes_reset("host_password2", &mfa_code)
         .await?;
 
@@ -269,7 +308,7 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     // !! forgot password
 
-    host_client
+    admin_client
         .host_forgot_password("host_password3", &recovery_code3)
         .await?;
 
@@ -277,17 +316,17 @@ async fn admin() -> Result<(), Box<dyn Error>> {
 
     let mfa_code = totp.generate_current().to_string();
 
-    host_client.host_login("host_password3", &mfa_code).await?;
+    admin_client.host_login("host_password3", &mfa_code).await?;
 
     // !! store a secret
 
-    host_client
+    admin_client
         .app_secrets_store(project, "TEST_SECRET", &[1, 2, 3, 4])
         .await?;
 
     // !! restart
 
-    let _app_port = host_client
+    let _app_port = admin_client
         .app_restart(project, false)
         .await?
         .app

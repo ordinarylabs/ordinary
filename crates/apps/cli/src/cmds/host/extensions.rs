@@ -7,7 +7,9 @@ use crate::cmds::accounts::get_current_account;
 use anyhow::bail;
 use clap::Subcommand;
 use ordinary_config::{FfiVersion, LanguageToolchain, OrdinaryHostConfig};
+use saferlmdb::Environment;
 use std::path::Path;
+use std::sync::Arc;
 use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
@@ -44,7 +46,7 @@ pub enum Extensions {
 
 impl Extensions {
     #[instrument(skip_all, name = "extensions")]
-    pub async fn handle(&self, project: &str) -> anyhow::Result<()> {
+    pub async fn handle(&self, project: &str, env: &Arc<Environment>) -> anyhow::Result<()> {
         match self {
             Self::Add { name, toolchain } => {
                 ordinary_extension::modify::add(Path::new(project), name, toolchain)?;
@@ -91,8 +93,8 @@ impl Extensions {
                 }
             }
             Self::Upload { host, name } => {
-                let account = get_current_account(host.insecure)?;
-                let client = host.client(&account)?;
+                let account = get_current_account(true, host.insecure)?;
+                let client = host.client(&account, env)?;
 
                 if let Some(name) = name {
                     client.extensions_upload(project, name).await?;
