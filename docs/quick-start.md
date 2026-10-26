@@ -6,22 +6,23 @@ SPDX-License-Identifier: BSD-3-Clause
 
 # Quick Start
 
-## Install CLI
+## Client
 
 Prebuilt releases are provided [here](https://codeberg.org/ordinarylabs/Ordinary/releases).
 
-**Note:** When building from source, [`esbuild`](https://esbuild.github.io/getting-started/#install-esbuild)
+**Note:** If building from source, [`esbuild`](https://esbuild.github.io/getting-started/#install-esbuild)
 will need to be installed because it is used to bundle the
-[built-in](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/servers/app/assets/v1)
-TypeScript/JavaScript files.
+[built-in](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/core/servers/app/assets/v1) TypeScript/JavaScript files.
 
-### git
+### Install `ordinary` CLI
+
+#### …using `cargo`
 
 ```sh
 cargo install ordinary --git https://codeberg.org/ordinarylabs/Ordinary.git 
 ```
 
-### crates.io
+OR
 
 ```sh
 ## install with RUSTFLAGS="--cfg tracing_unstable" to get nested JSON in logs
@@ -31,7 +32,7 @@ cargo install ordinary@0.12.0
 cargo binstall ordinary@0.12.0
 ```
 
-### Homebrew
+#### …using Homebrew
 
 ```sh
 ## add the ordinarylabs tap
@@ -44,30 +45,40 @@ brew trust ordinarylabs/tap
 brew install ordinary
 ```
 
-## Install Components
+### Install Components
 
 **IMPORTANT:** If you do not already have Rust installed, you will need to run `ordinary doctor --fix rust` or install
-it [here](https://rust-lang.org/tools/install/); you will also need to install the WebAssembly tooling in order to build your templates and actions:
+it [here](https://rust-lang.org/tools/install/); you will also need to install the WebAssembly tooling in order to build custom functions:
 
 ```sh
 ordinary doctor --fix wasm,exiftool -v
 ```
 
-## Create an App
+### Create an App
 
 ```sh
 ordinary app new you.ordinary.host -v
 cd you.ordinary.host
 ```
 
-## Build the App
+### Build the App
 
 ```sh
 ordinary app build -vf
 ```
 
-## Run the App Locally
+### Run the App Locally
 
 ```sh
 ordinary app start
+```
+
+## Host (daemon)
+
+### `docker` / `podman`
+
+```shell
+podman build -t ordinaryd --rm . && \
+  podman run -e ORDINARYD_PASSWORD=some-password --rm -p 8080:8080 --volume ordinary-dev:/opt/ordinary/share -it localhost/ordinaryd:latest /bin/bash 
+
 ```

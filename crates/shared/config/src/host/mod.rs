@@ -17,7 +17,6 @@ pub use limits::*;
 pub use oidc::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 use tls::HostTls;
 use tracing::instrument;
@@ -95,7 +94,7 @@ impl OrdinaryHostConfig {
     pub fn get(proj_path: impl AsRef<Path>, load_refs: bool) -> anyhow::Result<OrdinaryHostConfig> {
         let path = proj_path.as_ref().join("ordinaryd.json");
         // todo: switch to async
-        let mut config_json = fs::read(&path)?;
+        let mut config_json = fs_err::read(&path)?;
 
         let mut config = match simd_json::from_slice::<OrdinaryHostConfig>(&mut config_json) {
             Ok(config) => config,
@@ -227,7 +226,7 @@ impl OrdinaryHostConfig {
 
         let ordinaryd_json = serde_json::to_string_pretty(self)?;
 
-        let mut file = fs::File::create(proj_path.join("ordinaryd.json"))?;
+        let mut file = fs_err::File::create(proj_path.join("ordinaryd.json"))?;
         file.write_all(ordinaryd_json.as_bytes())?;
 
         Ok(())

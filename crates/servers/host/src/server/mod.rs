@@ -48,8 +48,6 @@ use ordinary_config::{
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_server_utils::{ProvisionMode, SecurityMode};
 use rustc_hash::FxHashMap;
-use std::fs;
-use std::fs::File;
 use sysinfo::{Pid, System};
 use tokio::sync::watch::{Receiver, Sender};
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -221,8 +219,8 @@ impl OrdinaryHostServer {
                 bail!("already initialized");
             }
 
-            fs::create_dir_all(&host_dir)?;
-            fs::write(host_dir.join("ordinaryd.json"), config_file)?;
+            fs_err::create_dir_all(&host_dir)?;
+            fs_err::write(host_dir.join("ordinaryd.json"), config_file)?;
 
             let host_server =
                 OrdinaryHostServer::new(config, data_dir, storage_size, logger, log_sizes).await?;
@@ -374,7 +372,7 @@ impl OrdinaryHostServer {
             let storage_key_path = keys_dir.join("storage");
 
             let storage_key: [u8; 32] = if storage_key_path.exists() && storage_key_path.is_file() {
-                let storage_key = fs::read(&storage_key_path)?;
+                let storage_key = fs_err::read(&storage_key_path)?;
                 let storage_key: [u8; 32] = storage_key[..].try_into()?;
                 storage_key
             } else {
@@ -383,7 +381,7 @@ impl OrdinaryHostServer {
 
                 rng.fill_bytes(&mut storage_key[..]);
 
-                let mut storage_key_file = File::create(storage_key_path)?;
+                let mut storage_key_file = fs_err::File::create(storage_key_path)?;
                 storage_key_file.write_all(&storage_key)?;
                 storage_key_file.flush()?;
 
