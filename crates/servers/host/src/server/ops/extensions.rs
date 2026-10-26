@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::server::OrdinaryHostServerState;
-use crate::server::openapi::APPLICATION;
-use crate::server::openapi::{ADMIN, ROOT};
+use crate::server::openapi::APP;
+use crate::server::openapi::{HOST, ROOT};
 use axum::extract::State;
 use axum::extract::{Path, Query};
 use axum::http::HeaderMap;
@@ -21,7 +21,7 @@ use utoipa::IntoParams;
 #[utoipa::path(
     get,
     path = "/extensions",
-    tag = ADMIN,
+    tag = HOST,
     responses(
         (status = 200, description = "extensions for this instance", body = [HostExtensionConfig]),
     ),
@@ -37,7 +37,8 @@ pub async fn list(State(state): State<Arc<OrdinaryHostServerState>>) -> impl Int
 #[derive(Deserialize, IntoParams)]
 pub struct Params {
     /// extension name in the ordinaryd.json
-    n: String,
+    #[serde(alias = "n", alias = "nm")]
+    name: String,
 }
 
 #[utoipa::path(
@@ -56,7 +57,7 @@ pub struct Params {
 )]
 pub async fn upload(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(Params { n }): Query<Params>,
+    Query(Params { name: n }): Query<Params>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -116,13 +117,15 @@ pub async fn upload(
 
 #[derive(Deserialize, IntoParams)]
 pub struct DomainParams {
-    d: String,
+    /// project domain
+    #[serde(alias = "d")]
+    domain: String,
 }
 
 #[utoipa::path(
     get,
     path = "/app/extensions",
-    tag = APPLICATION,
+    tag = APP,
     params(DomainParams),
     responses(
         (status = 401, description = "unauthorized for operation"),
@@ -137,11 +140,11 @@ pub async fn app_list(
     Query(query): Query<DomainParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = %query.d);
+    let span = tracing::info_span!("app", domain = %query.domain);
     let span = span.in_scope(|| tracing::info_span!("extensions"));
 
     async move {
-        match crate::server::auth::check(&state, &headers, 1, query.d.as_str()) {
+        match crate::server::auth::check(&state, &headers, 1, query.domain.as_str()) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -162,7 +165,7 @@ pub async fn app_list(
 #[utoipa::path(
     get,
     path = "/app/extensions/bin/{name}",
-    tag = APPLICATION,
+    tag = APP,
     params(DomainParams),
     responses(
         (status = 401, description = "unauthorized for operation"),
@@ -178,11 +181,11 @@ pub async fn app_bin(
     Query(query): Query<DomainParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = %query.d);
+    let span = tracing::info_span!("app", domain = %query.domain);
     let span = span.in_scope(|| tracing::info_span!("extensions"));
 
     async move {
-        match crate::server::auth::check(&state, &headers, 1, query.d.as_str()) {
+        match crate::server::auth::check(&state, &headers, 1, query.domain.as_str()) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::server::Server;
-use crate::server::openapi::APPLICATION;
+use crate::server::openapi::APP;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -17,15 +17,17 @@ use utoipa::IntoParams;
 #[derive(Deserialize, IntoParams)]
 pub struct WriteParams {
     /// project domain
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
     /// relative path of asset from `assets_dir`
-    p: String,
+    #[serde(alias = "p")]
+    path: String,
 }
 
 #[utoipa::path(
     put,
     path = "/app/assets",
-    tag = APPLICATION,
+    tag = APP,
     request_body(content = [u8], content_type = "application/octet-stream"),
     params(WriteParams),
     responses(
@@ -38,15 +40,12 @@ pub struct WriteParams {
 )]
 pub async fn write(
     State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
-    Query(WriteParams { d, p }): Query<WriteParams>,
+    Query(WriteParams { domain, path }): Query<WriteParams>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
-    let domain = d;
-    let path = p;
-
     let span = tracing::info_span!("app", %domain);
-    let span = span.in_scope(|| tracing::info_span!("assets", path = %path));
+    let span = span.in_scope(|| tracing::info_span!("assets", %path));
     let span = span.in_scope(|| tracing::info_span!("write"));
 
     async {
@@ -79,16 +78,17 @@ pub async fn write(
 #[derive(Deserialize, IntoParams)]
 pub struct DeleteParams {
     /// project domain
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
     /// list of asset files to skip deleting
-    #[serde(default)]
-    s: Vec<String>,
+    #[serde(default, alias = "s")]
+    skip: Vec<String>,
 }
 
 #[utoipa::path(
     delete,
     path = "/app/assets",
-    tag = APPLICATION,
+    tag = APP,
     params(DeleteParams),
     responses(
         (status = 401, description = "unauthorized for operation"),
@@ -100,12 +100,12 @@ pub struct DeleteParams {
 )]
 pub async fn delete(
     State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
-    Query(DeleteParams { d, s }): Query<DeleteParams>,
+    Query(DeleteParams {
+        domain,
+        skip: skip_list,
+    }): Query<DeleteParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let domain = d;
-    let skip_list = s;
-
     let span = tracing::info_span!("app", %domain);
     #[cfg(tracing_unstable)]
     let span = span

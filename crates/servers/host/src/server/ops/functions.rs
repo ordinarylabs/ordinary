@@ -8,7 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
 use crate::server::Server;
-use crate::server::openapi::APPLICATION;
+use crate::server::openapi::APP;
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing::Instrument;
@@ -17,15 +17,17 @@ use utoipa::IntoParams;
 #[derive(Deserialize, IntoParams)]
 pub struct Params {
     /// project domain
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
     /// function name in the ordinary.json
-    n: String,
+    #[serde(alias = "n", alias = "nm")]
+    name: String,
 }
 
 #[utoipa::path(
     put,
     path = "/app/functions",
-    tag = APPLICATION,
+    tag = APP,
     request_body(content = [u8], content_type = "application/octet-stream"),
     params(Params),
     responses(
@@ -38,15 +40,12 @@ pub struct Params {
 )]
 pub async fn upload(
     State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
-    Query(Params { d, n }): Query<Params>,
+    Query(Params { domain, name }): Query<Params>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
-    let domain = d;
-    let name = n;
-
     let span = tracing::info_span!("app", %domain);
-    let span = span.in_scope(|| tracing::info_span!("fn", %name));
+    let span = span.in_scope(|| tracing::info_span!("fn", nm = %name));
     let span = span.in_scope(|| tracing::info_span!("upload"));
 
     async {

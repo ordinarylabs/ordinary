@@ -509,8 +509,12 @@ where
             cert_dir_path.join("crt.pem"),
         )?
     } else if let Some((key_name, cert_name)) = secret_names {
-        let key_secret = server.state.storage.secrets.get(&key_name)?;
-        let cert_secret = server.state.storage.secrets.get(&cert_name)?;
+        let Some(key_secret) = server.state.storage.secrets.get(&key_name)? else {
+            bail!("key_secret not found");
+        };
+        let Some(cert_secret) = server.state.storage.secrets.get(&cert_name)? else {
+            bail!("cert_secret not found");
+        };
 
         rustls_server_config_from_bytes(key_secret.as_ref(), cert_secret.as_ref())?
     } else if let Some((key_path, cert_path)) = cert_paths {

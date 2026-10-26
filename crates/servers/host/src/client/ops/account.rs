@@ -796,8 +796,8 @@ pub async fn invite_account(
     tracing::info!("inviting API account...");
 
     let mut params = vec![
-        ("d", app_domain.to_string()),
-        ("a", account_name.to_string()),
+        ("domain", app_domain.to_string()),
+        ("account", account_name.to_string()),
     ];
 
     for permission in permissions
@@ -805,7 +805,7 @@ pub async fn invite_account(
         .map(ToString::to_string)
         .collect::<Vec<String>>()
     {
-        params.push(("p", permission));
+        params.push(("permissions", permission));
     }
 
     let mut req = host_client
@@ -843,7 +843,7 @@ pub async fn accounts_list(
 
     if let Some(proj_path) = proj_path {
         let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
-        params.push(("d", config.domain(Some(host))?));
+        params.push(("domain", config.domain(Some(host))?));
     }
 
     let access_token = host_client

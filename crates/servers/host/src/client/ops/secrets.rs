@@ -91,7 +91,7 @@ pub async fn host_store(
             .client
             .put(format!("{}/v1/secrets", host_client.addr))
             .body(payload)
-            .query(&[("n", name.to_string())])
+            .query(&[("secret", name.to_string())])
             .header("x-correlation-id", correlation_id.as_str())
             .header(
                 "Authorization",
@@ -139,7 +139,7 @@ pub async fn app_store(
         let res = host_client
             .client
             .get(format!("{}/v1/app/keys/dh/public", host_client.addr))
-            .query(&[("d", config.domain(Some(host))?)])
+            .query(&[("domain", config.domain(Some(host))?)])
             .header("x-correlation-id", correlation_id.as_str())
             .header(
                 "Authorization",
@@ -190,7 +190,10 @@ pub async fn app_store(
             .client
             .put(format!("{}/v1/app/secrets", host_client.addr))
             .body(payload)
-            .query(&[("d", config.domain(Some(host))?), ("n", name.to_string())])
+            .query(&[
+                ("domain", config.domain(Some(host))?),
+                ("secret", name.to_string()),
+            ])
             .header("x-correlation-id", correlation_id.as_str())
             .header(
                 "Authorization",

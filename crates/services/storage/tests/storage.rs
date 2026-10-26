@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+use anyhow::bail;
 use ordinary_config::{DatabaseModelConfig, StorageLimits, UuidVersion};
 use ordinary_storage::{OrdinaryStorage, RefDepth};
 use ordinary_test_utils::init_tracing_subscriber;
@@ -11,7 +12,7 @@ use std::collections::BTreeMap;
 use std::{path::Path, sync::Arc};
 
 #[tokio::test]
-async fn integration() -> Result<(), Box<dyn std::error::Error>> {
+async fn integration() -> anyhow::Result<()> {
     init_tracing_subscriber("storage");
 
     let data_dir = Path::new(".ordinary");
@@ -458,7 +459,10 @@ async fn integration() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     storage.secrets.put("TEST", b"TEST_SECRET")?;
-    let secret = storage.secrets.get("TEST")?;
+
+    let Some(secret) = storage.secrets.get("TEST")? else {
+        bail!("no secret found");
+    };
 
     assert_eq!(secret.as_ref(), b"TEST_SECRET");
 

@@ -9,7 +9,8 @@ use chacha20poly1305::{
     aead::{Aead, Generate},
 };
 use saferlmdb::{
-    self as lmdb, Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put,
+    self as lmdb, Database, DatabaseOptions, Environment, LmdbResultExt, ReadTransaction,
+    WriteTransaction, put,
 };
 use std::sync::Arc;
 use tracing::instrument;
@@ -72,7 +73,7 @@ impl SecretsStore {
 
     /// Retrieves a secret for the application.
     #[instrument(skip_all, err)]
-    pub fn get(&self, name: &str) -> anyhow::Result<Bytes> {
+    pub fn get(&self, name: &str) -> anyhow::Result<Option<Bytes>> {
         tracing::info!(name);
 
         let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
@@ -80,7 +81,13 @@ impl SecretsStore {
         let txn = ReadTransaction::new(self.env.clone())?;
         let access = txn.access();
 
-        let result = access.get::<[u8], [u8]>(&self.secrets_db, name.as_bytes())?;
+        let Some(result) = access
+            .get::<[u8], [u8]>(&self.secrets_db, name.as_bytes())
+            .to_opt()?
+        else {
+            tracing::warn!("not found");
+            return Ok(None);
+        };
 
         let ciphertext_len = result.len() - 24;
 
@@ -88,7 +95,7 @@ impl SecretsStore {
             &XNonce::try_from(&result[ciphertext_len..])?,
             &result[..ciphertext_len],
         ) {
-            Ok(plaintext) => Ok(Bytes::copy_from_slice(plaintext.as_ref())),
+            Ok(plaintext) => Ok(Some(Bytes::copy_from_slice(plaintext.as_ref()))),
             Err(err) => bail!("{err}"),
         }
     }
@@ -103,7 +110,13 @@ impl SecretsStore {
         {
             let mut access = txn.access();
 
-            access.del_key::<[u8]>(&self.secrets_db, name.as_bytes())?;
+            if access
+                .del_key::<[u8]>(&self.secrets_db, name.as_bytes())
+                .to_opt()?
+                .is_none()
+            {
+                tracing::warn!("not found");
+            }
         }
 
         txn.commit()?;

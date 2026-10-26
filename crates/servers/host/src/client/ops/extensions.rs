@@ -40,7 +40,7 @@ pub async fn upload(
         host_client
             .client
             .put(format!("{}/v1/extensions", host_client.addr))
-            .query(&[("n", extension_name)])
+            .query(&[("name", extension_name)])
             .body(compress_zstd(&extension_bytes[..])?)
             .header("x-correlation-id", correlation_id.as_str())
             .header("Content-Encoding", "zstd")
@@ -88,7 +88,7 @@ pub async fn upload_all(
         host_client
             .client
             .put(format!("{}/v1/extensions", host_client.addr))
-            .query(&[("n", extension_config.name_validated())])
+            .query(&[("name", extension_config.name_validated())])
             .body(compress_zstd(&extension_bytes[..])?)
             .header("x-correlation-id", correlation_id.as_str())
             .header("Content-Encoding", "zstd")

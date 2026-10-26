@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::server::Server;
-use crate::server::openapi::{APPLICATION, ROOT};
+use crate::server::openapi::{APP, ROOT};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -50,13 +50,14 @@ pub async fn host_dh_public_key(
 #[derive(Deserialize, IntoParams)]
 pub struct PublicKeyParams {
     /// project domain
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
 }
 
 #[utoipa::path(
     get,
     path = "/app/keys/dh/public",
-    tag = APPLICATION,
+    tag = APP,
     params(PublicKeyParams),
     responses(
         (status = 401, description = "unauthorized for operation"),
@@ -68,11 +69,9 @@ pub struct PublicKeyParams {
 )]
 pub async fn app_dh_public_key(
     State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
-    Query(PublicKeyParams { d }): Query<PublicKeyParams>,
+    Query(PublicKeyParams { domain }): Query<PublicKeyParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let domain = d;
-
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("keys"));
     let span = span.in_scope(|| tracing::info_span!("dh"));

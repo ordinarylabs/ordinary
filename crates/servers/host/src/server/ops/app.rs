@@ -26,12 +26,12 @@ use tracing::{Instrument, Span};
 
 use crate::PortsResponse;
 use crate::server::OrdinaryHostServerState;
-use crate::server::openapi::{ADMIN, APPLICATION, ROOT};
+use crate::server::openapi::{APP, HOST, ROOT};
 use crate::server::ops::{
     LogFilesParams, LogMetadataParams, log_files_helper, log_files_metadata_helper,
 };
 use crate::server::{Server, WrappedOrdinaryAppServer, WrappedOrdinaryProxyServer};
-use anyhow::{anyhow, bail};
+use anyhow::bail;
 use getrandom::{SysRng, rand_core::UnwrapErr};
 use hashbrown::HashMap;
 use ordinary_app::server::start::ProxyListeners;
@@ -55,7 +55,7 @@ use x25519_dalek::{PublicKey, StaticSecret};
 #[utoipa::path(
     get,
     path = "/app/logs/metadata",
-    tags = [ROOT, ADMIN],
+    tags = [ROOT, HOST],
     params(LogMetadataParams),
     responses(
         (status = 401, description = "unauthorized for operation"),
@@ -70,11 +70,11 @@ pub async fn log_files_metadata(
     Query(query): Query<LogMetadataParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = %query.d);
+    let span = tracing::info_span!("app", domain = %query.domain);
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 1, query.d.as_str()) {
+        match crate::server::auth::check(&state, &headers, 1, query.domain.as_str()) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -90,7 +90,7 @@ pub async fn log_files_metadata(
 #[utoipa::path(
     get,
     path = "/app/logs/files/{file}",
-    tags = [ROOT, ADMIN],
+    tags = [ROOT, HOST],
     params(LogFilesParams),
     responses(
         (status = 401, description = "unauthorized for operation"),
@@ -106,11 +106,11 @@ pub async fn log_files(
     Path(file_name): Path<String>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("app", domain = %query.d);
+    let span = tracing::info_span!("app", domain = %query.domain);
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     async move {
-        match crate::server::auth::check(&state, &headers, 1, query.d.as_str()) {
+        match crate::server::auth::check(&state, &headers, 1, query.domain.as_str()) {
             Ok(account) => account,
             Err(code) => return code.into_response(),
         };
@@ -132,7 +132,7 @@ pub struct DeployParams {
 #[utoipa::path(
     put,
     path = "/app/deploy",
-    tag = APPLICATION,
+    tag = APP,
     request_body(content = OrdinaryAppConfig, content_type = "application/json"),
     params(DeployParams),
     responses(
@@ -532,13 +532,14 @@ pub async fn bridge(
 #[derive(Deserialize, IntoParams)]
 pub struct Params {
     /// project domain
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
 }
 
 #[utoipa::path(
     put,
     path = "/app/kill",
-    tag = APPLICATION,
+    tag = APP,
     params(Params),
     responses(
         (status = 500, description = "internal error"),
@@ -551,11 +552,9 @@ pub struct Params {
 )]
 pub async fn kill(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(Params { d }): Query<Params>,
+    Query(Params { domain }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let domain = d;
-
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("kill"));
 
@@ -616,7 +615,8 @@ pub async fn kill(
 #[derive(Deserialize, IntoParams)]
 pub struct RestartParams {
     /// project domain
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
     /// overrides if mode=production. does nothing if mode is localhost or staging
     tls_staging: Option<bool>,
 }
@@ -625,7 +625,7 @@ pub struct RestartParams {
 #[utoipa::path(
     post,
     path = "/app/restart",
-    tag = APPLICATION,
+    tag = APP,
     params(RestartParams),
     responses(
         (status = 500, description = "internal error"),
@@ -638,7 +638,10 @@ pub struct RestartParams {
 )]
 pub async fn restart(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(RestartParams { d, tls_staging }): Query<RestartParams>,
+    Query(RestartParams {
+        domain: d,
+        tls_staging,
+    }): Query<RestartParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let domain = d;
@@ -811,7 +814,7 @@ pub async fn restart(
 #[utoipa::path(
     delete,
     path = "/app/erase",
-    tag = APPLICATION,
+    tag = APP,
     params(Params),
     responses(
         (status = 500, description = "internal error"),
@@ -824,7 +827,7 @@ pub async fn restart(
 )]
 pub async fn erase(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(Params { d }): Query<Params>,
+    Query(Params { domain: d }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let domain = d;
@@ -926,7 +929,7 @@ pub async fn erase(
 // todo: OpenAPI
 pub async fn accounts_list(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(Params { d }): Query<Params>,
+    Query(Params { domain: d }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let domain = d;
@@ -961,7 +964,7 @@ pub async fn accounts_list(
 // todo: OpenAPI
 pub async fn invite(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(Params { d }): Query<Params>,
+    Query(Params { domain: d }): Query<Params>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let domain = d;
@@ -1554,7 +1557,7 @@ pub async fn start(
             tokio::select! {
                 channel = channel_fut => channel,
                 socket = socket_fut => socket,
-                _ = terminate_rx_clone.changed() => Err(anyhow!("terminated")),
+                _ = terminate_rx_clone.changed() => Ok(()),
             }
         } else {
             if let Err(err) = tx.send(PortsResponse {
@@ -1572,7 +1575,7 @@ pub async fn start(
 
             tokio::select! {
                 channel = channel_fut => channel,
-                _ = terminate_rx_clone.changed() => Err(anyhow!("terminated")),
+                _ = terminate_rx_clone.changed() => Ok(()),
             }
         };
 
@@ -1724,8 +1727,12 @@ fn get_acme_and_rustls_components(
         ProvisionMode::Custom => {
             let rustls_config =
                 if let Some((key_name, cert_name)) = config.app_tls_from_secrets(Some(host)) {
-                    let key_secret = storage.secrets.get(&key_name)?;
-                    let cert_secret = storage.secrets.get(&cert_name)?;
+                    let Some(key_secret) = storage.secrets.get(&key_name)? else {
+                        bail!("key_secret not found");
+                    };
+                    let Some(cert_secret) = storage.secrets.get(&cert_name)? else {
+                        bail!("cert_secret not found");
+                    };
 
                     Some(rustls_server_config_from_bytes(
                         key_secret.as_ref(),

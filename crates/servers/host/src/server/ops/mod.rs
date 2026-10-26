@@ -28,7 +28,8 @@ pub mod secrets;
 #[derive(Deserialize, IntoParams)]
 pub struct LogMetadataParams {
     /// project domain
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
 }
 
 pub async fn log_files_metadata_helper(
@@ -39,7 +40,7 @@ pub async fn log_files_metadata_helper(
 
     async {
         if let Some(monitor) = &*state.monitor {
-            match monitor.metadata(&query.d).await {
+            match monitor.metadata(&query.domain).await {
                 Ok(lfm) => match serde_json::to_string(&lfm) {
                     Ok(json) => (StatusCode::OK, [("content-type", "application/json")], json)
                         .into_response(),
@@ -64,9 +65,11 @@ pub async fn log_files_metadata_helper(
 #[derive(Deserialize, IntoParams)]
 pub struct LogFilesParams {
     /// project domain
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
     /// cursor (bytes)
-    c: Option<usize>,
+    #[serde(alias = "c")]
+    cursor: Option<usize>,
 }
 
 pub async fn log_files_helper(
@@ -78,7 +81,10 @@ pub async fn log_files_helper(
 
     async {
         if let Some(monitor) = &*state.monitor {
-            match monitor.file(query.d.as_str(), file_name, query.c).await {
+            match monitor
+                .file(query.domain.as_str(), file_name, query.cursor)
+                .await
+            {
                 Ok(file_res) => match file_res {
                     FileResult::File(file, compressed) => {
                         let stream = ReaderStream::new(file);

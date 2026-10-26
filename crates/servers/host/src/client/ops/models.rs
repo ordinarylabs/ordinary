@@ -33,8 +33,8 @@ pub async fn item_put(
         .await?;
 
     let mut query = vec![
-        ("d", config.domain(Some(host))?),
-        ("i", model_config.idx.to_string()),
+        ("domain", config.domain(Some(host))?),
+        ("idx", model_config.idx.to_string()),
     ];
 
     if let Some(uuid) = item_uuid {
@@ -143,8 +143,8 @@ pub async fn items_list(
         .client
         .get(format!("{}/v1/app/database/models/items", host_client.addr))
         .query(&[
-            ("d", config.domain(Some(host))?),
-            ("i", model_config.idx.to_string()),
+            ("domain", config.domain(Some(host))?),
+            ("idx", model_config.idx.to_string()),
         ])
         .header(
             "Authorization",

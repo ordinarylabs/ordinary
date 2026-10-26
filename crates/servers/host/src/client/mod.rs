@@ -817,7 +817,9 @@ impl<'a> OrdinaryHostClient<'a> {
         let domain = strip_http(domain);
         let id = format!("ORDINARY#CLI#SIGNING_KEY#{domain}#{account}");
 
-        let signing_key = self.secrets_store.get(&id)?;
+        let Some(signing_key) = self.secrets_store.get(&id)? else {
+            bail!("signing_key not found");
+        };
 
         Ok(signing_key)
     }
@@ -837,7 +839,9 @@ impl<'a> OrdinaryHostClient<'a> {
         let domain = strip_http(domain);
         let id = format!("ORDINARY#CLI#REFRESH_TOKEN#{domain}#{account}");
 
-        let refresh_token = self.secrets_store.get(&id)?;
+        let Some(refresh_token) = self.secrets_store.get(&id)? else {
+            bail!("refresh_token not found");
+        };
 
         Ok(refresh_token)
     }
@@ -896,7 +900,9 @@ impl<'a> OrdinaryHostClient<'a> {
         let domain = strip_http(domain);
         let id = format!("ORDINARY#CLI#ACCESS_TOKEN#{domain}#{account}");
 
-        let access_token = self.secrets_store.get(&id)?;
+        let Some(access_token) = self.secrets_store.get(&id)? else {
+            bail!("access_token not found");
+        };
 
         Ok(access_token)
     }

@@ -12,7 +12,7 @@ use hyper::HeaderMap;
 use crate::server::OrdinaryHostServerState;
 use ordinary_auth::{OrdinaryAccount, validate_domain};
 
-use crate::server::openapi::{ADMIN, AUTHENTICATION, ROOT};
+use crate::server::openapi::{AUTH, HOST, ROOT};
 use flexbuffers::VectorReader;
 use ordinary_server_utils::{Fail, get_bearer_token_as_bytes};
 use serde::Deserialize;
@@ -37,18 +37,21 @@ fn invite_claims_validator(account: &str, claims: &VectorReader<&[u8]>) -> anyho
 #[derive(Deserialize, IntoParams)]
 pub struct InviteParams {
     /// domain name for the invited user
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
     /// account name for the invited user
-    a: String,
+    #[serde(alias = "a")]
+    account: String,
     /// permission set for the invited user
+    #[serde(alias = "p")]
     #[serde(default)]
-    p: Vec<u8>,
+    permissions: Vec<u8>,
 }
 
 #[utoipa::path(
         get,
         path = "/accounts/invite",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         params(Params),
         responses(
             (status = 401, description = "unauthorized for operation"),
@@ -61,7 +64,11 @@ pub struct InviteParams {
 )]
 pub async fn invite(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(InviteParams { d, a, p }): Query<InviteParams>,
+    Query(InviteParams {
+        domain: d,
+        account: a,
+        permissions: p,
+    }): Query<InviteParams>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("host");
@@ -143,7 +150,7 @@ pub async fn invite(
 #[utoipa::path(
     post,
     path = "/accounts/registration/start",
-    tag = AUTHENTICATION,
+    tag = AUTH,
     description = "
 Extended [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/) Registration Start
 
@@ -206,7 +213,7 @@ pub async fn registration_start(
 #[utoipa::path(
     post,
     path = "/accounts/registration/finish",
-    tag = AUTHENTICATION,
+    tag = AUTH,
     description = "
 Extended [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/) Registration Finish
 
@@ -265,7 +272,7 @@ pub async fn registration_finish(
 #[utoipa::path(
     post,
     path = "/accounts/login/start",
-    tag = AUTHENTICATION,
+    tag = AUTH,
     description = "
 Extended [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/) Login Start
 
@@ -302,7 +309,7 @@ pub async fn login_start(
 #[utoipa::path(
     post,
     path = "/accounts/login/finish",
-    tag = AUTHENTICATION,
+    tag = AUTH,
     description = "
 Extended [OPAQUE Key Exchange](https://datatracker.ietf.org/doc/rfc9807/) Login Finish
 
@@ -354,7 +361,7 @@ pub async fn login_finish(
 #[utoipa::path(
     get,
     path = "/accounts/access",
-    tag = AUTHENTICATION,
+    tag = AUTH,
     description = "get an `access_token` with a `refresh_token`",
     responses(
         (status = 500, description = "access token generation error"),
@@ -394,7 +401,7 @@ pub async fn logout(
 #[utoipa::path(
         post,
         path = "/accounts/password/reset/login/start",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -416,7 +423,7 @@ pub async fn password_reset_login_start(
 #[utoipa::path(
         post,
         path = "/accounts/password/reset/login/finish",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -438,7 +445,7 @@ pub async fn password_reset_login_finish(
 #[utoipa::path(
         post,
         path = "/accounts/password/reset/registration/start",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -467,7 +474,7 @@ pub async fn password_reset_registration_start(
 #[utoipa::path(
         post,
         path = "/accounts/password/reset/registration/finish",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -497,7 +504,7 @@ pub async fn password_reset_registration_finish(
 #[utoipa::path(
         post,
         path = "/accounts/password/forgot/start",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -519,7 +526,7 @@ pub async fn password_forgot_start(
 #[utoipa::path(
         post,
         path = "/accounts/password/forgot/finish",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -541,7 +548,7 @@ pub async fn password_forgot_finish(
 #[utoipa::path(
         post,
         path = "/accounts/mfa/totp/reset/start",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -563,7 +570,7 @@ pub async fn mfa_reset_totp_start(
 #[utoipa::path(
         post,
         path = "/accounts/mfa/totp/reset/finish",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -585,7 +592,7 @@ pub async fn mfa_reset_totp_finish(
 #[utoipa::path(
         post,
         path = "/accounts/mfa/totp/lost/start",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -607,7 +614,7 @@ pub async fn mfa_lost_totp_start(
 #[utoipa::path(
         post,
         path = "/accounts/mfa/totp/lost/finish",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -629,7 +636,7 @@ pub async fn mfa_lost_totp_finish(
 #[utoipa::path(
         post,
         path = "/accounts/recovery-codes/reset/start",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -651,7 +658,7 @@ pub async fn recovery_reset_codes_start(
 #[utoipa::path(
         post,
         path = "/accounts/recovery-codes/reset/finish",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -673,7 +680,7 @@ pub async fn recovery_reset_codes_finish(
 #[utoipa::path(
         post,
         path = "/accounts/delete/start",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -698,7 +705,7 @@ pub async fn account_delete_start(
 #[utoipa::path(
         post,
         path = "/accounts/delete/finish",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(
             content = [u8],
             content_type = "application/octet-stream",
@@ -736,13 +743,15 @@ fn abort_if_root(body: &Bytes, reason: &'static str) -> Result<(), Fail> {
 
 #[derive(Deserialize, IntoParams)]
 pub struct Params {
-    d: String,
+    /// project domain
+    #[serde(alias = "d")]
+    domain: String,
 }
 
 #[utoipa::path(
         get,
         path = "/accounts",
-        tags = [ADMIN, ROOT],
+        tags = [HOST, ROOT],
         params(Params),
         request_body(content = [u8], content_type = "application/octet-stream"),
         responses(
@@ -755,7 +764,7 @@ pub struct Params {
 )]
 pub async fn list(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(Params { d }): Query<Params>,
+    Query(Params { domain: d }): Query<Params>,
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
@@ -782,7 +791,7 @@ pub async fn list(
 #[utoipa::path(
     delete,
     path = "/accounts",
-    tags = [ADMIN, ROOT],
+    tags = [HOST, ROOT],
     params(Params),
     request_body(content = [u8], content_type = "application/octet-stream"),
     responses(
@@ -795,7 +804,7 @@ pub async fn list(
 )]
 pub async fn delete(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(Params { d }): Query<Params>,
+    Query(Params { domain: d }): Query<Params>,
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {

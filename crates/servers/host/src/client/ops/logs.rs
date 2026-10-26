@@ -32,7 +32,7 @@ pub fn logs_local_metadata(
 async fn fetch_log_file(
     host_client: &OrdinaryHostClient<'_>,
     correlation_id: &str,
-    params: &mut Vec<(&str, String)>,
+    params: &[(&str, String)],
     name: &str,
     is_app: bool,
 ) -> anyhow::Result<Bytes> {
@@ -49,7 +49,7 @@ async fn fetch_log_file(
             host_client.addr,
             if is_app { "/app" } else { "" }
         ))
-        .query(&params)
+        .query(params)
         .header(
             "Authorization",
             format!("Bearer {}", b64.encode(&access_token)),
@@ -96,11 +96,6 @@ pub async fn logs_remote_metadata(
     let span = tracing::info_span!("metadata");
 
     async {
-        let params = vec![(
-            "d",
-            config.map_or(anyhow::Ok("system".to_string()), |c| c.domain(host))?,
-        )];
-
         let access_token = host_client
             .host_get_access(None, Some(correlation_id.clone()))
             .await?;
@@ -112,7 +107,10 @@ pub async fn logs_remote_metadata(
                 host_client.addr,
                 if is_app { "/app" } else { "" },
             ))
-            .query(&params)
+            .query(&[(
+                "domain",
+                config.map_or(anyhow::Ok("system".to_string()), |c| c.domain(host))?,
+            )])
             .header(
                 "Authorization",
                 format!("Bearer {}", b64.encode(&access_token)),
@@ -157,8 +155,8 @@ pub async fn logs_sync(
     let sqlite_conn = monitor_client.sqlite_connect()?;
 
     if let Some(name) = file {
-        let mut params = vec![(
-            "d",
+        let params = vec![(
+            "domain",
             config
                 .as_ref()
                 .map_or(anyhow::Ok("system".to_string()), |c| c.domain(host))?,
@@ -168,11 +166,10 @@ pub async fn logs_sync(
         async {
             let span = tracing::info_span!("sync");
 
-            let file_bytes = async {
-                fetch_log_file(host_client, &correlation_id, &mut params, name, is_app).await
-            }
-            .instrument(span)
-            .await?;
+            let file_bytes =
+                async { fetch_log_file(host_client, &correlation_id, &params, name, is_app).await }
+                    .instrument(span)
+                    .await?;
 
             monitor_client.store(name, file_bytes.as_ref(), true)?;
             monitor_client.sqlite_index(&sqlite_conn, name, None, true)?;
@@ -196,7 +193,7 @@ pub async fn logs_sync(
 
     for remote_file_metadata in &remote_files_metadata {
         let mut params = vec![(
-            "d",
+            "domain",
             config
                 .as_ref()
                 .map_or(anyhow::Ok("system".to_string()), |c| c.domain(host))?,
@@ -213,7 +210,7 @@ pub async fn logs_sync(
 
         if let Some(c) = cursor {
             if c > 0 {
-                params.push(("c", c.to_string()));
+                params.push(("cursor", c.to_string()));
             }
         } else {
             tracing::info!("skipping");
@@ -224,7 +221,7 @@ pub async fn logs_sync(
             let span = tracing::info_span!("sync");
 
             let file_bytes = async {
-                fetch_log_file(host_client, &correlation_id, &mut params, &name, is_app).await
+                fetch_log_file(host_client, &correlation_id, &params, &name, is_app).await
             }
             .instrument(span)
             .await?;

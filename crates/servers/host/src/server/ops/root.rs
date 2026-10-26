@@ -75,7 +75,7 @@ pub async fn log_files(
     Path(file_name): Path<String>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let span = tracing::info_span!("root", domain = %query.d);
+    let span = tracing::info_span!("root", domain = %query.domain);
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     async move {
@@ -254,7 +254,8 @@ pub async fn info(
 #[derive(Deserialize, IntoParams)]
 pub struct LockParams {
     /// account name
-    a: String,
+    #[serde(alias = "a")]
+    account: String,
 }
 
 #[utoipa::path(
@@ -284,7 +285,10 @@ pub async fn lock(
             Err(code) => return code.into_response(),
         };
 
-        match state.account_lock_manager.lock_account(query.a.as_str()) {
+        match state
+            .account_lock_manager
+            .lock_account(query.account.as_str())
+        {
             Ok(()) => StatusCode::OK.into_response(),
             Err(err) => {
                 tracing::error!(%err);
@@ -321,7 +325,10 @@ pub async fn unlock(
             Err(code) => return code.into_response(),
         };
 
-        match state.account_lock_manager.unlock_account(query.a.as_str()) {
+        match state
+            .account_lock_manager
+            .unlock_account(query.account.as_str())
+        {
             Ok(()) => StatusCode::OK.into_response(),
             Err(err) => {
                 tracing::error!(%err);

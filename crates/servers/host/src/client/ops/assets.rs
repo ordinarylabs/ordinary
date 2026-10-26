@@ -103,7 +103,10 @@ async fn make_write_req(
         let mut request = host_client
             .client
             .put(format!("{}/v1/app/assets", host_client.addr))
-            .query(&[("d", config.domain(Some(host))?), ("p", path.clone())])
+            .query(&[
+                ("domain", config.domain(Some(host))?),
+                ("path", path.clone()),
+            ])
             .header(
                 "Authorization",
                 format!("Bearer {}", b64.encode(access_token)),
@@ -246,13 +249,13 @@ pub async fn prune(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> any
         let parent_path = Path::new(proj_path).join(assets_dir_path);
         let paths = get_all_asset_paths(proj_path, assets, &parent_path)?;
 
-        let mut query = vec![("d", config.domain(Some(host))?)];
+        let mut query = vec![("domain", config.domain(Some(host))?)];
 
         let mut skip_list = Vec::with_capacity(paths.len());
 
         for (src_path, _) in paths {
             let remote_path = get_remote_path(assets_dir_path, &src_path)?;
-            query.push(("s", remote_path.clone()));
+            query.push(("skip", remote_path.clone()));
 
             skip_list.push(remote_path);
         }
@@ -304,10 +307,10 @@ pub async fn delete_all(
     let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
 
     if config.assets.is_some() {
-        let mut query = vec![("d", config.domain(Some(host))?)];
+        let mut query = vec![("domain", config.domain(Some(host))?)];
 
         for skip in skip_list {
-            query.push(("s", skip));
+            query.push(("skip", skip));
         }
 
         let correlation_id = host_client

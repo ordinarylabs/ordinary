@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::server::Server;
-use crate::server::openapi::APPLICATION;
+use crate::server::openapi::APP;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -22,7 +22,8 @@ use x25519_dalek::PublicKey;
 #[derive(Deserialize, IntoParams)]
 pub struct HostStoreParams {
     /// secret name
-    n: String,
+    #[serde(alias = "n", alias = "nm", alias = "name")]
+    secret: String,
 }
 
 /// public key, nonce, MAC, at least one byte for secret
@@ -32,7 +33,7 @@ const ZEROED_KEY: [u8; 32] = [0u8; 32];
 #[utoipa::path(
     put,
     path = "/app/secrets",
-    tag = APPLICATION,
+    tag = APP,
     request_body(content = [u8], content_type = "application/octet-stream"),
     params(HostStoreParams),
     responses(
@@ -45,7 +46,7 @@ const ZEROED_KEY: [u8; 32] = [0u8; 32];
 )]
 pub async fn host_store(
     State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
-    Query(HostStoreParams { n }): Query<HostStoreParams>,
+    Query(HostStoreParams { secret: n }): Query<HostStoreParams>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -129,15 +130,17 @@ pub async fn host_store(
 #[derive(Deserialize, IntoParams)]
 pub struct AppStoreParams {
     /// project domain
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
     /// secret name
-    n: String,
+    #[serde(alias = "n", alias = "nm", alias = "name")]
+    secret: String,
 }
 
 #[utoipa::path(
     put,
     path = "/app/secrets",
-    tag = APPLICATION,
+    tag = APP,
     request_body(content = [u8], content_type = "application/octet-stream"),
     params(AppStoreParams),
     responses(
@@ -150,7 +153,10 @@ pub struct AppStoreParams {
 )]
 pub async fn app_store(
     State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
-    Query(AppStoreParams { d, n }): Query<AppStoreParams>,
+    Query(AppStoreParams {
+        domain: d,
+        secret: n,
+    }): Query<AppStoreParams>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {

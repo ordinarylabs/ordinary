@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::server::OrdinaryHostServerState;
-use crate::server::openapi::ADMIN;
+use crate::server::openapi::HOST;
 use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
@@ -13,7 +13,7 @@ use std::sync::Arc;
 #[utoipa::path(
     get,
     path = "/limits",
-    tag = ADMIN,
+    tag = HOST,
     responses(
         (status = 200, description = "limits for this instance", body = OrdinaryHostLimits),
     ),
@@ -29,7 +29,7 @@ pub async fn limits(State(state): State<Arc<OrdinaryHostServerState>>) -> impl I
 #[utoipa::path(
     get,
     path = "/healthz",
-    tag = ADMIN,
+    tag = HOST,
     responses(
         (status = 200, description = "health check endpoint for this instance"),
     ),

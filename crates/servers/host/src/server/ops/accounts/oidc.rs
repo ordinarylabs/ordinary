@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::server::OrdinaryHostServerState;
-use crate::server::openapi::AUTHENTICATION;
+use crate::server::openapi::AUTH;
 use crate::server::ops::accounts::invite_claims_validator;
 use aes_gcm::aead::rand_core::{Rng, UnwrapErr};
 use aes_gcm::aead::{Aead, Generate, KeyInit};
@@ -61,7 +61,7 @@ pub struct StartResponse {
 #[utoipa::path(
         post,
         path = "/accounts/oidc/start",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(content = StartRequest, content_type = "application/json"),
         responses(
             (status = 200, description = "auth url", body = StartResponse),
@@ -148,7 +148,7 @@ pub struct FinishResponse {
 #[utoipa::path(
         post,
         path = "/accounts/oidc/finish",
-        tags = [AUTHENTICATION],
+        tags = [AUTH],
         request_body(content = FinishRequest, content_type = "application/json"),
         responses(
             (status = 200, description = "confirmation", body = FinishResponse),
@@ -327,7 +327,9 @@ fn get_oidc_config<'a>(
             Some(match ordinary_secret.source {
                 SecretSource::Env => std::env::var(client_secret).map_err(|err| anyhow!(err))?,
                 SecretSource::Stored => {
-                    let secret_bytes = host_state.storage.secrets.get(client_secret)?;
+                    let Some(secret_bytes) = host_state.storage.secrets.get(client_secret)? else {
+                        return Err(Fail::InternalServerError("provider not configured"));
+                    };
 
                     std::str::from_utf8(secret_bytes.as_ref())
                         .map_err(|err| anyhow!(err))?

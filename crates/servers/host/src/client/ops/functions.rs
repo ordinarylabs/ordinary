@@ -41,8 +41,8 @@ pub async fn upload(
                 .client
                 .put(format!("{}/v1/app/functions", host_client.addr))
                 .query(&[
-                    ("d", config.domain(Some(host))?),
-                    ("n", function_config.name_validated().to_string()),
+                    ("domain", config.domain(Some(host))?),
+                    ("name", function_config.name_validated().to_string()),
                 ])
                 .body(compress_zstd(&function_bytes[..])?)
                 .header("x-correlation-id", correlation_id.as_str())
@@ -98,8 +98,8 @@ pub async fn upload_all(
                 .put(format!("{}/v1/app/functions", host_client.addr))
                 .body(compress_zstd(&function_bytes[..])?)
                 .query(&[
-                    ("d", config.domain(Some(host))?),
-                    ("n", function_config.name_validated().to_string()),
+                    ("domain", config.domain(Some(host))?),
+                    ("name", function_config.name_validated().to_string()),
                 ])
                 .header("x-correlation-id", correlation_id.as_str())
                 .header("Content-Encoding", "zstd")

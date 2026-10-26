@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::server::openapi::APPLICATION;
+use crate::server::openapi::APP;
 use crate::server::{OrdinaryHostServerState, Server};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -18,9 +18,11 @@ use uuid::Uuid;
 #[derive(Deserialize, IntoParams)]
 pub struct PutParams {
     /// project domain
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
     /// index of model in ordinary.json
-    i: u8,
+    #[serde(alias = "i")]
+    idx: u8,
     /// uuid of record that needs to be updated
     id: Option<String>,
 }
@@ -28,7 +30,7 @@ pub struct PutParams {
 #[utoipa::path(
     put,
     path = "/app/database/models/items",
-    tag = APPLICATION,
+    tag = APP,
     params(PutParams),
     request_body(content = [u8], content_type = "application/octet-stream"),
     responses(
@@ -41,7 +43,11 @@ pub struct PutParams {
 )]
 pub async fn item_put(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(PutParams { d, i, id }): Query<PutParams>,
+    Query(PutParams {
+        domain: d,
+        idx: i,
+        id,
+    }): Query<PutParams>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
@@ -49,7 +55,7 @@ pub async fn item_put(
     let idx = i;
 
     let span = tracing::info_span!("app", %domain);
-    let span = span.in_scope(|| tracing::info_span!("items", i = &idx));
+    let span = span.in_scope(|| tracing::info_span!("items", i = idx));
     let span = span.in_scope(|| tracing::info_span!("put"));
 
     async {
@@ -80,15 +86,17 @@ pub async fn item_put(
 #[derive(Deserialize, IntoParams)]
 pub struct ListParams {
     /// project domain
-    d: String,
+    #[serde(alias = "d")]
+    domain: String,
     /// index of model in ordinary.json
-    i: u8,
+    #[serde(alias = "i")]
+    idx: u8,
 }
 
 #[utoipa::path(
     get,
     path = "/app/database/models/items",
-    tag = APPLICATION,
+    tag = APP,
     params(ListParams),
     responses(
         (status = 401, description = "unauthorized for operation"),
@@ -100,14 +108,14 @@ pub struct ListParams {
 )]
 pub async fn items_list(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(ListParams { d, i }): Query<ListParams>,
+    Query(ListParams { domain: d, idx: i }): Query<ListParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let domain = d;
     let idx = i;
 
     let span = tracing::info_span!("app", %domain);
-    let span = span.in_scope(|| tracing::info_span!("items", i = &idx));
+    let span = span.in_scope(|| tracing::info_span!("items", i = idx));
     let span = span.in_scope(|| tracing::info_span!("list"));
 
     async {

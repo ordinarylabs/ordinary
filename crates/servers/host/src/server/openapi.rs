@@ -7,9 +7,9 @@ use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
 pub const ROOT: &str = "root";
-pub const ADMIN: &str = "admin";
-pub const APPLICATION: &str = "application";
-pub const AUTHENTICATION: &str = "authentication";
+pub const HOST: &str = "host";
+pub const APP: &str = "app";
+pub const AUTH: &str = "auth";
 
 #[derive(OpenApi)]
 #[openapi(
@@ -37,10 +37,10 @@ ordinary host accounts access get --min 15
     ),
     paths(ops::builtins::health),
     tags(
-        (name = APPLICATION, description = "Application API"),
-        (name = ADMIN, description = "Admin API"),
+        (name = APP, description = "App API"),
+        (name = HOST, description = "Host API"),
         (name = ROOT, description = "Root API"),
-        (name = AUTHENTICATION, description = "Authentication API"),
+        (name = AUTH, description = "Auth API"),
     )
 )]
 pub struct ApiDoc;
