@@ -62,14 +62,14 @@ pub struct DatabaseStore {
     /// to another model can exist on a given model.
     ///
     /// (model, field) -> (model idx, field idx, fields, `is_many`)
-    #[allow(clippy::type_complexity)]
+    #[expect(clippy::type_complexity)]
     cross_refs: FxHashMap<(u8, u8), (u8, u8, Vec<Field>, bool)>,
 
     log_sizes: bool,
 }
 
 impl DatabaseStore {
-    #[allow(clippy::too_many_lines)]
+    #[expect(clippy::too_many_lines)]
     pub fn new(
         limits: DatabaseLimits,
         mut model_configs: Vec<DatabaseModelConfig>,
@@ -392,7 +392,7 @@ impl DatabaseStore {
         list(self, model_config, cursor)
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[expect(clippy::too_many_lines)]
     fn build_item(
         &self,
         model_config: &DatabaseModelConfig,

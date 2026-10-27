@@ -38,7 +38,6 @@ pub enum GetError {
 }
 
 #[inline]
-#[allow(clippy::too_many_lines)]
 #[instrument(skip_all, fields(i = model_config.idx, nm = tracing::field::display(&model_config.name)))]
 pub(crate) fn get(
     database: &DatabaseStore,
@@ -58,7 +57,7 @@ pub(crate) fn get(
     );
 
     if let Err(err) = &res {
-        #[allow(clippy::single_match_else)]
+        #[expect(clippy::single_match_else)]
         match err {
             GetError::ItemNotFound => tracing::warn!("item not found"),
             _ => tracing::error!("{err}"),
@@ -69,7 +68,7 @@ pub(crate) fn get(
 }
 
 #[inline]
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 fn inner(
     database: &DatabaseStore,
     model_config: &DatabaseModelConfig,

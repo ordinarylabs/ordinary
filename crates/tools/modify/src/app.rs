@@ -22,7 +22,6 @@ const APP_GITIGNORE: &[u8] = include_bytes!(concat!(
 const APP_README: &[u8] =
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app/README.md"));
 
-#[allow(clippy::too_many_lines)]
 #[instrument(skip_all, err)]
 pub fn new(path: Option<&Path>, domain: &str) -> anyhow::Result<()> {
     let path = if let Some(path) = path {

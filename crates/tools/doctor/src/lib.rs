@@ -55,7 +55,7 @@ impl clap::ValueEnum for Fix {
     }
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
     let fix_all = fix.contains(&Fix::All);
 
@@ -241,7 +241,7 @@ pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
+#[expect(clippy::missing_panics_doc, clippy::too_many_lines)]
 pub fn installed_components() -> anyhow::Result<Vec<String>> {
     tracing::info!("checking for installed components...");
 

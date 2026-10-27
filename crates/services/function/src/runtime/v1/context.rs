@@ -20,7 +20,7 @@ pub struct Context {
 
 impl Host for ComponentRunStates {}
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostCtx for ComponentRunStates {
     async fn new(
         &mut self,
@@ -100,7 +100,7 @@ pub struct CtxHost {
     domain: String,
 }
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostCtxHost for ComponentRunStates {
     async fn new(&mut self, domain: String) -> wasmtime::Result<Resource<CtxHost>> {
         Ok(self.resource_table.push(CtxHost { domain })?)
@@ -124,7 +124,7 @@ pub struct CtxApp {
     globals: HashMap<String, String>,
 }
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostApp for ComponentRunStates {
     async fn new(
         &mut self,
@@ -181,7 +181,7 @@ pub struct CtxConnection {
     port: u16,
 }
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostConn for ComponentRunStates {
     async fn new(
         &mut self,
@@ -213,7 +213,7 @@ pub struct CtxIp {
     ip: IpAddr,
 }
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostIp for ComponentRunStates {
     async fn new(&mut self, addr: HostIpAddr) -> wasmtime::Result<Resource<CtxIp>> {
         Ok(self.resource_table.push(CtxIp { ip: addr.as_addr() })?)
@@ -239,7 +239,7 @@ pub struct CtxRequest {
     query: Option<Resource<CtxQuery>>,
 }
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostReq for ComponentRunStates {
     async fn new(
         &mut self,
@@ -315,7 +315,7 @@ pub struct CtxHeaders {
     inner: HashMap<String, String>,
 }
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostHeaders for ComponentRunStates {
     async fn new(
         &mut self,
@@ -352,7 +352,7 @@ pub struct CtxPath {
     params: HashMap<String, String>,
 }
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostPath for ComponentRunStates {
     async fn new(
         &mut self,
@@ -404,7 +404,7 @@ pub struct CtxQuery {
     list_pairs: Option<HashMap<String, Vec<String>>>,
 }
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostQuery for ComponentRunStates {
     async fn new(&mut self, raw: String) -> wasmtime::Result<Resource<CtxQuery>> {
         Ok(self.resource_table.push(CtxQuery {

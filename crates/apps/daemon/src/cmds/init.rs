@@ -8,7 +8,7 @@ use qrcodegen::{QrCode, QrCodeEcc};
 use std::io::Write;
 use std::path::Path;
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub async fn run(
     host_domain: &str,
     password: &str,

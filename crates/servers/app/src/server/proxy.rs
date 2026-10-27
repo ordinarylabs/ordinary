@@ -22,7 +22,7 @@ use tracing::{Instrument, Span};
 use url::Url;
 use uuid::Uuid;
 
-#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines, clippy::too_many_arguments)]
 pub fn setup_services(
     secure: bool,
     log_headers: bool,
@@ -249,11 +249,7 @@ pub fn setup_services(
     Ok((proxy_routers, proxy_router))
 }
 
-#[allow(
-    clippy::too_many_lines,
-    clippy::similar_names,
-    clippy::too_many_arguments
-)]
+#[expect(clippy::too_many_arguments)]
 async fn send_proxy_req(
     state: &Arc<OrdinaryAppServerState>,
     req: Request,

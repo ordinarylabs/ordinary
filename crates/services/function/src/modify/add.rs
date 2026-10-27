@@ -11,7 +11,7 @@ use std::env::home_dir;
 use std::path::Path;
 use tracing::instrument;
 
-#[allow(clippy::similar_names, clippy::missing_panics_doc)]
+#[expect(clippy::similar_names, clippy::missing_panics_doc)]
 #[instrument(skip_all, fields(name = tracing::field::display(name), toolchain = tracing::field::display(toolchain)), err)]
 pub fn add(proj_path: &Path, name: &str, toolchain: &LanguageToolchain) -> anyhow::Result<()> {
     let app_config_read = OrdinaryAppConfig::get(proj_path, None, true)?;

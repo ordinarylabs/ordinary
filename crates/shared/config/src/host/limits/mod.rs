@@ -62,7 +62,7 @@ pub struct OrdinaryHostLimits {
     pub storage: StorageLimits,
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 pub fn check_config_against_limits(
     config: &OrdinaryAppConfig,
     host: Option<&str>,

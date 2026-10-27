@@ -37,7 +37,6 @@ pub enum DeleteError {
     TryFromIntError(#[from] std::num::TryFromIntError),
 }
 
-#[allow(clippy::too_many_lines)]
 #[instrument(skip_all, fields(i = model_config.idx, nm = tracing::field::display(&model_config.name), uuid = tracing::field::display(uuid::Uuid::from_bytes(uuid))))]
 pub(crate) fn delete(
     database: &DatabaseStore,
@@ -48,7 +47,7 @@ pub(crate) fn delete(
     let res = inner(database, model_config, uuid, txn);
 
     if let Err(err) = &res {
-        #[allow(clippy::single_match_else)]
+        #[expect(clippy::single_match_else)]
         match err {
             DeleteError::ItemNotFound => tracing::warn!("item not found"),
             _ => tracing::error!("{err}"),
@@ -59,7 +58,7 @@ pub(crate) fn delete(
 }
 
 #[inline]
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 fn inner(
     database: &DatabaseStore,
     model_config: &DatabaseModelConfig,

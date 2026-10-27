@@ -22,7 +22,6 @@ pub struct OrdinaryMonitorService {
 }
 
 impl OrdinaryMonitorService {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(logger: OrdinaryLogger) -> anyhow::Result<Self> {
         Ok(OrdinaryMonitorService { logger })
     }

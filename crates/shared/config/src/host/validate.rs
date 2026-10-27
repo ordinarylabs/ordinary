@@ -6,7 +6,7 @@ use super::OrdinaryHostConfig;
 use crate::{DOMAIN_REGEX, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
 use anyhow::bail;
 
-#[allow(clippy::too_many_lines, clippy::similar_names)]
+#[expect(clippy::similar_names)]
 pub fn validate(config: &OrdinaryHostConfig) -> anyhow::Result<()> {
     let http_port = config.http_port.unwrap_or(STANDARD_HTTP_PORT);
     let https_port = config.https_port.unwrap_or(STANDARD_HTTPS_PORT);

@@ -22,7 +22,7 @@ use tower::ServiceBuilder;
 use tracing::Span;
 use url::Url;
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(crate) fn apply_custom_to_router<T>(
     router: Router<T>,
     config: &Arc<OrdinaryAppConfig>,
@@ -65,7 +65,7 @@ where
     router.layer(ServiceBuilder::new().option_layer(middleware))
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(crate) fn apply_custom_to_method_router<T>(
     router: MethodRouter<T>,
     config: &Arc<OrdinaryAppConfig>,
@@ -108,7 +108,7 @@ where
     router.layer(ServiceBuilder::new().option_layer(middleware))
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(clippy::too_many_arguments)]
 async fn run_custom(
     state: Arc<OrdinaryAppServerState>,
     middlewares: Arc<Vec<MiddlewareConfig>>,

@@ -294,7 +294,7 @@ impl Kind {
         }
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[expect(clippy::too_many_lines)]
     pub fn copy_to(
         &self,
         src: &flexbuffers::Reader<&[u8]>,
@@ -663,7 +663,7 @@ impl Kind {
     }
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 /// Validates, converts and pushes a JSON Value to a `FlexBuffer` vector.
 pub fn json_to_flexbuffer_vec(
     kind: &Kind,

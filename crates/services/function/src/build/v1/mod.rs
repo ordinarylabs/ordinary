@@ -18,7 +18,6 @@ use crate::build::v1::bindgen::{
 use bindgen::{HOST_WIT, bindgen};
 use ordinary_build_utils::should_build;
 
-#[allow(clippy::too_many_lines)]
 pub fn build(
     function_config: &FunctionConfig,
     project_dir: &Path,

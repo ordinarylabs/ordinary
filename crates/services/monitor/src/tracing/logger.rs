@@ -25,7 +25,7 @@ pub struct OrdinaryLogger {
 
 impl OrdinaryLogger {
     /// initializes the registry
-    #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
+    #[expect(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
     pub fn new(
         stored: bool,
         stdio: bool,

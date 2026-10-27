@@ -53,7 +53,7 @@ pub fn server_start(
 
 /// encrypted token
 #[cfg(feature = "server")]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn server_finish(
     auth: &crate::OrdinaryAuth,
     account_id: &uuid::Uuid,

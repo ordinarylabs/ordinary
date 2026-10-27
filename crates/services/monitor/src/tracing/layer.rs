@@ -169,7 +169,6 @@ where
 
     fn on_record(&self, _: &Id, _: &Record<'_>, _: Context<'_, S>) {}
 
-    #[allow(clippy::too_many_lines)]
     fn on_event(&self, event: &Event<'_>, ctx: Context<'_, S>) {
         thread_local! {
             static BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };

@@ -47,7 +47,7 @@ use tower_http::request_id::RequestId;
 use tower_http::timeout::TimeoutLayer;
 use tracing::{Instrument, instrument};
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub(super) async fn setup(
     host_config: &Arc<OrdinaryHostConfig>,
     app_config: &Arc<OrdinaryAppConfig>,
@@ -307,7 +307,7 @@ pub(crate) fn setup_router(
     None
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(crate) async fn call(
     State(state): State<Arc<OrdinaryAppServerState>>,
     addr: ConnectInfo<SocketAddr>,
@@ -432,7 +432,7 @@ struct CspHashes {
 
 static FOLDHASH: OnceLock<foldhash::fast::FixedState> = OnceLock::new();
 
-#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines, clippy::too_many_arguments)]
 pub(crate) async fn render(
     State(state): State<Arc<OrdinaryAppServerState>>,
     addr: ConnectInfo<SocketAddr>,
@@ -908,7 +908,7 @@ pub(crate) async fn render(
                     None
                 };
 
-                #[allow(clippy::collapsible_if)]
+                #[expect(clippy::collapsible_if)]
                 if let Some(content_type) = content_type {
                     if content_type.starts_with("application/json") {
                         return match flexbuffers::Reader::get_root(res.as_ref()) {
@@ -1227,7 +1227,7 @@ static VARY_HEADER: LazyLock<HeaderValue> = LazyLock::new(|| {
 });
 
 #[inline]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn process_readonly_response(
     force_304: bool,
     check_last_modified: bool,

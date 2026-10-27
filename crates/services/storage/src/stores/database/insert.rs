@@ -36,7 +36,7 @@ pub enum InsertError {
 }
 
 #[inline]
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 #[instrument(skip_all, fields(i = model_config.idx, nm = tracing::field::display(&model_config.name), uuid = tracing::field::display(uuid)), err)]
 pub(crate) fn insert(
     database: &DatabaseStore,

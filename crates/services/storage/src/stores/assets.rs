@@ -74,7 +74,7 @@ impl AssetStore {
         })
     }
 
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(clippy::cast_precision_loss)]
     #[instrument(skip_all, err)]
     pub fn put(
         &self,

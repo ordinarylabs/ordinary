@@ -290,7 +290,7 @@ impl clap::ValueEnum for For {
 }
 
 impl App {
-    #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
+    #[expect(clippy::missing_panics_doc, clippy::too_many_lines)]
     #[instrument(skip_all, name = "app")]
     pub async fn handle(&self, env: &Arc<Environment>) -> anyhow::Result<()> {
         match self {

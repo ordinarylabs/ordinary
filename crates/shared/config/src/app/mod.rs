@@ -430,7 +430,7 @@ impl OrdinaryAppConfig {
                 let name = config.name(alias.clone());
 
                 if config.registry == NATIVE_REGISTRY {
-                    #[allow(clippy::single_match_else)]
+                    #[expect(clippy::single_match_else)]
                     match name.as_str() {
                         "http" => {
                             map.insert(alias.clone(), NATIVE_HTTP_CONFIG.clone());
@@ -667,7 +667,6 @@ impl OrdinaryAppConfig {
 
     // defaults
     #[must_use]
-    #[allow(clippy::unnecessary_wraps)]
     pub fn default_storage_size() -> Option<u64> {
         Some(5_000_000)
     }
@@ -677,7 +676,6 @@ impl OrdinaryAppConfig {
     /// limits.
     ///
     /// Note: privileged domains are not subject to limitations checks.
-    #[allow(clippy::too_many_lines)]
     pub fn check_config_against_limits(
         &self,
         host: Option<&str>,

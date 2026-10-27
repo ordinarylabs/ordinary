@@ -71,7 +71,7 @@ pub async fn start(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub async fn finish(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     addr: ConnectInfo<SocketAddr>,
@@ -166,7 +166,7 @@ pub struct RegisterForm {
     invite_token: Option<String>,
 }
 
-#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines, clippy::too_many_arguments)]
 /// for <noscript> users
 pub async fn form(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
@@ -350,7 +350,7 @@ pub async fn form(
 
 const ZEROED_KEY: [u8; 32] = [0u8; 32];
 
-#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines, clippy::too_many_arguments)]
 pub async fn hash_only(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     addr: ConnectInfo<SocketAddr>,

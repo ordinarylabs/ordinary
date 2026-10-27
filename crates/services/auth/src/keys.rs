@@ -23,7 +23,6 @@ impl KeyAlg {
     }
 }
 
-#[allow(clippy::type_complexity)]
 pub fn generate_256_bit_key(
     cipher: &XChaCha20Poly1305,
 ) -> anyhow::Result<(Vec<u8>, [u8; 32], Uuid)> {

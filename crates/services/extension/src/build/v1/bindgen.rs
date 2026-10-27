@@ -107,7 +107,6 @@ fn def_name(kind: &Kind, fallback: &str) -> String {
     }
 }
 
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Template)]
 #[template(path = "guest/guest.trs")]
 struct GuestRsTemplate {
@@ -136,7 +135,6 @@ impl GuestRsTemplate {
 
 impl RsTemplate for GuestRsTemplate {}
 
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Template)]
 #[template(path = "bridge/bridge.trs")]
 struct BridgeRsTemplate {
@@ -153,7 +151,6 @@ pub struct RustBindgenResult {
     pub build_sh: String,
 }
 
-#[allow(clippy::too_many_lines)]
 pub fn bindgen(extension_config: &HostExtensionConfig) -> anyhow::Result<RustBindgenResult> {
     let build_sh = BuildSh {
         name: extension_config.name_validated(),

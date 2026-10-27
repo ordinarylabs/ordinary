@@ -132,7 +132,6 @@ pub struct CacheStore {
 }
 
 impl CacheStore {
-    #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
     pub fn new(
         limits: CacheLimits,
         env: &Arc<Environment>,
@@ -228,7 +227,7 @@ impl CacheStore {
         })
     }
 
-    #[allow(clippy::similar_names)]
+    #[expect(clippy::similar_names)]
     fn seed_from_lmdb_entry(
         quick_cache: &Arc<
             Cache<Bytes, Option<Bytes>, UnitWeighter, DefaultHashBuilder, EvictionHandler>,
@@ -284,7 +283,6 @@ impl CacheStore {
     }
 
     /// Check the `cache_db` for a hit; returns `Ok(None)` if not.
-    #[allow(clippy::type_complexity)]
     #[instrument(skip_all, err)]
     pub fn check(
         &self,
@@ -394,11 +392,7 @@ impl CacheStore {
     ///   - value_in_memory 1 (bool)
     /// - value 1 (blob)
     /// ```
-    #[allow(
-        clippy::too_many_lines,
-        clippy::too_many_arguments,
-        clippy::similar_names
-    )]
+    #[expect(clippy::similar_names)]
     #[instrument(skip_all, err)]
     pub fn write(
         &self,

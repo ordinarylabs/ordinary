@@ -13,7 +13,7 @@ use std::net::Ipv6Addr;
 use std::path::Path;
 use tokio::net::TcpListener;
 
-#[allow(
+#[expect(
     clippy::fn_params_excessive_bools,
     clippy::too_many_arguments,
     clippy::similar_names

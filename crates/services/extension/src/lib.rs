@@ -51,10 +51,9 @@ pub struct OrdinaryExtension {
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
 }
 
-#[allow(clippy::unused_async_trait_impl)]
 impl OrdinaryExtension {
     #[instrument(name = "ext" skip_all, fields(nm = tracing::field::display(name.as_str()), reg = tracing::field::display(app_config.registry.as_str())), err)]
-    #[allow(clippy::unused_async, clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub async fn new(
         name: String,
         host_config: HostExtensionConfig,
@@ -184,7 +183,6 @@ impl OrdinaryExtension {
     }
 
     #[instrument(name = "ext" skip_all, fields(nm = tracing::field::display(self.name.as_str())), err)]
-    #[allow(clippy::unused_async)]
     pub async fn call(
         &self,
         op: u16,

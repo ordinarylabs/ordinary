@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use tracing::instrument;
 
-#[allow(clippy::similar_names)]
+#[expect(clippy::similar_names)]
 #[instrument(skip_all, fields(name = tracing::field::display(name), toolchain = tracing::field::display(toolchain)), err)]
 pub fn add(proj_path: &Path, name: &str, toolchain: &LanguageToolchain) -> anyhow::Result<()> {
     let host_config_read = OrdinaryHostConfig::get(proj_path, true)?;

@@ -345,7 +345,7 @@ pub fn host_args_to_event(level: &Level, message: &str, fields: Vec<(String, Str
     }
 }
 
-#[allow(clippy::missing_panics_doc)]
+#[expect(clippy::missing_panics_doc)]
 pub async fn shutdown_signal() {
     let ctrl_c = async {
         signal::ctrl_c()

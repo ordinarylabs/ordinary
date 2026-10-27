@@ -6,7 +6,6 @@ use ordinary_config::OrdinaryAppConfig;
 use std::path::Path;
 use tracing::instrument;
 
-#[allow(clippy::similar_names, clippy::missing_panics_doc)]
 #[instrument(skip_all, fields(name = tracing::field::display(name)), err)]
 pub fn remove(proj_path: &Path, name: &str) -> anyhow::Result<()> {
     let read_config = OrdinaryAppConfig::get(proj_path, None, true)?;

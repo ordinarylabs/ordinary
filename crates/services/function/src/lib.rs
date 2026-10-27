@@ -52,7 +52,7 @@ type AllowedDatabaseModelOps = FxHashMap<u8, (HashSet<FunctionAccessDatabaseOps>
 // todo: consider nohash-hasher
 type AllowedExtensionOps = HashMap<String, FxHashMap<u16, (Kind, Kind)>>;
 
-#[allow(clippy::struct_excessive_bools)]
+#[expect(clippy::struct_excessive_bools)]
 #[derive(Clone)]
 pub struct OrdinaryFunction {
     host: Option<String>,
@@ -94,7 +94,7 @@ pub struct OrdinaryFunction {
 
 impl OrdinaryFunction {
     #[instrument(name = "fn" skip_all, fields(nm = tracing::field::display(fn_config.name_validated())), err)]
-    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    #[expect(clippy::too_many_arguments, clippy::too_many_lines)]
     pub async fn new(
         app_config: Arc<OrdinaryAppConfig>,
         secure: bool,
@@ -424,7 +424,7 @@ impl OrdinaryFunction {
     }
 
     /// serialized flexbuffer vectors in/out
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub async fn call(
         &self,
         args: Bytes,
@@ -463,7 +463,7 @@ impl OrdinaryFunction {
     }
 
     /// serialized flexbuffer vectors in, byte stream out
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub async fn render(
         &self,
         args: Bytes,

@@ -50,7 +50,7 @@ pub struct OrdinaryMonitorClient {
 }
 
 impl OrdinaryMonitorClient {
-    #[allow(clippy::missing_panics_doc)]
+    #[expect(clippy::missing_panics_doc)]
     pub fn new(domain: &str) -> anyhow::Result<Self> {
         let logs_dir = home_dir()
             .expect("home dir doesn't exist")

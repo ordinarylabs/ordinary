@@ -247,7 +247,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
+#[expect(clippy::missing_panics_doc)]
 #[instrument(name = "ordinary", skip_all, err)]
 pub async fn run(cli: &Cli) -> anyhow::Result<()> {
     let storage_size = 16384 * 64 * 10;

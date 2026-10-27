@@ -182,7 +182,7 @@ impl<'a> OrdinaryHostClient<'a> {
         Ok(host)
     }
 
-    #[allow(clippy::missing_panics_doc)]
+    #[expect(clippy::missing_panics_doc)]
     pub fn get_device_id() -> anyhow::Result<String> {
         let cli_path = home_dir()
             .expect("failed to get home dir")

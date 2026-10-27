@@ -86,7 +86,7 @@ impl Display for CspValues {
     }
 }
 
-#[allow(clippy::similar_names)]
+#[expect(clippy::similar_names)]
 pub fn walk_document(children: Vec<Child>, hashes: &mut CspValues) {
     for child in children {
         if let Some(element) = child.element() {

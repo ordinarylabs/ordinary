@@ -25,7 +25,7 @@ impl Level {
     }
 }
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl Host for ComponentRunStates {
     async fn event(
         &mut self,
@@ -38,7 +38,7 @@ impl Host for ComponentRunStates {
     }
 }
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostSpan for ComponentRunStates {
     async fn new(
         &mut self,
@@ -84,7 +84,7 @@ impl HostSpan for ComponentRunStates {
         Ok(())
     }
 
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(clippy::cast_precision_loss)]
     async fn close(&mut self, rep: Resource<WrappedSpan>) -> wasmtime::Result<()> {
         {
             let curr_span = self.resource_table.get(&rep)?;
@@ -102,7 +102,7 @@ impl HostSpan for ComponentRunStates {
         Ok(())
     }
 
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(clippy::cast_precision_loss)]
     async fn drop(&mut self, rep: Resource<WrappedSpan>) -> wasmtime::Result<()> {
         let mut should_delete = false;
         {

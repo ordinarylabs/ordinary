@@ -332,9 +332,7 @@ impl Display for LatencyDisplay {
     }
 }
 
-#[allow(clippy::needless_pass_by_value)]
 pub fn response_for_panic(_: Box<dyn Any + Send + 'static>) -> Response<Full<Bytes>> {
-    #[allow(clippy::declare_interior_mutable_const)]
     const TEXT_PLAIN: HeaderValue = HeaderValue::from_static("text/plain; charset=utf-8");
 
     let mut res = Response::new(Full::new(Bytes::from_static(b"500 Internal Server Error")));
@@ -497,7 +495,6 @@ pub fn acme_task(
     });
 }
 
-#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 pub fn redirect_service<H, T, S>(
     span_clone: &Span,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
@@ -531,7 +528,7 @@ where
     )))
 }
 
-#[allow(clippy::missing_panics_doc)]
+#[expect(clippy::missing_panics_doc)]
 pub fn get_node_id() -> anyhow::Result<String> {
     let node_path = home_dir()
         .expect("failed to get home dir")

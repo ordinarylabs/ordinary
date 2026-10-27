@@ -12,7 +12,6 @@ use crate::build::v1::bindgen::{BRIDGE_CARGO_TOML, GUEST_CARGO_TOML, RustBindgen
 use bindgen::{EXTENSION_WIT, bindgen};
 use ordinary_build_utils::should_build;
 
-#[allow(clippy::too_many_lines)]
 pub fn build(
     extension_config: &HostExtensionConfig,
     project_dir: &Path,

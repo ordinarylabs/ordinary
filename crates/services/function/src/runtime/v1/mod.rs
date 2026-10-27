@@ -110,7 +110,6 @@ impl HostMethod {
     }
 }
 
-#[allow(clippy::struct_excessive_bools)]
 pub struct ComponentRunStates {
     host: Option<String>,
 
@@ -146,7 +145,7 @@ impl WasiView for ComponentRunStates {
 impl ordinary::host::types::Host for ComponentRunStates {}
 
 #[inline]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 async fn build_ctx(
     store: &mut Store<ComponentRunStates>,
     domain: String,
@@ -230,7 +229,7 @@ async fn build_ctx(
 }
 
 #[inline]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub async fn call(
     function: &OrdinaryFunction,
     args: Bytes,
@@ -319,7 +318,7 @@ pub async fn call(
 }
 
 #[inline]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub async fn render(
     function: &OrdinaryFunction,
     args: Bytes,
@@ -421,11 +420,7 @@ pub async fn render(
     }
 }
 
-#[allow(
-    clippy::fn_params_excessive_bools,
-    clippy::too_many_arguments,
-    clippy::type_complexity
-)]
+#[expect(clippy::too_many_arguments)]
 pub async fn instantiate(
     engine: &Engine,
     component: &Component,

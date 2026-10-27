@@ -8,7 +8,6 @@ use crate::OrdinaryFunction;
 use bytes::Bytes;
 use wasmtime::bail;
 
-#[allow(clippy::unused_async_trait_impl)]
 impl Host for ComponentRunStates {
     async fn raw_call(
         &mut self,

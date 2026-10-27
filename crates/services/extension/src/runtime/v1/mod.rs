@@ -47,7 +47,6 @@ impl WasiView for ComponentRunStates {
 
 impl ordinary::host::types::Host for ComponentRunStates {}
 
-#[allow(clippy::unused_async)]
 pub async fn call(
     ext: &OrdinaryExtension,
     op: u16,

@@ -170,7 +170,7 @@ pub enum Exif {
 }
 
 impl Utils {
-    #[allow(clippy::redundant_else, clippy::too_many_lines)]
+    #[expect(clippy::redundant_else, clippy::too_many_lines)]
     #[instrument(skip_all, name = "utils")]
     pub fn handle(&self) -> anyhow::Result<()> {
         match self {
@@ -362,7 +362,7 @@ fn print_output(output: &Output) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[allow(clippy::redundant_else, clippy::cast_precision_loss)]
+#[expect(clippy::redundant_else, clippy::cast_precision_loss)]
 fn minify(
     path: &Path,
     out: Option<&Path>,

@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tracing::Instrument;
 use x25519_dalek::{PublicKey, StaticSecret};
 
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>) {
     let state_clone = state.clone();
 

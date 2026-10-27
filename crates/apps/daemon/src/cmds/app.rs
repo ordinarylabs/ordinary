@@ -30,7 +30,7 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
-#[allow(
+#[expect(
     clippy::fn_params_excessive_bools,
     clippy::too_many_arguments,
     clippy::too_many_lines,

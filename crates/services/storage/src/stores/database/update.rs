@@ -42,7 +42,7 @@ pub(crate) fn update(
     let res = inner(database, model_config, uuid, payload, txn);
 
     if let Err(err) = &res {
-        #[allow(clippy::single_match_else)]
+        #[expect(clippy::single_match_else)]
         match err {
             UpdateError::ItemNotFound => tracing::warn!("item not found"),
             _ => tracing::error!("{err}"),
@@ -53,7 +53,7 @@ pub(crate) fn update(
 }
 
 #[inline]
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 fn inner(
     database: &DatabaseStore,
     model_config: &DatabaseModelConfig,

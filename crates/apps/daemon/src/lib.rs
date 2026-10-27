@@ -50,7 +50,6 @@ impl Display for ProvisionModeWrapper {
     }
 }
 
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Parser, Debug)]
 #[command(version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("COMMIT_HASH"), ")"), about, long_about = None)]
 #[command(propagate_version = true)]
@@ -62,7 +61,6 @@ pub struct Cli {
     pub global_args: GlobalArgs,
 }
 
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Args, Clone)]
 pub struct GlobalArgs {
     /// specify the data directory
@@ -134,7 +132,6 @@ pub enum Commands {
     },
 }
 
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Args)]
 pub struct AppHost {
     /// path to app/host project directory.
@@ -185,7 +182,7 @@ fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
     Ok(())
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 pub fn setup(
     cli: &Cli,
     level: Option<&String>,
@@ -326,7 +323,6 @@ pub fn setup(
     Ok((logger, logging_clone))
 }
 
-#[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 pub async fn run(
     cli: &Cli,
     logger: Option<OrdinaryLogger>,

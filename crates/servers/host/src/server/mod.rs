@@ -81,7 +81,7 @@ pub enum Server {
 
 type AppServers = Arc<tokio::sync::RwLock<FxHashMap<u16, HashMap<String, Server>>>>;
 
-#[allow(clippy::struct_excessive_bools)]
+#[expect(clippy::struct_excessive_bools)]
 pub struct OrdinaryHostServerState {
     pub domain: String,
     pub app_domains: Arc<Vec<String>>,
@@ -180,7 +180,7 @@ pub struct OrdinaryHostServer {
 
 #[cfg(feature = "server")]
 impl OrdinaryHostServer {
-    #[allow(clippy::similar_names, clippy::too_many_arguments)]
+    #[expect(clippy::similar_names, clippy::too_many_arguments)]
     pub async fn init(
         domain: &str,
         password: &str,
@@ -276,7 +276,7 @@ impl OrdinaryHostServer {
         .await
     }
 
-    #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
+    #[expect(clippy::too_many_lines, clippy::missing_panics_doc)]
     pub async fn new(
         config: OrdinaryHostConfig,
         data_dir: impl AsRef<Path>,
@@ -430,7 +430,7 @@ impl OrdinaryHostServer {
         .await
     }
 
-    #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
+    #[expect(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
     pub async fn start<P, F>(
         &self,
         server_span: Span,

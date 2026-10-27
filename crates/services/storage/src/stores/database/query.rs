@@ -38,7 +38,7 @@ pub enum QueryError {
 }
 
 #[inline]
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 #[instrument(skip_all, fields(i = model_config.idx, nm = tracing::field::display(&model_config.name)), err)]
 pub(crate) fn query(
     database: &DatabaseStore,

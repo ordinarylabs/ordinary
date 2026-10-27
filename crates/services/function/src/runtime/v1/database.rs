@@ -19,10 +19,10 @@ use wasmtime::component::Resource;
 
 impl Host for ComponentRunStates {}
 
-#[allow(dead_code)]
+#[expect(dead_code)]
 pub struct CtxBoxedRefDepth(RefDepth);
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostBoxedRefDepth for ComponentRunStates {
     async fn new(&mut self, _init: CtxRefDepth) -> wasmtime::Result<Resource<CtxBoxedRefDepth>> {
         Ok(self
@@ -42,9 +42,9 @@ impl HostBoxedRefDepth for ComponentRunStates {
 
 pub struct TxChannel(Option<Sender<(TxMessage, oneshot::Sender<anyhow::Result<Bytes>>)>>);
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl HostRawDb for ComponentRunStates {
-    #[allow(clippy::too_many_lines)]
+    #[expect(clippy::too_many_lines)]
     async fn new(&mut self, kind: Tx) -> wasmtime::Result<Result<Resource<TxChannel>, String>> {
         if !self.can_model_access {
             bail!("function does not have permissions to access models");

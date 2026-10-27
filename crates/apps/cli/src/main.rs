@@ -21,7 +21,7 @@ use tikv_jemallocator::Jemalloc;
 #[global_allocator]
 static GLOBAL: Jemalloc = Jemalloc;
 
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     #[cfg(feature = "docs")]
@@ -47,7 +47,6 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    #[allow(clippy::redundant_closure)]
     #[cfg(not(feature = "docs"))]
     {
         use clap::{CommandFactory, Parser};

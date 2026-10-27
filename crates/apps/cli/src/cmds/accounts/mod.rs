@@ -312,7 +312,7 @@ pub fn get_current_account_meta(
 }
 
 impl Accounts {
-    #[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
+    #[expect(clippy::too_many_lines)]
     #[instrument(skip_all, name = "accounts")]
     pub async fn handle(
         &self,

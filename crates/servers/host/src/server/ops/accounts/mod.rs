@@ -23,7 +23,7 @@ use utoipa::IntoParams;
 pub mod oidc;
 
 // todo: make this a wasm ordinary function
-#[allow(clippy::unnecessary_wraps)]
+#[expect(clippy::unnecessary_wraps)]
 fn invite_claims_validator(account: &str, claims: &VectorReader<&[u8]>) -> anyhow::Result<bool> {
     let claims_account = claims.idx(1).as_str();
 

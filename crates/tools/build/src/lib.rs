@@ -32,7 +32,6 @@ use ordinary_build_utils::{css, html, js};
 use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
 use tracing::instrument;
 
-#[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[instrument(name = "build", skip_all, err)]
 pub fn host(path: &str, force: bool) -> anyhow::Result<()> {
     tracing::info!("building...");
@@ -59,7 +58,7 @@ pub fn host(path: &str, force: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[allow(clippy::too_many_lines, clippy::missing_panics_doc)]
+#[expect(clippy::too_many_lines, clippy::missing_panics_doc)]
 #[instrument(name = "build", skip_all, err)]
 pub fn app(path: &str, force: bool) -> anyhow::Result<()> {
     tracing::info!("building...");
@@ -286,7 +285,6 @@ pub fn app(path: &str, force: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[allow(clippy::type_complexity)]
 pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry) -> anyhow::Result<()>) -> anyhow::Result<()> {
     if dir.is_dir() {
         for entry in fs_err::read_dir(dir)? {

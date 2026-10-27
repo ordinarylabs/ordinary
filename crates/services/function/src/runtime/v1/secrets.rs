@@ -5,7 +5,7 @@
 use super::ComponentRunStates;
 use super::ordinary::host::secrets::Host;
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl Host for ComponentRunStates {
     async fn get(&mut self, name: String) -> wasmtime::Result<Option<String>> {
         if self.allowed_secrets.contains(&name)

@@ -44,7 +44,7 @@ pub async fn connect_start(
     Ok((auth_url, csrf_token, pkce_verifier, nonce))
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub async fn connect_finish(
     http_client: &reqwest::Client,
     issuer_url: String,

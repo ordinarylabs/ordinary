@@ -91,7 +91,7 @@ impl Display for ServiceKind {
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn apply_common_middleware<T>(
     router: Router<T>,
     state: &T,
@@ -259,7 +259,7 @@ where
         )
 }
 
-#[allow(clippy::similar_names)]
+#[expect(clippy::similar_names)]
 pub async fn http_cache_middleware(
     last_modified: UtcDateTime,
     last_modified_header: HeaderValue,

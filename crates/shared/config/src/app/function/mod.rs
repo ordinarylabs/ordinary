@@ -108,7 +108,7 @@ pub struct FunctionConfig {
 }
 
 impl FunctionConfig {
-    #[allow(clippy::single_match)]
+    #[expect(clippy::single_match)]
     pub fn load_bindgen(&mut self) {
         let function_name = self.name_validated().to_owned();
 

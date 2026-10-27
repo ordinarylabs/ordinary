@@ -41,7 +41,7 @@ struct Get {
 struct Query {
     model: String,
     field: String,
-    #[allow(clippy::struct_field_names)]
+    #[expect(clippy::struct_field_names)]
     query_kind: String,
     model_kind: String,
     model_idx: u8,
@@ -387,7 +387,6 @@ trait RsTemplate {
     }
 }
 
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Template)]
 #[template(path = "guest/guest.trs")]
 struct GuestRsTemplate<'a> {
@@ -407,7 +406,6 @@ impl RsTemplate for GuestRsTemplate<'_> {
     }
 }
 
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Template)]
 #[template(path = "bridge/bridge.trs")]
 struct BridgeRsTemplate<'a> {
@@ -622,7 +620,7 @@ pub struct RustBindgenResult {
     pub runtime_rs: Option<String>,
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 pub fn bindgen(
     app_config: &OrdinaryAppConfig,
     function_config: &FunctionConfig,

@@ -34,7 +34,7 @@ pub struct Port(pub u16);
 #[derive(Clone)]
 pub struct ConnSpan(pub Span);
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 #[inline]
 pub async fn handle_stream(
     port: u16,
@@ -110,7 +110,7 @@ pub async fn handle_stream(
     drop(close_rx);
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub async fn handle_tls_handshake(
     port: u16,
     conn_span: Span,

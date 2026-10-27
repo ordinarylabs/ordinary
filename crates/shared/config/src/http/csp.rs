@@ -54,7 +54,6 @@ pub struct HttpCsp {
 
 impl HttpCsp {
     #[must_use]
-    #[allow(clippy::too_many_lines)]
     pub fn build_string(
         &self,
         base: &Self,

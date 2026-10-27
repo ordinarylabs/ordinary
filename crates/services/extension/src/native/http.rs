@@ -15,7 +15,7 @@ use std::time::Instant;
 use tracing::Instrument;
 use uuid::Uuid;
 
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 pub async fn call(
     ext: &OrdinaryExtension,
     op: u16,

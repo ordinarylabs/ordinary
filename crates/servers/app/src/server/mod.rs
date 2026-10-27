@@ -251,11 +251,10 @@ impl OrdinaryAppServer {
         Ok(())
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         clippy::too_many_lines,
         clippy::fn_params_excessive_bools,
-        clippy::needless_pass_by_value,
         clippy::result_large_err
     )]
     pub async fn new(
@@ -939,7 +938,7 @@ impl OrdinaryAppServer {
         Ok(())
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[expect(clippy::too_many_lines)]
     pub async fn put_asset(&self, path: &str, content: &[u8]) -> anyhow::Result<()> {
         let storage_span = tracing::info_span!("storage");
         let span = storage_span.in_scope(|| tracing::info_span!("asset"));
@@ -1071,7 +1070,6 @@ impl OrdinaryAppServer {
     }
 
     // todo: compress on client
-    #[allow(clippy::too_many_lines)]
     async fn put_asset_with_compression(
         &self,
         path: &str,
@@ -1160,7 +1158,7 @@ impl OrdinaryAppServer {
         Ok(function.name.clone())
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub async fn start<P, F>(
         &self,
         host: Option<&str>,

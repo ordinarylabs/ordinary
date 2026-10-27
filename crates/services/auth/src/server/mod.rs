@@ -131,7 +131,7 @@ pub struct OrdinaryAuth {
 type InviteClaimsValidator = fn(&str, &VectorReader<&[u8]>) -> anyhow::Result<bool>;
 
 impl OrdinaryAuth {
-    #[allow(clippy::too_many_lines)]
+    #[expect(clippy::too_many_lines)]
     pub fn new(
         domain: String,
         config: Option<AuthConfig>,
@@ -477,7 +477,6 @@ impl OrdinaryAuth {
     const MIN_REGISTRATION_START_LEN: usize = 1 + 32;
 
     /// `(server_message)`
-    #[allow(clippy::type_complexity)]
     #[instrument(skip_all)]
     pub fn registration_start(
         &self,
@@ -600,7 +599,7 @@ impl OrdinaryAuth {
     /// account length, ephemeral public key, client finish
     const MIN_REGISTRATION_FINISH_LEN: usize = 1 + 32 + 192;
 
-    #[allow(clippy::type_complexity, clippy::too_many_lines)]
+    #[expect(clippy::too_many_lines)]
     /// `(encrypted_secret, account_id, account_name, invite_claims)`
     #[instrument(skip_all)]
     pub fn registration_finish(
@@ -915,7 +914,6 @@ impl OrdinaryAuth {
 
     /// `(encrypted_refresh_token, key, verifier)`
     #[instrument(skip_all)]
-    #[allow(clippy::type_complexity)]
     pub fn login_finish(
         &self,
         payload: &Bytes,

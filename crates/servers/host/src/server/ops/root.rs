@@ -100,7 +100,6 @@ impl Display for CpuTimeDisplay {
     }
 }
 
-#[allow(dead_code)]
 struct CpuPercentageDisplay(f32);
 
 impl Display for CpuPercentageDisplay {

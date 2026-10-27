@@ -9,7 +9,7 @@ use anyhow::bail;
 use hashbrown::HashSet;
 use url::Url;
 
-#[allow(clippy::too_many_lines, clippy::similar_names)]
+#[expect(clippy::too_many_lines, clippy::similar_names)]
 pub fn validate(config: &OrdinaryAppConfig, host: Option<&str>) -> anyhow::Result<()> {
     let domain = config.domain(host)?;
 

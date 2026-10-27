@@ -85,11 +85,6 @@ pub(crate) async fn get_asset(
         .into_response()
 }
 
-#[allow(
-    clippy::needless_pass_by_value,
-    clippy::too_many_lines,
-    clippy::too_many_arguments
-)]
 #[async_recursion]
 pub(crate) async fn get_asset_to_res(
     state: Arc<OrdinaryAppServerState>,

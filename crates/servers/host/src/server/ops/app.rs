@@ -144,7 +144,7 @@ pub struct DeployParams {
         ("access" = []),
     ),
 )]
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 pub async fn deploy(
     State(state): State<Arc<OrdinaryHostServerState>>,
     headers: HeaderMap,
@@ -621,7 +621,7 @@ pub struct RestartParams {
     tls_staging: Option<bool>,
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 #[utoipa::path(
     post,
     path = "/app/restart",
@@ -1139,12 +1139,7 @@ pub type AppMessage = (
     tokio::time::Instant,
 );
 
-#[allow(
-    clippy::too_many_arguments,
-    clippy::too_many_lines,
-    clippy::fn_params_excessive_bools,
-    clippy::type_complexity
-)]
+#[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub async fn start(
     state: &Arc<OrdinaryHostServerState>,
     config: &OrdinaryAppConfig,

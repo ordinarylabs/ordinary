@@ -124,7 +124,7 @@ enum Accessor<'a> {
 /// For non-many relationships, limit can be 1 or 0 and cursor is never evaluated.
 /// ((field idx, limit, cursor), next depth)
 #[derive(Clone, Debug)]
-#[allow(clippy::type_complexity)]
+#[expect(clippy::type_complexity)]
 pub struct RefDepth(pub Vec<((u8, u8, Option<[u8; 16]>), RefDepth)>);
 
 /// used for queryable fields.
@@ -165,7 +165,6 @@ pub struct OrdinaryStorage {
 
 /// storage mechanism for ordinary applications.
 impl OrdinaryStorage {
-    #[allow(clippy::too_many_lines)]
     pub async fn new(
         limits: StorageLimits,
         model_configs: Vec<DatabaseModelConfig>,

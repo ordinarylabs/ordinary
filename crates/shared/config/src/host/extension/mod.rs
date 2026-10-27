@@ -107,7 +107,7 @@ pub struct HostExtensionConfig {
 }
 
 impl HostExtensionConfig {
-    #[allow(clippy::single_match)]
+    #[expect(clippy::single_match)]
     pub fn load_bindgen(&mut self) {
         let extension_name = self.name_validated().to_owned();
 

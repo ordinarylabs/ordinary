@@ -6,7 +6,7 @@ use super::ComponentRunStates;
 use super::ordinary::host::functions::{Body, Code, Ctx, Host, Metadata, RenderMode};
 use wasmtime::component::Resource;
 
-#[allow(clippy::unused_async_trait_impl)]
+#[expect(clippy::unused_async_trait_impl)]
 impl Host for ComponentRunStates {
     async fn raw_call(
         &mut self,

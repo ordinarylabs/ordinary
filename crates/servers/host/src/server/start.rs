@@ -46,7 +46,7 @@ use utoipa::OpenApi;
 use utoipa_swagger_ui::{Config, SwaggerUi};
 use x25519_dalek::{PublicKey, StaticSecret};
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     clippy::fn_params_excessive_bools,
     clippy::too_many_lines

@@ -154,7 +154,7 @@ pub struct FinishResponse {
             (status = 200, description = "confirmation", body = FinishResponse),
         ),
 )]
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 #[instrument(name = "auth" skip_all)]
 pub async fn finish(
     State(host_state): State<Arc<OrdinaryHostServerState>>,

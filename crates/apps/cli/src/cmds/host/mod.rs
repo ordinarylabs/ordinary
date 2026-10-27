@@ -162,7 +162,7 @@ pub enum Moderation {
 }
 
 impl Host {
-    #[allow(clippy::missing_panics_doc, clippy::too_many_lines)]
+    #[expect(clippy::missing_panics_doc, clippy::too_many_lines)]
     #[instrument(skip_all, name = "host")]
     pub async fn handle(&self, env: &Arc<Environment>) -> anyhow::Result<()> {
         match self {

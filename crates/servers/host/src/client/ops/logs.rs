@@ -128,7 +128,6 @@ pub async fn logs_remote_metadata(
     .await
 }
 
-#[allow(clippy::missing_panics_doc)]
 pub async fn logs_sync(
     host_client: &OrdinaryHostClient<'_>,
     proj_path: &str,
