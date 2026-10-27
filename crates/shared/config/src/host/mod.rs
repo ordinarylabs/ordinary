@@ -96,7 +96,7 @@ pub struct ProxiedMetric {
 impl OrdinaryHostConfig {
     /// gets ordinaryd.json from project path and deserializes struct
     pub fn get(proj_path: impl AsRef<Path>, load_refs: bool) -> anyhow::Result<OrdinaryHostConfig> {
-        let path = proj_path.as_ref().join("ordinaryd.json");
+        let path = proj_path.as_ref().join(crate::HOST_CONFIG_FILENAME);
         // todo: switch to async
         let mut config_json = fs_err::read(&path)?;
 
@@ -230,7 +230,7 @@ impl OrdinaryHostConfig {
 
         let ordinaryd_json = serde_json::to_string_pretty(self)?;
 
-        let mut file = fs_err::File::create(proj_path.join("ordinaryd.json"))?;
+        let mut file = fs_err::File::create(proj_path.join(crate::HOST_CONFIG_FILENAME))?;
         file.write_all(ordinaryd_json.as_bytes())?;
 
         Ok(())

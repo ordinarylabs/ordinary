@@ -8,7 +8,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::response::IntoResponse;
 use hyper::{HeaderMap, StatusCode};
-use ordinary_config::OrdinaryHostConfig;
+use ordinary_config::{OrdinaryHostConfig, HOST_CONFIG_FILENAME};
 use std::sync::Arc;
 use tracing::Instrument;
 
@@ -42,7 +42,7 @@ pub async fn deploy(
 
         if let Err(err) = async {
             tokio::fs::write(
-                &state.host_dir.join("ordinaryd.json"),
+                &state.host_dir.join(HOST_CONFIG_FILENAME),
                 serde_json::to_string_pretty(&config)?,
             )
             .await?;

@@ -4,11 +4,7 @@
 
 use anyhow::bail;
 use fs_err::File;
-use ordinary_config::{
-    AssetsConfig, DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, HttpConfig, HttpMethod, HttpRoute,
-    LanguageToolchain, LogLevel, LoggingConfig, OrdinaryAppConfig, ParentHostConfig,
-    ServerLoggingConfig,
-};
+use ordinary_config::{AssetsConfig, DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, HttpConfig, HttpMethod, HttpRoute, LanguageToolchain, LogLevel, LoggingConfig, OrdinaryAppConfig, ParentHostConfig, ServerLoggingConfig, APP_CONFIG_FILENAME};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
@@ -30,7 +26,7 @@ pub fn new(path: Option<&Path>, domain: &str) -> anyhow::Result<()> {
         Path::new(domain)
     };
 
-    if path.join("ordinary.json").exists() {
+    if path.join(APP_CONFIG_FILENAME).exists() {
         bail!("app already exists");
     }
 
@@ -78,7 +74,7 @@ pub fn new(path: Option<&Path>, domain: &str) -> anyhow::Result<()> {
 
     let ordinary_json = serde_json::to_string_pretty(&app_config)?;
 
-    let mut file = File::create(path.join("ordinary.json"))?;
+    let mut file = File::create(path.join(APP_CONFIG_FILENAME))?;
     file.write_all(ordinary_json.as_bytes())?;
     file.flush()?;
 

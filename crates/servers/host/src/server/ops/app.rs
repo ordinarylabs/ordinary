@@ -5,7 +5,7 @@
 use axum::Json;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{OrdinaryAppConfig, RuntimeMode};
+use ordinary_config::{APP_CONFIG_FILENAME, OrdinaryAppConfig, RuntimeMode};
 use ordinary_storage::OrdinaryStorage;
 use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use rand_chacha::rand_core::{Rng, SeedableRng};
@@ -218,7 +218,7 @@ pub async fn deploy(
 
         let mut servers = state.servers.write().await;
 
-        let config_path = app_path.join("ordinary.json");
+        let config_path = app_path.join(APP_CONFIG_FILENAME);
         let is_first_deploy = !config_path.exists();
 
         let (auth, storage) = if is_first_deploy {
@@ -670,7 +670,7 @@ pub async fn restart(
                 tracing::error!(%err);
             }
 
-            let config_path = app_path.join("ordinary.json");
+            let config_path = app_path.join(APP_CONFIG_FILENAME);
 
             let mut servers = state.servers.write().await;
             let dbs = state.dbs.lock().await;
@@ -888,7 +888,7 @@ pub async fn erase(
                 }
 
                 let killed_path = state.apps_dir.join(&domain).join("killed");
-                let config_path = state.apps_dir.join(&domain).join("ordinary.json");
+                let config_path = state.apps_dir.join(&domain).join(APP_CONFIG_FILENAME);
 
                 for file in [killed_path, config_path] {
                     if file.exists()

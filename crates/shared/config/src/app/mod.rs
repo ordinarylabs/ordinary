@@ -199,7 +199,7 @@ impl OrdinaryAppConfig {
         host: Option<&str>,
         load_refs: bool,
     ) -> anyhow::Result<OrdinaryAppConfig> {
-        let path = proj_path.as_ref().join("ordinary.json");
+        let path = proj_path.as_ref().join(crate::APP_CONFIG_FILENAME);
         // todo: switch to async
         let mut config_json = fs::read(&path)?;
 
@@ -464,7 +464,7 @@ impl OrdinaryAppConfig {
 
         let ordinary_json = serde_json::to_string_pretty(self)?;
 
-        let mut file = fs::File::create(proj_path.join("ordinary.json"))?;
+        let mut file = fs::File::create(proj_path.join(crate::APP_CONFIG_FILENAME))?;
         file.write_all(ordinary_json.as_bytes())?;
 
         Ok(())

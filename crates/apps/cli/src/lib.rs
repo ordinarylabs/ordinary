@@ -29,8 +29,8 @@ use crate::cmds::utils::Utils;
 pub use cmds::app::assets::Assets;
 pub use cmds::app::database::Database;
 pub use cmds::{accounts::Accounts, app::App, host::Host};
-use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
 use ordinary_host::client::OrdinaryHostClient;
+use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig, HOST_CONFIG_FILENAME, APP_CONFIG_FILENAME};
 pub use permission::Permission;
 
 #[cfg(target_os = "macos")]
@@ -310,7 +310,7 @@ pub fn deploy_host_local(
     let host_dir = data_dir.as_ref().join("hosts").join(&config.domain);
 
     let config_json = serde_json::to_string_pretty(&config)?;
-    fs_err::write(host_dir.join("ordinaryd.json"), config_json.as_bytes())?;
+    fs_err::write(host_dir.join(HOST_CONFIG_FILENAME), config_json.as_bytes())?;
 
     for extension_config in &config.extensions {
         let extension_bytes = match extension_config.ffi_validated().version {
@@ -359,7 +359,7 @@ pub fn deploy_app_local(
     let app_dir = data_dir.as_ref().join("apps").join(&config.domain(host)?);
 
     let config_json = serde_json::to_string_pretty(&config)?;
-    fs_err::write(app_dir.join("ordinary.json"), config_json.as_bytes())?;
+    fs_err::write(app_dir.join(APP_CONFIG_FILENAME), config_json.as_bytes())?;
 
     if let Some(function_configs) = &config.functions {
         for function_config in function_configs {

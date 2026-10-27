@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use anyhow::bail;
-use ordinary_config::{DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, OrdinaryHostConfig};
+use ordinary_config::{DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, OrdinaryHostConfig, HOST_CONFIG_FILENAME};
 use std::path::Path;
 use tracing::instrument;
 
@@ -25,7 +25,7 @@ pub fn new(path: Option<&Path>, domain: &str) -> anyhow::Result<()> {
         Path::new(domain)
     };
 
-    let ordinaryd_json_path = path.join("ordinaryd.json");
+    let ordinaryd_json_path = path.join(HOST_CONFIG_FILENAME);
 
     if ordinaryd_json_path.exists() {
         bail!("host already exists");

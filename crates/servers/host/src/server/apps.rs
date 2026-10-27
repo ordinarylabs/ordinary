@@ -50,7 +50,7 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
             continue;
         }
 
-        let config_path = path.join("ordinary.json");
+        let config_path = path.join(ordinary_config::HOST_CONFIG_FILENAME);
         let killed_path = path.join("killed");
 
         let config = match OrdinaryAppConfig::get(&path, Some(state.domain.as_ref()), false) {

@@ -43,6 +43,9 @@ pub const DEFAULT_ALT_HTTPS_PORT: u16 = 8443;
 
 pub const NATIVE_REGISTRY: &str = "native";
 
+pub const APP_CONFIG_FILENAME: &str = "ordinary.json";
+pub const HOST_CONFIG_FILENAME: &str = "ordinaryd.json";
+
 // todo: use DnsName to validate: https://docs.rs/rustls-pki-types/latest/src/rustls_pki_types/server_name.rs.html#177
 pub static DOMAIN_REGEX: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
     Regex::new(r"^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$")

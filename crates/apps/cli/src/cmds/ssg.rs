@@ -4,11 +4,7 @@
 
 use anyhow::bail;
 use clap::Subcommand;
-use ordinary_config::{
-    AssetsConfig, CompressionAlgorithm, CompressionAlgorithms, DEFAULT_ALT_HTTP_PORT,
-    DEFAULT_ALT_HTTPS_PORT, ErrorConfig, HttpCache, HttpCacheControl, HttpCsp, OrdinaryAppConfig,
-    ParentHostConfig,
-};
+use ordinary_config::{AssetsConfig, CompressionAlgorithm, CompressionAlgorithms, DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, ErrorConfig, HttpCache, HttpCacheControl, HttpCsp, OrdinaryAppConfig, ParentHostConfig, APP_CONFIG_FILENAME};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
@@ -127,7 +123,7 @@ impl Ssg {
                     ..Default::default()
                 };
 
-                let oj_path = Path::new(project).join("ordinary.json");
+                let oj_path = Path::new(project).join(APP_CONFIG_FILENAME);
                 if oj_path.exists() {
                     bail!("ordinary.json already exists in the '{project}' directory")
                 }

@@ -10,9 +10,7 @@ use hashbrown::HashMap;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_app::server::start::ProxyListeners;
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{
-    FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT,
-};
+use ordinary_config::{APP_CONFIG_FILENAME, FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig, STANDARD_HTTPS_PORT, STANDARD_HTTP_PORT};
 use ordinary_server_utils::{SecurityMode, shutdown_signal};
 use ordinary_storage::bytes::Bytes;
 use ordinary_storage::saferlmdb::EnvBuilder;
@@ -202,7 +200,7 @@ pub async fn run(
     let config_for_send = config.for_send()?;
 
     let config_json = serde_json::to_string_pretty(&config_for_send)?;
-    std::fs::write(app_dir.join("ordinary.json"), config_json)?;
+    std::fs::write(app_dir.join(APP_CONFIG_FILENAME), config_json)?;
 
     tracing::debug!("instantiating app...");
     let app = Arc::new(

@@ -44,7 +44,7 @@ use getrandom::SysRng;
 use metrics_exporter_prometheus::PrometheusHandle;
 use ordinary_config::{
     AccessTokenConfig, AuthConfig, InviteConfig, InviteMode, MfaConfig, OrdinaryHostConfig,
-    PasswordConfig, ProxiedMetric, RedactedHashAlg, TotpConfig,
+    PasswordConfig, ProxiedMetric, RedactedHashAlg, TotpConfig, HOST_CONFIG_FILENAME
 };
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_server_utils::{ProvisionMode, SecurityMode};
@@ -222,7 +222,7 @@ impl OrdinaryHostServer {
             }
 
             fs_err::create_dir_all(&host_dir)?;
-            fs_err::write(host_dir.join("ordinaryd.json"), config_file)?;
+            fs_err::write(host_dir.join(HOST_CONFIG_FILENAME), config_file)?;
 
             let host_server =
                 OrdinaryHostServer::new(config, data_dir, storage_size, logger, log_sizes).await?;

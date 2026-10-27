@@ -10,7 +10,7 @@ pub mod app;
 pub mod host;
 
 use anyhow::bail;
-use ordinary_config::{DatabaseModelConfig, OrdinaryAppConfig, UuidVersion};
+use ordinary_config::{DatabaseModelConfig, OrdinaryAppConfig, UuidVersion, APP_CONFIG_FILENAME};
 use std::{io::Write, path::Path};
 use tracing::instrument;
 
@@ -42,7 +42,7 @@ pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<(
 
         let ordinary_json = serde_json::to_string_pretty(&app_config)?;
 
-        let mut file = fs_err::File::create(proj_path.join("ordinary.json"))?;
+        let mut file = fs_err::File::create(proj_path.join(APP_CONFIG_FILENAME))?;
         file.write_all(ordinary_json.as_bytes())?;
     } else {
         tracing::error!("cannot support more than 255 models for a single project.");
