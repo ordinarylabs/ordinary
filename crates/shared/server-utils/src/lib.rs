@@ -12,6 +12,7 @@ pub mod dns;
 pub mod events;
 pub mod headers;
 pub mod json;
+pub mod metrics;
 pub mod middleware;
 pub mod reports;
 pub mod response;

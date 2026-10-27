@@ -16,8 +16,8 @@ mod validate;
 use crate::extension::native::NATIVE_HTTP_CONFIG;
 pub use crate::secrets::*;
 use crate::{
-    AuthConfig, ErrorConfig, HostExtensionConfig, HttpConfig, LoggingConfig, NATIVE_REGISTRY,
-    OrdinaryHostConfig, OrdinaryHostLimits, RuntimeMode, TopLevelLifecycle,
+    AuthConfig, ErrorConfig, HostExtensionConfig, HttpConfig, LoggingConfig, MetricsConfig,
+    NATIVE_REGISTRY, OrdinaryHostConfig, OrdinaryHostLimits, RuntimeMode, TopLevelLifecycle,
     check_config_against_limits, exec_script,
 };
 use anyhow::bail;
@@ -151,6 +151,11 @@ pub struct OrdinaryAppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub logging: Option<LoggingConfig>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub metrics: Option<MetricsConfig>,
+
     /// Configures error handling.
     ///
     /// Note: If not included just the error message will be

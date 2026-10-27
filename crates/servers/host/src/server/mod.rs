@@ -41,6 +41,7 @@ use crate::server::start::start;
 use crate::{host_account_claims, host_invite_claims};
 use anyhow::bail;
 use getrandom::SysRng;
+use metrics_exporter_prometheus::PrometheusHandle;
 use ordinary_config::{
     AccessTokenConfig, AuthConfig, InviteConfig, InviteMode, MfaConfig, OrdinaryHostConfig,
     PasswordConfig, ProxiedMetric, RedactedHashAlg, TotpConfig,
@@ -99,6 +100,7 @@ pub struct OrdinaryHostServerState {
     pub dedicated_ports: bool,
     pub server_span: Span,
     pub monitor: Arc<Option<OrdinaryMonitorService>>,
+    pub metrics: Arc<PrometheusHandle>,
     pub stored_logs: bool,
     pub limits_string: String,
     pub extensions_string: String,

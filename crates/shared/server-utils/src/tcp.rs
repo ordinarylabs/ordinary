@@ -30,11 +30,14 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct Sni(pub String);
 #[derive(Clone)]
+pub struct Port(pub u16);
+#[derive(Clone)]
 pub struct ConnSpan(pub Span);
 
 #[allow(clippy::too_many_arguments)]
 #[inline]
 pub async fn handle_stream(
+    port: u16,
     conn_span: Span,
     sni: Option<String>,
     tower_service: Router,
@@ -48,6 +51,7 @@ pub async fn handle_stream(
         let mut tower_service = Extension(ConnectInfo(addr)).layer(
             tower_service.clone().layer(
                 ServiceBuilder::new()
+                    .layer(Extension(Port(port)))
                     .layer(Extension(ConnSpan(conn_span.clone())))
                     .option_layer(sni.clone().map(|sni| Extension(Sni(sni)))),
             ),
@@ -108,6 +112,7 @@ pub async fn handle_stream(
 
 #[allow(clippy::too_many_arguments)]
 pub async fn handle_tls_handshake(
+    port: u16,
     conn_span: Span,
     acme_span: &Span,
     start_handshake: StartHandshake<TcpStream>,
@@ -120,6 +125,23 @@ pub async fn handle_tls_handshake(
     terminate_rx: Option<&mut Receiver<bool>>,
     deadline: tokio::time::Instant,
 ) -> anyhow::Result<()> {
+    let sni = start_handshake
+        .client_hello()
+        .server_name()
+        .map(ToString::to_string);
+
+    let labels = [
+        ("sni", sni.clone().unwrap_or_default()),
+        ("port", port.to_string()),
+    ];
+
+    let connections_gauge = metrics::gauge!("tcp_connections_total", &labels);
+    connections_gauge.increment(1.0);
+
+    scopeguard::defer!(
+        connections_gauge.decrement(1.0);
+    );
+
     if let Some(challenge_rustls_config) = challenge_rustls_config
         && is_tls_alpn_challenge(&start_handshake.client_hello())
     {
@@ -139,11 +161,6 @@ pub async fn handle_tls_handshake(
         .instrument(acme_span.clone())
         .await?;
     } else {
-        let sni = start_handshake
-            .client_hello()
-            .server_name()
-            .map(ToString::to_string);
-
         let as_stream =
             tokio::time::timeout_at(deadline, start_handshake.into_stream(default_rustls_config))
                 .await??;
@@ -157,6 +174,7 @@ pub async fn handle_tls_handshake(
         let stream = TokioIo::new(as_stream);
 
         handle_stream(
+            port,
             conn_span,
             sni,
             tower_service,

@@ -402,6 +402,7 @@ pub async fn run(
         None,
         None,
         shutdown_signal,
+        false,
     )
     .await
 }

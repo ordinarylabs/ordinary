@@ -2,11 +2,15 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::server::OrdinaryAppServer;
+use crate::server::{OrdinaryAppServer, ops};
 use anyhow::bail;
+use axum::Router;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::Redirect;
+use axum::routing::get;
 use hashbrown::{HashMap, HashSet};
+use ordinary_server_utils::metrics::setup_metrics;
+use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_server_utils::tcp::{
     ListenerProto, get_conn_span, get_handshake_and_deadline, get_listener_span,
     handle_tls_handshake,
@@ -14,11 +18,11 @@ use ordinary_server_utils::tcp::{
 use ordinary_server_utils::{
     ProvisionMode, SecurityMode, WrappedRedactedHashingAlg, build_lets_encrypt_tls, get_host_fwd,
     get_node_id, redirect_service, rustls_server_config_from_bytes,
-    rustls_server_config_from_paths, start_local_certs,
+    rustls_server_config_from_paths, shutdown_signal, start_local_certs,
 };
 use rustc_hash::FxHashMap;
 use rustls_acme::rustls::ServerConfig;
-use std::net::SocketAddr;
+use std::net::{Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::Arc;
@@ -28,7 +32,7 @@ use tracing::Instrument;
 
 pub type ProxyListeners = FxHashMap<u16, HashMap<String, TcpListener>>;
 
-#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines, clippy::too_many_arguments)]
 pub async fn start<P, F>(
     server: &OrdinaryAppServer,
     host: Option<&str>,
@@ -39,6 +43,7 @@ pub async fn start<P, F>(
     acme_config: Option<Arc<ServerConfig>>,
     server_config: Option<Arc<ServerConfig>>,
     signal: fn() -> F,
+    skip_metrics: bool,
 ) -> anyhow::Result<()>
 where
     P: AsRef<Path> + std::fmt::Debug,
@@ -69,6 +74,53 @@ where
 
     let domain_string = Arc::new(server.config.domain(host)?);
     let domain = domain_string.clone();
+
+    let (signal_tx, signal_rx) = watch::channel(());
+    let (close_tx, close_rx) = watch::channel(());
+
+    if !skip_metrics
+        && let Some(metrics) = &server.config.metrics
+        && let Some(metrics_port) = &metrics.port
+    {
+        {
+            let mut lock = server.state.metrics.write();
+            *lock = Some(setup_metrics(signal_tx.clone())?);
+        }
+
+        let service = Router::new().route("/metrics", get(ops::metrics::metrics));
+
+        let service = apply_common_middleware(
+            service,
+            &server.state,
+            Some(&span_clone),
+            Some(server.state.domain.clone()),
+            server.state.log_headers,
+            redacted_hash.clone(),
+            ServiceKind::Metrics,
+            Some(
+                host.map(ToString::to_string)
+                    .unwrap_or(server.state.domain.clone()),
+            ),
+        );
+
+        let metrics_listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, *metrics_port)).await?;
+        tracing::info!(
+            "metrics server listening on {}",
+            metrics_listener.local_addr()?
+        );
+
+        tokio::spawn(async move {
+            if let Err(err) = axum::serve(
+                metrics_listener,
+                service.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(shutdown_signal())
+            .await
+            {
+                tracing::error!(%err, "server closed");
+            }
+        });
+    }
 
     if let Some(listener) = redirect_listener {
         let log_headers = server.log_headers;
@@ -164,9 +216,6 @@ where
         }
         SecurityMode::Secure(cert_dir_path, provision) => {
             let span_clone = span.clone();
-
-            let (signal_tx, signal_rx) = watch::channel(());
-            let (close_tx, close_rx) = watch::channel(());
 
             tokio::spawn(async move {
                 signal().await;
@@ -345,6 +394,8 @@ where
                         );
                     }
 
+                    let port = local_addr.port();
+
                     let listener_span = get_listener_span(&span, &local_addr, &ListenerProto::Tcp);
 
                     listener_span.in_scope(|| {
@@ -413,6 +464,7 @@ where
 
                                     async {
                                         if let Err(err) = handle_tls_handshake(
+                                            port,
                                             tls_span_clone,
                                             &acme_span,
                                             start_handshake,
@@ -441,6 +493,7 @@ where
 
                                     async {
                                         if let Err(err) = handle_tls_handshake(
+                                            port,
                                             tls_span_clone,
                                             &acme_span,
                                             start_handshake,
@@ -473,18 +526,19 @@ where
             }
 
             drop(listener);
-            drop(close_rx);
-
-            span.in_scope(|| {
-                tracing::warn!(
-                    "waiting for {} task(s) to finish",
-                    close_tx.receiver_count()
-                );
-            });
-
-            close_tx.closed().await;
         }
     }
+
+    drop(close_rx);
+
+    span.in_scope(|| {
+        tracing::warn!(
+            "waiting for {} task(s) to finish",
+            close_tx.receiver_count()
+        );
+    });
+
+    close_tx.closed().await;
 
     Ok(())
 }

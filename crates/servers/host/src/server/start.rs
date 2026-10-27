@@ -16,6 +16,7 @@ use getrandom::SysRng;
 use hashbrown::{HashMap, HashSet};
 use hyper::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use ordinary_config::{DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, RedactedHashAlg};
+use ordinary_server_utils::metrics::setup_metrics;
 use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_server_utils::tcp::{
     ListenerProto, get_conn_span, get_handshake_and_deadline, get_listener_span,
@@ -28,7 +29,7 @@ use ordinary_server_utils::{
 };
 use parking_lot::{Mutex, RwLock};
 use std::future::ready;
-use std::net::SocketAddr;
+use std::net::{Ipv6Addr, SocketAddr};
 use std::path::Path;
 use std::process;
 use std::sync::Arc;
@@ -123,9 +124,12 @@ where
     let static_secret = StaticSecret::random_from_rng(&mut rng);
     let public_key = PublicKey::from(&static_secret);
 
+    let (signal_tx, signal_rx) = watch::channel(());
+    let (close_tx, close_rx) = watch::channel(());
+
     let state = start_span.in_scope(|| {
         tracing::debug!("initializing API server state");
-        Arc::new(OrdinaryHostServerState {
+        anyhow::Ok(Arc::new(OrdinaryHostServerState {
             domain: server.config.domain.clone(),
             app_domains: Arc::new(server.config.limits.app_domains.clone()),
             secure,
@@ -146,6 +150,7 @@ where
             dedicated_ports,
             server_span: server_span.clone(),
             monitor: server.monitor.clone(),
+            metrics: Arc::new(setup_metrics(signal_tx.clone())?),
             stored_logs,
             limits_string: limits,
             extensions_string: extensions,
@@ -175,8 +180,8 @@ where
             oidc_loopback_redirect_url,
 
             dh_keypair: (static_secret, public_key),
-        })
-    });
+        }))
+    })?;
 
     tracing::debug!("initializing shared cache header values");
     let redacted_hash = if let Some(redacted_hash) = redacted_hash {
@@ -465,13 +470,13 @@ where
     tracing::debug!("applying common middleware");
     let mut service = apply_common_middleware(
         service,
-        &state,
+        &state.clone(),
         Some(&server_span_clone),
-        Some(host_domain_clone),
+        Some(host_domain_clone.clone()),
         log_headers,
-        redacted_hash,
+        redacted_hash.clone(),
         ServiceKind::Host,
-        Some(host_domain_clone2),
+        Some(host_domain_clone2.clone()),
     )
     .layer(ServiceBuilder::new().layer(TimeoutLayer::with_status_code(
         StatusCode::REQUEST_TIMEOUT,
@@ -485,7 +490,45 @@ where
         ));
     }
 
+    if let Some(metrics) = &server.config.metrics
+        && let Some(metrics_port) = &metrics.port
+    {
+        let service = Router::new().route("/metrics", get(ops::metrics::metrics));
+
+        let service = apply_common_middleware(
+            service,
+            &state,
+            Some(&server_span_clone),
+            Some(host_domain_clone),
+            log_headers,
+            redacted_hash,
+            ServiceKind::Metrics,
+            Some(host_domain_clone2),
+        );
+
+        let metrics_listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, *metrics_port)).await?;
+        tracing::info!(
+            "metrics server listening on {}",
+            metrics_listener.local_addr()?
+        );
+
+        tokio::spawn(async move {
+            if let Err(err) = axum::serve(
+                metrics_listener,
+                service.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(shutdown_signal())
+            .await
+            {
+                tracing::error!(%err, "server closed");
+            }
+        });
+    }
+
     if let Some(listener) = redirect_listener {
+        // todo: handle connections on the redirect listener
+        // todo: such that a gauge!() can track TCP connections
+
         let host_domain = server.config.domain.clone();
         let host_domain_clone = host_domain.clone();
 
@@ -555,9 +598,6 @@ where
     let local_addr = listener.local_addr()?;
 
     let span = server_span_clone2;
-
-    let (signal_tx, signal_rx) = watch::channel(());
-    let (close_tx, close_rx) = watch::channel(());
 
     {
         let mut signal_tx_lock = state.signal_tx.write();
@@ -700,6 +740,8 @@ where
                         None,
                     );
 
+                    let port = local_addr.port();
+
                     let listener_span =
                         get_listener_span(&span_clone, &local_addr, &ListenerProto::Tcp);
 
@@ -771,6 +813,7 @@ where
                                 if let Some(sni) = start_handshake.client_hello().server_name() {
                                     if sni == *host_domain {
                                         if let Err(err) = handle_tls_handshake(
+                                            port,
                                             tls_span_clone,
                                             &acme_span,
                                             start_handshake,
@@ -795,8 +838,6 @@ where
                                         {
                                             match server {
                                                 Server::App(app) => {
-                                                    let sni = sni.to_owned();
-
                                                     let tls_span = get_conn_span(
                                                         app.app.log_ips,
                                                         &listener_span,
@@ -807,7 +848,7 @@ where
                                                     if let Err(err) = app.stream_tx.send((
                                                         start_handshake,
                                                         addr,
-                                                        sni,
+                                                        port,
                                                         tls_span,
                                                         deadline,
                                                     )) {
@@ -838,6 +879,7 @@ where
                                                     };
 
                                                     if let Err(err) = handle_tls_handshake(
+                                                        port,
                                                         tls_span_clone,
                                                         &acme_span,
                                                         start_handshake,

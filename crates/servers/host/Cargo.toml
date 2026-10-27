@@ -34,6 +34,8 @@ server = [
     "dep:utoipa",
     "dep:utoipa-swagger-ui",
     "dep:saferlmdb",
+    "dep:metrics",
+    "dep:metrics-exporter-prometheus",
     "ordinary-auth/server",
     "ordinary-function",
     "ordinary-monitor/service",
@@ -59,6 +61,8 @@ rand_chacha = { workspace = true, optional = true }
 utoipa = { workspace = true, features = ["axum_extras"], optional = true }
 utoipa-swagger-ui = { workspace = true, features = ["axum", "vendored"], optional = true }
 aes-gcm = { workspace = true, optional = true }
+metrics = { workspace = true, optional = true }
+metrics-exporter-prometheus = { workspace = true, optional = true }
 
 # client
 keyring = { workspace = true, optional = true }

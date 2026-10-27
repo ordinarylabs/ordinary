@@ -22,6 +22,7 @@ pub mod deploy;
 pub mod extensions;
 pub mod functions;
 pub mod keys;
+pub mod metrics;
 pub mod root;
 pub mod secrets;
 

@@ -4,6 +4,7 @@
 
 #[cfg(tracing_unstable)]
 use crate::json::JsonValuable;
+use crate::metrics::metrics_middleware;
 use crate::response::IsProxy;
 use crate::tcp::{ConnSpan, Sni};
 use crate::{
@@ -39,6 +40,9 @@ use tower_http::trace::TraceLayer;
 use tracing::Span;
 
 #[derive(Clone, Debug)]
+pub struct DomainExt(pub String);
+
+#[derive(Clone, Debug)]
 pub struct ViaHeader(pub String);
 
 pub enum QueryFmt {
@@ -72,6 +76,7 @@ pub enum ServiceKind {
     Host,
     Redirect,
     Proxy,
+    Metrics,
 }
 
 impl Display for ServiceKind {
@@ -81,6 +86,7 @@ impl Display for ServiceKind {
             Self::Host => write!(f, "host"),
             Self::Redirect => write!(f, "redirect"),
             Self::Proxy => write!(f, "proxy"),
+            Self::Metrics => write!(f, "metrics"),
         }
     }
 }
@@ -113,6 +119,21 @@ where
         .layer(
             ServiceBuilder::new()
                 .layer(SetRequestIdLayer::new(X_REQUEST_ID, MakeRequestUuid))
+                .layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
+                    move |mut req: axum::http::Request<_>, next: Next| {
+                        let domain = if let Some(domain) = &domain {
+                            domain.as_str()
+                        } else {
+                            get_host_fwd(req.headers(), req.uri(), req.extensions().get::<Sni>())
+                                .unwrap_or("unknown")
+                        }
+                        .to_string();
+
+                        req.extensions_mut().insert(DomainExt(domain));
+
+                        next.run(req)
+                    },
+                )))
                 .layer(
                     TraceLayer::new_for_http()
                         .make_span_with(move |req: &axum::http::Request<_>| {
@@ -137,12 +158,10 @@ where
                             let uri = req.uri();
                             let query = uri.query().map(tracing::field::display);
 
-                            let domain = if let Some(domain) = &domain {
-                                domain.as_str()
-                            } else {
-                                get_host_fwd(headers, uri, req.extensions().get::<Sni>())
-                                    .unwrap_or("unknown")
-                            };
+                            let domain = req
+                                .extensions()
+                                .get::<DomainExt>()
+                                .map(|de| tracing::field::display(de.0.as_str()));
 
                             if let Some(conn_span) = conn_span {
                                 conn_span.0.in_scope(|| {
@@ -152,7 +171,7 @@ where
                                         rid = request_id,
                                         cid = correlation_id,
                                         version = ?req.version(),
-                                        %domain,
+                                        domain,
                                         method = %req.method(),
                                         path = %uri.path(),
                                         query,
@@ -162,10 +181,10 @@ where
                                 tracing::info_span!(
                                     "server",
                                     %kind,
+                                    version = ?req.version(),
                                     rid = request_id,
                                     cid = correlation_id,
-                                    version = ?req.version(),
-                                    %domain,
+                                    domain,
                                     method = %req.method(),
                                     path = %uri.path(),
                                     query,
@@ -222,13 +241,14 @@ where
                     header::ETAG,
                     modify_etag_for_encoding,
                 ))
-                .option_layer(via_domain.map(|domain| {
+                .layer(axum::middleware::from_fn(metrics_middleware))
+                .option_layer(via_domain.map(|via_domain| {
                     ServiceBuilder::new()
                         .layer(axum::middleware::from_fn(
                             move |mut req: axum::http::Request<_>, next: Next| {
                                 let req_version = get_http_version_str(req.version());
                                 req.extensions_mut().insert(ViaHeader(format!(
-                                    "{req_version} {domain} (ordinaryd)",
+                                    "{req_version} {via_domain} (ordinaryd)",
                                 )));
 
                                 next.run(req)

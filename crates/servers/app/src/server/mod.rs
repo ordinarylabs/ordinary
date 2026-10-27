@@ -52,6 +52,7 @@ use blake2::digest::{FixedOutput, KeyInit, Mac};
 use getrandom::SysRng;
 use hyper::header::{CACHE_CONTROL, CONTENT_ENCODING, LAST_MODIFIED};
 use hyper::{HeaderMap, Method, header};
+use metrics_exporter_prometheus::PrometheusHandle;
 use mime::Mime;
 use ordinary_builtins::{APP_V1_JS, APP_V1_JS_PX, IMG_PX, V1_WASM};
 use ordinary_server_utils::compression::{get_compressed, get_compressed_all};
@@ -97,6 +98,8 @@ pub(crate) struct OrdinaryAppServerState {
 
     schema: Option<String>,
     config: Arc<OrdinaryAppConfig>,
+
+    metrics: Arc<RwLock<Option<PrometheusHandle>>>,
 
     auth: Arc<OrdinaryAuth>,
     storage: Arc<OrdinaryStorage>,
@@ -410,6 +413,7 @@ impl OrdinaryAppServer {
                 reqwest_client: get_no_decompression_reqwest_client()?,
                 redacted_hash: redacted_hash.clone(),
                 log_headers,
+                metrics: Arc::new(RwLock::new(None)),
             });
 
             let mut router = Router::new();
@@ -1167,6 +1171,7 @@ impl OrdinaryAppServer {
         acme_config: Option<Arc<ServerConfig>>,
         server_config: Option<Arc<ServerConfig>>,
         signal: fn() -> F,
+        skip_metrics: bool,
     ) -> anyhow::Result<()>
     where
         P: AsRef<Path> + std::fmt::Debug,
@@ -1182,6 +1187,7 @@ impl OrdinaryAppServer {
             acme_config,
             server_config,
             signal,
+            skip_metrics,
         )
         .await
     }

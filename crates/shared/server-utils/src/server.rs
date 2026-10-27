@@ -608,6 +608,8 @@ pub async fn start_local_certs(
     rustls_config: Arc<ServerConfig>,
     listener_span: &Span,
 ) -> anyhow::Result<()> {
+    let port = listener.local_addr()?.port();
+
     loop {
         let fut = tokio::select! {
             conn = listener.accept() => conn,
@@ -655,6 +657,7 @@ pub async fn start_local_certs(
 
             async {
                 if let Err(err) = handle_tls_handshake(
+                    port,
                     tls_span_clone,
                     &Span::current(),
                     start_handshake,

@@ -10,7 +10,7 @@ mod validate;
 
 use crate::extension::native::NATIVE_HTTP_CONFIG;
 pub use crate::extension::{ExtensionAccessPermission, ExtensionOperation, HostExtensionConfig};
-use crate::{LoggingConfig, NATIVE_REGISTRY, Secret};
+use crate::{LoggingConfig, MetricsConfig, NATIVE_REGISTRY, Secret};
 use anyhow::bail;
 use hashbrown::HashMap;
 pub use limits::*;
@@ -44,6 +44,10 @@ pub struct OrdinaryHostConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub logging: Option<LoggingConfig>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub metrics: Option<MetricsConfig>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]

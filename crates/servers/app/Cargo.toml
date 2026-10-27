@@ -31,6 +31,9 @@ ordinary-auth.workspace = true
 ordinary-server-utils.workspace = true
 ordinary-builtins.workspace = true
 
+metrics = { workspace = true }
+metrics-exporter-prometheus = { workspace = true }
+
 anyhow.workspace = true
 async-compression.workspace = true
 zstd.workspace = true

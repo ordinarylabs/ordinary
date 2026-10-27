@@ -40,6 +40,7 @@ simd-json.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 rustls-platform-verifier.workspace = true
+scopeguard.workspace = true
 
 tinyvec.workspace = true
 
@@ -62,6 +63,8 @@ hashbrown.workspace = true
 
 rcgen.workspace = true
 
+metrics.workspace = true
+metrics-exporter-prometheus.workspace = true
 tracing.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true

@@ -134,6 +134,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
             None,
             None,
             shutdown_signal,
+            false,
         )
         .await
         .expect("server crashed");

@@ -1134,7 +1134,7 @@ async fn inner_dbs(
 pub type AppMessage = (
     StartHandshake<TcpStream>,
     SocketAddr,
-    String,
+    u16,
     Span,
     tokio::time::Instant,
 );
@@ -1309,7 +1309,7 @@ pub async fn start(
             };
 
             if let Some(default_rustls_config) = &server_config_clone2 {
-                while let Some((start_handshake, addr, _sni, tls_span, deadline)) = tokio::select! {
+                while let Some((start_handshake, addr, port, tls_span, deadline)) = tokio::select! {
                     message = stream_rx.recv() => {
                         message
                     }
@@ -1350,6 +1350,7 @@ pub async fn start(
 
                         async {
                             if let Err(err) = handle_tls_handshake(
+                                port,
                                 tls_span_clone,
                                 &acme_span,
                                 start_handshake,
@@ -1372,7 +1373,7 @@ pub async fn start(
                     });
                 }
             } else {
-                while let Some((_start_handshake, _addr, _sni, _tls_span, _deadline)) = tokio::select! {
+                while let Some((_start_handshake, _addr, _port, _tls_span, _deadline)) = tokio::select! {
                     message = stream_rx.recv() => {
                         message
                     }
@@ -1552,6 +1553,7 @@ pub async fn start(
                 acme_config_clone,
                 server_config_clone,
                 shutdown_signal,
+                true,
             );
 
             tokio::select! {

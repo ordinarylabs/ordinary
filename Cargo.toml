@@ -107,6 +107,8 @@ futures-util = "0.3.34"
 sync_wrapper = "1.0.2"
 async-recursion = "1.2.0"
 
+metrics = "0.24.6"
+metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
 tracing = { version = "0.1.44", features = ["valuable"] }
 tracing-subscriber = { version = "0.3.23", features = ["smallvec", "env-filter", "parking_lot", "json", "valuable", "time"] }
 tracing-core = "0.1.36"

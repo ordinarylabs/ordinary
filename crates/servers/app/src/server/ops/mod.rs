@@ -4,6 +4,7 @@
 
 pub mod account;
 pub mod login;
+pub mod metrics;
 pub mod mfa;
 pub mod password;
 pub mod recovery;

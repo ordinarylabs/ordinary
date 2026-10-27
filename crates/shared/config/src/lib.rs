@@ -234,6 +234,16 @@ pub struct LoggingConfig {
     pub server: Option<ServerLoggingConfig>,
 }
 
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
+pub struct MetricsConfig {
+    /// port that the `/metrics` endpoint will live
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub port: Option<u16>,
+}
+
 /// Compression algorithms
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
