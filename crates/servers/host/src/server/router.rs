@@ -81,7 +81,7 @@ where
     let limits = simd_json::to_string(&server.config.limits)?;
     let extensions = simd_json::to_string(&server.config.extensions)?;
 
-    let system = System::new_all();
+    let system = System::new_all()?;
 
     let account_lock_manager = Arc::new(AccountLockManager::new(&server.env)?);
     let mode_clone = mode.clone();
