@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-
 #[cfg(feature = "docs")]
 mod jsonschema;
 

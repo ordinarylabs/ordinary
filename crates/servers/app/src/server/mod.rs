@@ -16,6 +16,7 @@ use ordinary_config::{
     CompressionAlgorithm, HttpCache, HttpEtag, HttpEtagAlgorithm, HttpRouteConfig,
     OrdinaryHostConfig, OrdinaryHostLimits, RedirectMethod,
 };
+use std::future::ready;
 
 use axum::Router;
 use axum::extract::{ConnectInfo, State};
@@ -32,7 +33,7 @@ use std::sync::{Arc, OnceLock};
 use bytes::Bytes;
 use ordinary_auth::OrdinaryAuth;
 
-use axum::http::header::{CONTENT_TYPE, ETAG, EXPIRES, VARY};
+use axum::http::header::CONTENT_TYPE;
 use ordinary_storage::{OrdinaryStorage, UpdateError};
 use tokio::net::TcpListener;
 
@@ -50,21 +51,20 @@ use axum::middleware::Next;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use blake2::digest::{FixedOutput, KeyInit, Mac};
 use getrandom::SysRng;
-use hyper::header::{CACHE_CONTROL, CONTENT_ENCODING, LAST_MODIFIED};
+use hyper::header::CACHE_CONTROL;
 use hyper::{HeaderMap, Method, header};
 use metrics_exporter_prometheus::PrometheusHandle;
 use mime::Mime;
 use ordinary_builtins::{APP_V1_JS, APP_V1_JS_PX, IMG_PX, V1_WASM};
+use ordinary_server_utils::Servers as UtilsServers;
 use ordinary_server_utils::compression::{get_compressed, get_compressed_all};
-use ordinary_server_utils::dns;
-use ordinary_server_utils::middleware::{
-    ServiceKind, apply_common_middleware, check_if_none_match, get_etag_hash,
-};
+use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware, get_etag_hash};
 use ordinary_server_utils::tcp::Sni;
 use ordinary_server_utils::{
     Fail, GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events,
     get_host_fwd, get_no_decompression_reqwest_client, reports,
 };
+use ordinary_server_utils::{dns, get_precompressed_router};
 use parking_lot::RwLock;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use rustc_hash::FxHashMap;
@@ -80,14 +80,72 @@ static V1_JS_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 static V1_JS_PX_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 static V1_WASM_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 
-type ProxyRouters = FxHashMap<u16, HashMap<String, Router>>;
+pub enum Server {
+    App(Arc<Router>),
+    HttpProxy(Arc<Router>),
+    TcpProxy(SocketAddr),
+}
+
+pub struct Servers(pub FxHashMap<u16, HashMap<String, Server>>);
+
+impl UtilsServers for Servers {
+    fn server(
+        &self,
+        port: &u16,
+        domain: &str,
+    ) -> impl Future<Output = Option<ordinary_server_utils::Server>> + Send + Sync {
+        let mut res = self.0.get(port);
+
+        if res.is_none() {
+            res = self.0.get(&0);
+        }
+
+        ready(
+            res.and_then(|map| map.get(domain))
+                .map(|server| match server {
+                    Server::App(router) => {
+                        ordinary_server_utils::Server::App((**router).clone(), None)
+                    }
+                    Server::HttpProxy(router) => {
+                        ordinary_server_utils::Server::HttpProxy((**router).clone(), None)
+                    }
+                    Server::TcpProxy(addr) => ordinary_server_utils::Server::TcpProxy(*addr, None),
+                }),
+        )
+    }
+
+    fn port_fallback(
+        &self,
+        port: &u16,
+    ) -> impl Future<Output = Option<ordinary_server_utils::Server>> + Send + Sync {
+        let mut res = self.0.get(port);
+
+        if res.is_none() {
+            res = self.0.get(&0);
+        }
+
+        ready(
+            // todo: make fallback selection configurable
+            res.and_then(|map| map.iter().next())
+                .map(|(_, server)| match server {
+                    Server::App(router) => {
+                        ordinary_server_utils::Server::App((**router).clone(), None)
+                    }
+                    Server::HttpProxy(router) => {
+                        ordinary_server_utils::Server::HttpProxy((**router).clone(), None)
+                    }
+                    Server::TcpProxy(addr) => ordinary_server_utils::Server::TcpProxy(*addr, None),
+                }),
+        )
+    }
+}
 
 pub struct OrdinaryAppServer {
     pub config: Arc<OrdinaryAppConfig>,
     state: Arc<OrdinaryAppServerState>,
     limits: OrdinaryHostLimits,
-    pub service: Router,
-    pub proxy_routers: Arc<ProxyRouters>,
+    pub servers: Arc<Servers>,
+    pub app_service: Arc<Router>,
     pub log_ips: bool,
     pub log_headers: bool,
 }
@@ -117,81 +175,7 @@ pub(crate) struct OrdinaryAppServerState {
 
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     log_headers: bool,
-}
-
-fn get_precompressed_router(
-    body: Bytes,
-    path: &str,
-    shared_last_modified: &HeaderValue,
-    shared_last_modified_ts: i64,
-    prebuilt_http_cache: &Arc<HttpCache>,
-    content_type: HeaderValue,
-    compression_map: &OnceLock<HashMap<String, Bytes>>,
-) -> anyhow::Result<OrdinaryAppRouter> {
-    let shared_last_modified_clone = shared_last_modified.clone();
-    let prebuilt_http_cache_clone = prebuilt_http_cache.clone();
-    let compression_map = compression_map.clone();
-
-    let schema_etag_str = get_etag_hash(body.as_ref(), Some(prebuilt_http_cache));
-    let schema_etag = HeaderValue::from_str(schema_etag_str.as_str())?;
-
-    Ok(Router::new().route(
-        path,
-        get(move |headers: HeaderMap| async move {
-            let mut header_map = HeaderMap::with_capacity(5);
-
-            if let Some(expires_s) = prebuilt_http_cache_clone.expires {
-                let future = UtcDateTime::now() + time::Duration::seconds(expires_s.cast_signed());
-
-                if let Ok(formatted) = future.format(&GMT_FORMAT)
-                    && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
-                {
-                    header_map.insert(EXPIRES, expires);
-                }
-            }
-
-            header_map.insert(
-                VARY,
-                HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
-            );
-            header_map.insert(LAST_MODIFIED, shared_last_modified_clone);
-
-            if let Some(etag) = check_if_none_match(&headers, &schema_etag_str)
-                && let Ok(etag_header) = HeaderValue::from_str(etag)
-            {
-                header_map.insert(ETAG, etag_header);
-
-                return (StatusCode::NOT_MODIFIED, header_map).into_response();
-            }
-
-            header_map.insert(ETAG, schema_etag);
-
-            if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
-                && let Ok(if_modified_since_str) = if_modified_since.to_str()
-                && let Ok(if_modified_since) =
-                    UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
-                && if_modified_since.unix_timestamp() >= shared_last_modified_ts
-            {
-                return (StatusCode::NOT_MODIFIED, header_map).into_response();
-            }
-
-            header_map.insert(CONTENT_TYPE, content_type.clone());
-
-            if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
-                && let Ok(compressions_str) = compressions.to_str()
-                && let Some(compression_str) =
-                    compressions_str.split(',').collect::<Vec<_>>().first()
-                && let Some(compression_map) = compression_map.get()
-                && let Some(compressed) = compression_map.get(&compression_str.to_string())
-                && let Ok(compression_header) = HeaderValue::from_str(compression_str)
-            {
-                header_map.insert(CONTENT_ENCODING, compression_header);
-                return (StatusCode::OK, header_map, compressed.clone()).into_response();
-            }
-
-            (StatusCode::OK, header_map, body).into_response()
-        }),
-    ))
+    log_ips: bool,
 }
 
 impl OrdinaryAppServer {
@@ -358,6 +342,7 @@ impl OrdinaryAppServer {
                 &engine,
                 &mut model_map,
                 log_headers,
+                log_ips,
                 redacted_hash.clone(),
             )
             .await;
@@ -412,6 +397,7 @@ impl OrdinaryAppServer {
                 reqwest_client: get_no_decompression_reqwest_client()?,
                 redacted_hash: redacted_hash.clone(),
                 log_headers,
+                log_ips,
                 metrics: Arc::new(RwLock::new(None)),
             });
 
@@ -517,9 +503,9 @@ impl OrdinaryAppServer {
             let shared_last_modified_clone = shared_last_modified.clone();
 
             router = router
-                .merge(schema_router)
                 .merge(v1_js_router)
                 .merge(v1_js_px_router)
+                .merge(schema_router)
                 .route(
                     "/.ordinary/v1/img/px",
                     get(|| async {
@@ -685,7 +671,7 @@ impl OrdinaryAppServer {
                 router = router.merge(redirect_router);
             }
 
-            let (proxy_services, proxy_router) = proxy::setup_services(
+            let (mut servers, proxy_router) = proxy::setup_services(
                 secure,
                 log_headers,
                 log_ips,
@@ -751,9 +737,10 @@ impl OrdinaryAppServer {
                 server_span.as_ref(),
                 Some(domain_clone.clone()),
                 log_headers,
+                log_ips,
                 redacted_hash,
                 ServiceKind::App,
-                Some(host_domain.unwrap_or(domain_clone)),
+                Some(host_domain.clone().unwrap_or(domain_clone)),
             );
 
             if let Some(http_config) = &app_config.http
@@ -843,12 +830,29 @@ impl OrdinaryAppServer {
                 ));
             }
 
+            let service = Arc::new(service);
+
+            if let Some(map) = servers.0.get_mut(&0) {
+                map.insert(domain, Server::App(service.clone()));
+
+                if let Some(cnames) = app_config.cnames(host_domain.as_deref()) {
+                    for cname in cnames {
+                        map.insert(cname, Server::App(service.clone()));
+                    }
+                }
+            } else {
+                let mut map = HashMap::new();
+                map.insert(domain, Server::App(service.clone()));
+
+                servers.0.insert(0, map);
+            }
+
             Ok(OrdinaryAppServer {
                 config: app_config,
                 state,
                 limits: host_config.limits.clone(),
-                service,
-                proxy_routers: Arc::new(proxy_services),
+                servers: Arc::new(servers),
+                app_service: service,
                 log_ips,
                 log_headers,
             })

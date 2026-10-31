@@ -12,15 +12,16 @@ use axum::http::{HeaderMap, HeaderValue, header};
 use hyper::Version;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Instant;
 
+#[inline]
 pub fn log_request(
     log_headers: bool,
+    log_ips: bool,
     headers: &HeaderMap,
     redacted_hash: &Arc<Option<WrappedRedactedHashingAlg>>,
 ) {
     {
-        let hd = log_headers.then_some(HeadersDebug(headers, redacted_hash.clone()));
+        let hd = log_headers.then_some(HeadersDebug(headers, redacted_hash.clone(), log_ips));
 
         #[cfg(tracing_unstable)]
         let headers = log_headers.then_some(tracing::field::valuable(&hd));
@@ -31,22 +32,21 @@ pub fn log_request(
     }
 }
 
+#[inline]
 pub fn log_response(
     status: u16,
     log_headers: bool,
     redacted_hash: &Arc<Option<WrappedRedactedHashingAlg>>,
-    start: Instant,
+    latency: &LatencyDisplay,
     headers: &HeaderMap,
     version: Version,
 ) {
-    let hd = log_headers.then_some(HeadersDebug(headers, redacted_hash.clone()));
+    let hd = log_headers.then_some(HeadersDebug(headers, redacted_hash.clone(), true));
 
     #[cfg(tracing_unstable)]
     let headers = log_headers.then_some(tracing::field::valuable(&hd));
     #[cfg(not(tracing_unstable))]
     let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-    let latency = LatencyDisplay(start.elapsed().as_nanos() as f64);
 
     if status >= 500 {
         tracing::error!(version = ?version, status, headers, %latency, "res");

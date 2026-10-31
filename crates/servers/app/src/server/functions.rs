@@ -58,6 +58,7 @@ pub(super) async fn setup(
     engine: &Engine,
     model_map: &mut HashMap<String, DatabaseModelConfig>,
     log_headers: bool,
+    log_ips: bool,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
 ) -> (
     HashMap<(Method, String), (Arc<OrdinaryFunction>, Option<HttpRouteConfig>)>,
@@ -118,6 +119,7 @@ pub(super) async fn setup(
                     storage.clone(),
                     engine.clone(),
                     log_headers,
+                    log_ips,
                     redacted_hash.clone(),
                 )
                 .await

@@ -4,6 +4,7 @@
 
 use crate::middleware::DomainExt;
 use crate::tcp::Port;
+use crate::{NODE_ID, ORDINARYD_SEMVER};
 use axum::extract::{MatchedPath, Request};
 use axum::middleware::Next;
 use axum::response::IntoResponse;
@@ -11,16 +12,28 @@ use metrics_exporter_prometheus::{Matcher, PrometheusBuilder, PrometheusHandle};
 use std::time::{Duration, Instant};
 use tokio::sync::watch::Sender;
 
-const HISTOGRAM_MILLISECONDS: &[f64] = &[
-    0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2500.0,
-    5000.0, 10_000.0,
+#[inline]
+#[must_use]
+pub fn base_labels(init: &[(&'static str, String)]) -> Vec<(&'static str, String)> {
+    let mut out = Vec::with_capacity(init.len() + 2);
+
+    out.push(("ordinaryd", (*ORDINARYD_SEMVER).clone()));
+    out.push(("node", (*NODE_ID).clone()));
+
+    out.extend_from_slice(init);
+
+    out
+}
+
+const HISTOGRAM_SECONDS: &[f64] = &[
+    0.000_1, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0,
 ];
 
 pub fn setup_metrics(signal_tx: Sender<()>) -> anyhow::Result<PrometheusHandle> {
     let handle = PrometheusBuilder::new()
         .set_buckets_for_metric(
-            Matcher::Full("http_requests_duration_milliseconds".into()),
-            HISTOGRAM_MILLISECONDS,
+            Matcher::Full("http_requests_duration_seconds".into()),
+            HISTOGRAM_SECONDS,
         )?
         .install_recorder()?;
 
@@ -71,20 +84,20 @@ pub async fn metrics_middleware(req: Request, next: Next) -> impl IntoResponse {
 
     let res = next.run(req).await;
 
-    let latency = start.elapsed().as_micros() as f64 / 1000.0;
+    let latency = start.elapsed().as_micros() as f64 / 1_000_000.0;
     let status_string = res.status().as_u16().to_string();
 
-    let labels = [
+    let labels = base_labels(&[
         ("domain", domain_string),
         ("port", port_string),
         ("version", version_string),
         ("method", method_string),
         ("path", path_string),
         ("status", status_string),
-    ];
+    ]);
 
     metrics::counter!("http_requests_total", &labels).increment(1);
-    metrics::histogram!("http_requests_duration_milliseconds", &labels).record(latency);
+    metrics::histogram!("http_requests_duration_seconds", &labels).record(latency);
 
     res
 }

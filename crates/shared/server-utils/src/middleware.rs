@@ -2,14 +2,15 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+use crate::headers::{log_request, log_response};
 #[cfg(tracing_unstable)]
 use crate::json::JsonValuable;
 use crate::metrics::metrics_middleware;
 use crate::response::IsProxy;
 use crate::tcp::{ConnSpan, Sni};
 use crate::{
-    GMT_FORMAT, HeadersDebug, LatencyDisplay, SERVER, WrappedRedactedHashingAlg, X_CORRELATION_ID,
-    X_REQUEST_ID, get_host_fwd, get_http_version_str, response_for_panic,
+    GMT_FORMAT, LatencyDisplay, SERVER, WrappedRedactedHashingAlg, X_CORRELATION_ID, X_REQUEST_ID,
+    get_host_fwd, get_http_version_str, response_for_panic,
 };
 use ahash::AHasher;
 use axum::Router;
@@ -19,8 +20,8 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use hyper::HeaderMap;
 use hyper::header::LAST_MODIFIED;
+use hyper::{HeaderMap, Version};
 use ordinary_config::{HttpCache, HttpEtagAlgorithm, XXH3Variation};
 use std::fmt::{Display, Formatter};
 use std::hash::{BuildHasher, Hasher};
@@ -44,6 +45,9 @@ pub struct DomainExt(pub String);
 
 #[derive(Clone, Debug)]
 pub struct ViaHeader(pub String);
+
+#[derive(Clone, Debug)]
+pub struct HttpVersion(pub Version);
 
 pub enum QueryFmt {
     String(String),
@@ -91,6 +95,26 @@ impl Display for ServiceKind {
     }
 }
 
+#[inline]
+async fn domain_and_version(mut req: Request, next: Next, domain: Arc<Option<String>>) -> Response {
+    let domain = if let Some(domain) = &*domain {
+        domain.as_str()
+    } else {
+        get_host_fwd(req.headers(), req.uri(), req.extensions().get::<Sni>()).unwrap_or("unknown")
+    }
+    .to_string();
+
+    req.extensions_mut().insert(DomainExt(domain));
+
+    let version = req.version();
+
+    let mut res = next.run(req).await;
+
+    res.extensions_mut().insert(HttpVersion(version));
+
+    res
+}
+
 #[expect(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn apply_common_middleware<T>(
     router: Router<T>,
@@ -98,6 +122,7 @@ pub fn apply_common_middleware<T>(
     server_span: Option<&Span>,
     domain: Option<String>,
     log_headers: bool,
+    log_ips: bool,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     kind: ServiceKind,
     via_domain: Option<String>,
@@ -107,6 +132,7 @@ where
 {
     let server_span = server_span.map(|span| ConnSpan(span.to_owned()));
     let redacted_hash_clone = redacted_hash.clone();
+    let domain = Arc::new(domain);
 
     router
         .with_state(state.clone())
@@ -120,18 +146,8 @@ where
             ServiceBuilder::new()
                 .layer(SetRequestIdLayer::new(X_REQUEST_ID, MakeRequestUuid))
                 .layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
-                    move |mut req: axum::http::Request<_>, next: Next| {
-                        let domain = if let Some(domain) = &domain {
-                            domain.as_str()
-                        } else {
-                            get_host_fwd(req.headers(), req.uri(), req.extensions().get::<Sni>())
-                                .unwrap_or("unknown")
-                        }
-                        .to_string();
-
-                        req.extensions_mut().insert(DomainExt(domain));
-
-                        next.run(req)
+                    move |req: axum::http::Request<_>, next: Next| {
+                        domain_and_version(req, next, domain.clone())
                     },
                 )))
                 .layer(
@@ -170,7 +186,6 @@ where
                                         %kind,
                                         rid = request_id,
                                         cid = correlation_id,
-                                        version = ?req.version(),
                                         domain,
                                         method = %req.method(),
                                         path = %uri.path(),
@@ -181,7 +196,6 @@ where
                                 tracing::info_span!(
                                     "server",
                                     %kind,
-                                    version = ?req.version(),
                                     rid = request_id,
                                     cid = correlation_id,
                                     domain,
@@ -192,38 +206,28 @@ where
                             }
                         })
                         .on_request(move |req: &axum::http::Request<_>, _: &Span| {
-                            let hd = log_headers
-                                .then_some(HeadersDebug(req.headers(), redacted_hash.clone()));
-
-                            #[cfg(tracing_unstable)]
-                            let headers = log_headers.then_some(tracing::field::valuable(&hd));
-                            #[cfg(not(tracing_unstable))]
-                            let headers = log_headers.then_some(tracing::field::debug(&hd));
-
-                            tracing::info!(headers, "req");
+                            log_request(log_headers, log_ips, req.headers(), &redacted_hash);
                         })
                         .on_response(move |res: &Response<_>, latency: Duration, _: &Span| {
-                            let hd = log_headers.then_some(HeadersDebug(
-                                res.headers(),
-                                redacted_hash_clone.clone(),
-                            ));
-
-                            #[cfg(tracing_unstable)]
-                            let headers = log_headers.then_some(tracing::field::valuable(&hd));
-
-                            #[cfg(not(tracing_unstable))]
-                            let headers = log_headers.then_some(tracing::field::debug(&hd));
-
                             let status = res.status().as_u16();
                             let latency = LatencyDisplay(latency.as_nanos() as f64);
 
-                            if status >= 500 {
-                                tracing::error!(status, headers, %latency, "res");
-                            } else if status >= 400 {
-                                tracing::warn!(status, headers, %latency, "res");
+                            let version = if let Some(version) =
+                                res.extensions().get::<HttpVersion>().map(|v| v.0)
+                            {
+                                version
                             } else {
-                                tracing::info!(status, headers, %latency, "res");
-                            }
+                                res.version()
+                            };
+
+                            log_response(
+                                status,
+                                log_headers,
+                                &redacted_hash_clone,
+                                &latency,
+                                res.headers(),
+                                version,
+                            );
                         })
                         .on_failure(|error: ServerErrorsFailureClass, _: Duration, _: &Span| {
                             tracing::error!(

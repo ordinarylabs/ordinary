@@ -63,7 +63,7 @@ pub async fn item_put(
             return code.into_response();
         }
 
-        let servers = state.servers.read().await;
+        let servers = state.servers.0.read().await;
 
         if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server
@@ -123,7 +123,7 @@ pub async fn items_list(
             return code.into_response();
         }
 
-        let servers = state.servers.read().await;
+        let servers = state.servers.0.read().await;
 
         if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server

@@ -11,6 +11,7 @@ pub mod cmds;
 
 use clap::{Args, Parser, Subcommand};
 use clio::ClioPath;
+use ordinary_config::COMMIT_HASH;
 use ordinary_config::{OrdinaryAppConfig, OrdinaryHostConfig, ServerLoggingConfig};
 use ordinary_monitor::LOG_FILE_FORMAT;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
@@ -51,7 +52,7 @@ impl Display for ProvisionModeWrapper {
 }
 
 #[derive(Parser, Debug)]
-#[command(version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("COMMIT_HASH"), ")"), about, long_about = None)]
+#[command(version = format!("{} ({COMMIT_HASH})", env!("CARGO_PKG_VERSION")), about, long_about = None)]
 #[command(propagate_version = true)]
 pub struct Cli {
     #[command(subcommand)]
@@ -264,7 +265,6 @@ pub fn setup(
         ("ordinary_monitor", &log_level_str),      // storage
         ("tower_http", &log_level_str),            // http
         ("axum::rejection", &"trace".into()),      // http
-        ("axum::serve", &log_level_str),           // http
     ];
 
     let mut directives_string = format!("ordinaryd={log_level_str}");

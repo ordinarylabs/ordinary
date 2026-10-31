@@ -8,7 +8,7 @@ use flexbuffers::FlexBufferType;
 use hashbrown::HashMap;
 use http::{HeaderMap, HeaderName, HeaderValue, Method};
 use ordinary_server_utils::headers::{log_request, log_response};
-use ordinary_server_utils::{WrappedRedactedHashingAlg, X_REQUEST_ID};
+use ordinary_server_utils::{LatencyDisplay, WrappedRedactedHashingAlg, X_REQUEST_ID};
 use reqwest::{Client, Request};
 use std::sync::Arc;
 use std::time::Instant;
@@ -21,6 +21,7 @@ pub async fn call(
     op: u16,
     args: Bytes,
     log_headers: bool,
+    log_ips: bool,
     redacted_hash: &Arc<Option<WrappedRedactedHashingAlg>>,
 ) -> anyhow::Result<(Bytes, u16, HashMap<String, String>)> {
     if let Some(reqwest_client) = &ext.reqwest_client {
@@ -32,6 +33,7 @@ pub async fn call(
 
                 send_req(
                     log_headers,
+                    log_ips,
                     redacted_hash,
                     reqwest_client,
                     request_id,
@@ -53,6 +55,7 @@ pub async fn call(
 
                 send_req(
                     log_headers,
+                    log_ips,
                     redacted_hash,
                     reqwest_client,
                     request_id,
@@ -74,6 +77,7 @@ pub async fn call(
 
                 send_req(
                     log_headers,
+                    log_ips,
                     redacted_hash,
                     reqwest_client,
                     request_id,
@@ -95,6 +99,7 @@ pub async fn call(
 
                 send_req(
                     log_headers,
+                    log_ips,
                     redacted_hash,
                     reqwest_client,
                     request_id,
@@ -110,6 +115,7 @@ pub async fn call(
 
                 send_req(
                     log_headers,
+                    log_ips,
                     redacted_hash,
                     reqwest_client,
                     request_id,
@@ -125,6 +131,7 @@ pub async fn call(
 
                 send_req(
                     log_headers,
+                    log_ips,
                     redacted_hash,
                     reqwest_client,
                     request_id,
@@ -146,6 +153,7 @@ pub async fn call(
 
                 send_req(
                     log_headers,
+                    log_ips,
                     redacted_hash,
                     reqwest_client,
                     request_id,
@@ -206,6 +214,7 @@ fn parts_from_buffer(args: &[u8]) -> anyhow::Result<(&str, HeaderMap, Uuid, Opti
 
 async fn send_req(
     log_headers: bool,
+    log_ips: bool,
     redacted_hash: &Arc<Option<WrappedRedactedHashingAlg>>,
     reqwest_client: &Client,
     request_id: Uuid,
@@ -226,18 +235,20 @@ async fn send_req(
     );
 
     let (res, status) = async {
-        log_request(log_headers, req.headers(), redacted_hash);
+        log_request(log_headers, log_ips, req.headers(), redacted_hash);
 
         let start = Instant::now();
 
         let res = reqwest_client.execute(req).await?;
+
         let status = res.status().as_u16();
+        let latency = LatencyDisplay(start.elapsed().as_nanos() as f64);
 
         log_response(
             status,
             log_headers,
             redacted_hash,
-            start,
+            &latency,
             res.headers(),
             res.version(),
         );

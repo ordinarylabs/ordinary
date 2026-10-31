@@ -29,8 +29,11 @@ use crate::cmds::utils::Utils;
 pub use cmds::app::assets::Assets;
 pub use cmds::app::database::Database;
 pub use cmds::{accounts::Accounts, app::App, host::Host};
+use ordinary_config::COMMIT_HASH;
+use ordinary_config::{
+    APP_CONFIG_FILENAME, FfiVersion, HOST_CONFIG_FILENAME, OrdinaryAppConfig, OrdinaryHostConfig,
+};
 use ordinary_host::client::OrdinaryHostClient;
-use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig, HOST_CONFIG_FILENAME, APP_CONFIG_FILENAME};
 pub use permission::Permission;
 
 #[cfg(target_os = "macos")]
@@ -118,7 +121,7 @@ impl HostCallFlags {
 }
 
 #[derive(Parser, Debug)]
-#[command(version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("COMMIT_HASH"), ")"), about, long_about = None)]
+#[command(version = format!("{} ({COMMIT_HASH})", env!("CARGO_PKG_VERSION")), about, long_about = None)]
 #[command(propagate_version = true, arg_required_else_help = true)]
 pub struct Cli {
     #[command(subcommand)]
@@ -263,6 +266,10 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
         .join(".ordinary")
         .join("cli")
         .join("data");
+
+    if !cli_path.exists() {
+        fs_err::create_dir_all(&cli_path)?;
+    }
 
     let env = Arc::new(unsafe {
         let mut env_builder = EnvBuilder::new()?;

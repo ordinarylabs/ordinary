@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::server::{OrdinaryAppServer, ops};
+use crate::server::{OrdinaryAppServer, Server, ops};
 use anyhow::bail;
 use axum::Router;
 use axum::http::{HeaderMap, StatusCode, Uri};
@@ -12,19 +12,18 @@ use hashbrown::{HashMap, HashSet};
 use ordinary_server_utils::metrics::setup_metrics;
 use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_server_utils::tcp::{
-    ListenerProto, get_conn_span, get_handshake_and_deadline, get_listener_span,
+    ConnectionKind, ListenerProto, get_conn_span, get_handshake_and_deadline, get_listener_span,
     handle_tls_handshake,
 };
 use ordinary_server_utils::{
-    ProvisionMode, SecurityMode, WrappedRedactedHashingAlg, build_lets_encrypt_tls, get_host_fwd,
-    get_node_id, redirect_service, rustls_server_config_from_bytes,
-    rustls_server_config_from_paths, shutdown_signal, start_local_certs,
+    NODE_ID, ORDINARYD_SEMVER, ProvisionMode, SecurityMode, WrappedRedactedHashingAlg,
+    build_lets_encrypt_tls, get_host_fwd, redirect_service, rustls_server_config_from_bytes,
+    rustls_server_config_from_paths, start_insecure, start_insecure_service, start_local_certs,
 };
 use rustc_hash::FxHashMap;
 use rustls_acme::rustls::ServerConfig;
-use std::net::{Ipv6Addr, SocketAddr};
+use std::net::Ipv6Addr;
 use std::path::{Path, PathBuf};
-use std::process;
 use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -49,8 +48,10 @@ where
     P: AsRef<Path> + std::fmt::Debug,
     F: Future<Output = ()> + Send + 'static,
 {
-    let span = tracing::info_span!("ordinaryd", v = %env!("CARGO_PKG_VERSION"), node = get_node_id()?, pid = process::id());
+    let span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
     let span_clone = span.clone();
+
+    let log_ips = server.log_ips;
 
     let redacted_hash = if let Some(logging) = &server.config.logging
         && let Some(server) = &logging.server
@@ -78,6 +79,18 @@ where
     let (signal_tx, signal_rx) = watch::channel(());
     let (close_tx, close_rx) = watch::channel(());
 
+    let signal_span = span.clone();
+
+    tokio::spawn(async move {
+        signal().await;
+
+        signal_span.in_scope(|| {
+            tracing::warn!("graceful shutdown");
+        });
+
+        drop(signal_rx);
+    });
+
     if !skip_metrics
         && let Some(metrics) = &server.config.metrics
         && let Some(metrics_port) = &metrics.port
@@ -95,6 +108,7 @@ where
             Some(&span_clone),
             Some(server.state.domain.clone()),
             server.state.log_headers,
+            server.state.log_ips,
             redacted_hash.clone(),
             ServiceKind::Metrics,
             Some(
@@ -104,17 +118,26 @@ where
         );
 
         let metrics_listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, *metrics_port)).await?;
-        tracing::info!(
-            "metrics server listening on {}",
-            metrics_listener.local_addr()?
-        );
+        let local_addr = metrics_listener.local_addr()?;
+
+        let listener_span = get_listener_span(&span, &local_addr, &ListenerProto::Tcp);
+
+        listener_span.in_scope(|| {
+            tracing::info!(provision = %"insecure", "listening");
+        });
+
+        let signal_tx = signal_tx.clone();
+        let close_rx = close_rx.clone();
 
         tokio::spawn(async move {
-            if let Err(err) = axum::serve(
-                metrics_listener,
-                service.into_make_service_with_connect_info::<SocketAddr>(),
+            if let Err(err) = start_insecure_service(
+                &metrics_listener,
+                log_ips,
+                &signal_tx,
+                &close_rx,
+                &listener_span,
+                service,
             )
-            .with_graceful_shutdown(shutdown_signal())
             .await
             {
                 tracing::error!(%err, "server closed");
@@ -128,35 +151,50 @@ where
 
         let domain = domain.clone();
 
+        let listener_span = get_listener_span(&span, &local_addr, &ListenerProto::Tcp);
+
+        listener_span.in_scope(|| {
+            tracing::info!(provision = %"insecure", "listening");
+        });
+
+        let signal_tx = signal_tx.clone();
+        let close_rx = close_rx.clone();
+
+        let handler =
+            async move |uri: Uri, headers: HeaderMap| -> anyhow::Result<Redirect, StatusCode> {
+                // todo: handle localhost redirecting
+                if let Some(host) = get_host_fwd(&headers, &uri, None)
+                    && (host == *domain || cnames_clone.contains(host))
+                    && let Some(path_and_query) = uri.path_and_query()
+                {
+                    return Ok(Redirect::permanent(&format!(
+                        "https://{host}{}",
+                        path_and_query.as_str()
+                    )));
+                }
+
+                Err(StatusCode::NOT_FOUND)
+            };
+
+        let service = redirect_service(
+            &span_clone,
+            redacted_hash,
+            log_headers,
+            log_ips,
+            handler,
+            (),
+            None,
+        );
+
         tokio::spawn(async move {
-            span_clone.in_scope(|| {
-                tracing::info!(%domain, server = %"redirect", addr = %local_addr, provision = %"none", "listening");
-            });
-
-            let handler =
-                async move |uri: Uri, headers: HeaderMap| -> anyhow::Result<Redirect, StatusCode> {
-                    // todo: handle localhost redirecting
-                    if let Some(host) = get_host_fwd(&headers, &uri, None)
-                        && (host == *domain || cnames_clone.contains(host))
-                        && let Some(path_and_query) = uri.path_and_query()
-                    {
-                        return Ok(Redirect::permanent(&format!(
-                            "https://{host}{}",
-                            path_and_query.as_str()
-                        )));
-                    }
-
-                    Err(StatusCode::NOT_FOUND)
-                };
-
-            let service =
-                redirect_service(&span_clone, redacted_hash, log_headers, handler, (), None);
-
-            if let Err(err) = axum::serve(
-                listener,
-                service.into_make_service_with_connect_info::<SocketAddr>(),
+            if let Err(err) = start_insecure_service(
+                &listener,
+                log_ips,
+                &signal_tx,
+                &close_rx,
+                &listener_span,
+                service,
             )
-            .with_graceful_shutdown(signal())
             .await
             {
                 tracing::error!(%err, "server closed");
@@ -165,68 +203,61 @@ where
     }
 
     let local_addr = listener.local_addr()?;
-    let log_ips = server.log_ips;
 
     match mode {
         SecurityMode::Insecure => {
             if let Some(proxy_listeners) = proxy_listeners {
-                for (port, listeners) in proxy_listeners {
-                    for (domain, listener) in listeners {
+                for (_port, listeners) in proxy_listeners {
+                    for (_domain, listener) in listeners {
                         let local_addr = listener.local_addr()?;
 
-                        if let Some(router) = server
-                            .proxy_routers
-                            .get(&port)
-                            .and_then(|routers| routers.get(&domain))
-                        {
-                            span.in_scope(|| {
-                                tracing::info!(%domain, server = %"proxy", addr = %local_addr, provision = %"none", "listening");
-                            });
+                        let listener_span =
+                            get_listener_span(&span, &local_addr, &ListenerProto::Tcp);
 
-                            let service = router.clone();
+                        listener_span.in_scope(|| {
+                            tracing::info!(provision = %"insecure", "listening");
+                        });
 
-                            tokio::spawn(async move {
-                                if let Err(err) = axum::serve(
-                                    listener,
-                                    service.into_make_service_with_connect_info::<SocketAddr>(),
-                                )
-                                .with_graceful_shutdown(signal())
-                                .await
-                                {
-                                    tracing::error!(%err, "server closed");
-                                }
-                            });
-                        }
+                        let servers = server.servers.clone();
+
+                        let signal_tx = signal_tx.clone();
+                        let close_rx = close_rx.clone();
+
+                        tokio::spawn(async move {
+                            if let Err(err) = start_insecure(
+                                &listener,
+                                log_ips,
+                                &signal_tx,
+                                &close_rx,
+                                &listener_span,
+                                &servers.clone(),
+                            )
+                            .await
+                            {
+                                tracing::error!(%err, "server closed");
+                            }
+                        });
                     }
                 }
             }
 
-            let service = server.service.clone();
+            let listener_span = get_listener_span(&span, &local_addr, &ListenerProto::Tcp);
 
-            span.in_scope(|| {
-                tracing::info!(%domain, server = %"primary", addr = %local_addr, provision = %"none", "listening");
+            listener_span.in_scope(|| {
+                tracing::info!(provision = %"insecure", "listening");
             });
 
-            axum::serve(
-                listener,
-                service.into_make_service_with_connect_info::<SocketAddr>(),
+            start_insecure(
+                &listener,
+                log_ips,
+                &signal_tx,
+                &close_rx,
+                &listener_span,
+                &server.servers.clone(),
             )
-            .with_graceful_shutdown(signal())
             .await?;
         }
         SecurityMode::Secure(cert_dir_path, provision) => {
-            let span_clone = span.clone();
-
-            tokio::spawn(async move {
-                signal().await;
-
-                span_clone.in_scope(|| {
-                    tracing::warn!("graceful shutdown");
-                });
-
-                drop(signal_rx);
-            });
-
             match provision {
                 ProvisionMode::SelfSigned | ProvisionMode::Custom => {
                     let app_secrets = server.config.app_tls_from_secrets(host);
@@ -245,7 +276,7 @@ where
                         let close_rx = close_rx.clone();
                         let span_clone = span.clone();
 
-                        for (port, listeners) in proxy_listeners {
+                        for (_port, listeners) in proxy_listeners {
                             for (domain, listener) in listeners {
                                 let proxy_secrets = server.config.proxy_tls_from_secrets(&domain);
                                 let proxy_paths = server.config.proxy_tls_from_fs(&domain);
@@ -262,43 +293,38 @@ where
                                 let local_addr = listener.local_addr()?;
                                 let span_clone = span_clone.clone();
 
-                                if let Some(router) = server
-                                    .proxy_routers
-                                    .get(&port)
-                                    .and_then(|routers| routers.get(&domain))
-                                {
-                                    let listener_span = get_listener_span(
-                                        &span_clone,
-                                        &local_addr,
-                                        &ListenerProto::Tcp,
-                                    );
+                                let listener_span = get_listener_span(
+                                    &span_clone,
+                                    &local_addr,
+                                    &ListenerProto::Tcp,
+                                );
 
-                                    listener_span.in_scope(|| {
-                                        tracing::info!(%domain, %provision, "listening");
-                                    });
+                                listener_span.in_scope(|| {
+                                    tracing::info!(%domain, %provision, "listening");
+                                });
 
-                                    let service = router.clone();
-                                    let rustls_config = rustls_config.clone();
+                                let rustls_config = rustls_config.clone();
 
-                                    let signal_tx = signal_tx.clone();
-                                    let close_rx = close_rx.clone();
+                                let signal_tx = signal_tx.clone();
+                                let close_rx = close_rx.clone();
 
-                                    tokio::spawn(async move {
-                                        if let Err(err) = start_local_certs(
-                                            &listener,
-                                            log_ips,
-                                            &service,
-                                            &signal_tx,
-                                            &close_rx,
-                                            rustls_config,
-                                            &listener_span,
-                                        )
-                                        .await
-                                        {
-                                            tracing::error!(%err);
-                                        }
-                                    });
-                                }
+                                let servers_clone = server.servers.clone();
+
+                                tokio::spawn(async move {
+                                    if let Err(err) = start_local_certs(
+                                        &listener,
+                                        log_ips,
+                                        &signal_tx,
+                                        &close_rx,
+                                        rustls_config,
+                                        &listener_span,
+                                        &servers_clone,
+                                    )
+                                    .await
+                                    {
+                                        tracing::error!(%err);
+                                    }
+                                });
                             }
                         }
                     }
@@ -312,11 +338,11 @@ where
                     start_local_certs(
                         &listener,
                         log_ips,
-                        &server.service,
                         &signal_tx,
                         &close_rx,
                         rustls_config,
                         &listener_span,
+                        &server.servers.clone(),
                     )
                     .await?;
                 }
@@ -402,8 +428,6 @@ where
                         tracing::info!(%domain, %provision, "listening");
                     });
 
-                    let domain = domain_string.clone();
-
                     loop {
                         let fut = tokio::select! {
                             conn = listener.accept() => conn,
@@ -418,9 +442,9 @@ where
                         let (cnx, addr) = match fut {
                             Ok(res) => res,
                             Err(err) => {
-                                let tls_span = get_conn_span(log_ips, &listener_span, None, None);
+                                let conn_span = get_conn_span(log_ips, &listener_span, None, None);
 
-                                tls_span.in_scope(|| {
+                                conn_span.in_scope(|| {
                                     tracing::warn!(%err, "failed");
                                 });
 
@@ -428,16 +452,12 @@ where
                             }
                         };
 
-                        let tower_service = server.service.clone();
-                        let proxy_routers = server.proxy_routers.clone();
+                        let servers = server.servers.clone();
 
                         let challenge_rustls_config = challenge_rustls_config.clone();
                         let default_rustls_config = default_rustls_config.clone();
-                        let acme_span = acme_span.clone();
-                        let cnames = cnames.clone();
                         let signal_tx = signal_tx.clone();
                         let close_rx = close_rx.clone();
-                        let domain = domain.clone();
 
                         let listener_span = listener_span.clone();
 
@@ -451,7 +471,7 @@ where
 
                             let client_hello = start_handshake.client_hello();
 
-                            let tls_span = get_conn_span(
+                            let conn_span = get_conn_span(
                                 log_ips,
                                 &listener_span,
                                 Some(&addr),
@@ -459,45 +479,25 @@ where
                             );
 
                             if let Some(sni) = client_hello.server_name() {
-                                if sni == *domain || cnames.contains(sni) {
-                                    let tls_span_clone = tls_span.clone();
-
-                                    async {
-                                        if let Err(err) = handle_tls_handshake(
-                                            port,
-                                            tls_span_clone,
-                                            &acme_span,
-                                            start_handshake,
-                                            tower_service,
-                                            addr,
-                                            Some(challenge_rustls_config),
-                                            default_rustls_config,
-                                            &signal_tx,
-                                            &close_rx,
-                                            None,
-                                            deadline,
-                                        )
-                                        .await
-                                        {
-                                            tracing::error!(%err, "handshake");
-                                        }
-                                    }
-                                    .instrument(tls_span)
-                                    .await;
-                                } else if let Some(router) =
-                                    proxy_routers.get(&0).and_then(|routers| routers.get(sni))
+                                if let Some(server) = servers.0.get(&0).and_then(|map| map.get(sni))
                                 {
-                                    let proxy_service = router.clone();
-
-                                    let tls_span_clone = tls_span.clone();
+                                    let conn_span_clone = conn_span.clone();
 
                                     async {
-                                        if let Err(err) = handle_tls_handshake(
+                                        let component = match server {
+                                            Server::App(router) | Server::HttpProxy(router) => {
+                                                ConnectionKind::Http((**router).clone())
+                                            }
+                                            Server::TcpProxy(proxied_addr) => {
+                                                ConnectionKind::Tcp(*proxied_addr)
+                                            }
+                                        };
+
+                                        handle_tls_handshake(
                                             port,
-                                            tls_span_clone,
-                                            &acme_span,
+                                            conn_span_clone,
                                             start_handshake,
-                                            proxy_service,
+                                            component,
                                             addr,
                                             Some(challenge_rustls_config),
                                             default_rustls_config,
@@ -506,19 +506,16 @@ where
                                             None,
                                             deadline,
                                         )
-                                        .await
-                                        {
-                                            tracing::error!(%err, "handshake");
-                                        }
+                                        .await;
                                     }
-                                    .instrument(tls_span)
+                                    .instrument(conn_span)
                                     .await;
                                 } else {
-                                    tls_span.in_scope(|| tracing::warn!("no match"));
+                                    conn_span.in_scope(|| tracing::warn!("no match"));
                                 }
                             } else {
                                 // todo: handle the no SNI with a response from the primary app
-                                tls_span.in_scope(|| tracing::warn!("no sni"));
+                                conn_span.in_scope(|| tracing::warn!("no sni"));
                             }
                         });
                     }

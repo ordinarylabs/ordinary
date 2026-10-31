@@ -19,9 +19,12 @@ pub mod response;
 mod server;
 pub mod tcp;
 
+use ordinary_config::COMMIT_HASH;
+
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 pub use server::*;
+use std::sync::LazyLock;
 
 use time::format_description::BorrowedFormatItem;
 use time::macros::format_description;
@@ -143,6 +146,9 @@ impl IntoResponse for Fail {
         }
     }
 }
+
+pub static ORDINARYD_SEMVER: LazyLock<String> =
+    LazyLock::new(|| format!("{}+git.{COMMIT_HASH}", env!("CARGO_PKG_VERSION")));
 
 #[cfg(target_os = "macos")]
 pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (macOS)");

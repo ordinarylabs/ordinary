@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::server::{OrdinaryAppRouter, OrdinaryAppServerState, ProxyRouters};
+use crate::server::{OrdinaryAppRouter, OrdinaryAppServerState, Server, Servers};
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::header::CONTENT_TYPE;
@@ -11,11 +11,13 @@ use axum::response::IntoResponse;
 use axum::routing::any;
 use hashbrown::HashMap;
 use ordinary_config::OrdinaryAppConfig;
-use ordinary_server_utils::WrappedRedactedHashingAlg;
 use ordinary_server_utils::headers::{get_request_headers_for_forward, log_request, log_response};
 use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_server_utils::response::get_response_for_forwarded;
+use ordinary_server_utils::{LatencyDisplay, WrappedRedactedHashingAlg};
 use rustc_hash::FxHashMap;
+use std::net::SocketAddr;
+use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Instant;
 use tracing::{Instrument, Span};
@@ -26,15 +28,33 @@ use uuid::Uuid;
 pub fn setup_services(
     secure: bool,
     log_headers: bool,
-    _log_ips: bool,
+    log_ips: bool,
     server_span: Option<&Span>,
     redacted_hash: &Arc<Option<WrappedRedactedHashingAlg>>,
     config: &Arc<OrdinaryAppConfig>,
     state: &Arc<OrdinaryAppServerState>,
     host_domain: Option<&str>,
-) -> anyhow::Result<(ProxyRouters, OrdinaryAppRouter)> {
-    let mut proxy_routers: ProxyRouters = FxHashMap::default();
+) -> anyhow::Result<(Servers, OrdinaryAppRouter)> {
+    let mut proxy_routers = Servers(FxHashMap::default());
     let mut proxy_router = Router::new();
+
+    if let Some(tcp_config) = &config.tcp
+        && let Some(tcp_proxies) = &tcp_config.proxies
+    {
+        for tcp_proxy in tcp_proxies {
+            let socket_addr = SocketAddr::from_str(&tcp_proxy.target)?;
+
+            if let Some(map) = proxy_routers.0.get_mut(&tcp_proxy.port) {
+                map.insert(tcp_proxy.domain.clone(), Server::TcpProxy(socket_addr));
+            } else {
+                let mut map = HashMap::new();
+
+                map.insert(tcp_proxy.domain.clone(), Server::TcpProxy(socket_addr));
+
+                proxy_routers.0.insert(tcp_proxy.port, map);
+            }
+        }
+    }
 
     if let Some(http_config) = &config.http
         && let Some(proxies) = &http_config.proxies
@@ -95,6 +115,7 @@ pub fn setup_services(
                                 &forwarded_by_clone,
                                 &forwarded_proto_clone,
                                 state.log_headers,
+                                state.log_ips,
                                 state.redacted_hash.clone(),
                                 &proxy_domain,
                                 host_domain.as_deref(),
@@ -135,6 +156,7 @@ pub fn setup_services(
                                     &forwarded_by,
                                     &forwarded_proto,
                                     state.log_headers,
+                                    state.log_ips,
                                     state.redacted_hash.clone(),
                                     &proxy_domain_clone,
                                     host_domain_clone.as_deref(),
@@ -200,6 +222,7 @@ pub fn setup_services(
                             &forwarded_by,
                             &forwarded_proto,
                             state.log_headers,
+                            state.log_ips,
                             state.redacted_hash.clone(),
                             &proxy_domain_clone,
                             host_domain.as_deref(),
@@ -228,6 +251,7 @@ pub fn setup_services(
                     server_span,
                     Some(config.domain(host_domain_clone2.as_deref())?),
                     log_headers,
+                    log_ips,
                     redacted_hash,
                     ServiceKind::Proxy,
                     None,
@@ -235,13 +259,19 @@ pub fn setup_services(
 
                 let port = proxy.port.unwrap_or_default();
 
-                if let Some(map) = proxy_routers.get_mut(&port) {
-                    map.insert(proxy_domain.clone(), proxy_service);
+                if let Some(map) = proxy_routers.0.get_mut(&port) {
+                    map.insert(
+                        proxy_domain.clone(),
+                        Server::HttpProxy(Arc::new(proxy_service)),
+                    );
                 } else {
                     let mut map = HashMap::new();
-                    map.insert(proxy_domain.clone(), proxy_service);
+                    map.insert(
+                        proxy_domain.clone(),
+                        Server::HttpProxy(Arc::new(proxy_service)),
+                    );
 
-                    proxy_routers.insert(port, map);
+                    proxy_routers.0.insert(port, map);
                 }
             }
         }
@@ -257,6 +287,7 @@ async fn send_proxy_req(
     forwarded_by: &str,
     forwarded_proto: &str,
     log_headers: bool,
+    log_ips: bool,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     proxy_domain: &str,
     host_domain: Option<&str>,
@@ -299,23 +330,24 @@ async fn send_proxy_req(
         "fwd",
         by = %forwarded_by,
         host = url.host().map(display),
-        port = url.port().map(display),
         method = %req.method(),
         path = %url.path(),
         query = url.query().map(display),
     );
 
     async {
-        log_request(log_headers, req.headers(), &redacted_hash);
+        log_request(log_headers, log_ips, req.headers(), &redacted_hash);
 
         match state.reqwest_client.execute(req).await {
             Ok(res) => {
                 let status = res.status().as_u16();
+                let latency = LatencyDisplay(start.elapsed().as_nanos() as f64);
+
                 log_response(
                     status,
                     log_headers,
                     &redacted_hash,
-                    start,
+                    &latency,
                     res.headers(),
                     res.version(),
                 );

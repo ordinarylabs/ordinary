@@ -7,6 +7,7 @@ pub(crate) mod auth;
 pub mod console;
 pub(crate) mod openapi;
 pub(crate) mod ops;
+pub mod router;
 mod start;
 
 use hashbrown::{HashMap, HashSet};
@@ -14,6 +15,7 @@ use ordinary_app::server::OrdinaryAppServer;
 #[cfg(feature = "server")]
 use ordinary_config::OrdinaryHostLimits;
 use ordinary_monitor::service::OrdinaryMonitorService;
+use ordinary_server_utils::Servers as UtilsServers;
 use ordinary_storage::OrdinaryStorage;
 use parking_lot::{Mutex, RwLock};
 use rand_chacha::rand_core::Rng;
@@ -21,6 +23,7 @@ use rand_chacha::rand_core::SeedableRng;
 use saferlmdb::{EnvBuilder, Environment};
 use sha2::{Digest, Sha256};
 use std::io::Write;
+use std::net::SocketAddr;
 use std::process;
 use tokio::net::TcpListener;
 
@@ -43,8 +46,8 @@ use anyhow::bail;
 use getrandom::SysRng;
 use metrics_exporter_prometheus::PrometheusHandle;
 use ordinary_config::{
-    AccessTokenConfig, AuthConfig, InviteConfig, InviteMode, MfaConfig, OrdinaryHostConfig,
-    PasswordConfig, ProxiedMetric, RedactedHashAlg, TotpConfig, HOST_CONFIG_FILENAME
+    AccessTokenConfig, AuthConfig, HOST_CONFIG_FILENAME, InviteConfig, InviteMode, MfaConfig,
+    OrdinaryHostConfig, PasswordConfig, ProxiedMetric, RedactedHashAlg, TotpConfig,
 };
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_server_utils::{ProvisionMode, SecurityMode};
@@ -57,6 +60,7 @@ pub struct WrappedOrdinaryAppServer {
     port: u16,
     app: Arc<OrdinaryAppServer>,
     terminate_tx: Sender<bool>,
+    terminate_rx: Receiver<bool>,
     stream_tx: tokio::sync::mpsc::UnboundedSender<AppMessage>,
     dh_keypair: (StaticSecret, PublicKey),
 }
@@ -75,11 +79,70 @@ type Dbs = Arc<
 >;
 
 pub enum Server {
+    Host(Arc<Router>),
     App(Arc<WrappedOrdinaryAppServer>),
-    Proxy(Arc<WrappedOrdinaryProxyServer>),
+    HttpProxy(Arc<WrappedOrdinaryProxyServer>),
+    TcpProxy(SocketAddr),
 }
 
-type AppServers = Arc<tokio::sync::RwLock<FxHashMap<u16, HashMap<String, Server>>>>;
+pub struct Servers(pub tokio::sync::RwLock<FxHashMap<u16, HashMap<String, Server>>>);
+
+impl UtilsServers for Servers {
+    async fn server(&self, port: &u16, domain: &str) -> Option<ordinary_server_utils::Server> {
+        let reader = self.0.read().await;
+
+        let mut res = reader.get(port);
+
+        if res.is_none() {
+            res = reader.get(&0);
+        }
+
+        res.and_then(|map| map.get(domain))
+            .map(|server| match server {
+                Server::Host(router) => {
+                    ordinary_server_utils::Server::App((**router).clone(), None)
+                }
+                Server::App(router) => ordinary_server_utils::Server::App(
+                    (*router.app.app_service).clone(),
+                    Some(router.terminate_rx.clone()),
+                ),
+                Server::HttpProxy(router) => ordinary_server_utils::Server::HttpProxy(
+                    router.service.clone(),
+                    Some(router.terminate_rx.clone()),
+                ),
+                // todo: pass an application terminate_rx
+                Server::TcpProxy(addr) => ordinary_server_utils::Server::TcpProxy(*addr, None),
+            })
+    }
+
+    async fn port_fallback(&self, port: &u16) -> Option<ordinary_server_utils::Server> {
+        let reader = self.0.read().await;
+
+        let mut res = reader.get(port);
+
+        if res.is_none() {
+            res = reader.get(&0);
+        }
+
+        // todo: make fallback selection configurable
+        res.and_then(|map| map.iter().next())
+            .map(|(_, server)| match server {
+                Server::Host(router) => {
+                    ordinary_server_utils::Server::App((**router).clone(), None)
+                }
+                Server::App(router) => ordinary_server_utils::Server::App(
+                    (*router.app.app_service).clone(),
+                    Some(router.terminate_rx.clone()),
+                ),
+                Server::HttpProxy(router) => ordinary_server_utils::Server::HttpProxy(
+                    router.service.clone(),
+                    Some(router.terminate_rx.clone()),
+                ),
+                // todo: pass an application terminate_rx
+                Server::TcpProxy(addr) => ordinary_server_utils::Server::TcpProxy(*addr, None),
+            })
+    }
+}
 
 #[expect(clippy::struct_excessive_bools)]
 pub struct OrdinaryHostServerState {
@@ -92,7 +155,7 @@ pub struct OrdinaryHostServerState {
     pub log_sizes: bool,
     pub auth: Arc<OrdinaryAuth>,
     pub storage: Arc<OrdinaryStorage>,
-    pub servers: AppServers,
+    pub servers: Arc<Servers>,
     pub host_dir: PathBuf,
     pub apps_dir: PathBuf,
     pub dbs: Dbs,
@@ -172,7 +235,7 @@ pub struct OrdinaryHostServer {
     storage: Arc<OrdinaryStorage>,
     env: Arc<Environment>,
     config: OrdinaryHostConfig,
-    servers: AppServers,
+    servers: Arc<Servers>,
     host_dir: PathBuf,
     apps_dir: PathBuf,
     monitor: Arc<Option<OrdinaryMonitorService>>,
@@ -413,14 +476,15 @@ impl OrdinaryHostServer {
             }));
 
             let mut servers_map = FxHashMap::default();
-            servers_map.insert(0, HashMap::new());
+            let map = HashMap::new();
+            servers_map.insert(0, map);
 
             Ok(OrdinaryHostServer {
                 config,
                 auth,
                 storage,
                 env,
-                servers: Arc::new(tokio::sync::RwLock::new(servers_map)),
+                servers: Arc::new(Servers(tokio::sync::RwLock::new(servers_map))),
                 host_dir,
                 apps_dir,
                 monitor,

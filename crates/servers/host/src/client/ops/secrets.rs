@@ -25,7 +25,6 @@ pub async fn host_store(
         .unwrap_or(uuid::Uuid::new_v4())
         .to_string();
 
-    let _host = host_client.host();
     let config = OrdinaryHostConfig::get(proj_path, true)?;
 
     if let Some(secrets) = &config.secrets

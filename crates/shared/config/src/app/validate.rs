@@ -129,7 +129,7 @@ pub fn validate(config: &OrdinaryAppConfig, host: Option<&str>) -> anyhow::Resul
 
             match &middleware.mechanism {
                 MiddlewareMechanism::Request { endpoint } => {
-                    Url::parse(endpoint)?;
+                    Url::parse(endpoint.as_str())?;
                 }
             }
         }

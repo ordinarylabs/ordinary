@@ -167,10 +167,10 @@ tower-http = { version = "0.7.1", features = [
 wasmtime = "50.0.0"
 wasmtime-wasi = "50.0.0"
 
-wasm-bindgen = "0.2.129"
-wasm-bindgen-cli = "0.2.129"
+wasm-bindgen = "0.2.130"
+wasm-bindgen-cli = "0.2.130"
 
-clap = { version = "4.6.7", features = ["derive", "env"] }
+clap = { version = "4.6.7", features = ["derive", "env", "string"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 clap-markdown = "0.1.5"
 clap_complete = { version = "4.6.11", features = ["unstable-dynamic"] }

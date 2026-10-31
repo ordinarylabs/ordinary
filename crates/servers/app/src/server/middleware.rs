@@ -13,9 +13,9 @@ use ordinary_config::{
     MiddlewareConfig, MiddlewareMechanism, MiddlewareOperation, MiddlewareValidationComponent,
     MiddlewareValidationRule, OrdinaryAppConfig,
 };
-use ordinary_server_utils::WrappedRedactedHashingAlg;
 use ordinary_server_utils::headers::{get_request_headers_for_forward, log_request, log_response};
 use ordinary_server_utils::response::get_response_for_forwarded;
+use ordinary_server_utils::{LatencyDisplay, WrappedRedactedHashingAlg};
 use std::sync::Arc;
 use std::time::Instant;
 use tower::ServiceBuilder;
@@ -52,6 +52,7 @@ where
                     forwarded_by.clone(),
                     forwarded_proto.clone(),
                     state.log_headers,
+                    state.log_ips,
                     state.redacted_hash.clone(),
                     forwarding_domain.clone(),
                     host_domain.clone(),
@@ -95,6 +96,7 @@ where
                     forwarded_by.clone(),
                     forwarded_proto.clone(),
                     state.log_headers,
+                    state.log_ips,
                     state.redacted_hash.clone(),
                     forwarding_domain.clone(),
                     host_domain.clone(),
@@ -117,6 +119,7 @@ async fn run_custom(
     forwarded_by: String,
     forwarded_proto: String,
     log_headers: bool,
+    log_ips: bool,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     forwarding_domain: String,
     host_domain: Option<String>,
@@ -175,26 +178,31 @@ async fn run_custom(
                                 let url = out_req.url();
 
                                 let host = url.host().map(tracing::field::display);
-                                let port = url.port().map(tracing::field::display);
                                 let query = url.query().map(tracing::field::display);
 
-                                tracing::info_span!("mdw", nm = %middleware.name, by = %forwarded_by, host, port, method = %out_req.method(), path = %url.path(), query)
+                                tracing::info_span!("mdw", nm = %middleware.name, by = %forwarded_by, host, method = %out_req.method(), path = %url.path(), query)
                             };
 
                             span.in_scope(|| {
-                                log_request(log_headers, out_req.headers(), &redacted_hash);
+                                log_request(
+                                    log_headers,
+                                    log_ips,
+                                    out_req.headers(),
+                                    &redacted_hash,
+                                );
                             });
 
                             match state.reqwest_client.execute(out_req).await {
                                 Ok(res) => {
                                     let status = res.status().as_u16();
+                                    let latency = LatencyDisplay(start.elapsed().as_nanos() as f64);
 
                                     span.in_scope(|| {
                                         log_response(
                                             status,
                                             log_headers,
                                             &redacted_hash,
-                                            start,
+                                            &latency,
                                             res.headers(),
                                             res.version(),
                                         );

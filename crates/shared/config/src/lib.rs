@@ -17,14 +17,12 @@ pub use schemars;
 mod app;
 pub mod auth;
 mod host;
-mod http;
 pub mod secrets;
 mod wasi;
 
 pub use app::*;
 pub use auth::*;
 pub use host::*;
-pub use http::*;
 pub use wasi::*;
 
 use anyhow::bail;
@@ -35,6 +33,8 @@ use std::fmt::{Display, Write};
 use std::path::Path;
 use std::process::Command;
 use tracing::level_filters::LevelFilter;
+
+pub const COMMIT_HASH: &str = env!("COMMIT_HASH");
 
 pub const STANDARD_HTTP_PORT: u16 = 80;
 pub const STANDARD_HTTPS_PORT: u16 = 443;

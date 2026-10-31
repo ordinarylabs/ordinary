@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use anyhow::bail;
-use ordinary_config::{DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, OrdinaryHostConfig, HOST_CONFIG_FILENAME};
+use ordinary_config::{
+    DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, HOST_CONFIG_FILENAME, OrdinaryHostConfig,
+};
 use std::path::Path;
 use tracing::instrument;
 

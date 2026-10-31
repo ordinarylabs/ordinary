@@ -8,7 +8,7 @@ use ordinary_config::{
 };
 use ordinary_host::server::OrdinaryHostServer;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
-use ordinary_server_utils::{SecurityMode, get_node_id, shutdown_signal};
+use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, SecurityMode, shutdown_signal};
 use std::net::Ipv6Addr;
 use std::path::Path;
 use tokio::net::TcpListener;
@@ -48,7 +48,7 @@ pub async fn run(
 
     fs_err::create_dir_all(&host_dir)?;
 
-    let server_span = tracing::info_span!("ordinaryd", v = %env!("CARGO_PKG_VERSION"), node = get_node_id()?, pid = std::process::id());
+    let server_span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
 
     tracing::debug!("constructing host server...");
     let host_server =

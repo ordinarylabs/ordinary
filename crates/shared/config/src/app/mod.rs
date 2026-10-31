@@ -7,17 +7,18 @@ mod cache;
 mod database;
 mod extension;
 mod function;
+mod http;
 mod middleware;
-mod proxy;
 mod redirects;
+pub mod tcp;
 mod tls;
 mod validate;
 
 use crate::extension::native::NATIVE_HTTP_CONFIG;
 pub use crate::secrets::*;
 use crate::{
-    AuthConfig, ErrorConfig, HostExtensionConfig, HttpConfig, LoggingConfig, MetricsConfig,
-    NATIVE_REGISTRY, OrdinaryHostConfig, OrdinaryHostLimits, RuntimeMode, TopLevelLifecycle,
+    AuthConfig, ErrorConfig, HostExtensionConfig, LoggingConfig, MetricsConfig, NATIVE_REGISTRY,
+    OrdinaryHostConfig, OrdinaryHostLimits, RuntimeMode, TopLevelLifecycle,
     check_config_against_limits, exec_script,
 };
 use anyhow::bail;
@@ -27,14 +28,15 @@ pub use database::*;
 pub use extension::*;
 pub use function::*;
 use hashbrown::{HashMap, HashSet};
+pub use http::*;
 pub use middleware::*;
-pub use proxy::*;
 pub use redirects::*;
 use serde::{Deserialize, Serialize};
 use smallvec::smallvec;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+pub use tcp::*;
 pub use tls::AppTls;
 use tracing::instrument;
 use validate::validate;
@@ -112,6 +114,10 @@ pub struct OrdinaryAppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub http: Option<HttpConfig>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub tcp: Option<TcpConfig>,
 
     #[serde(skip)]
     #[serde(default)]

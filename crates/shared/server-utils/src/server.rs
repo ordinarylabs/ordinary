@@ -12,24 +12,33 @@ use tower::ServiceBuilder;
 use tower_http::timeout::TimeoutLayer;
 use tracing::{Instrument, Span};
 
-use crate::SERVER;
-use crate::middleware::{ServiceKind, apply_common_middleware};
-use crate::tcp::{Sni, get_conn_span, get_handshake_and_deadline, handle_tls_handshake};
+use crate::metrics::base_labels;
+use crate::middleware::{ServiceKind, apply_common_middleware, check_if_none_match, get_etag_hash};
+use crate::tcp::{
+    ALPN_H2, ALPN_HTTP_1_1, ConnectionKind, Sni, get_conn_span, get_handshake_and_deadline,
+    handle_stream_for_tcp_proxy, handle_stream_for_tower, handle_tls_handshake,
+};
+use crate::{GMT_FORMAT, SERVER};
 use anyhow::anyhow;
 use axum::Router;
 use axum::body::Body;
 use axum::handler::Handler;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use blake2::{
     Blake2b,
     digest::{Digest, consts::U32},
 };
 use bytes::Bytes;
+use hashbrown::HashMap;
 use http_body_util::Full;
-use hyper::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE};
+use hyper::header::{AUTHORIZATION, COOKIE, FORWARDED, PROXY_AUTHORIZATION, SET_COOKIE};
 use hyper::{HeaderMap, StatusCode, Uri, header};
-use ordinary_config::RedactedHashAlg;
+use hyper_util::rt::TokioIo;
+use ordinary_auth::oidc::reqwest::header::{
+    CONTENT_ENCODING, CONTENT_TYPE, ETAG, EXPIRES, LAST_MODIFIED, VARY,
+};
+use ordinary_config::{HttpCache, RedactedHashAlg};
 use rcgen::{CertifiedKey, generate_simple_self_signed};
 use reqwest::redirect::Policy;
 use rustls_acme::caches::DirCache;
@@ -41,9 +50,11 @@ use std::env::home_dir;
 use std::fmt;
 use std::fmt::{Debug, Display};
 use std::fs::File;
+use std::future::ready;
 use std::io::{Error, Write};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, OnceLock};
+use time::UtcDateTime;
 use tokio::net::TcpListener;
 use tokio::sync::watch::{Receiver, Sender};
 use tokio_rustls::{
@@ -125,9 +136,7 @@ pub struct WrappedRedactedHashingAlg(pub RedactedHashAlg);
 
 impl WrappedRedactedHashingAlg {
     fn hash(&self, header_value: &str) -> String {
-        let span = tracing::info_span!("redacted:hash");
-
-        span.in_scope(|| match self.0 {
+        match self.0 {
             RedactedHashAlg::Blake2 => {
                 let mut hasher = Blake2bVar::new();
 
@@ -142,12 +151,14 @@ impl WrappedRedactedHashingAlg {
             RedactedHashAlg::None => unreachable!(
                 "made unreachable where the None wrapper for is lifted to wrap this enum"
             ),
-        })
+        }
     }
 }
 pub struct HeadersDebug<'a>(
     pub &'a HeaderMap,
     pub Arc<Option<WrappedRedactedHashingAlg>>,
+    /// `log_ips`
+    pub bool,
 );
 
 #[cfg(tracing_unstable)]
@@ -157,14 +168,23 @@ impl Valuable for HeadersDebug<'_> {
     }
 
     fn visit(&self, visit: &mut dyn Visit) {
+        let hide_ips = !self.2;
+
         for (k, v) in self.0 {
             if let Ok(v) = v.to_str() {
-                if k == AUTHORIZATION || k == PROXY_AUTHORIZATION || k == COOKIE || k == SET_COOKIE
+                // todo: see about preserving *some* cookie attrs.
+                // todo:
+                // todo: hide only the "for=0.0.0.0;" on the FORWARDED.
+                if k == AUTHORIZATION
+                    || k == PROXY_AUTHORIZATION
+                    || k == COOKIE
+                    || k == SET_COOKIE
+                    || (hide_ips && (k == X_FORWARDED_FOR || k == FORWARDED))
                 {
                     if let Some(hasher) = &*self.1 {
                         visit.visit_entry(k.as_str().as_value(), hasher.hash(v).as_value());
                     } else {
-                        visit.visit_entry(k.as_str().as_value(), "redacted".as_value());
+                        visit.visit_entry(k.as_str().as_value(), "REDACTED".as_value());
                     }
                 } else {
                     visit.visit_entry(k.as_str().as_value(), v.as_value());
@@ -185,6 +205,8 @@ impl Debug for HeadersDebug<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         use std::fmt::Write;
 
+        let hide_ips = !self.2;
+
         f.write_char('{')?;
 
         let mut is_first = true;
@@ -201,12 +223,19 @@ impl Debug for HeadersDebug<'_> {
                 f.write_str(k.as_str())?;
                 f.write_str("\":\"")?;
 
-                if k == AUTHORIZATION || k == PROXY_AUTHORIZATION || k == COOKIE || k == SET_COOKIE
+                // todo: see about preserving *some* cookie attrs.
+                // todo:
+                // todo: hide only the "for=0.0.0.0;" on the FORWARDED.
+                if k == AUTHORIZATION
+                    || k == PROXY_AUTHORIZATION
+                    || k == COOKIE
+                    || k == SET_COOKIE
+                    || (hide_ips && (k == X_FORWARDED_FOR || k == FORWARDED))
                 {
                     if let Some(hasher) = &*self.1 {
                         f.write_str(hasher.hash(v).as_str())?;
                     } else {
-                        f.write_str("redacted")?;
+                        f.write_str("REDACTED")?;
                     }
 
                     f.write_char('"')?;
@@ -354,7 +383,7 @@ pub fn rustls_server_config_from_paths(
         .with_no_client_auth()
         .with_single_cert(certs, key)?;
 
-    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    config.alpn_protocols = vec![ALPN_H2.to_vec(), ALPN_HTTP_1_1.to_vec()];
 
     Ok(Arc::new(config))
 }
@@ -370,7 +399,7 @@ pub fn rustls_server_config_from_bytes(
         .with_no_client_auth()
         .with_single_cert(certs, key)?;
 
-    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    config.alpn_protocols = vec![ALPN_H2.to_vec(), ALPN_HTTP_1_1.to_vec()];
 
     Ok(Arc::new(config))
 }
@@ -499,6 +528,7 @@ pub fn redirect_service<H, T, S>(
     span_clone: &Span,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     log_headers: bool,
+    log_ips: bool,
     handler: H,
     state: S,
     host_domain: Option<String>,
@@ -518,6 +548,7 @@ where
         Some(span_clone),
         None,
         log_headers,
+        log_ips,
         redacted_hash,
         ServiceKind::Redirect,
         Some(host_domain.unwrap_or("redirect".to_owned())),
@@ -528,8 +559,15 @@ where
     )))
 }
 
-#[expect(clippy::missing_panics_doc)]
-pub fn get_node_id() -> anyhow::Result<String> {
+pub static NODE_ID: LazyLock<String> = LazyLock::new(|| {
+    if let Ok(node_id) = get_node_id() {
+        node_id
+    } else {
+        Uuid::new_v4().to_string()
+    }
+});
+
+fn get_node_id() -> anyhow::Result<String> {
     let node_path = home_dir()
         .expect("failed to get home dir")
         .join(".ordinary")
@@ -587,7 +625,7 @@ where
         .with_no_client_auth()
         .with_cert_resolver(acme_state.resolver());
 
-    default_rustls_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    default_rustls_config.alpn_protocols = vec![ALPN_H2.to_vec(), ALPN_HTTP_1_1.to_vec()];
 
     Ok((
         acme_state,
@@ -596,15 +634,171 @@ where
     ))
 }
 
-pub async fn start_local_certs(
+pub enum Server {
+    App(Router, Option<Receiver<bool>>),
+    HttpProxy(Router, Option<Receiver<bool>>),
+    TcpProxy(SocketAddr, Option<Receiver<bool>>),
+}
+
+pub trait Servers {
+    fn server(
+        &self,
+        port: &u16,
+        domain: &str,
+    ) -> impl Future<Output = Option<Server>> + Send + Sync;
+
+    fn port_fallback(&self, port: &u16) -> impl Future<Output = Option<Server>> + Send + Sync;
+}
+
+struct InternalServers(Router);
+
+impl Servers for InternalServers {
+    fn server(&self, _: &u16, _: &str) -> impl Future<Output = Option<Server>> + Send + Sync {
+        ready(Some(Server::App(self.0.clone(), None)))
+    }
+
+    fn port_fallback(&self, _: &u16) -> impl Future<Output = Option<Server>> + Send + Sync {
+        ready(Some(Server::App(self.0.clone(), None)))
+    }
+}
+
+pub async fn start_insecure_service(
     listener: &TcpListener,
     log_ips: bool,
-    service: &Router,
+    signal_tx: &Sender<()>,
+    close_rx: &Receiver<()>,
+    listener_span: &Span,
+    service: Router,
+) -> anyhow::Result<()> {
+    start_insecure(
+        listener,
+        log_ips,
+        signal_tx,
+        close_rx,
+        listener_span,
+        &Arc::new(InternalServers(service)),
+    )
+    .await
+}
+
+pub async fn start_insecure<S>(
+    listener: &TcpListener,
+    log_ips: bool,
+    signal_tx: &Sender<()>,
+    close_rx: &Receiver<()>,
+    listener_span: &Span,
+    servers: &Arc<S>,
+) -> anyhow::Result<()>
+where
+    S: Servers + Send + Sync + 'static,
+{
+    let port = listener.local_addr()?.port();
+
+    loop {
+        let fut = tokio::select! {
+            conn = listener.accept() => conn,
+            () = signal_tx.closed() => {
+                listener_span.in_scope(|| {
+                   tracing::warn!("not accepting new connections");
+                });
+                break;
+            }
+        };
+
+        let (mut cnx, addr) = match fut {
+            Ok(res) => res,
+            Err(err) => {
+                let conn_span = get_conn_span(log_ips, listener_span, None, None);
+
+                conn_span.in_scope(|| {
+                    tracing::warn!(%err, "failed");
+                });
+
+                continue;
+            }
+        };
+
+        let signal_tx = signal_tx.clone();
+        let close_rx = close_rx.clone();
+
+        let listener_span = listener_span.clone();
+
+        let servers = servers.clone();
+
+        tokio::spawn(async move {
+            let conn_span = get_conn_span(log_ips, &listener_span, Some(&addr), None);
+
+            let conn_span_clone = conn_span.clone();
+
+            let Some(server) = servers.port_fallback(&port).await else {
+                conn_span.in_scope(|| tracing::warn!("no match"));
+                return;
+            };
+
+            let labels = base_labels(&[("port", port.to_string())]);
+
+            metrics::counter!("tcp_connections_total", &labels).increment(1);
+
+            let connections_gauge = metrics::gauge!("tcp_connections_open", &labels);
+            connections_gauge.increment(1.0);
+
+            scopeguard::defer!(
+                connections_gauge.decrement(1.0);
+            );
+
+            async {
+                match server {
+                    Server::App(router, mut terminate_rx)
+                    | Server::HttpProxy(router, mut terminate_rx) => {
+                        tracing::info!("opened");
+
+                        handle_stream_for_tower(
+                            port,
+                            conn_span_clone,
+                            None,
+                            router,
+                            addr,
+                            TokioIo::new(cnx),
+                            &signal_tx,
+                            &close_rx,
+                            terminate_rx.as_mut(),
+                        )
+                        .await;
+                    }
+                    Server::TcpProxy(proxied_addr, mut terminate_rx) => {
+                        tracing::info!("opened");
+
+                        handle_stream_for_tcp_proxy(
+                            &mut cnx,
+                            proxied_addr,
+                            &signal_tx,
+                            &close_rx,
+                            terminate_rx.as_mut(),
+                        )
+                        .await;
+                    }
+                }
+            }
+            .instrument(conn_span)
+            .await;
+        });
+    }
+
+    Ok(())
+}
+
+pub async fn start_local_certs<S>(
+    listener: &TcpListener,
+    log_ips: bool,
     signal_tx: &Sender<()>,
     close_rx: &Receiver<()>,
     rustls_config: Arc<ServerConfig>,
     listener_span: &Span,
-) -> anyhow::Result<()> {
+    servers: &Arc<S>,
+) -> anyhow::Result<()>
+where
+    S: Servers + Send + Sync + 'static,
+{
     let port = listener.local_addr()?.port();
 
     loop {
@@ -621,9 +815,9 @@ pub async fn start_local_certs(
         let (cnx, addr) = match fut {
             Ok(res) => res,
             Err(err) => {
-                let tls_span = get_conn_span(log_ips, listener_span, None, None);
+                let conn_span = get_conn_span(log_ips, listener_span, None, None);
 
-                tls_span.in_scope(|| {
+                conn_span.in_scope(|| {
                     tracing::warn!(%err, "failed");
                 });
 
@@ -631,13 +825,14 @@ pub async fn start_local_certs(
             }
         };
 
-        let tower_service = service.clone();
         let rustls_config = rustls_config.clone();
 
         let signal_tx = signal_tx.clone();
         let close_rx = close_rx.clone();
 
         let listener_span = listener_span.clone();
+
+        let servers = servers.clone();
 
         tokio::spawn(async move {
             let Ok((deadline, start_handshake)) =
@@ -648,36 +843,136 @@ pub async fn start_local_certs(
 
             let client_hello = start_handshake.client_hello();
 
-            let tls_span = get_conn_span(log_ips, &listener_span, Some(&addr), Some(&client_hello));
+            let conn_span =
+                get_conn_span(log_ips, &listener_span, Some(&addr), Some(&client_hello));
 
-            let tls_span_clone = tls_span.clone();
+            let conn_span_clone = conn_span.clone();
+
+            let server = if let Some(sni) = client_hello.server_name() {
+                if let Some(server) = servers.server(&port, sni).await {
+                    server
+                } else {
+                    conn_span.in_scope(|| tracing::warn!("no match"));
+                    return;
+                }
+            } else {
+                if let Some(server) = servers.port_fallback(&port).await {
+                    server
+                } else {
+                    conn_span.in_scope(|| tracing::warn!("no sni"));
+                    return;
+                }
+            };
 
             async {
-                if let Err(err) = handle_tls_handshake(
+                let (mut terminate_rx, component) = match server {
+                    Server::App(router, terminate_rx) | Server::HttpProxy(router, terminate_rx) => {
+                        (terminate_rx, ConnectionKind::Http(router))
+                    }
+                    Server::TcpProxy(proxied_addr, terminate_rx) => {
+                        (terminate_rx, ConnectionKind::Tcp(proxied_addr))
+                    }
+                };
+
+                handle_tls_handshake(
                     port,
-                    tls_span_clone,
-                    &Span::current(),
+                    conn_span_clone,
                     start_handshake,
-                    tower_service,
+                    component,
                     addr,
                     None,
                     rustls_config,
                     &signal_tx,
                     &close_rx,
-                    None,
+                    terminate_rx.as_mut(),
                     deadline,
                 )
-                .await
-                {
-                    tracing::error!(%err, "handshake");
-                }
+                .await;
             }
-            .instrument(tls_span)
+            .instrument(conn_span)
             .await;
         });
     }
 
     Ok(())
+}
+
+pub fn get_precompressed_router<T>(
+    body: Bytes,
+    path: &str,
+    shared_last_modified: &HeaderValue,
+    shared_last_modified_ts: i64,
+    prebuilt_http_cache: &Arc<HttpCache>,
+    content_type: HeaderValue,
+    compression_map: &OnceLock<HashMap<String, Bytes>>,
+) -> anyhow::Result<Router<T>>
+where
+    T: Clone + Send + Sync + 'static,
+{
+    let shared_last_modified_clone = shared_last_modified.clone();
+    let prebuilt_http_cache_clone = prebuilt_http_cache.clone();
+    let compression_map = compression_map.clone();
+
+    let schema_etag_str = get_etag_hash(body.as_ref(), Some(prebuilt_http_cache));
+    let schema_etag = HeaderValue::from_str(schema_etag_str.as_str())?;
+
+    Ok(Router::new().route(
+        path,
+        get(move |headers: HeaderMap| async move {
+            let mut header_map = HeaderMap::with_capacity(5);
+
+            if let Some(expires_s) = prebuilt_http_cache_clone.expires {
+                let future = UtcDateTime::now() + time::Duration::seconds(expires_s.cast_signed());
+
+                if let Ok(formatted) = future.format(&GMT_FORMAT)
+                    && let Ok(expires) = HeaderValue::from_str(formatted.as_str())
+                {
+                    header_map.insert(EXPIRES, expires);
+                }
+            }
+
+            header_map.insert(
+                VARY,
+                HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()),
+            );
+            header_map.insert(LAST_MODIFIED, shared_last_modified_clone);
+
+            if let Some(etag) = check_if_none_match(&headers, &schema_etag_str)
+                && let Ok(etag_header) = HeaderValue::from_str(etag)
+            {
+                header_map.insert(ETAG, etag_header);
+
+                return (StatusCode::NOT_MODIFIED, header_map).into_response();
+            }
+
+            header_map.insert(ETAG, schema_etag);
+
+            if let Some(if_modified_since) = headers.get(header::IF_MODIFIED_SINCE)
+                && let Ok(if_modified_since_str) = if_modified_since.to_str()
+                && let Ok(if_modified_since) =
+                    UtcDateTime::parse(if_modified_since_str, &GMT_FORMAT)
+                && if_modified_since.unix_timestamp() >= shared_last_modified_ts
+            {
+                return (StatusCode::NOT_MODIFIED, header_map).into_response();
+            }
+
+            header_map.insert(CONTENT_TYPE, content_type.clone());
+
+            if let Some(compressions) = headers.get(header::ACCEPT_ENCODING)
+                && let Ok(compressions_str) = compressions.to_str()
+                && let Some(compression_str) =
+                    compressions_str.split(',').collect::<Vec<_>>().first()
+                && let Some(compression_map) = compression_map.get()
+                && let Some(compressed) = compression_map.get(&compression_str.to_string())
+                && let Ok(compression_header) = HeaderValue::from_str(compression_str)
+            {
+                header_map.insert(CONTENT_ENCODING, compression_header);
+                return (StatusCode::OK, header_map, compressed.clone()).into_response();
+            }
+
+            (StatusCode::OK, header_map, body).into_response()
+        }),
+    ))
 }
 
 pub fn get_no_decompression_reqwest_client() -> anyhow::Result<reqwest::Client> {

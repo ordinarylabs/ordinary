@@ -10,8 +10,11 @@ use hashbrown::HashMap;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_app::server::start::ProxyListeners;
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{APP_CONFIG_FILENAME, FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig, STANDARD_HTTPS_PORT, STANDARD_HTTP_PORT};
-use ordinary_server_utils::{SecurityMode, shutdown_signal};
+use ordinary_config::{
+    APP_CONFIG_FILENAME, FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig, STANDARD_HTTP_PORT,
+    STANDARD_HTTPS_PORT,
+};
+use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, SecurityMode, shutdown_signal};
 use ordinary_storage::bytes::Bytes;
 use ordinary_storage::saferlmdb::EnvBuilder;
 use ordinary_storage::{OrdinaryStorage, saferlmdb};
@@ -203,6 +206,9 @@ pub async fn run(
     std::fs::write(app_dir.join(APP_CONFIG_FILENAME), config_json)?;
 
     tracing::debug!("instantiating app...");
+
+    let server_span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
+
     let app = Arc::new(
         OrdinaryAppServer::new(
             config_for_send,
@@ -214,7 +220,7 @@ pub async fn run(
             !insecure_cookies,
             log_headers,
             log_ips,
-            Some(tracing::info_span!("ordiaryd", v = %env!("CARGO_PKG_VERSION"), pid = std::process::id())),
+            Some(server_span),
             None,
             None,
         )
@@ -339,7 +345,7 @@ pub async fn run(
 
     tracing::debug!("initializing listeners...");
 
-    for (port, routers) in &*app.proxy_routers {
+    for (port, routers) in &app.servers.0 {
         for (domain, _) in routers {
             let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, *port)).await?;
 

@@ -143,5 +143,5 @@ pub struct PortsResponse {
     pub app: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub proxies: Option<BTreeMap<String, u16>>,
+    pub proxies: Option<BTreeMap<String, Vec<u16>>>,
 }

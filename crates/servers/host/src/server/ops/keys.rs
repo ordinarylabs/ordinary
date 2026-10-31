@@ -85,7 +85,7 @@ pub async fn app_dh_public_key(
 
         tracing::info!(account, "getting");
 
-        let servers = state.servers.read().await;
+        let servers = state.servers.0.read().await;
 
         if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
             && let Server::App(wrapped_app) = server

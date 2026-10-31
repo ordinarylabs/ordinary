@@ -984,7 +984,7 @@ where `rule.0` is body of `Regex::new()` and `rule.1` is second param of `re.rep
 
 redirect method
 
-## `ProxyConfig`
+## `HttpProxy`
 
 proxy configuration.
 

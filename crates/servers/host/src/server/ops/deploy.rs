@@ -8,7 +8,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::response::IntoResponse;
 use hyper::{HeaderMap, StatusCode};
-use ordinary_config::{OrdinaryHostConfig, HOST_CONFIG_FILENAME};
+use ordinary_config::{HOST_CONFIG_FILENAME, OrdinaryHostConfig};
 use std::sync::Arc;
 use tracing::Instrument;
 

@@ -10,7 +10,7 @@ pub mod app;
 pub mod host;
 
 use anyhow::bail;
-use ordinary_config::{DatabaseModelConfig, OrdinaryAppConfig, UuidVersion, APP_CONFIG_FILENAME};
+use ordinary_config::{APP_CONFIG_FILENAME, DatabaseModelConfig, OrdinaryAppConfig, UuidVersion};
 use std::{io::Write, path::Path};
 use tracing::instrument;
 

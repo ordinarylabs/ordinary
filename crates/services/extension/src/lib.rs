@@ -1,7 +1,11 @@
 #![doc = include_str!("../README.md")]
 #![doc = include_str!("../docs/extension-config-reference.md")]
 #![warn(clippy::all, clippy::pedantic)]
-#![allow(clippy::missing_errors_doc, clippy::cast_sign_loss)]
+#![allow(
+    clippy::missing_errors_doc,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
 
 // Copyright (C) 2026 The Ordinary Authors.
 //
@@ -48,6 +52,7 @@ pub struct OrdinaryExtension {
 
     reqwest_client: Option<reqwest::Client>,
     log_headers: bool,
+    log_ips: bool,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
 }
 
@@ -63,6 +68,7 @@ impl OrdinaryExtension {
         storage: Arc<OrdinaryStorage>,
         engine: Engine,
         log_headers: bool,
+        log_ips: bool,
         redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     ) -> anyhow::Result<Self> {
         let mut operations = FxHashMap::default();
@@ -144,6 +150,7 @@ impl OrdinaryExtension {
 
             reqwest_client,
             log_headers,
+            log_ips,
             redacted_hash,
         })
     }
@@ -191,7 +198,15 @@ impl OrdinaryExtension {
         if self.is_native {
             match self.name.as_str() {
                 "http" => {
-                    native::http::call(self, op, args, self.log_headers, &self.redacted_hash).await
+                    native::http::call(
+                        self,
+                        op,
+                        args,
+                        self.log_headers,
+                        self.log_ips,
+                        &self.redacted_hash,
+                    )
+                    .await
                 }
                 _ => Ok((Bytes::new(), 404, HashMap::new())),
             }

@@ -24,7 +24,7 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
 
     // todo: sleep this for 2 seconds or something to wait for the server to get started up
 
-    let mut servers = state_clone.servers.write().await;
+    let mut servers = state_clone.servers.0.write().await;
 
     let entries = match fs::read_dir(apps_dir) {
         Ok(entries) => entries.flatten().collect::<Vec<_>>(),
@@ -152,13 +152,17 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
                 }
             };
 
-        for (port, routers) in &*app.proxy_routers {
+        for (port, routers) in &app.servers.0 {
             for (domain, router) in routers {
+                let ordinary_app::server::Server::HttpProxy(router) = router else {
+                    continue;
+                };
+
                 if let Some(map) = servers.get_mut(port) {
                     map.insert(
                         domain.clone(),
-                        Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
-                            service: router.clone(),
+                        Server::HttpProxy(Arc::new(WrappedOrdinaryProxyServer {
+                            service: (**router).clone(),
                             terminate_rx: terminate_rx.clone(),
                             acme_config: acme_config.clone(),
                             server_config: server_config.clone(),
@@ -169,8 +173,8 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
 
                     map.insert(
                         domain.clone(),
-                        Server::Proxy(Arc::new(WrappedOrdinaryProxyServer {
-                            service: router.clone(),
+                        Server::HttpProxy(Arc::new(WrappedOrdinaryProxyServer {
+                            service: (**router).clone(),
                             terminate_rx: terminate_rx.clone(),
                             acme_config: acme_config.clone(),
                             server_config: server_config.clone(),
@@ -191,7 +195,8 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
         let app = Arc::new(WrappedOrdinaryAppServer {
             port: ports_res.app.unwrap_or_default(),
             app,
-            terminate_tx: terminate_tx.clone(),
+            terminate_tx,
+            terminate_rx,
             stream_tx,
             dh_keypair: (static_secret, public_key),
         });
