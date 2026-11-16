@@ -94,7 +94,7 @@ impl Database {
     pub async fn handle(&self, project: &str, env: &Arc<Environment>) -> anyhow::Result<()> {
         match self {
             Self::Seed { host } => {
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
                 client.database_items_seed(project).await?;
@@ -110,7 +110,7 @@ impl Database {
             },
             Self::Items { items: item } => match item {
                 Items::List { name, json, host } => {
-                    let account = get_current_account(true, host.insecure)?;
+                    let account = get_current_account()?;
                     let client = host.client(&account, env)?;
 
                     let res = client.database_items_list(project, name).await?;

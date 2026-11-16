@@ -68,12 +68,6 @@ start the Ordinary Host server
 * `-p`, `--project <PROJECT>` — path to app/host project directory
 
   Default value: `.`
-* `--provision <PROVISION>` — what mode TLS certs should be provisioned in
-
-  Default value: `self-signed`
-
-  Possible values: `self-signed`, `staging`, `production`, `custom`
-
 * `--https-port <HTTPS_PORT>` — specify HTTPS port for server
 * `--http-port <HTTP_PORT>` — specify HTTP port for server
 * `--insecure` — run without HTTPS
@@ -112,12 +106,6 @@ start an Ordinary Application server
 * `-p`, `--project <PROJECT>` — path to app/host project directory
 
   Default value: `.`
-* `--provision <PROVISION>` — what mode TLS certs should be provisioned in
-
-  Default value: `self-signed`
-
-  Possible values: `self-signed`, `staging`, `production`, `custom`
-
 * `--https-port <HTTPS_PORT>` — specify HTTPS port for server
 * `--http-port <HTTP_PORT>` — specify HTTP port for server
 * `--insecure` — run without HTTPS

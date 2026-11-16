@@ -9,20 +9,28 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{Method, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::any;
-use hashbrown::HashMap;
 use ordinary_config::OrdinaryAppConfig;
 use ordinary_server_utils::headers::{get_request_headers_for_forward, log_request, log_response};
 use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_server_utils::response::get_response_for_forwarded;
+use ordinary_server_utils::tls::get_tls_components;
 use ordinary_server_utils::{LatencyDisplay, WrappedRedactedHashingAlg};
 use rustc_hash::FxHashMap;
+use rustls_acme::AcmeState;
 use std::net::SocketAddr;
+use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Instant;
 use tracing::{Instrument, Span};
 use url::Url;
 use uuid::Uuid;
+
+type ProxyComponents = (
+    Servers,
+    OrdinaryAppRouter,
+    Vec<Option<(AcmeState<std::io::Error>, Vec<String>)>>,
+);
 
 #[expect(clippy::too_many_lines, clippy::too_many_arguments)]
 pub fn setup_services(
@@ -34,49 +42,72 @@ pub fn setup_services(
     config: &Arc<OrdinaryAppConfig>,
     state: &Arc<OrdinaryAppServerState>,
     host_domain: Option<&str>,
-) -> anyhow::Result<(Servers, OrdinaryAppRouter)> {
+    cert_dir_path: impl AsRef<Path>,
+) -> anyhow::Result<ProxyComponents> {
     let mut proxy_routers = Servers(FxHashMap::default());
     let mut proxy_router = Router::new();
+    let mut acme_states = vec![];
 
     if let Some(tcp_config) = &config.tcp
         && let Some(tcp_proxies) = &tcp_config.proxies
     {
         for tcp_proxy in tcp_proxies {
+            // todo: DNS lookup for target if it can't be parsed into a socket addr and is a valid domain
             let socket_addr = SocketAddr::from_str(&tcp_proxy.target)?;
 
-            if let Some(map) = proxy_routers.0.get_mut(&tcp_proxy.port) {
-                map.insert(tcp_proxy.domain.clone(), Server::TcpProxy(socket_addr));
+            let server = if let Some(tls_config) = &tcp_proxy.tls {
+                let (server_tls, acme_tls, acme_state) = get_tls_components(
+                    Some(&state.storage),
+                    &cert_dir_path,
+                    std::slice::from_ref(&tcp_proxy.domain),
+                    tls_config,
+                    config.acme_contacts(),
+                )?;
+
+                acme_states.push(acme_state);
+
+                Server::TcpProxy {
+                    addr: socket_addr,
+                    acme_tls: Some(server_tls),
+                    server_tls: acme_tls,
+                }
             } else {
-                let mut map = HashMap::new();
+                Server::TcpProxy {
+                    addr: socket_addr,
+                    acme_tls: None,
+                    server_tls: None,
+                }
+            };
 
-                map.insert(tcp_proxy.domain.clone(), Server::TcpProxy(socket_addr));
-
-                proxy_routers.0.insert(tcp_proxy.port, map);
-            }
+            proxy_routers.insert(
+                tcp_proxy.port,
+                std::slice::from_ref(&tcp_proxy.domain),
+                &server,
+            );
         }
     }
 
     if let Some(http_config) = &config.http
-        && let Some(proxies) = &http_config.proxies
+        && let Some(proxy_configs) = &http_config.proxies
     {
-        for proxy in proxies {
+        for proxy_config in proxy_configs {
             let forwarded_by = format!("_{}", Uuid::new_v4());
             let forwarded_proto = format!("http{}", if secure { "s" } else { "" });
 
-            let parsed_target = Url::parse(&proxy.target)?;
+            let parsed_target = Url::parse(&proxy_config.target)?;
             let target_base_has_no_path = parsed_target.path() == "/";
 
-            let target_base = proxy.target.clone();
+            let target_base = proxy_config.target.clone();
 
-            let target_base_without_trailing_slash = match proxy.target.strip_suffix("/") {
+            let target_base_without_trailing_slash = match proxy_config.target.strip_suffix("/") {
                 Some(t) => t.to_string(),
-                None => proxy.target.clone(),
+                None => proxy_config.target.clone(),
             };
 
             let target_base_without_trailing_slash_clone =
                 target_base_without_trailing_slash.clone();
 
-            if let Some(route) = &proxy.path {
+            if let Some(route) = &proxy_config.path {
                 let mut path_router = Router::new();
 
                 let proxy_domain = config.domain(host_domain)?;
@@ -168,7 +199,7 @@ pub fn setup_services(
                     );
                 }
 
-                if let Some(names) = &proxy.middlewares {
+                if let Some(names) = &proxy_config.middlewares {
                     path_router = crate::server::middleware::apply_custom_to_router(
                         path_router,
                         config,
@@ -182,7 +213,7 @@ pub fn setup_services(
                 }
 
                 proxy_router = proxy_router.merge(path_router);
-            } else if let Some(proxy_domain) = &proxy.domain {
+            } else if let Some(proxy_domain) = &proxy_config.domain {
                 let domain = proxy_domain.clone();
                 let proxy_domain_clone = domain.clone();
                 let host_domain = host_domain.map(ToOwned::to_owned);
@@ -232,7 +263,7 @@ pub fn setup_services(
                     },
                 );
 
-                if let Some(names) = &proxy.middlewares {
+                if let Some(names) = &proxy_config.middlewares {
                     proxy_service = crate::server::middleware::apply_custom_to_router(
                         proxy_service,
                         config,
@@ -257,26 +288,37 @@ pub fn setup_services(
                     None,
                 );
 
-                let port = proxy.port.unwrap_or_default();
+                let port = proxy_config.port.unwrap_or_default();
 
-                if let Some(map) = proxy_routers.0.get_mut(&port) {
-                    map.insert(
-                        proxy_domain.clone(),
-                        Server::HttpProxy(Arc::new(proxy_service)),
-                    );
+                let server = if let Some(tls_config) = &proxy_config.tls {
+                    let (server_tls, acme_tls, acme_state) = get_tls_components(
+                        Some(&state.storage),
+                        &cert_dir_path,
+                        std::slice::from_ref(proxy_domain),
+                        tls_config,
+                        config.acme_contacts(),
+                    )?;
+
+                    acme_states.push(acme_state);
+
+                    Server::HttpProxy {
+                        service: Arc::new(proxy_service),
+                        acme_tls: Some(server_tls),
+                        server_tls: acme_tls,
+                    }
                 } else {
-                    let mut map = HashMap::new();
-                    map.insert(
-                        proxy_domain.clone(),
-                        Server::HttpProxy(Arc::new(proxy_service)),
-                    );
+                    Server::HttpProxy {
+                        service: Arc::new(proxy_service),
+                        acme_tls: None,
+                        server_tls: None,
+                    }
+                };
 
-                    proxy_routers.0.insert(port, map);
-                }
+                proxy_routers.insert(port, std::slice::from_ref(proxy_domain), &server);
             }
         }
     }
-    Ok((proxy_routers, proxy_router))
+    Ok((proxy_routers, proxy_router, acme_states))
 }
 
 #[expect(clippy::too_many_arguments)]

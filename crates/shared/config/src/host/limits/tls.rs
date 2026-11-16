@@ -9,9 +9,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize, Serialize, Debug, Clone, PartialEq, PartialOrd)]
 /// where the application secrets can be stored/retrieved from
 pub enum Source {
-    LetsEncrypt,
+    Acme,
     Secrets,
     FileSystem,
+    SelfSigned,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -24,7 +25,7 @@ pub struct TlsLimits {
 impl Default for TlsLimits {
     fn default() -> Self {
         Self {
-            source: vec![Source::LetsEncrypt, Source::Secrets],
+            source: vec![Source::Acme, Source::Secrets],
         }
     }
 }

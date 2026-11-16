@@ -10,7 +10,6 @@ rust-version.workspace = true
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 license.workspace = true
 
 description = "Storage for Ordinary"
@@ -22,7 +21,6 @@ ordinary-types.workspace = true
 ordinary-config.workspace = true
 
 tokio = { workspace = true, features = ["fs"] }
-async-compression.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 bytes.workspace = true

@@ -103,21 +103,6 @@ pub enum Host {
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
         project: ClioPath,
     },
-    /// get system and process info for the
-    /// Ordinary API server.
-    Info {
-        #[command(flatten)]
-        host: HostCallFlags,
-    },
-    /// get proxied service metrics
-    Metrics {
-        #[command(flatten)]
-        host: HostCallFlags,
-
-        /// name of the service that you'd like to retrieve metrics for
-        #[arg(short, long)]
-        service: String,
-    },
     /// query system and application logs
     Logs {
         #[command(flatten)]
@@ -193,7 +178,7 @@ impl Host {
 
                 let config = OrdinaryHostConfig::get(project, true)?;
 
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
                 client.host_deploy(project).await?;
@@ -220,7 +205,7 @@ impl Host {
 
                     deploy_host_local(data_dir, project, &config)?;
                 } else {
-                    let account = get_current_account(true, host.insecure)?;
+                    let account = get_current_account()?;
                     let client = host.client(&account, env)?;
 
                     let env_file = Path::new(project).join(".env");
@@ -244,22 +229,8 @@ impl Host {
                 let project = project.to_str().expect("failed to get string from project");
                 secrets.handle(project, env).await?;
             }
-            Self::Metrics { service, host } => {
-                let account = get_current_account(true, host.insecure)?;
-                let client = host.client(&account, env)?;
-
-                let metrics = client.root_get_metrics(service.to_owned()).await?;
-                println!("{metrics}");
-            }
-            Self::Info { host } => {
-                let account = get_current_account(true, host.insecure)?;
-                let client = host.client(&account, env)?;
-
-                let host_info = client.root_get_info().await?;
-                println!("{}", serde_json::to_string(&host_info)?);
-            }
             Self::Logs { logs, host } => {
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
                 match logs {
@@ -300,7 +271,7 @@ impl Host {
                 }
             }
             Self::Moderation { moderation, host } => {
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
                 match moderation {

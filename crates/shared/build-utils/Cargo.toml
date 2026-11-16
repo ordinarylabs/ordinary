@@ -3,7 +3,6 @@ name = "ordinary-build-utils"
 version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 edition.workspace = true
 authors.workspace = true
 rust-version.workspace = true

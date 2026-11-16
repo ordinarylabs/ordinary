@@ -96,7 +96,7 @@ impl Display for ServiceKind {
 }
 
 #[inline]
-async fn domain_and_version(mut req: Request, next: Next, domain: Arc<Option<String>>) -> Response {
+async fn domain_ext(mut req: Request, next: Next, domain: Arc<Option<String>>) -> Response {
     let domain = if let Some(domain) = &*domain {
         domain.as_str()
     } else {
@@ -106,6 +106,11 @@ async fn domain_and_version(mut req: Request, next: Next, domain: Arc<Option<Str
 
     req.extensions_mut().insert(DomainExt(domain));
 
+    next.run(req).await
+}
+
+#[inline]
+async fn version_ext(req: Request, next: Next) -> Response {
     let version = req.version();
 
     let mut res = next.run(req).await;
@@ -147,7 +152,7 @@ where
                 .layer(SetRequestIdLayer::new(X_REQUEST_ID, MakeRequestUuid))
                 .layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
                     move |req: axum::http::Request<_>, next: Next| {
-                        domain_and_version(req, next, domain.clone())
+                        domain_ext(req, next, domain.clone())
                     },
                 )))
                 .layer(
@@ -236,6 +241,7 @@ where
                             );
                         }),
                 )
+                .layer(axum::middleware::from_fn(version_ext))
                 .layer(PropagateRequestIdLayer::new(X_REQUEST_ID))
                 .layer(SetResponseHeaderLayer::if_not_present(
                     header::SERVER,

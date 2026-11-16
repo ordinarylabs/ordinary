@@ -76,13 +76,6 @@ pub enum App {
         #[command(flatten)]
         host: HostCallFlags,
 
-        /// overrides if mode=production. does nothing if mode is localhost or staging
-        ///
-        /// useful for when you're validating that your DNS is configured properly, and you
-        /// want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
-        #[arg(short, long, default_value_t = false)]
-        tls_staging: bool,
-
         /// skip the host limits check run locally, prior to sending the `ordinary.json`
         #[arg(long, default_value_t = false)]
         skip_limits_check: bool,
@@ -104,13 +97,6 @@ pub enum App {
         /// printed to stdout formatted as JSON
         #[arg(short, long, default_value_t = false)]
         json_to_stdout: bool,
-
-        /// overrides if mode=production. does nothing if mode is localhost or staging
-        ///
-        /// useful for when you're validating that your DNS is configured properly, and you
-        /// want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
-        #[arg(short, long, default_value_t = false)]
-        tls_staging: bool,
 
         /// skip the host limits check run locally, prior to sending the `ordinary.json`
         #[arg(long, default_value_t = false)]
@@ -144,13 +130,6 @@ pub enum App {
         /// printed to stdout formatted as JSON
         #[arg(short, long, default_value_t = false)]
         json_to_stdout: bool,
-
-        /// overrides if mode=production. does nothing if mode is localhost or staging
-        ///
-        /// useful for when you're validating that your DNS is configured properly, and you
-        /// want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
-        #[arg(short, long, default_value_t = false)]
-        tls_staging: bool,
 
         /// project path
         #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
@@ -310,7 +289,6 @@ impl App {
                 ordinary_build::app(project, *force)?;
             }
             Self::Publish {
-                tls_staging,
                 no_seed,
                 skip_limits_check,
                 project,
@@ -325,14 +303,12 @@ impl App {
 
                 ordinary_build::app(project, true)?;
 
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
                 let config = OrdinaryAppConfig::get(project, Some(client.host()), true)?;
 
-                client
-                    .app_deploy(project, *tls_staging, *skip_limits_check)
-                    .await?;
+                client.app_deploy(project, *skip_limits_check).await?;
 
                 if !no_seed {
                     client.database_items_seed(project).await?;
@@ -348,7 +324,6 @@ impl App {
             }
             Self::Deploy {
                 json_to_stdout,
-                tls_staging,
                 skip_limits_check,
                 project,
                 host,
@@ -368,7 +343,7 @@ impl App {
                     deploy_app_local(host.host_domain.as_deref(), data_dir, project, &config)?;
                     tracing::info!("app deployed");
                 } else {
-                    let account = get_current_account(true, host.insecure)?;
+                    let account = get_current_account()?;
                     let client = host.client(&account, env)?;
 
                     let env_file = Path::new(project).join(".env");
@@ -376,9 +351,7 @@ impl App {
                         dotenvy::from_path(env_file)?;
                     }
 
-                    let ports_res = client
-                        .app_deploy(project, *tls_staging, *skip_limits_check)
-                        .await?;
+                    let ports_res = client.app_deploy(project, *skip_limits_check).await?;
                     tracing::info!("app deployed");
 
                     if *json_to_stdout {
@@ -388,22 +361,21 @@ impl App {
             }
             Self::Kill { project, host } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
                 client.app_kill(project).await?;
             }
             Self::Restart {
                 json_to_stdout,
-                tls_staging,
                 project,
                 host,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
-                let ports_res = client.app_restart(project, *tls_staging).await?;
+                let ports_res = client.app_restart(project).await?;
                 tracing::info!("app restarted");
 
                 if *json_to_stdout {
@@ -412,7 +384,7 @@ impl App {
             }
             Self::Erase { project, host } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
                 client.app_erase(project).await?;
@@ -423,7 +395,7 @@ impl App {
                 host,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
                 let host = client.host();
 
@@ -482,7 +454,7 @@ impl App {
 
                 match accounts {
                     Accounts::List { host } => {
-                        let account = get_current_account(true, host.insecure)?;
+                        let account = get_current_account()?;
                         let client = host.client(&account, env)?;
 
                         let res = client.app_accounts_list(project).await?;
@@ -593,7 +565,7 @@ impl App {
                 host,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
                 let host = client.host();
 

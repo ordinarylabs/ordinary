@@ -30,7 +30,7 @@ pub use storage::*;
 use serde::{Deserialize, Serialize};
 
 use crate::limits::tls::{Source, TlsLimits};
-use crate::{AppTls, MiddlewareMechanism, OrdinaryAppConfig};
+use crate::{MiddlewareMechanism, OrdinaryAppConfig, TlsConfig};
 use anyhow::bail;
 use hashbrown::HashSet;
 use regex::Regex;
@@ -234,21 +234,26 @@ pub fn check_config_against_limits(
 
 fn check_app_tls_against_limits(
     limits: &OrdinaryHostLimits,
-    tls_config: &AppTls,
+    tls_config: &TlsConfig,
 ) -> anyhow::Result<()> {
-    match tls_config {
-        AppTls::FileSystem { .. } => {
+    match &tls_config.source {
+        TlsSource::FileSystem { .. } => {
             if !limits.tls.source.contains(&Source::FileSystem) {
                 bail!("cannot use the file system as a TLS cert/secret source");
             }
         }
-        AppTls::Secrets { .. } => {
+        TlsSource::Secrets { .. } => {
             if !limits.tls.source.contains(&Source::Secrets) {
                 bail!("cannot use the secret store as a TLS cert/secret source");
             }
         }
-        AppTls::LetsEncrypt => {
-            if !limits.tls.source.contains(&Source::LetsEncrypt) {
+        TlsSource::Acme { .. } => {
+            if !limits.tls.source.contains(&Source::Acme) {
+                bail!("cannot use let's encrypt as a TLS cert/secret source");
+            }
+        }
+        TlsSource::SelfSigned => {
+            if !limits.tls.source.contains(&Source::SelfSigned) {
                 bail!("cannot use let's encrypt as a TLS cert/secret source");
             }
         }

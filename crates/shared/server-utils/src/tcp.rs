@@ -2,8 +2,10 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::get_mapped_ip_for_addr;
-use crate::metrics::base_labels;
+use crate::metrics::{base_labels, tcp_metrics};
+use crate::{
+    InsecureProto, Servers, get_mapped_ip_for_addr, start_insecure_server, start_tls_server,
+};
 use axum::extract::ConnectInfo;
 use axum::http::Request;
 use axum::{Extension, Router};
@@ -11,6 +13,7 @@ use futures_util::FutureExt;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use metrics::Gauge;
+use ordinary_config::{ALPN_ACME_TLS_1, alpn_protocol_to_str};
 use rustls_acme::rustls::ServerConfig;
 use rustls_acme::rustls::server::{Acceptor, ClientHello};
 use std::fmt;
@@ -20,7 +23,7 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, copy_bidirectional};
-use tokio::net::TcpStream;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch::{Receiver, Sender};
 use tokio_rustls::server::TlsStream;
 use tokio_rustls::{LazyConfigAcceptor, StartHandshake};
@@ -35,23 +38,6 @@ pub struct Port(pub u16);
 #[derive(Clone)]
 pub struct ConnSpan(pub Span);
 
-pub const ALPN_ACME_TLS_1_STR: &str = "acme-tls/1";
-pub const ALPN_ACME_TLS_1: &[u8] = ALPN_ACME_TLS_1_STR.as_bytes();
-pub const ALPN_H2_STR: &str = "h2";
-pub const ALPN_H2: &[u8] = ALPN_H2_STR.as_bytes();
-pub const ALPN_HTTP_1_1_STR: &str = "http/1.1";
-pub const ALPN_HTTP_1_1: &[u8] = ALPN_HTTP_1_1_STR.as_bytes();
-
-#[inline]
-fn alpn_protocol_to_str(alpn_protocol: &[u8]) -> &'static str {
-    match alpn_protocol {
-        ALPN_ACME_TLS_1 => ALPN_ACME_TLS_1_STR,
-        ALPN_HTTP_1_1 => ALPN_HTTP_1_1_STR,
-        ALPN_H2 => ALPN_H2_STR,
-        _ => "unknown",
-    }
-}
-
 pub enum ConnectionKind {
     Http(Router),
     Tcp(SocketAddr),
@@ -64,25 +50,20 @@ pub async fn handle_tls_handshake(
     start_handshake: StartHandshake<TcpStream>,
     service_stream: ConnectionKind,
     remote_addr: SocketAddr,
-    challenge_rustls_config: Option<Arc<ServerConfig>>,
-    default_rustls_config: Arc<ServerConfig>,
+    acme_config: Option<Arc<ServerConfig>>,
+    server_config: Arc<ServerConfig>,
     signal_tx: &Sender<()>,
     close_rx: &Receiver<()>,
     terminate_rx: Option<&mut Receiver<bool>>,
     deadline: tokio::time::Instant,
 ) {
-    let labels = base_labels(&[("port", port.to_string())]);
-
-    metrics::counter!("tcp_connections_total", &labels).increment(1);
-
-    let connections_gauge = metrics::gauge!("tcp_connections_open", &labels);
-    connections_gauge.increment(1.0);
+    let connections_gauge = tcp_metrics(port);
 
     scopeguard::defer!(
         connections_gauge.decrement(1.0);
     );
 
-    if let Some(challenge_rustls_config) = challenge_rustls_config
+    if let Some(acme_config) = acme_config
         && start_handshake
             .client_hello()
             .alpn()
@@ -91,16 +72,15 @@ pub async fn handle_tls_handshake(
             .eq([ALPN_ACME_TLS_1])
     {
         let Some(mut tls_stream) =
-            timeout_into_tls_stream(start_handshake, deadline, challenge_rustls_config).await
+            timeout_into_tls_stream(start_handshake, deadline, acme_config).await
         else {
             return;
         };
 
-        let (_sni, _sni_string, tls_connections_open) =
-            instrument_tls_connection(port, &mut tls_stream);
+        let (_, _, tls_connections_gauge) = instrument_tls_connection(port, &mut tls_stream);
 
         scopeguard::defer!(
-            tls_connections_open.decrement(1.0);
+            tls_connections_gauge.decrement(1.0);
         );
 
         if let Err(err) = tls_stream.shutdown().await {
@@ -108,16 +88,16 @@ pub async fn handle_tls_handshake(
         }
     } else {
         let Some(mut tls_stream) =
-            timeout_into_tls_stream(start_handshake, deadline, default_rustls_config).await
+            timeout_into_tls_stream(start_handshake, deadline, server_config).await
         else {
             return;
         };
 
-        let (sni, sni_string, tls_connections_open) =
+        let (sni, sni_string, tls_connections_gauge) =
             instrument_tls_connection(port, &mut tls_stream);
 
         scopeguard::defer!(
-            tls_connections_open.decrement(1.0);
+            tls_connections_gauge.decrement(1.0);
         );
 
         let sni = if sni.is_none() {
@@ -332,11 +312,21 @@ fn instrument_tls_connection(
         ("version", version_str.unwrap_or_default().to_string()),
     ]);
 
-    metrics::counter!("tls_connections_total", &labels).increment(1);
+    metrics::counter!(
+        description: "total number of TLS connections established",
+        "tls_connections_total",
+        &labels,
+    )
+    .increment(1);
 
-    let tls_connections_open = metrics::gauge!("tls_connections_open", &labels);
-    tls_connections_open.increment(1.0);
-    (sni, sni_string, tls_connections_open)
+    let connections_gauge = metrics::gauge!(
+        description: "current number of open TCP connections",
+        "tls_connections_open",
+        &labels,
+    );
+    connections_gauge.increment(1.0);
+
+    (sni, sni_string, connections_gauge)
 }
 
 #[inline]
@@ -364,13 +354,20 @@ async fn timeout_into_tls_stream(
 }
 
 pub enum ListenerProto {
+    /// for TCP proxies
     Tcp,
+    /// for insecure HTTP servers
+    Http,
+    /// for any TLS connection
+    Tls,
 }
 
 impl Display for ListenerProto {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Tcp => write!(f, "tcp"),
+            Self::Http => write!(f, "http"),
+            Self::Tls => write!(f, "tls"),
         }
     }
 }
@@ -394,16 +391,18 @@ pub fn get_conn_span(
     listener_span: &Span,
     addr: Option<&SocketAddr>,
     client_hello: Option<&ClientHello>,
+    host_domain: Option<&str>,
 ) -> Span {
     listener_span.in_scope(|| {
         let sni = client_hello.and_then(|ch| ch.server_name().map(tracing::field::display));
+        let host_domain = host_domain.map(tracing::field::display);
 
         if log_ips
             && let Some((ip, port)) = addr.map(|addr| (get_mapped_ip_for_addr(addr), addr.port()))
         {
-            tracing::info_span!("conn", id = %Uuid::new_v4(), sni, ip = %ip, port = port)
+            tracing::info_span!("conn", id = %Uuid::new_v4(), sni, host.domain = host_domain, ip = %ip, port = port)
         } else {
-            tracing::info_span!("conn", id = %Uuid::new_v4(), sni)
+            tracing::info_span!("conn", id = %Uuid::new_v4(), sni, host.domain = host_domain)
         }
     })
 }
@@ -430,7 +429,7 @@ pub async fn get_handshake_and_deadline(
     let Ok(stream) =
         tokio::time::timeout_at(deadline, LazyConfigAcceptor::new(Acceptor::default(), cnx)).await
     else {
-        let conn_span = get_conn_span(log_ips, listener_span, Some(addr), None);
+        let conn_span = get_conn_span(log_ips, listener_span, Some(addr), None, None);
 
         conn_span.in_scope(|| {
             tracing::warn!("timeout");
@@ -442,7 +441,7 @@ pub async fn get_handshake_and_deadline(
     let start_handshake = match stream {
         Ok(start_handshake) => start_handshake,
         Err(err) => {
-            let conn_span = get_conn_span(log_ips, listener_span, Some(addr), None);
+            let conn_span = get_conn_span(log_ips, listener_span, Some(addr), None, None);
 
             conn_span.in_scope(|| {
                 tracing::warn!(%err, "accept");
@@ -452,4 +451,77 @@ pub async fn get_handshake_and_deadline(
         }
     };
     Ok((deadline, start_handshake))
+}
+
+pub enum Flow {
+    Break,
+    Continue,
+}
+
+#[inline]
+pub async fn tcp_accept(
+    listener: &TcpListener,
+    log_ips: bool,
+    signal_tx: &Sender<()>,
+    listener_span: &Span,
+) -> Result<(TcpStream, SocketAddr), Flow> {
+    match tokio::select! {
+        conn = listener.accept() => conn,
+        () = signal_tx.closed() => {
+            listener_span.in_scope(|| {
+               tracing::warn!("not accepting new connections");
+            });
+            return Err(Flow::Break);
+        }
+    } {
+        Ok(res) => Ok(res),
+        Err(err) => {
+            let conn_span = get_conn_span(log_ips, listener_span, None, None, None);
+
+            conn_span.in_scope(|| {
+                tracing::warn!(%err, "failed");
+            });
+
+            Err(Flow::Continue)
+        }
+    }
+}
+
+#[expect(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
+pub async fn serve_for_listener<S>(
+    servers: &Arc<S>,
+    listener: &TcpListener,
+    is_secure: bool,
+    span: &Span,
+    log_ips: bool,
+    signal_tx: &Sender<()>,
+    close_rx: &Receiver<()>,
+    has_tls_config: bool,
+    is_http: bool,
+) -> anyhow::Result<()>
+where
+    S: Servers + Send + Sync + 'static,
+{
+    if !is_secure || !has_tls_config {
+        start_insecure_server(
+            listener,
+            log_ips,
+            signal_tx,
+            close_rx,
+            span,
+            servers,
+            if is_http {
+                InsecureProto::Http
+            } else {
+                InsecureProto::Tcp
+            },
+        )
+        .await?;
+
+        return Ok(());
+    }
+
+    start_tls_server(listener, log_ips, signal_tx, close_rx, span, servers).await?;
+
+    Ok(())
 }

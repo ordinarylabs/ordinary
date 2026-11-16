@@ -17,8 +17,10 @@ use ordinary_config::{
     StorageLimits,
 };
 
+use ordinary_app::server::start::{Listener, TcpListeners};
 use ordinary_server_utils::shutdown_signal;
 use ordinary_test_utils::init_tracing_subscriber;
+use rustc_hash::FxHashMap;
 use std::error::Error;
 
 async fn server() -> Result<SocketAddr, Box<dyn Error>> {
@@ -108,7 +110,18 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         .await?,
     );
 
-    let app = OrdinaryAppServer::new(
+    let mut listeners: TcpListeners = FxHashMap::default();
+
+    listeners.insert(
+        addr.port(),
+        Listener {
+            listener,
+            domains: vec![domain.to_string()],
+            is_http: true,
+        },
+    );
+
+    let (app, acme_states) = OrdinaryAppServer::new(
         config,
         &host_config,
         data_dir,
@@ -121,20 +134,22 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
         None,
         None,
         None,
+        None,
+        Some(addr.port()),
+        data_dir.join("certs"),
     )
     .await?;
 
     tokio::spawn(async move {
-        app.start::<&str, _>(
+        app.start::<_>(
             Some(domain),
-            listener,
-            None,
+            listeners,
             None,
             ordinary_server_utils::SecurityMode::Insecure,
-            None,
-            None,
             shutdown_signal,
+            None,
             false,
+            acme_states,
         )
         .await
         .expect("server crashed");

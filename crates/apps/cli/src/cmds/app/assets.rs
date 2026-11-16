@@ -45,7 +45,7 @@ impl Assets {
     pub async fn handle(&self, project: &str, env: &Arc<Environment>) -> anyhow::Result<()> {
         match self {
             Self::Write { name, host } => {
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
                 if let Some(name) = name {
@@ -55,13 +55,13 @@ impl Assets {
                 }
             }
             Self::Prune { host } => {
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
                 client.assets_prune(project).await?;
             }
             Self::Delete { skip, host } => {
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
                 client

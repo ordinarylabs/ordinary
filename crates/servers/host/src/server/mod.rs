@@ -10,6 +10,7 @@ pub(crate) mod ops;
 pub mod router;
 mod start;
 
+use axum::Router;
 use hashbrown::{HashMap, HashSet};
 use ordinary_app::server::OrdinaryAppServer;
 #[cfg(feature = "server")]
@@ -17,7 +18,7 @@ use ordinary_config::OrdinaryHostLimits;
 use ordinary_monitor::service::OrdinaryMonitorService;
 use ordinary_server_utils::Servers as UtilsServers;
 use ordinary_storage::OrdinaryStorage;
-use parking_lot::{Mutex, RwLock};
+use parking_lot::RwLock;
 use rand_chacha::rand_core::Rng;
 use rand_chacha::rand_core::SeedableRng;
 use saferlmdb::{EnvBuilder, Environment};
@@ -25,9 +26,6 @@ use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::net::SocketAddr;
 use std::process;
-use tokio::net::TcpListener;
-
-use axum::Router;
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -39,37 +37,33 @@ use tracing::{Instrument, Span};
 use ordinary_auth::{AuthClient, OrdinaryAccount, OrdinaryAuth};
 
 use crate::server::auth::AccountLockManager;
-use crate::server::ops::app::AppMessage;
-use crate::server::start::start;
 use crate::{host_account_claims, host_invite_claims};
 use anyhow::bail;
 use getrandom::SysRng;
 use metrics_exporter_prometheus::PrometheusHandle;
 use ordinary_config::{
     AccessTokenConfig, AuthConfig, HOST_CONFIG_FILENAME, InviteConfig, InviteMode, MfaConfig,
-    OrdinaryHostConfig, PasswordConfig, ProxiedMetric, RedactedHashAlg, TotpConfig,
+    OrdinaryHostConfig, PasswordConfig, TotpConfig,
 };
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
-use ordinary_server_utils::{ProvisionMode, SecurityMode};
 use rustc_hash::FxHashMap;
-use sysinfo::{Pid, System};
 use tokio::sync::watch::{Receiver, Sender};
 use x25519_dalek::{PublicKey, StaticSecret};
 
 pub struct WrappedOrdinaryAppServer {
-    port: u16,
     app: Arc<OrdinaryAppServer>,
     terminate_tx: Sender<bool>,
     terminate_rx: Receiver<bool>,
-    stream_tx: tokio::sync::mpsc::UnboundedSender<AppMessage>,
     dh_keypair: (StaticSecret, PublicKey),
+    acme_tls: Option<Arc<ServerConfig>>,
+    server_tls: Option<Arc<ServerConfig>>,
 }
 
 pub struct WrappedOrdinaryProxyServer {
     service: Router,
+    acme_tls: Option<Arc<ServerConfig>>,
+    server_tls: Option<Arc<ServerConfig>>,
     terminate_rx: Receiver<bool>,
-    acme_config: Option<Arc<ServerConfig>>,
-    server_config: Option<Arc<ServerConfig>>,
 }
 
 type Dbs = Arc<
@@ -78,14 +72,81 @@ type Dbs = Arc<
     >,
 >;
 
+#[derive(Clone)]
 pub enum Server {
-    Host(Arc<Router>),
+    Host {
+        service: Arc<Router>,
+        acme_tls: Option<Arc<ServerConfig>>,
+        server_tls: Option<Arc<ServerConfig>>,
+    },
     App(Arc<WrappedOrdinaryAppServer>),
     HttpProxy(Arc<WrappedOrdinaryProxyServer>),
-    TcpProxy(SocketAddr),
+    TcpProxy {
+        addr: SocketAddr,
+        acme_tls: Option<Arc<ServerConfig>>,
+        server_tls: Option<Arc<ServerConfig>>,
+        terminate_rx: Receiver<bool>,
+    },
 }
 
-pub struct Servers(pub tokio::sync::RwLock<FxHashMap<u16, HashMap<String, Server>>>);
+impl Server {
+    fn is_tls(&self) -> bool {
+        match self {
+            Server::Host { server_tls, .. } | Server::TcpProxy { server_tls, .. } => {
+                server_tls.is_some()
+            }
+            Server::App(app) => app.server_tls.is_some(),
+            Server::HttpProxy(proxy) => proxy.server_tls.is_some(),
+        }
+    }
+
+    fn is_tcp_proxy(&self) -> bool {
+        matches!(self, Server::TcpProxy { .. })
+    }
+}
+
+impl Server {
+    #[inline]
+    fn to_server_utils(&self) -> ordinary_server_utils::Server {
+        match self {
+            Server::Host {
+                service,
+                acme_tls,
+                server_tls,
+            } => ordinary_server_utils::Server::App {
+                service: (**service).clone(),
+                acme_tls: acme_tls.clone(),
+                server_tls: server_tls.clone(),
+                terminate_rx: None,
+            },
+            Server::App(wrapped_app) => ordinary_server_utils::Server::App {
+                service: (*wrapped_app.app.app_service).clone(),
+                acme_tls: wrapped_app.acme_tls.clone(),
+                server_tls: wrapped_app.server_tls.clone(),
+                terminate_rx: Some(wrapped_app.terminate_rx.clone()),
+            },
+            Server::HttpProxy(wrapped_proxy) => ordinary_server_utils::Server::HttpProxy {
+                service: wrapped_proxy.service.clone(),
+                acme_tls: wrapped_proxy.acme_tls.clone(),
+                server_tls: wrapped_proxy.server_tls.clone(),
+                terminate_rx: Some(wrapped_proxy.terminate_rx.clone()),
+            },
+            Server::TcpProxy {
+                addr,
+                acme_tls,
+                server_tls,
+                terminate_rx,
+            } => ordinary_server_utils::Server::TcpProxy {
+                addr: *addr,
+                acme_tls: acme_tls.clone(),
+                server_tls: server_tls.clone(),
+                terminate_rx: Some(terminate_rx.clone()),
+            },
+        }
+    }
+}
+
+pub struct Servers(tokio::sync::RwLock<FxHashMap<u16, HashMap<String, Server>>>);
 
 impl UtilsServers for Servers {
     async fn server(&self, port: &u16, domain: &str) -> Option<ordinary_server_utils::Server> {
@@ -98,21 +159,7 @@ impl UtilsServers for Servers {
         }
 
         res.and_then(|map| map.get(domain))
-            .map(|server| match server {
-                Server::Host(router) => {
-                    ordinary_server_utils::Server::App((**router).clone(), None)
-                }
-                Server::App(router) => ordinary_server_utils::Server::App(
-                    (*router.app.app_service).clone(),
-                    Some(router.terminate_rx.clone()),
-                ),
-                Server::HttpProxy(router) => ordinary_server_utils::Server::HttpProxy(
-                    router.service.clone(),
-                    Some(router.terminate_rx.clone()),
-                ),
-                // todo: pass an application terminate_rx
-                Server::TcpProxy(addr) => ordinary_server_utils::Server::TcpProxy(*addr, None),
-            })
+            .map(Server::to_server_utils)
     }
 
     async fn port_fallback(&self, port: &u16) -> Option<ordinary_server_utils::Server> {
@@ -126,21 +173,61 @@ impl UtilsServers for Servers {
 
         // todo: make fallback selection configurable
         res.and_then(|map| map.iter().next())
-            .map(|(_, server)| match server {
-                Server::Host(router) => {
-                    ordinary_server_utils::Server::App((**router).clone(), None)
+            .map(|(_, server)| server.to_server_utils())
+    }
+
+    async fn info(&self) -> String {
+        use std::fmt::Write;
+
+        let mut out = String::new();
+
+        let reader = self.0.read().await;
+
+        for (port, domains) in reader.iter() {
+            let _ = write!(&mut out, "[{port}:");
+
+            for (domain, _) in domains {
+                let _ = write!(&mut out, "{domain},");
+            }
+
+            out.push(']');
+        }
+
+        out
+    }
+}
+
+impl Servers {
+    async fn insert(&self, port: u16, domains: &[String], server: &Server) {
+        let incoming_server_is_tls = server.is_tls();
+
+        let mut lock = self.0.write().await;
+
+        if !incoming_server_is_tls && server.is_tcp_proxy() && lock.contains_key(&port) {
+            tracing::error!("cannot have layer 4, non-TLS, TCP proxy on a shared port");
+            return;
+        }
+
+        if let Some(map) = lock.get_mut(&port) {
+            for existing_server in map.values() {
+                if existing_server.is_tls() != incoming_server_is_tls {
+                    tracing::error!("cannot have non-TLS and TLS servers running on the same port");
+                    return;
                 }
-                Server::App(router) => ordinary_server_utils::Server::App(
-                    (*router.app.app_service).clone(),
-                    Some(router.terminate_rx.clone()),
-                ),
-                Server::HttpProxy(router) => ordinary_server_utils::Server::HttpProxy(
-                    router.service.clone(),
-                    Some(router.terminate_rx.clone()),
-                ),
-                // todo: pass an application terminate_rx
-                Server::TcpProxy(addr) => ordinary_server_utils::Server::TcpProxy(*addr, None),
-            })
+            }
+
+            for domain in domains {
+                map.insert(domain.to_owned(), server.clone());
+            }
+        } else {
+            let mut map = HashMap::new();
+
+            for domain in domains {
+                map.insert(domain.to_owned(), server.clone());
+            }
+
+            lock.insert(port, map);
+        }
     }
 }
 
@@ -159,8 +246,9 @@ pub struct OrdinaryHostServerState {
     pub host_dir: PathBuf,
     pub apps_dir: PathBuf,
     pub dbs: Dbs,
-    pub provision_mode: Option<ProvisionMode>,
     pub dedicated_ports: bool,
+    pub https_port: u16,
+    pub http_port: u16,
     pub server_span: Span,
     pub monitor: Arc<Option<OrdinaryMonitorService>>,
     pub metrics: Arc<PrometheusHandle>,
@@ -168,7 +256,6 @@ pub struct OrdinaryHostServerState {
     pub limits_string: String,
     pub extensions_string: String,
     pub config: Arc<tokio::sync::RwLock<OrdinaryHostConfig>>,
-    pub proxied_metrics: HashMap<String, ProxiedMetric>,
     pub reqwest_client: reqwest::Client,
     pub oidc_http_client: ordinary_auth::oidc::reqwest::Client,
 
@@ -176,9 +263,6 @@ pub struct OrdinaryHostServerState {
     pub close_rx: Arc<RwLock<Option<Receiver<()>>>>,
 
     pub privileged_domains: HashSet<String>,
-
-    pub pid: Pid,
-    pub system: Arc<Mutex<System>>,
 
     pub account_lock_manager: Arc<AccountLockManager>,
 
@@ -268,8 +352,7 @@ impl OrdinaryHostServer {
                 domain: domain.into(),
                 contacts: Some(host_contacts.to_vec()),
                 limits,
-                proxied_metrics: vec![],
-                console: false,
+                console: true,
                 invite_token_link: Some("/".to_string()),
                 extensions: vec![],
                 ..Default::default()
@@ -475,68 +558,18 @@ impl OrdinaryHostServer {
                 OrdinaryMonitorService::new(logger).expect("failed to set up monitor service")
             }));
 
-            let mut servers_map = FxHashMap::default();
-            let map = HashMap::new();
-            servers_map.insert(0, map);
-
             Ok(OrdinaryHostServer {
                 config,
                 auth,
                 storage,
                 env,
-                servers: Arc::new(Servers(tokio::sync::RwLock::new(servers_map))),
+                servers: Arc::new(Servers(tokio::sync::RwLock::new(FxHashMap::default()))),
                 host_dir,
                 apps_dir,
                 monitor,
             })
         }
         .instrument(span)
-        .await
-    }
-
-    #[expect(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
-    pub async fn start<P, F>(
-        &self,
-        server_span: Span,
-        mode: SecurityMode<P>,
-        listener: TcpListener,
-        secure_cookies: bool,
-        log_headers: bool,
-        log_ips: bool,
-        log_sizes: bool,
-        redirect_listener: Option<TcpListener>,
-        dedicated_ports: bool,
-        stored_logs: bool,
-        redacted_hash: Option<RedactedHashAlg>,
-        openapi: bool,
-        swagger: bool,
-        signal: fn() -> F,
-        danger_dns_no_verify: bool,
-    ) -> anyhow::Result<()>
-    where
-        P: AsRef<Path> + std::clone::Clone,
-        F: Future<Output = ()> + Send + 'static,
-    {
-        tracing::debug!("start API server");
-
-        start(
-            self,
-            server_span,
-            mode,
-            listener,
-            secure_cookies,
-            log_headers,
-            log_ips,
-            log_sizes,
-            redirect_listener,
-            dedicated_ports,
-            stored_logs,
-            redacted_hash,
-            openapi,
-            swagger,
-            signal,
-            danger_dns_no_verify,
-        )
         .await
     }
 }

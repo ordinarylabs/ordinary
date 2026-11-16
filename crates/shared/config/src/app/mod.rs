@@ -11,15 +11,15 @@ mod http;
 mod middleware;
 mod redirects;
 pub mod tcp;
-mod tls;
 mod validate;
 
+pub use crate::TlsConfig;
 use crate::extension::native::NATIVE_HTTP_CONFIG;
 pub use crate::secrets::*;
 use crate::{
     AuthConfig, ErrorConfig, HostExtensionConfig, LoggingConfig, MetricsConfig, NATIVE_REGISTRY,
-    OrdinaryHostConfig, OrdinaryHostLimits, RuntimeMode, TopLevelLifecycle,
-    check_config_against_limits, exec_script,
+    OrdinaryHostConfig, OrdinaryHostLimits, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT, TlsSource,
+    TopLevelLifecycle, check_config_against_limits, exec_script,
 };
 use anyhow::bail;
 pub use assets::*;
@@ -37,8 +37,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 pub use tcp::*;
-pub use tls::AppTls;
 use tracing::instrument;
+use url::Url;
 use validate::validate;
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -78,7 +78,7 @@ pub struct ParentHostConfig {
 
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub tls: Option<AppTls>,
+    pub tls: Option<TlsConfig>,
 }
 
 /// Config definition for an Ordinary Application
@@ -132,13 +132,6 @@ pub struct OrdinaryAppConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default = "OrdinaryAppConfig::default_storage_size")]
     pub storage_size: Option<u64>,
-
-    /// Specifies runtime mode for application on the host.
-    ///
-    /// If none is specified, defaults to Shared (or host default).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub runtime: Option<RuntimeMode>,
 
     /// When set to true, `{{ domain }}/.ordinary/schema`
     /// is not addressable.
@@ -235,16 +228,50 @@ impl OrdinaryAppConfig {
         Ok(config)
     }
 
+    /// `contacts` emails prefixed with "mailto:"
+    #[must_use]
+    pub fn acme_contacts(&self) -> Vec<String> {
+        self.contacts
+            .as_ref()
+            .unwrap_or(&vec![])
+            .iter()
+            .map(|c| format!("mailto:{c}"))
+            .collect::<Vec<String>>()
+    }
+
+    /// returns primary app domain as well as CNAMEs.
+    ///
+    /// does not include proxy domains.
+    #[must_use]
+    pub fn all_domains(&self, host: Option<&str>) -> Vec<String> {
+        let mut domains = self.cnames(host).unwrap_or_default();
+
+        if let Ok(domain) = self.domain(host) {
+            domains.push(domain);
+        }
+
+        domains
+    }
+
+    #[must_use]
+    pub fn app_tls(&self, host: Option<&str>) -> Option<&TlsConfig> {
+        if let Some(host) = &self.host(host)
+            && let Some(parent_host_config) = self.hosts.get(host)
+        {
+            return parent_host_config.tls.as_ref();
+        }
+
+        None
+    }
+
     /// `(key_name, cert_name)`
     #[must_use]
     pub fn app_tls_from_secrets(&self, host: Option<&str>) -> Option<(String, String)> {
-        if let Some(host) = &self.host(host)
-            && let Some(parent_host_config) = self.hosts.get(host)
-            && let Some(tls) = &parent_host_config.tls
-            && let AppTls::Secrets {
+        if let Some(tls) = self.app_tls(host)
+            && let TlsSource::Secrets {
                 key_name,
                 cert_name,
-            } = tls
+            } = &tls.source
             && let Some(secrets) = &self.secrets
         {
             let key_secret = secrets.get(key_name)?;
@@ -265,18 +292,28 @@ impl OrdinaryAppConfig {
     /// `(key_path, cert_path)`
     #[must_use]
     pub fn app_tls_from_fs(&self, host: Option<&str>) -> Option<(PathBuf, PathBuf)> {
-        if let Some(host) = &self.host(host)
-            && let Some(parent_host_config) = self.hosts.get(host)
-            && let Some(tls) = &parent_host_config.tls
-            && let AppTls::FileSystem {
+        if let Some(tls) = self.app_tls(host)
+            && let TlsSource::FileSystem {
                 key_path,
                 cert_path,
-            } = tls
+            } = &tls.source
         {
             return Some((
                 Path::new(key_path).to_path_buf(),
                 Path::new(cert_path).to_path_buf(),
             ));
+        }
+
+        None
+    }
+
+    /// `directory`
+    #[must_use]
+    pub fn app_tls_from_acme(&self, host: Option<&str>) -> Option<Url> {
+        if let Some(tls) = self.app_tls(host)
+            && let TlsSource::Acme { directory, .. } = &tls.source
+        {
+            return Some(directory.to_url());
         }
 
         None
@@ -293,10 +330,10 @@ impl OrdinaryAppConfig {
                 if let Some(proxy_domain) = &proxy.domain
                     && proxy_domain == domain
                     && let Some(tls) = &proxy.tls
-                    && let AppTls::Secrets {
+                    && let TlsSource::Secrets {
                         key_name,
                         cert_name,
-                    } = tls
+                    } = &tls.source
                 {
                     let key_secret = secrets.get(key_name)?;
                     let cert_secret = secrets.get(cert_name)?;
@@ -325,10 +362,10 @@ impl OrdinaryAppConfig {
                 if let Some(proxy_domain) = &proxy.domain
                     && proxy_domain == domain
                     && let Some(tls) = &proxy.tls
-                    && let AppTls::FileSystem {
+                    && let TlsSource::FileSystem {
                         key_path,
                         cert_path,
-                    } = tls
+                    } = &tls.source
                 {
                     return Some((
                         Path::new(key_path).to_path_buf(),
@@ -341,8 +378,30 @@ impl OrdinaryAppConfig {
         None
     }
 
+    /// `directory`
+    #[must_use]
+    pub fn proxy_tls_from_acme(&self, domain: &str) -> Option<Url> {
+        if let Some(http) = &self.http
+            && let Some(proxies) = &http.proxies
+        {
+            for proxy in proxies {
+                if let Some(proxy_domain) = &proxy.domain
+                    && proxy_domain == domain
+                    && let Some(tls) = &proxy.tls
+                    && let TlsSource::Acme { directory, .. } = &tls.source
+                {
+                    return Some(directory.to_url());
+                }
+            }
+        }
+
+        None
+    }
+
     pub fn host(&self, host: Option<&str>) -> Option<String> {
-        if let Some(host) = host {
+        if let Some(host) = host
+            && !host.is_empty()
+        {
             Some(host.to_string())
         } else {
             self.hosts
@@ -393,29 +452,33 @@ impl OrdinaryAppConfig {
     }
 
     #[must_use]
-    pub fn http_port(&self, host: Option<&str>) -> Option<u16> {
-        if let Some(host) = &self.host(host)
+    pub fn http_port(&self, host: Option<&str>) -> u16 {
+        let port = if let Some(host) = &self.host(host)
             && let Some(parent_host_config) = self.hosts.get(host)
         {
-            return parent_host_config.http_port;
-        }
+            parent_host_config.http_port
+        } else {
+            None
+        };
 
-        None
+        port.unwrap_or(STANDARD_HTTP_PORT)
     }
 
     #[must_use]
-    pub fn https_port(&self, host: Option<&str>) -> Option<u16> {
-        if let Some(host) = &self.host(host)
+    pub fn https_port(&self, host: Option<&str>) -> u16 {
+        let port = if let Some(host) = &self.host(host)
             && let Some(parent_host_config) = self.hosts.get(host)
         {
-            return parent_host_config.https_port;
-        }
+            parent_host_config.https_port
+        } else {
+            None
+        };
 
-        None
+        port.unwrap_or(STANDARD_HTTPS_PORT)
     }
 
     #[must_use]
-    pub fn tls(&self, host: Option<&str>) -> Option<AppTls> {
+    pub fn tls(&self, host: Option<&str>) -> Option<TlsConfig> {
         if let Some(host) = &self.host(host)
             && let Some(parent_host_config) = self.hosts.get(host)
         {

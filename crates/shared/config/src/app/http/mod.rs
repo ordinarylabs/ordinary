@@ -6,7 +6,7 @@ mod cache;
 mod cors;
 mod csp;
 
-use crate::app::AppTls;
+use crate::app::TlsConfig;
 use crate::{MiddlewareConfig, Redirects};
 pub use cache::*;
 pub use cors::*;
@@ -113,7 +113,7 @@ pub struct HttpProxy {
     #[serde(default)]
     pub path: Option<String>,
     /// custom domain with an ALIAS/CNAME pointing at the primary `OrdinaryAppConfig::domain`
-    /// and a TXT record indicating ownership (i.e. `ordinary-proxy=your.config.domain`).
+    /// and a TXT record indicating ownership (i.e. `ordinary=your.config.domain`).
     ///
     /// i.e `example.com`
     ///
@@ -146,7 +146,7 @@ pub struct HttpProxy {
     /// TLS config for the proxy
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub tls: Option<AppTls>,
+    pub tls: Option<TlsConfig>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]

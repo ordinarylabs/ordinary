@@ -9,7 +9,6 @@ version.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 edition.workspace = true
 authors.workspace = true
 
@@ -20,6 +19,7 @@ categories = []
 [dependencies]
 ordinary-config.workspace = true
 ordinary-auth = { workspace = true, features = ["server"] }
+ordinary-storage.workspace = true
 
 anyhow.workspace = true
 tokio.workspace = true
@@ -44,8 +44,8 @@ scopeguard.workspace = true
 
 tinyvec.workspace = true
 
-wasmtime.workspace = true
-wasmtime-wasi.workspace = true
+httparse.workspace = true
+url.workspace = true
 
 ahash.workspace = true
 foldhash.workspace = true
@@ -56,6 +56,9 @@ blake3.workspace = true
 base64.workspace = true
 async-compression.workspace = true
 zstd.workspace = true
+
+sysinfo.workspace = true
+num_threads.workspace = true
 
 hickory-resolver.workspace = true
 hyper-util.workspace = true

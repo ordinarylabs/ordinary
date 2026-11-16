@@ -26,7 +26,7 @@ impl Secrets {
     pub async fn handle(&self, project: &str, env: &Arc<Environment>) -> anyhow::Result<()> {
         match self {
             Self::Store { name, secret, host } => {
-                let account = get_current_account(true, host.insecure)?;
+                let account = get_current_account()?;
                 let client = host.client(&account, env)?;
 
                 client

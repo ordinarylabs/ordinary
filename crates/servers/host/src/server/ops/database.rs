@@ -43,17 +43,10 @@ pub struct PutParams {
 )]
 pub async fn item_put(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(PutParams {
-        domain: d,
-        idx: i,
-        id,
-    }): Query<PutParams>,
+    Query(PutParams { domain, idx, id }): Query<PutParams>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
-    let domain = d;
-    let idx = i;
-
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("items", i = idx));
     let span = span.in_scope(|| tracing::info_span!("put"));
@@ -108,12 +101,9 @@ pub struct ListParams {
 )]
 pub async fn items_list(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(ListParams { domain: d, idx: i }): Query<ListParams>,
+    Query(ListParams { domain, idx }): Query<ListParams>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    let domain = d;
-    let idx = i;
-
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("items", i = idx));
     let span = span.in_scope(|| tracing::info_span!("list"));

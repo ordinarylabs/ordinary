@@ -1667,14 +1667,9 @@ impl OrdinaryAuth {
 
         let access = txn.access();
 
-        if access
+        Ok(access
             .get::<[u8], [u8]>(&self.state_db, account_name.as_bytes())
-            .is_ok()
-        {
-            return Ok(true);
-        }
-
-        Ok(false)
+            .is_ok())
     }
 
     #[instrument(skip_all)]

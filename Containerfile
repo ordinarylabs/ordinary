@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
-FROM rust:1.99.1-alpine AS builder
+FROM rust:1.100.0-alpine AS builder
 
 RUN apk add esbuild git
 

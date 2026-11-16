@@ -96,8 +96,6 @@ impl Modify for Security {
     ops::accounts::account_delete_finish,
     ops::root::log_files_metadata,
     ops::root::log_files,
-    ops::root::metrics,
-    ops::root::info,
     ops::root::lock,
     ops::root::unlock,
     ops::app::log_files_metadata,

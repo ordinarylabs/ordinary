@@ -35,7 +35,6 @@ use ordinary_auth::OrdinaryAuth;
 
 use axum::http::header::CONTENT_TYPE;
 use ordinary_storage::{OrdinaryStorage, UpdateError};
-use tokio::net::TcpListener;
 
 use ordinary_config::OrdinaryAppConfig;
 use ordinary_function::OrdinaryFunction;
@@ -44,7 +43,6 @@ use tower::ServiceBuilder;
 use tracing::{Instrument, Span};
 
 use crate::server::assets::get_asset_to_res;
-use crate::server::start::ProxyListeners;
 use anyhow::bail;
 use async_compression::Level;
 use axum::middleware::Next;
@@ -60,14 +58,16 @@ use ordinary_server_utils::Servers as UtilsServers;
 use ordinary_server_utils::compression::{get_compressed, get_compressed_all};
 use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware, get_etag_hash};
 use ordinary_server_utils::tcp::Sni;
+use ordinary_server_utils::tls::get_tls_components;
 use ordinary_server_utils::{
-    Fail, GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg, events,
-    get_host_fwd, get_no_decompression_reqwest_client, reports,
+    Fail, GMT_FORMAT, REPORTING_ENDPOINTS, WrappedRedactedHashingAlg, events, get_host_fwd,
+    get_no_decompression_reqwest_client, reports,
 };
 use ordinary_server_utils::{dns, get_precompressed_router};
 use parking_lot::RwLock;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use rustc_hash::FxHashMap;
+use rustls_acme::AcmeState;
 use time::UtcDateTime;
 use tokio_rustls::rustls::ServerConfig;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -80,13 +80,79 @@ static V1_JS_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 static V1_JS_PX_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 static V1_WASM_COMPRESSION: OnceLock<HashMap<String, Bytes>> = OnceLock::new();
 
+#[derive(Clone)]
 pub enum Server {
-    App(Arc<Router>),
-    HttpProxy(Arc<Router>),
-    TcpProxy(SocketAddr),
+    App {
+        service: Arc<Router>,
+        acme_tls: Option<Arc<ServerConfig>>,
+        server_tls: Option<Arc<ServerConfig>>,
+    },
+    HttpProxy {
+        service: Arc<Router>,
+        acme_tls: Option<Arc<ServerConfig>>,
+        server_tls: Option<Arc<ServerConfig>>,
+    },
+    TcpProxy {
+        addr: SocketAddr,
+        acme_tls: Option<Arc<ServerConfig>>,
+        server_tls: Option<Arc<ServerConfig>>,
+    },
 }
 
-pub struct Servers(pub FxHashMap<u16, HashMap<String, Server>>);
+impl Server {
+    fn is_tls(&self) -> bool {
+        match self {
+            Server::App { server_tls, .. }
+            | Server::HttpProxy { server_tls, .. }
+            | Server::TcpProxy { server_tls, .. } => server_tls.is_some(),
+        }
+    }
+
+    fn is_tcp_proxy(&self) -> bool {
+        matches!(self, Server::TcpProxy { .. })
+    }
+}
+
+impl Server {
+    #[inline]
+    fn to_server_utils(&self) -> ordinary_server_utils::Server {
+        match self {
+            Server::App {
+                service,
+                acme_tls,
+                server_tls,
+            } => ordinary_server_utils::Server::App {
+                service: (**service).clone(),
+                acme_tls: acme_tls.clone(),
+                server_tls: server_tls.clone(),
+                terminate_rx: None,
+            },
+            Server::HttpProxy {
+                service,
+                acme_tls,
+                server_tls,
+            } => ordinary_server_utils::Server::HttpProxy {
+                service: (**service).clone(),
+                acme_tls: acme_tls.clone(),
+                server_tls: server_tls.clone(),
+                terminate_rx: None,
+            },
+            Server::TcpProxy {
+                addr,
+                acme_tls,
+                server_tls,
+            } => ordinary_server_utils::Server::TcpProxy {
+                addr: *addr,
+                acme_tls: acme_tls.clone(),
+                server_tls: server_tls.clone(),
+                terminate_rx: None,
+            },
+        }
+    }
+}
+
+pub type InnerServers = FxHashMap<u16, HashMap<String, Server>>;
+pub struct Servers(InnerServers);
 
 impl UtilsServers for Servers {
     fn server(
@@ -102,15 +168,7 @@ impl UtilsServers for Servers {
 
         ready(
             res.and_then(|map| map.get(domain))
-                .map(|server| match server {
-                    Server::App(router) => {
-                        ordinary_server_utils::Server::App((**router).clone(), None)
-                    }
-                    Server::HttpProxy(router) => {
-                        ordinary_server_utils::Server::HttpProxy((**router).clone(), None)
-                    }
-                    Server::TcpProxy(addr) => ordinary_server_utils::Server::TcpProxy(*addr, None),
-                }),
+                .map(Server::to_server_utils),
         )
     }
 
@@ -127,16 +185,63 @@ impl UtilsServers for Servers {
         ready(
             // todo: make fallback selection configurable
             res.and_then(|map| map.iter().next())
-                .map(|(_, server)| match server {
-                    Server::App(router) => {
-                        ordinary_server_utils::Server::App((**router).clone(), None)
-                    }
-                    Server::HttpProxy(router) => {
-                        ordinary_server_utils::Server::HttpProxy((**router).clone(), None)
-                    }
-                    Server::TcpProxy(addr) => ordinary_server_utils::Server::TcpProxy(*addr, None),
-                }),
+                .map(|(_, server)| server.to_server_utils()),
         )
+    }
+
+    fn info(&self) -> impl Future<Output = String> + Send + Sync {
+        use std::fmt::Write;
+
+        let mut out = String::new();
+
+        for (port, domains) in &self.0 {
+            let _ = write!(&mut out, "[{port}:");
+
+            for (domain, _) in domains {
+                let _ = write!(&mut out, "{domain},");
+            }
+
+            out.push(']');
+        }
+
+        ready(out)
+    }
+}
+
+impl Servers {
+    fn insert(&mut self, port: u16, domains: &[String], server: &Server) {
+        let incoming_server_is_tls = server.is_tls();
+
+        if !incoming_server_is_tls && server.is_tcp_proxy() && self.0.contains_key(&port) {
+            tracing::error!("cannot have layer 4, non-TLS, TCP proxy on a shared port");
+            return;
+        }
+
+        if let Some(map) = self.0.get_mut(&port) {
+            for existing_server in map.values() {
+                if existing_server.is_tls() != incoming_server_is_tls {
+                    tracing::error!("cannot have non-TLS and TLS servers running on the same port");
+                    return;
+                }
+            }
+
+            for domain in domains {
+                map.insert(domain.to_owned(), server.clone());
+            }
+        } else {
+            let mut map = HashMap::new();
+
+            for domain in domains {
+                map.insert(domain.to_owned(), server.clone());
+            }
+
+            self.0.insert(port, map);
+        }
+    }
+
+    #[must_use]
+    pub fn list(&self) -> &InnerServers {
+        &self.0
     }
 }
 
@@ -211,11 +316,9 @@ impl OrdinaryAppServer {
                 if let Some(proxy_domain) = &proxy.domain {
                     let span = tracing::info_span!("lookup", proxy.domain = %proxy_domain);
 
-                    async {
-                        dns::custom_domain_lookup(resolver, domain, proxy_domain, true).await?
-                    }
-                    .instrument(span)
-                    .await?;
+                    async { dns::custom_domain_lookup(resolver, domain, proxy_domain).await? }
+                        .instrument(span)
+                        .await?;
                 }
             }
         }
@@ -226,7 +329,7 @@ impl OrdinaryAppServer {
             for cname in cnames {
                 let span = tracing::info_span!("lookup", %cname);
 
-                async { dns::custom_domain_lookup(resolver, domain, cname, false).await? }
+                async { dns::custom_domain_lookup(resolver, domain, cname).await? }
                     .instrument(span)
                     .await?;
             }
@@ -239,7 +342,8 @@ impl OrdinaryAppServer {
         clippy::too_many_arguments,
         clippy::too_many_lines,
         clippy::fn_params_excessive_bools,
-        clippy::result_large_err
+        clippy::result_large_err,
+        clippy::similar_names
     )]
     pub async fn new(
         mut app_config: OrdinaryAppConfig,
@@ -254,7 +358,13 @@ impl OrdinaryAppServer {
         server_span: Option<Span>,
         app_span: Option<Span>,
         host_domain: Option<String>,
-    ) -> anyhow::Result<OrdinaryAppServer> {
+        override_https_port: Option<u16>,
+        override_http_port: Option<u16>,
+        cert_dir_path: impl AsRef<Path>,
+    ) -> anyhow::Result<(
+        OrdinaryAppServer,
+        Vec<Option<(AcmeState<std::io::Error>, Vec<String>)>>,
+    )> {
         let domain = app_config.domain(host_config.domain())?;
 
         let app_span = if let Some(app_span) = app_span {
@@ -671,7 +781,7 @@ impl OrdinaryAppServer {
                 router = router.merge(redirect_router);
             }
 
-            let (mut servers, proxy_router) = proxy::setup_services(
+            let (mut servers, proxy_router, mut acme_states) = proxy::setup_services(
                 secure,
                 log_headers,
                 log_ips,
@@ -680,6 +790,7 @@ impl OrdinaryAppServer {
                 &app_config,
                 &state,
                 host_domain.as_deref(),
+                &cert_dir_path,
             )?;
             router = router.merge(proxy_router);
 
@@ -832,30 +943,54 @@ impl OrdinaryAppServer {
 
             let service = Arc::new(service);
 
-            if let Some(map) = servers.0.get_mut(&0) {
-                map.insert(domain, Server::App(service.clone()));
+            let host = app_config.host(Some(host_config.domain.as_str()));
 
-                if let Some(cnames) = app_config.cnames(host_domain.as_deref()) {
-                    for cname in cnames {
-                        map.insert(cname, Server::App(service.clone()));
-                    }
+            let primary_http_port = if secure {
+                override_https_port.unwrap_or(app_config.https_port(host.as_deref()))
+            } else {
+                override_http_port.unwrap_or(app_config.http_port(host.as_deref()))
+            };
+
+            let domains = app_config.all_domains(host_domain.as_deref());
+
+            let app = if let Some(app_tls) = app_config.app_tls(host_domain.as_deref()) {
+                let (server_tls, acme_tls, acme_state) = get_tls_components(
+                    Some(&state.storage),
+                    cert_dir_path,
+                    &domains,
+                    app_tls,
+                    app_config.acme_contacts(),
+                )?;
+
+                acme_states.push(acme_state);
+
+                Server::App {
+                    service: service.clone(),
+                    acme_tls,
+                    server_tls: Some(server_tls),
                 }
             } else {
-                let mut map = HashMap::new();
-                map.insert(domain, Server::App(service.clone()));
+                Server::App {
+                    service: service.clone(),
+                    acme_tls: None,
+                    server_tls: None,
+                }
+            };
 
-                servers.0.insert(0, map);
-            }
+            servers.insert(primary_http_port, &domains, &app);
 
-            Ok(OrdinaryAppServer {
-                config: app_config,
-                state,
-                limits: host_config.limits.clone(),
-                servers: Arc::new(servers),
-                app_service: service,
-                log_ips,
-                log_headers,
-            })
+            Ok((
+                OrdinaryAppServer {
+                    config: app_config,
+                    state,
+                    limits: host_config.limits.clone(),
+                    servers: Arc::new(servers),
+                    app_service: service,
+                    log_ips,
+                    log_headers,
+                },
+                acme_states,
+            ))
         }
         .instrument(app_span)
         .await
@@ -1160,37 +1295,5 @@ impl OrdinaryAppServer {
         async { function.set(bin).await }.instrument(span).await?;
 
         Ok(function.name.clone())
-    }
-
-    #[expect(clippy::too_many_arguments)]
-    pub async fn start<P, F>(
-        &self,
-        host: Option<&str>,
-        listener: TcpListener,
-        redirect_listener: Option<TcpListener>,
-        proxy_listeners: Option<ProxyListeners>,
-        mode: SecurityMode<P>,
-        acme_config: Option<Arc<ServerConfig>>,
-        server_config: Option<Arc<ServerConfig>>,
-        signal: fn() -> F,
-        skip_metrics: bool,
-    ) -> anyhow::Result<()>
-    where
-        P: AsRef<Path> + std::fmt::Debug,
-        F: Future<Output = ()> + Send + 'static,
-    {
-        start::start(
-            self,
-            host,
-            listener,
-            redirect_listener,
-            proxy_listeners,
-            mode,
-            acme_config,
-            server_config,
-            signal,
-            skip_metrics,
-        )
-        .await
     }
 }

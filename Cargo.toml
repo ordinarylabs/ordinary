@@ -16,10 +16,9 @@ resolver = "3"
 version = "0.12.0"
 license = "BSD-3-Clause"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
-homepage = "https://codeberg.org/ordinarylabs/Ordinary"
 edition = "2024"
 authors = ["Ordinary Labs LLC"]
-rust-version = "1.99.1"
+rust-version = "1.100.0"
 
 
 [workspace.dependencies]
@@ -56,7 +55,7 @@ ordinaryd = { path = "crates/apps/daemon", version = "0.12.0" }
 time = { version = "0.3.55", features = ["macros"] }
 bytes = { version = "1.12.1", features = ["serde"] }
 base64 = "0.23.1"
-uuid = { version = "1.29.0", features = ["v7", "v4", "fast-rng", "serde"] }
+uuid = { version = "1.29.2", features = ["v7", "v4", "fast-rng", "serde"] }
 regex = "1.13.1"
 heck = "0.5.0"
 
@@ -73,7 +72,6 @@ hashbrown = "0.17.1"
 arrayvec = { version = "0.7.8", features = ["serde"] }
 smallvec = { version = "1.16.3", features = ["serde"] }
 
-rayon = "1.12.0"
 parking_lot = "0.13.0"
 oneshot = { version = "0.2.1", default-features = false, features = ["std"] }
 crossbeam-channel = "0.5.17"
@@ -89,7 +87,7 @@ bytesize = "2.7.0"
 
 saferlmdb = "0.9.35"
 quick_cache = "0.7.0"
-rusqlite = { version = "0.41.1", features = ["bundled"] }
+rusqlite = { version = "0.42.0", features = ["bundled"] }
 
 tokio = { version = "1.54.1", features = [
     "rt",
@@ -142,10 +140,11 @@ utoipa-swagger-ui = { version = "10.0.2", features = ["axum", "vendored"] }
 utoipa = { version = "6.0.0", features = ["smallvec", "uuid", "url"] }
 
 http = "1.5.0"
-mime = "0.3.17"
+mime = "0.3.18"
 cookie = "0.18.2"
 url = { version = "2.5.8", features = ["serde"] }
 
+httparse = "1.10.1"
 http-body-util = "0.1.5"
 hyper = { version = "1.12.0", features = ["full"] }
 hyper-util = { version = "0.1.21", features = ["http2"] }
@@ -167,7 +166,6 @@ tower-http = { version = "0.7.1", features = [
 wasmtime = "50.0.1"
 wasmtime-wasi = "50.0.1"
 
-wasm-bindgen = "0.2.130"
 wasm-bindgen-cli = "0.2.130"
 
 clap = { version = "4.6.7", features = ["derive", "env", "string"] }
@@ -178,7 +176,7 @@ clap_mangen = "0.3.3"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 
 zstd = "=0.13.3"
-async-compression = { version = "0.4.51", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
+async-compression = { version = "0.4.52", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
 
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
 ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
@@ -197,7 +195,6 @@ rustls-acme = { version = "0.15.4", default-features = false, features = ["tls12
 rustls-platform-verifier = "0.7.1"
 
 rand_chacha = { version = "0.10.0" }
-rand = "0.10.3"
 getrandom = { version = "0.4.3", features = ["sys_rng"] }
 
 blake3 = "1.8.7"
@@ -206,7 +203,7 @@ xxhash-rust = { version = "0.8.19", features = ["xxh3"] }
 ahash = "0.8.12"
 foldhash = "0.2.0"
 
-openidconnect = { version = "4.0.1", features = ["timing-resistant-secret-traits"] }
+openidconnect = { version = "4.1.0", features = ["timing-resistant-secret-traits"] }
 keyring = "4.2.0"
 totp-rs = "6.0.0"
 qrcodegen = "1.8.0"
@@ -215,8 +212,8 @@ swc_html_minifier = "64.0.0"
 swc_html_parser = "27.0.0"
 swc_common = "27.0.0"
 swc_html_codegen = "28.0.0"
-swc_ecma_minifier = "64.0.0"
-swc = "81.0.0"
+swc_ecma_minifier = "64.0.6"
+swc = "82.0.3"
 swc_html_ast = "27.0.0"
 
 lightningcss = "1.0.0-alpha.72"
@@ -230,11 +227,9 @@ open = "5.4.5"
 mimalloc = "0.1.52"
 tikv-jemallocator = "0.7.0"
 
-sysinfo = "0.40.1"
+sysinfo = "0.40.3"
 num_threads = "0.1.8"
 page_size = "0.6.0"
-
-criterion = "0.8.2"
 
 [profile.dev]
 incremental = true

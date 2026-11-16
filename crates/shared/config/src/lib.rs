@@ -18,11 +18,13 @@ mod app;
 pub mod auth;
 mod host;
 pub mod secrets;
+mod tls;
 mod wasi;
 
 pub use app::*;
 pub use auth::*;
 pub use host::*;
+pub use tls::*;
 pub use wasi::*;
 
 use anyhow::bail;
@@ -35,6 +37,11 @@ use std::process::Command;
 use tracing::level_filters::LevelFilter;
 
 pub const COMMIT_HASH: &str = env!("COMMIT_HASH");
+
+pub const LETS_ENCRYPT_PRODUCTION_DIRECTORY: &str =
+    "https://acme-v02.api.letsencrypt.org/directory";
+pub const LETS_ENCRYPT_STAGING_DIRECTORY: &str =
+    "https://acme-staging-v02.api.letsencrypt.org/directory";
 
 pub const STANDARD_HTTP_PORT: u16 = 80;
 pub const STANDARD_HTTPS_PORT: u16 = 443;
@@ -322,21 +329,6 @@ pub struct ErrorConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub asset: Option<String>,
-}
-
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Debug, Clone)]
-pub enum RuntimeMode {
-    /// Application will run on the shared multithreaded
-    /// tokio runtime.
-    Shared,
-    /// Application will run on a separate thread with its
-    /// own single-threaded tokio runtime.
-    SingleThreaded,
-    /// Application will run on a separate thread with its
-    /// own multithreaded tokio runtime.
-    MultiThreaded,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]

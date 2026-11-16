@@ -2,18 +2,14 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::{ProvisionMode, traverse};
+use crate::traverse;
 use anyhow::bail;
 use getrandom::SysRng;
 use getrandom::rand_core::Rng;
-use hashbrown::HashMap;
 use ordinary_app::server::OrdinaryAppServer;
-use ordinary_app::server::start::ProxyListeners;
+use ordinary_app::server::start::{Listener, TcpListeners};
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{
-    APP_CONFIG_FILENAME, FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig, STANDARD_HTTP_PORT,
-    STANDARD_HTTPS_PORT,
-};
+use ordinary_config::{APP_CONFIG_FILENAME, FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
 use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, SecurityMode, shutdown_signal};
 use ordinary_storage::bytes::Bytes;
 use ordinary_storage::saferlmdb::EnvBuilder;
@@ -47,9 +43,8 @@ pub async fn run(
     insecure_cookies: bool,
     log_headers: bool,
     log_ips: bool,
-    https_port: Option<u16>,
-    http_port: Option<u16>,
-    provision: &ProvisionMode,
+    override_https_port: Option<u16>,
+    override_http_port: Option<u16>,
     danger_dns_no_verify: bool,
 ) -> anyhow::Result<()> {
     tracing::debug!("starting app...");
@@ -209,23 +204,26 @@ pub async fn run(
 
     let server_span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
 
-    let app = Arc::new(
-        OrdinaryAppServer::new(
-            config_for_send,
-            &host_config,
-            &app_dir,
-            auth,
-            storage,
-            !insecure,
-            !insecure_cookies,
-            log_headers,
-            log_ips,
-            Some(server_span),
-            None,
-            None,
-        )
-        .await?,
-    );
+    let (app, acme_states) = OrdinaryAppServer::new(
+        config_for_send,
+        &host_config,
+        &app_dir,
+        auth,
+        storage,
+        !insecure,
+        !insecure_cookies,
+        log_headers,
+        log_ips,
+        Some(server_span),
+        None,
+        None,
+        override_https_port,
+        override_http_port,
+        Path::new(&app_dir).join(&domain).join("certs"),
+    )
+    .await?;
+
+    let app = Arc::new(app);
 
     let app_clone = app.clone();
 
@@ -341,21 +339,27 @@ pub async fn run(
         }
     }
 
-    let mut proxy_listeners: ProxyListeners = FxHashMap::default();
+    let mut listeners: TcpListeners = FxHashMap::default();
 
     tracing::debug!("initializing listeners...");
 
-    for (port, routers) in &app.servers.0 {
-        for (domain, _) in routers {
-            let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, *port)).await?;
-
-            if let Some(map) = proxy_listeners.get_mut(port) {
-                map.insert(domain.clone(), listener);
+    for (port, servers) in app.servers.list() {
+        for (domain, _) in servers {
+            if let Some(Listener { domains, .. }) = listeners.get_mut(port) {
+                domains.push(domain.clone());
             } else {
-                let mut map = HashMap::new();
-                map.insert(domain.clone(), listener);
+                let listener = TcpListener::bind((Ipv6Addr::UNSPECIFIED, *port)).await?;
 
-                proxy_listeners.insert(*port, map);
+                listeners.insert(
+                    *port,
+                    Listener {
+                        listener,
+                        domains: vec![domain.clone()],
+                        is_http: servers.iter().last().is_some_and(|(_, server)| !{
+                            matches!(server, ordinary_app::server::Server::TcpProxy { .. })
+                        }),
+                    },
+                );
             }
         }
     }
@@ -363,50 +367,26 @@ pub async fn run(
     let insecure_redirect_listener = if insecure {
         None
     } else {
-        let insecure_redirect_port = http_port.unwrap_or(
-            config
-                .http_port(host.as_deref())
-                .unwrap_or(STANDARD_HTTP_PORT),
-        );
+        let insecure_redirect_port =
+            override_http_port.unwrap_or(config.http_port(host.as_deref()));
 
         Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, insecure_redirect_port)).await?)
     };
 
-    let primary_http_port = if insecure {
-        http_port.unwrap_or(
-            config
-                .http_port(host.as_deref())
-                .unwrap_or(STANDARD_HTTP_PORT),
-        )
-    } else {
-        https_port.unwrap_or(
-            config
-                .https_port(host.as_deref())
-                .unwrap_or(STANDARD_HTTPS_PORT),
-        )
-    };
-
-    let primary_http_listener =
-        TcpListener::bind((Ipv6Addr::UNSPECIFIED, primary_http_port)).await?;
-
     tracing::debug!("starting app...");
     app.start(
         host.as_deref(),
-        primary_http_listener,
+        listeners,
         insecure_redirect_listener,
-        Some(proxy_listeners),
         if insecure {
             SecurityMode::Insecure
         } else {
-            SecurityMode::Secure(
-                Path::new(&app_dir).join(&domain).join("certs"),
-                provision.clone(),
-            )
+            SecurityMode::Secure
         },
-        None,
-        None,
         shutdown_signal,
+        None,
         false,
+        acme_states,
     )
     .await
 }

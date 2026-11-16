@@ -69,19 +69,15 @@ async fn check_ports(res: Response) -> anyhow::Result<PortsResponse> {
     if status == StatusCode::OK {
         let ports_res: PortsResponse = res.json().await?;
 
-        if let Some(app_port) = &ports_res.app {
-            #[cfg(tracing_unstable)]
-            let proxy_ports = ports_res
-                .proxies
-                .as_ref()
-                .map(|p| tracing::field::valuable(p));
-            #[cfg(not(tracing_unstable))]
-            let proxy_ports = ports_res.proxies.as_ref().map(|p| tracing::field::debug(p));
+        #[cfg(tracing_unstable)]
+        let ports = ports_res
+            .ports
+            .as_ref()
+            .map(|p| tracing::field::valuable(p));
+        #[cfg(not(tracing_unstable))]
+        let ports = ports_res.ports.as_ref().map(|p| tracing::field::debug(p));
 
-            tracing::info!(app.port = app_port, proxy.ports = proxy_ports, "success");
-        } else {
-            tracing::info!("success");
-        }
+        tracing::info!(ports, "success");
 
         Ok(ports_res)
     } else {
@@ -99,7 +95,6 @@ async fn check_ports(res: Response) -> anyhow::Result<PortsResponse> {
 pub async fn deploy(
     host_client: &OrdinaryHostClient<'_>,
     proj_path: &str,
-    tls_staging: bool,
     skip_limits_check: bool,
 ) -> anyhow::Result<PortsResponse> {
     let correlation_id = host_client
@@ -124,12 +119,6 @@ pub async fn deploy(
         .host_get_access(None, Some(correlation_id.clone()))
         .await?;
 
-    let mut query = vec![];
-
-    if tls_staging {
-        query.push(("tls_staging", true));
-    }
-
     tracing::info!("deploying app...");
 
     let res = host_client
@@ -145,7 +134,6 @@ pub async fn deploy(
             format!("Bearer {}", b64.encode(access_token)),
         )
         .header("Content-Type", "application/json")
-        .query(&query)
         .send()
         .await?;
 
@@ -190,7 +178,6 @@ pub async fn kill(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> anyh
 pub async fn restart(
     host_client: &OrdinaryHostClient<'_>,
     proj_path: &str,
-    tls_staging: bool,
 ) -> anyhow::Result<PortsResponse> {
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
@@ -201,11 +188,7 @@ pub async fn restart(
         .host_get_access(None, correlation_id.clone())
         .await?;
 
-    let mut query = vec![("domain", config.domain(Some(host))?)];
-
-    if tls_staging {
-        query.push(("tls_staging", true.to_string()));
-    }
+    let query = vec![("domain", config.domain(Some(host))?)];
 
     tracing::info!("restarting app...");
     let mut req = host_client

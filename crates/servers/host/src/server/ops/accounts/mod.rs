@@ -27,11 +27,7 @@ pub mod oidc;
 fn invite_claims_validator(account: &str, claims: &VectorReader<&[u8]>) -> anyhow::Result<bool> {
     let claims_account = claims.idx(1).as_str();
 
-    if claims_account != account {
-        return Ok(false);
-    }
-
-    Ok(true)
+    Ok(claims_account == account)
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -65,9 +61,9 @@ pub struct InviteParams {
 pub async fn invite(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(InviteParams {
-        domain: d,
-        account: a,
-        permissions: p,
+        domain,
+        account,
+        permissions,
     }): Query<InviteParams>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, Fail> {
@@ -84,13 +80,13 @@ pub async fn invite(
             return Err(Fail::NotFound("no invite claims found"));
         }
 
-        if !validate_domain(&state.app_domains, d.as_str())
-            && !state.privileged_domains.contains(&d)
+        if !validate_domain(&state.app_domains, domain.as_str())
+            && !state.privileged_domains.contains(&domain)
         {
             return Err(Fail::BadRequest("invalid domain"));
         }
 
-        let invited_domain = d;
+        let invited_domain = domain;
 
         let inviter_account = match crate::server::auth::check(&state, &headers, 0, &invited_domain)
         {
@@ -103,7 +99,7 @@ pub async fn invite(
             return Err(Fail::Conflict("domain", invited_domain));
         }
 
-        let invited_account_str = a.as_str();
+        let invited_account_str = account.as_str();
         let invited_account = OrdinaryAccount::Internal(invited_account_str);
 
         if state.auth.account_exists(&invited_account)? {
@@ -123,7 +119,7 @@ pub async fn invite(
 
         let mut perms_vec = builder_vec.start_vector();
 
-        for perm in &p {
+        for perm in &permissions {
             perms_vec.push(*perm);
         }
 
@@ -764,12 +760,10 @@ pub struct Params {
 )]
 pub async fn list(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(Params { domain: d }): Query<Params>,
+    Query(Params { domain }): Query<Params>,
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    let domain = d;
-
     let span = tracing::info_span!("admin");
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("list"));
@@ -804,12 +798,10 @@ pub async fn list(
 )]
 pub async fn delete(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(Params { domain: d }): Query<Params>,
+    Query(Params { domain }): Query<Params>,
     headers: HeaderMap,
     _body: Bytes,
 ) -> impl IntoResponse {
-    let domain = d;
-
     let span = tracing::info_span!("admin");
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("delete"));

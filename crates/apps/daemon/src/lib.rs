@@ -15,41 +15,8 @@ use ordinary_config::COMMIT_HASH;
 use ordinary_config::{OrdinaryAppConfig, OrdinaryHostConfig, ServerLoggingConfig};
 use ordinary_monitor::LOG_FILE_FORMAT;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
-use ordinary_server_utils::ProvisionMode;
-use std::fmt::Display;
 use std::fs::DirEntry;
 use std::path::Path;
-
-#[derive(Clone, Debug)]
-pub struct ProvisionModeWrapper(ProvisionMode);
-
-impl clap::ValueEnum for ProvisionModeWrapper {
-    fn value_variants<'a>() -> &'a [ProvisionModeWrapper] {
-        &[
-            ProvisionModeWrapper(ProvisionMode::SelfSigned),
-            ProvisionModeWrapper(ProvisionMode::LetsEncryptStaging),
-            ProvisionModeWrapper(ProvisionMode::LetsEncryptProduction),
-            ProvisionModeWrapper(ProvisionMode::Custom),
-        ]
-    }
-
-    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
-        match self.0 {
-            ProvisionMode::SelfSigned => Some(clap::builder::PossibleValue::new("self-signed")),
-            ProvisionMode::LetsEncryptStaging => Some(clap::builder::PossibleValue::new("staging")),
-            ProvisionMode::LetsEncryptProduction => {
-                Some(clap::builder::PossibleValue::new("production"))
-            }
-            ProvisionMode::Custom => Some(clap::builder::PossibleValue::new("custom")),
-        }
-    }
-}
-
-impl Display for ProvisionModeWrapper {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
 
 #[derive(Parser, Debug)]
 #[command(version = format!("{} ({COMMIT_HASH})", env!("CARGO_PKG_VERSION")), about, long_about = None)]
@@ -138,10 +105,6 @@ pub struct AppHost {
     /// path to app/host project directory.
     #[arg(short, long, value_parser = clap::value_parser!(ClioPath).exists().is_dir(), default_value = ".")]
     pub project: ClioPath,
-
-    /// what mode TLS certs should be provisioned in
-    #[arg(long, default_value_t = ProvisionModeWrapper(ProvisionMode::SelfSigned))]
-    pub provision: ProvisionModeWrapper,
 
     /// specify HTTPS port for server
     #[arg(long)]
@@ -341,7 +304,6 @@ pub async fn run(
                 logging.ips == Some(true),
                 app_host.https_port,
                 app_host.http_port,
-                &app_host.provision.0,
                 app_host.danger_dns_no_verify,
             ))
             .await?;
@@ -385,7 +347,6 @@ pub async fn run(
                 logging.ips == Some(true),
                 app_host.https_port,
                 app_host.http_port,
-                &app_host.provision.0,
                 logging.stored == Some(true),
                 logger,
                 logging.credentials,

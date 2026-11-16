@@ -13,7 +13,6 @@ pub async fn custom_domain_lookup(
     resolver: &TokioResolver,
     domain: &str,
     custom: &str,
-    is_proxy: bool,
 ) -> Result<Result<(), Error>, Error> {
     let query = format!("{custom}.");
     tracing::info!(%query);
@@ -23,11 +22,7 @@ pub async fn custom_domain_lookup(
     match resolver.txt_lookup(query).await {
         Ok(txt_records) => {
             'outer: for record in txt_records.answers() {
-                if let Some(txt_domain) = record.data.to_string().strip_prefix(if is_proxy {
-                    "ordinary-proxy="
-                } else {
-                    "ordinary="
-                }) {
+                if let Some(txt_domain) = record.data.to_string().strip_prefix("ordinary=") {
                     for txt_domain in txt_domain.split(',') {
                         if txt_domain == domain {
                             is_valid = true;
@@ -49,9 +44,7 @@ pub async fn custom_domain_lookup(
     } else {
         tracing::error!("invalid");
         bail!(
-            "could not find DNS TXT record ordinary{}={} on {custom}. you may need to wait a bit or double check that it was configured properly.",
-            if is_proxy { "-proxy" } else { "" },
-            domain
+            "could not find DNS TXT record ordinary={domain} on {custom}. you may need to wait a bit or double check that it was configured properly.",
         );
     })
 }

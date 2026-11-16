@@ -5,12 +5,11 @@
 pub mod extension;
 pub mod limits;
 mod oidc;
-mod tls;
 mod validate;
 
 use crate::extension::native::NATIVE_HTTP_CONFIG;
 pub use crate::extension::{ExtensionAccessPermission, ExtensionOperation, HostExtensionConfig};
-use crate::{LoggingConfig, MetricsConfig, NATIVE_REGISTRY, Secret};
+use crate::{LoggingConfig, MetricsConfig, NATIVE_REGISTRY, Secret, TlsConfig, TlsSource};
 use anyhow::bail;
 use hashbrown::HashMap;
 pub use limits::*;
@@ -18,9 +17,13 @@ pub use oidc::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use tls::HostTls;
 use tracing::instrument;
+use url::Url;
 use validate::validate;
+
+fn default_true() -> bool {
+    true
+}
 
 /// Config definition for an Ordinary API Instance
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -39,7 +42,7 @@ pub struct OrdinaryHostConfig {
 
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub tls: Option<HostTls>,
+    pub tls: Option<TlsConfig>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -63,11 +66,8 @@ pub struct OrdinaryHostConfig {
     #[serde(skip)]
     pub internal_oidc_map: Option<HashMap<String, OidcProvider>>,
 
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(default)]
-    pub proxied_metrics: Vec<ProxiedMetric>,
     /// whether to serve the web console
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub console: bool,
     /// link to the location where you are able to obtain an invite token
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -83,14 +83,6 @@ pub struct OrdinaryHostConfig {
     /// limits for applications running on the host
     #[serde(default)]
     pub limits: OrdinaryHostLimits,
-}
-
-#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
-#[derive(Deserialize, Serialize, Clone, Debug)]
-pub struct ProxiedMetric {
-    pub name: String,
-    pub endpoint: String,
 }
 
 impl OrdinaryHostConfig {
@@ -126,19 +118,42 @@ impl OrdinaryHostConfig {
         (!self.domain.is_empty()).then_some(self.domain.as_str())
     }
 
+    /// `contacts` emails prefixed with "mailto:"
+    #[must_use]
+    pub fn acme_contacts(&self) -> Vec<String> {
+        self.contacts
+            .as_ref()
+            .unwrap_or(&vec![])
+            .iter()
+            .map(|c| format!("mailto:{c}"))
+            .collect::<Vec<String>>()
+    }
+
     /// `(key_path, cert_path)`
     #[must_use]
     pub fn tls_key_and_cert_paths(&self) -> Option<(PathBuf, PathBuf)> {
         if let Some(tls) = &self.tls
-            && let HostTls::FileSystem {
+            && let TlsSource::FileSystem {
                 key_path,
                 cert_path,
-            } = tls
+            } = &tls.source
         {
             return Some((
                 Path::new(key_path).to_path_buf(),
                 Path::new(cert_path).to_path_buf(),
             ));
+        }
+
+        None
+    }
+
+    /// `directory`
+    #[must_use]
+    pub fn tls_acme_directory(&self) -> Option<Url> {
+        if let Some(tls) = &self.tls
+            && let TlsSource::Acme { directory, .. } = &tls.source
+        {
+            return Some(directory.to_url());
         }
 
         None

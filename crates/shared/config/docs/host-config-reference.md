@@ -30,11 +30,15 @@ contacts used for Let's Encrypt certs
 
 ### `tls`
 
-> (any of) [HostTls](#hosttls) | null
+> (any of) [TlsConfig](#tlsconfig) | null
 
 ### `logging`
 
 > (any of) [LoggingConfig](#loggingconfig) | null
+
+### `metrics`
+
+> (any of) [MetricsConfig](#metricsconfig) | null
 
 ### `http_port`
 
@@ -53,12 +57,6 @@ contacts used for Let's Encrypt certs
 
 
 > array<[OidcProvider](#oidcprovider)> | null
-
-### `proxied_metrics`
-
-
-
-> array<[ProxiedMetric](#proxiedmetric)>
 
 ### `console`
 
@@ -98,11 +96,71 @@ configuration for extensions
 
 limits for applications running on the host
 
-## `HostTls`
+## `TlsConfig`
+
+### `source`
+
+> [TlsSource](#tlssource)
+
+### `protocols`
+
+
+
+> array<[TlsAlpn](#tlsalpn)> | null
+
+full list of ALPN protocol IDs: <https://www.iana.org/assignments/tls-extensiontype-values#alpn-protocol-ids>
+
+not all are currently implemented, but can be added if an issue is opened: <https://codeberg.org/ordinarylabs/Ordinary/issues>
+
+## `TlsSource`
 
 > (one of)
 
-> (enum) LetsEncrypt
+> (enum) SelfSigned
+
+> object
+
+### `Acme`
+
+
+
+> object
+
+### `directory`
+
+> [TlsAcmeDirectory](#tlsacmedirectory)
+
+### `challenge`
+
+> [TlsAcmeChallenge](#tlsacmechallenge)
+
+
+
+
+
+> object
+
+### `Secrets`
+
+
+
+> object
+
+### `key_name`
+
+
+
+> string
+
+### `cert_name`
+
+
+
+> string
+
+
+
+
 
 > object
 
@@ -127,6 +185,38 @@ limits for applications running on the host
 
 
 
+
+## `TlsAcmeDirectory`
+
+> (one of)
+
+> (enum) LetsEncrypt | LetsEncryptStaging
+
+> object
+
+### `Url`
+
+
+
+> string
+
+
+
+## `TlsAcmeChallenge`
+
+> (one of)
+
+<https://letsencrypt.org/docs/challenge-types/#tls-alpn-01>
+
+> TlsAlpn01 (string)
+
+## `TlsAlpn`
+
+
+
+> string
+
+> (enum) h2 | http/1.1
 
 ## `LoggingConfig`
 
@@ -313,6 +403,16 @@ whether span timing should be logged.
 
 > (enum) None | Blake2 | Blake3
 
+## `MetricsConfig`
+
+### `port`
+
+
+
+> integer | null
+
+port that the `/metrics` endpoint will live
+
 ## `OidcProvider`
 
 > (one of)
@@ -386,20 +486,6 @@ instead of `http(s)://{domain}/oidc` (should mostly be useful for testing)
 
 
 
-
-## `ProxiedMetric`
-
-### `name`
-
-
-
-> string
-
-### `endpoint`
-
-
-
-> string
 
 ## `Secret`
 
@@ -1330,7 +1416,7 @@ apps that are explicitly disallowed to call ops on this extension.
 
 > string
 
-> (enum) LetsEncrypt | Secrets | FileSystem
+> (enum) Acme | Secrets | FileSystem | SelfSigned
 
 where the application secrets can be stored/retrieved from
 

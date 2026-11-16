@@ -136,12 +136,9 @@ pub struct HostInfo {
     pub process_disk_write: String,
 }
 
-#[derive(Serialize, Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema, Debug)]
 pub struct PortsResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub app: Option<u16>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default)]
-    pub proxies: Option<BTreeMap<String, Vec<u16>>>,
+    pub ports: Option<BTreeMap<String, Vec<u16>>>,
 }

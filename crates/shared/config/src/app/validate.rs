@@ -2,9 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::{
-    DOMAIN_REGEX, MiddlewareMechanism, OrdinaryAppConfig, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT,
-};
+use crate::{DOMAIN_REGEX, MiddlewareMechanism, OrdinaryAppConfig};
 use anyhow::bail;
 use hashbrown::HashSet;
 use url::Url;
@@ -13,8 +11,8 @@ use url::Url;
 pub fn validate(config: &OrdinaryAppConfig, host: Option<&str>) -> anyhow::Result<()> {
     let domain = config.domain(host)?;
 
-    let http_port = config.http_port(host).unwrap_or(STANDARD_HTTP_PORT);
-    let https_port = config.https_port(host).unwrap_or(STANDARD_HTTPS_PORT);
+    let http_port = config.http_port(host);
+    let https_port = config.https_port(host);
 
     if https_port == http_port {
         bail!("http_port and https_port cannot be same value {https_port}");

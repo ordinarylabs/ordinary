@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tracing::{Level, instrument};
 
-use crate::{HostInfo, PortsResponse};
+use crate::PortsResponse;
 use ed25519_dalek::{Signer, SigningKey};
 use getrandom::SysRng;
 use ordinary_monitor::LogFileMetadata;
@@ -490,10 +490,9 @@ impl<'a> OrdinaryHostClient<'a> {
     pub async fn app_deploy(
         &self,
         proj_path: &str,
-        tls_staging: bool,
         skip_limits_check: bool,
     ) -> anyhow::Result<PortsResponse> {
-        ops::app::deploy(self, proj_path, tls_staging, skip_limits_check).await
+        ops::app::deploy(self, proj_path, skip_limits_check).await
     }
 
     /// kill app on host server
@@ -504,30 +503,14 @@ impl<'a> OrdinaryHostClient<'a> {
 
     /// restart app on host server
     #[instrument(skip(self), err)]
-    pub async fn app_restart(
-        &self,
-        proj_path: &str,
-        tls_staging: bool,
-    ) -> anyhow::Result<PortsResponse> {
-        ops::app::restart(self, proj_path, tls_staging).await
+    pub async fn app_restart(&self, proj_path: &str) -> anyhow::Result<PortsResponse> {
+        ops::app::restart(self, proj_path).await
     }
 
     /// erase app on host server
     #[instrument(skip(self), err)]
     pub async fn app_erase(&self, proj_path: &str) -> anyhow::Result<()> {
         ops::app::erase(self, proj_path).await
-    }
-
-    /// root metrics
-    #[instrument(skip_all, err)]
-    pub async fn root_get_metrics(&self, service: String) -> anyhow::Result<String> {
-        ops::root::metrics(self, None, service).await
-    }
-
-    /// root info
-    #[instrument(skip_all, err)]
-    pub async fn root_get_info(&self) -> anyhow::Result<HostInfo> {
-        ops::root::info(self, None).await
     }
 
     /// locks an account

@@ -23,13 +23,11 @@ use ordinary_server_utils::{
     GMT_FORMAT, REPORTING_ENDPOINTS, SecurityMode, WrappedRedactedHashingAlg,
     get_no_decompression_reqwest_client, reports,
 };
-use parking_lot::{Mutex, RwLock};
+use parking_lot::RwLock;
 use std::future::ready;
-use std::path::Path;
 use std::process;
 use std::sync::Arc;
 use std::time::Duration;
-use sysinfo::{Pid, System};
 use time::UtcDateTime;
 use tokio::sync::watch::Sender;
 use tower::ServiceBuilder;
@@ -46,11 +44,11 @@ use x25519_dalek::{PublicKey, StaticSecret};
     clippy::fn_params_excessive_bools
 )]
 #[inline]
-pub async fn host_service<P>(
+pub async fn host_service(
     server: &OrdinaryHostServer,
     signal_tx: &Sender<()>,
     server_span: Span,
-    mode: &SecurityMode<P>,
+    mode: &SecurityMode,
     secure_cookies: bool,
     log_headers: bool,
     log_ips: bool,
@@ -61,10 +59,9 @@ pub async fn host_service<P>(
     openapi: bool,
     swagger: bool,
     danger_dns_no_verify: bool,
-) -> anyhow::Result<(Arc<OrdinaryHostServerState>, Router)>
-where
-    P: AsRef<Path> + std::clone::Clone,
-{
+    https_port: u16,
+    http_port: u16,
+) -> anyhow::Result<(Arc<OrdinaryHostServerState>, Router)> {
     let pid = process::id();
 
     let start_span = tracing::info_span!(
@@ -81,16 +78,7 @@ where
     let limits = simd_json::to_string(&server.config.limits)?;
     let extensions = simd_json::to_string(&server.config.extensions)?;
 
-    let system = System::new_all()?;
-
     let account_lock_manager = Arc::new(AccountLockManager::new(&server.env)?);
-    let mode_clone = mode.clone();
-
-    let mut proxied_metrics = HashMap::new();
-
-    for proxied_metric in &server.config.proxied_metrics {
-        proxied_metrics.insert(proxied_metric.name.clone(), proxied_metric.clone());
-    }
 
     let reqwest_client = get_no_decompression_reqwest_client()?;
 
@@ -130,14 +118,12 @@ where
             host_dir: server.host_dir.clone(),
             apps_dir: server.apps_dir.clone(),
             dbs: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
-            provision_mode: match mode_clone {
-                SecurityMode::Insecure => None,
-                SecurityMode::Secure(_, provision) => Some(provision.clone()),
-            },
             dedicated_ports,
+            http_port,
+            https_port,
             server_span: server_span.clone(),
             monitor: server.monitor.clone(),
-            metrics: Arc::new(setup_metrics(signal_tx.clone())?),
+            metrics: Arc::new(setup_metrics(&server_span_clone, signal_tx.clone())?),
             stored_logs,
             limits_string: limits,
             extensions_string: extensions,
@@ -154,13 +140,10 @@ where
                 .cloned()
                 .collect::<HashSet<_>>(),
 
-            pid: Pid::from(pid as usize),
-            system: Arc::new(Mutex::new(system)),
             account_lock_manager,
 
             danger_dns_no_verify,
 
-            proxied_metrics,
             reqwest_client,
             oidc_http_client,
             oidc_redirect_url,
@@ -270,12 +253,6 @@ where
             get(|| ready((StatusCode::OK, [(CONTENT_TYPE, "application/json")], api)))
                 .route_layer(ordinaryd_resource_layers.clone()),
         );
-    }
-
-    if !server.config.proxied_metrics.is_empty() {
-        tracing::debug!("setting up proxied metrics");
-
-        service = service.route("/v1/metrics/{service}", get(ops::root::metrics));
     }
 
     if server.config.console {
@@ -399,7 +376,6 @@ where
         .route("/v1/apps", get(ops::app::list))
         .route("/v1/logs/metadata", get(ops::root::log_files_metadata))
         .route("/v1/logs/files/{file}", get(ops::root::log_files))
-        .route("/v1/info", get(ops::root::info))
         .route("/v1/moderation/lock", post(ops::root::lock))
         .route("/v1/moderation/unlock", post(ops::root::unlock))
         .route("/v1/keys/dh/public", get(ops::keys::host_dh_public_key))

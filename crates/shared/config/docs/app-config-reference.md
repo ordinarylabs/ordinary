@@ -51,6 +51,10 @@ configurations for host extensions the app will depend on.
 
 > (any of) [HttpConfig](#httpconfig) | null
 
+### `tcp`
+
+> (any of) [TcpConfig](#tcpconfig) | null
+
 ### `hide_contacts`
 
 
@@ -66,14 +70,6 @@ whether contacts should be hidden (defaults to `true`)
 > integer | null
 
 Storage size in bytes (rounded up to nearest OS page size).
-
-### `runtime`
-
-> (any of) [RuntimeMode](#runtimemode) | null
-
-Specifies runtime mode for application on the host.
-
-If none is specified, defaults to Shared (or host default).
 
 ### `hide_schema`
 
@@ -98,6 +94,10 @@ Include E2EE handler code in the client WASM.
 ### `logging`
 
 > (any of) [LoggingConfig](#loggingconfig) | null
+
+### `metrics`
+
+> (any of) [MetricsConfig](#metricsconfig) | null
 
 ### `error`
 
@@ -236,13 +236,49 @@ are not empty.
 
 ### `tls`
 
-> (any of) [AppTls](#apptls) | null
+> (any of) [TlsConfig](#tlsconfig) | null
 
-## `AppTls`
+## `TlsConfig`
+
+### `source`
+
+> [TlsSource](#tlssource)
+
+### `protocols`
+
+
+
+> array<[TlsAlpn](#tlsalpn)> | null
+
+full list of ALPN protocol IDs: <https://www.iana.org/assignments/tls-extensiontype-values#alpn-protocol-ids>
+
+not all are currently implemented, but can be added if an issue is opened: <https://codeberg.org/ordinarylabs/Ordinary/issues>
+
+## `TlsSource`
 
 > (one of)
 
-> (enum) LetsEncrypt
+> (enum) SelfSigned
+
+> object
+
+### `Acme`
+
+
+
+> object
+
+### `directory`
+
+> [TlsAcmeDirectory](#tlsacmedirectory)
+
+### `challenge`
+
+> [TlsAcmeChallenge](#tlsacmechallenge)
+
+
+
+
 
 > object
 
@@ -292,6 +328,38 @@ are not empty.
 
 
 
+## `TlsAcmeDirectory`
+
+> (one of)
+
+> (enum) LetsEncrypt | LetsEncryptStaging
+
+> object
+
+### `Url`
+
+
+
+> string
+
+
+
+## `TlsAcmeChallenge`
+
+> (one of)
+
+<https://letsencrypt.org/docs/challenge-types/#tls-alpn-01>
+
+> TlsAlpn01 (string)
+
+## `TlsAlpn`
+
+
+
+> string
+
+> (enum) h2 | http/1.1
+
 ## `AppExtensionConfig`
 
 ### `registry`
@@ -338,7 +406,7 @@ configuration of internal redirects
 
 
 
-> array<[ProxyConfig](#proxyconfig)> | null
+> array<[HttpProxy](#httpproxy)> | null
 
 configuration of proxied services
 
@@ -1013,7 +1081,7 @@ i.e. `"/some/path/{*path}"`
 > string | null
 
 custom domain with an ALIAS/CNAME pointing at the primary `OrdinaryAppConfig::domain`
-and a TXT record indicating ownership (i.e. `ordinary-proxy=your.config.domain`).
+and a TXT record indicating ownership (i.e. `ordinary=your.config.domain`).
 
 i.e `example.com`
 
@@ -1053,7 +1121,7 @@ list of names of middleware to include for this proxy
 
 ### `tls`
 
-> (any of) [AppTls](#apptls) | null
+> (any of) [TlsConfig](#tlsconfig) | null
 
 TLS config for the proxy
 
@@ -1197,24 +1265,53 @@ append query string params from the request
 
 
 
-## `RuntimeMode`
+## `TcpConfig`
 
-> (one of)
+### `proxies`
 
-Application will run on the shared multithreaded
-tokio runtime.
 
-> Shared (string)
 
-Application will run on a separate thread with its
-own single-threaded tokio runtime.
+> array<[TcpProxy](#tcpproxy)> | null
 
-> SingleThreaded (string)
+## `TcpProxy`
 
-Application will run on a separate thread with its
-own multithreaded tokio runtime.
+### `domain`
 
-> MultiThreaded (string)
+
+
+> string
+
+custom domain with an ALIAS/CNAME pointing at the primary `OrdinaryAppConfig::domain`
+and a TXT record indicating ownership (i.e. `ordinary=your.config.domain`).
+
+i.e `example.com`
+
+### `port`
+
+
+
+> integer
+
+preferred port that the proxy will listen on in a `--dedicated-ports`
+configured multi-tenant server OR a standalone app instance.
+
+i.e `8080`
+
+### `target`
+
+
+
+> string
+
+addr for resource to proxy.
+
+i.e. `http://127.0.0.1:8080`
+
+### `tls`
+
+> (any of) [TlsConfig](#tlsconfig) | null
+
+TLS config for the proxy
 
 ## `LoggingConfig`
 
@@ -1400,6 +1497,16 @@ whether span timing should be logged.
 > string
 
 > (enum) None | Blake2 | Blake3
+
+## `MetricsConfig`
+
+### `port`
+
+
+
+> integer | null
+
+port that the `/metrics` endpoint will live
 
 ## `ErrorConfig`
 

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::AppTls;
+use crate::TlsConfig;
 use serde::{Deserialize, Serialize};
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -38,5 +38,5 @@ pub struct TcpProxy {
     /// TLS config for the proxy
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub tls: Option<AppTls>,
+    pub tls: Option<TlsConfig>,
 }

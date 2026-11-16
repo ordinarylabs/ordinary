@@ -273,7 +273,7 @@ fn switch_account(host: &str, domain: &str, account: &str) -> anyhow::Result<()>
 
 pub struct HostDomainAccount(pub String, pub String, pub String);
 
-pub fn get_current_account(_with_http: bool, _insecure: bool) -> anyhow::Result<HostDomainAccount> {
+pub fn get_current_account() -> anyhow::Result<HostDomainAccount> {
     tracing::debug!("getting current account");
 
     let account_path = home_dir()
@@ -303,7 +303,7 @@ pub fn get_current_account_meta(
 ) -> anyhow::Result<AccountMeta> {
     tracing::debug!("getting current account meta");
 
-    let HostDomainAccount(host, domain, account) = get_current_account(false, false)?;
+    let HostDomainAccount(host, domain, account) = get_current_account()?;
 
     let mut account_meta = client.get_account(&host, &domain, &account)?;
     account_meta.host = add_http(&account_meta.host, insecure);
@@ -404,8 +404,7 @@ impl Accounts {
             }
             Self::Access { access } => match access {
                 Access::Get { min } => {
-                    let HostDomainAccount(host, _domain, account) =
-                        get_current_account(true, insecure)?;
+                    let HostDomainAccount(host, _domain, account) = get_current_account()?;
                     let client = OrdinaryHostClient::new(
                         &host,
                         &account,
@@ -424,8 +423,7 @@ impl Accounts {
                 }
             },
             Self::Password { password } => {
-                let HostDomainAccount(host, _domain, account) =
-                    get_current_account(true, insecure)?;
+                let HostDomainAccount(host, _domain, account) = get_current_account()?;
                 let client = OrdinaryHostClient::new(
                     &host,
                     &account,
@@ -466,8 +464,7 @@ impl Accounts {
                 }
             }
             Self::Mfa { mfa } => {
-                let HostDomainAccount(host, _domain, account) =
-                    get_current_account(true, insecure)?;
+                let HostDomainAccount(host, _domain, account) = get_current_account()?;
                 let client = OrdinaryHostClient::new(
                     &host,
                     &account,
@@ -503,8 +500,7 @@ impl Accounts {
                 }
             }
             Self::RecoveryCodes { recovery_codes } => {
-                let HostDomainAccount(host, _domain, account) =
-                    get_current_account(true, insecure)?;
+                let HostDomainAccount(host, _domain, account) = get_current_account()?;
                 let client = OrdinaryHostClient::new(
                     &host,
                     &account,
@@ -554,7 +550,7 @@ impl Accounts {
                 app: _domain,
                 permissions,
             } => {
-                let HostDomainAccount(host, domain, account) = get_current_account(true, insecure)?;
+                let HostDomainAccount(host, domain, account) = get_current_account()?;
                 let client = OrdinaryHostClient::new(
                     &host,
                     &account,
@@ -585,8 +581,7 @@ impl Accounts {
                 println!("INVITE TOKEN: {invite_token}");
             }
             Self::Current => {
-                let HostDomainAccount(host, _domain, account) =
-                    get_current_account(true, insecure)?;
+                let HostDomainAccount(host, _domain, account) = get_current_account()?;
                 let client = OrdinaryHostClient::new(
                     &host,
                     &account,
@@ -608,8 +603,7 @@ impl Accounts {
                 Self::account_meta_to_readable(accounts)?;
             }
             Self::List => {
-                let HostDomainAccount(host, _domain, account) =
-                    get_current_account(true, insecure)?;
+                let HostDomainAccount(host, _domain, account) = get_current_account()?;
                 let client = OrdinaryHostClient::new(
                     &host,
                     &account,

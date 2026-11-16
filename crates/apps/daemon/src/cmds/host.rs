@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::ProvisionMode;
 use ordinary_config::{
     OrdinaryHostConfig, RedactedHashAlg, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT,
 };
@@ -29,7 +28,6 @@ pub async fn run(
     log_ips: bool,
     https_port: Option<u16>,
     http_port: Option<u16>,
-    provision: &ProvisionMode,
     stored_logs: bool,
     logger: Option<OrdinaryLogger>,
     redacted_hash: Option<RedactedHashAlg>,
@@ -54,24 +52,19 @@ pub async fn run(
     let host_server =
         OrdinaryHostServer::new(config.clone(), &data_dir, storage_size, logger, log_sizes).await?;
 
-    let cert_dir_path = host_dir.join("certs");
-
     tracing::debug!("initializing listeners...");
+
+    let http_port = http_port.unwrap_or(config.http_port.unwrap_or(STANDARD_HTTP_PORT));
 
     let insecure_redirect_listener = if insecure {
         None
     } else {
-        let insecure_redirect_port =
-            http_port.unwrap_or(config.http_port.unwrap_or(STANDARD_HTTP_PORT));
-
-        Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, insecure_redirect_port)).await?)
+        Some(TcpListener::bind((Ipv6Addr::UNSPECIFIED, http_port)).await?)
     };
 
-    let primary_http_port = if insecure {
-        http_port.unwrap_or(config.http_port.unwrap_or(STANDARD_HTTP_PORT))
-    } else {
-        https_port.unwrap_or(config.https_port.unwrap_or(STANDARD_HTTPS_PORT))
-    };
+    let https_port = https_port.unwrap_or(config.https_port.unwrap_or(STANDARD_HTTPS_PORT));
+
+    let primary_http_port = if insecure { http_port } else { https_port };
 
     let primary_http_listener =
         TcpListener::bind((Ipv6Addr::UNSPECIFIED, primary_http_port)).await?;
@@ -89,7 +82,7 @@ pub async fn run(
             if insecure {
                 SecurityMode::Insecure
             } else {
-                SecurityMode::Secure(cert_dir_path, provision.clone())
+                SecurityMode::Secure
             },
             primary_http_listener,
             !insecure_cookies,
@@ -104,6 +97,8 @@ pub async fn run(
             swagger,
             shutdown_signal,
             danger_dns_no_verify,
+            https_port,
+            http_port,
         )
         .await
 }

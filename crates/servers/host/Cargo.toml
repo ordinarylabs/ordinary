@@ -10,7 +10,6 @@ rust-version.workspace = true
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 license.workspace = true
 
 description = "Host server for Ordinary"
@@ -106,8 +105,6 @@ fs-err = { workspace = true }
 url.workspace = true
 askama.workspace = true
 
-num_threads.workspace = true
-sysinfo.workspace = true
 scopeguard.workspace = true
 
 [dev-dependencies]

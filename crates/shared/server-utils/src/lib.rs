@@ -18,6 +18,7 @@ pub mod reports;
 pub mod response;
 mod server;
 pub mod tcp;
+pub mod tls;
 
 use ordinary_config::COMMIT_HASH;
 

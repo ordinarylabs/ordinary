@@ -1,14 +1,15 @@
 use crate::server::{
-    OrdinaryHostServerState, ProvisionMode, Server, WrappedOrdinaryAppServer,
-    WrappedOrdinaryProxyServer, ops,
+    OrdinaryHostServerState, Server, Servers, WrappedOrdinaryAppServer, WrappedOrdinaryProxyServer,
+    ops,
 };
 use getrandom::{SysRng, rand_core::UnwrapErr};
-use hashbrown::HashMap;
+use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::validate_domain;
 use ordinary_config::{OrdinaryAppConfig, check_config_against_limits};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use tokio::sync::watch::{Receiver, Sender};
 use tracing::Instrument;
 use x25519_dalek::{PublicKey, StaticSecret};
 
@@ -16,15 +17,11 @@ use x25519_dalek::{PublicKey, StaticSecret};
 pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>) {
     let state_clone = state.clone();
 
-    let shared_rt = tokio::runtime::Handle::current();
-
     let host_config = state.config.read().await;
     let host_limits = host_config.limits.clone();
     drop(host_config);
 
     // todo: sleep this for 2 seconds or something to wait for the server to get started up
-
-    let mut servers = state_clone.servers.0.write().await;
 
     let entries = match fs::read_dir(apps_dir) {
         Ok(entries) => entries.flatten().collect::<Vec<_>>(),
@@ -124,92 +121,29 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
                 }
             };
 
-        let (ports_res, app, terminate_tx, terminate_rx, stream_tx, acme_config, server_config) =
-            match ops::app::start(
-                &state_clone,
-                &config,
-                &path,
-                auth,
-                storage,
-                state_clone
-                    .provision_mode
-                    .as_ref()
-                    .unwrap_or(&ProvisionMode::SelfSigned)
-                    .clone(),
-                entry.path().join("certs"),
-                shared_rt.clone(),
-                Some(app_span.clone()),
-            )
-            .await
-            {
-                Ok(res) => res,
-                Err(err) => {
-                    app_span.in_scope(|| {
-                        tracing::error!(%err, "failed to start app");
-                    });
+        let (_ports, app, terminate_tx, terminate_rx) = match ops::app::start(
+            &state_clone,
+            &config,
+            &path,
+            auth,
+            storage,
+            entry.path().join("certs"),
+            Some(app_span.clone()),
+        )
+        .await
+        {
+            Ok(res) => res,
+            Err(err) => {
+                app_span.in_scope(|| {
+                    tracing::error!(%err, "failed to start app");
+                });
 
-                    continue;
-                }
-            };
-
-        for (port, routers) in &app.servers.0 {
-            for (domain, router) in routers {
-                let ordinary_app::server::Server::HttpProxy(router) = router else {
-                    continue;
-                };
-
-                if let Some(map) = servers.get_mut(port) {
-                    map.insert(
-                        domain.clone(),
-                        Server::HttpProxy(Arc::new(WrappedOrdinaryProxyServer {
-                            service: (**router).clone(),
-                            terminate_rx: terminate_rx.clone(),
-                            acme_config: acme_config.clone(),
-                            server_config: server_config.clone(),
-                        })),
-                    );
-                } else {
-                    let mut map = HashMap::new();
-
-                    map.insert(
-                        domain.clone(),
-                        Server::HttpProxy(Arc::new(WrappedOrdinaryProxyServer {
-                            service: (**router).clone(),
-                            terminate_rx: terminate_rx.clone(),
-                            acme_config: acme_config.clone(),
-                            server_config: server_config.clone(),
-                        })),
-                    );
-
-                    servers.insert(*port, map);
-                }
+                continue;
             }
-        }
+        };
 
-        let cnames = app.config.cnames(Some(state.domain.as_ref()));
-
-        let mut rng = UnwrapErr(SysRng);
-        let static_secret = StaticSecret::random_from_rng(&mut rng);
-        let public_key = PublicKey::from(&static_secret);
-
-        let app = Arc::new(WrappedOrdinaryAppServer {
-            port: ports_res.app.unwrap_or_default(),
-            app,
-            terminate_tx,
-            terminate_rx,
-            stream_tx,
-            dh_keypair: (static_secret, public_key),
-        });
-
-        if let Some(map) = servers.get_mut(&0) {
-            if let Some(cnames) = cnames {
-                for cname in cnames {
-                    map.insert(cname, Server::App(app.clone()));
-                }
-            }
-
-            map.insert(domain, Server::App(app));
-        }
+        copy_app_servers_to_host_servers(&state_clone.servers, &app, &terminate_tx, &terminate_rx)
+            .await;
 
         if killed_path.exists() {
             async {
@@ -219,6 +153,64 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
             }
             .instrument(app_span)
             .await;
+        }
+    }
+}
+
+pub async fn copy_app_servers_to_host_servers(
+    servers: &Servers,
+    app: &Arc<OrdinaryAppServer>,
+    terminate_tx: &Sender<bool>,
+    terminate_rx: &Receiver<bool>,
+) {
+    let app_clone = app.clone();
+
+    for (port, routers) in app_clone.servers.list() {
+        for (domain, server) in routers {
+            let server = match server {
+                ordinary_app::server::Server::App {
+                    service: _,
+                    acme_tls,
+                    server_tls,
+                } => {
+                    let mut rng = UnwrapErr(SysRng);
+                    let static_secret = StaticSecret::random_from_rng(&mut rng);
+                    let public_key = PublicKey::from(&static_secret);
+
+                    Server::App(Arc::new(WrappedOrdinaryAppServer {
+                        app: app.clone(),
+                        terminate_tx: terminate_tx.clone(),
+                        terminate_rx: terminate_rx.clone(),
+                        dh_keypair: (static_secret, public_key),
+                        acme_tls: acme_tls.clone(),
+                        server_tls: server_tls.clone(),
+                    }))
+                }
+                ordinary_app::server::Server::HttpProxy {
+                    service,
+                    acme_tls,
+                    server_tls,
+                } => Server::HttpProxy(Arc::new(WrappedOrdinaryProxyServer {
+                    service: (**service).clone(),
+                    terminate_rx: terminate_rx.clone(),
+                    acme_tls: acme_tls.clone(),
+                    server_tls: server_tls.clone(),
+                })),
+                ordinary_app::server::Server::TcpProxy {
+                    addr,
+                    acme_tls,
+                    server_tls,
+                } => Server::TcpProxy {
+                    addr: *addr,
+                    terminate_rx: terminate_rx.clone(),
+                    acme_tls: acme_tls.clone(),
+                    server_tls: server_tls.clone(),
+                },
+            };
+
+            servers
+                .insert(*port, std::slice::from_ref(domain), &server)
+                .await;
         }
     }
 }

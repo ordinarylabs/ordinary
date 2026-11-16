@@ -153,22 +153,17 @@ pub struct AppStoreParams {
 )]
 pub async fn app_store(
     State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
-    Query(AppStoreParams {
-        domain: d,
-        secret: n,
-    }): Query<AppStoreParams>,
+    Query(AppStoreParams { domain, secret }): Query<AppStoreParams>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
-    let domain = d;
-
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("secrets"));
     let span = span.in_scope(|| tracing::info_span!("store"));
 
     async {
         if body.len() < MIN_BODY_LEN {
-            tracing::error!(secret = %n, "too small");
+            tracing::error!(%secret, "too small");
             return StatusCode::BAD_REQUEST.into_response();
         }
 
@@ -177,7 +172,7 @@ pub async fn app_store(
         if let Ok(max_size) = usize::try_from(config.limits.storage.secrets.max_size)
             && body.len() > max_size + MIN_BODY_LEN - 1
         {
-            tracing::error!(secret = %n, "too big");
+            tracing::error!(%secret, "too big");
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         }
 
@@ -210,8 +205,10 @@ pub async fn app_store(
                 return StatusCode::NOT_FOUND.into_response();
             }
 
+            let name = secret.as_str();
+
             if let Some(secrets) = &wrapped_app.app.config.secrets
-                && let Some(secret) = secrets.get(&n)
+                && let Some(secret) = secrets.get(name)
                 && let SecretSource::Stored = secret.source
             {
                 let public_key = PublicKey::from(client_public_key);
@@ -226,14 +223,14 @@ pub async fn app_store(
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 };
 
-                if let Err(err) = wrapped_app.app.put_secret(n.as_str(), &secret) {
+                if let Err(err) = wrapped_app.app.put_secret(name, &secret) {
                     tracing::error!(%err, "failed to store secret");
                 } else {
                     tracing::info!("stored secret");
                     return StatusCode::OK.into_response();
                 }
             } else {
-                tracing::error!(secret = %n, "not found");
+                tracing::error!(secret = %name, "not found");
                 return StatusCode::NOT_FOUND.into_response();
             }
         }

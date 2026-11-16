@@ -60,7 +60,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
 
     tokio::spawn(async move {
         host_server
-            .start::<&str, _>(
+            .start::<_>(
                 server_span,
                 SecurityMode::Insecure,
                 listener,
@@ -76,6 +76,8 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
                 false,
                 shutdown_signal,
                 true,
+                0,
+                addr.port(),
             )
             .await
             .expect("server crashed");
@@ -222,11 +224,11 @@ async fn admin() -> anyhow::Result<()> {
 
     // !! deploy
 
-    admin_client.app_deploy(project, false, false).await?;
+    admin_client.app_deploy(project, false).await?;
 
     // !! deploy x2
 
-    admin_client.app_deploy(project, false, false).await?;
+    admin_client.app_deploy(project, false).await?;
 
     // !! kill
 
@@ -234,7 +236,7 @@ async fn admin() -> anyhow::Result<()> {
 
     // !! restart
 
-    admin_client.app_restart(project, false).await?;
+    admin_client.app_restart(project).await?;
 
     // !! reset password
 
@@ -326,10 +328,10 @@ async fn admin() -> anyhow::Result<()> {
 
     // !! restart
 
-    let _app_port = admin_client
-        .app_restart(project, false)
+    let _ports = admin_client
+        .app_restart(project)
         .await?
-        .app
+        .ports
         .unwrap_or_default();
 
     // todo: more tests

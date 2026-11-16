@@ -59,8 +59,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary host extensions upload`↴](#ordinary-host-extensions-upload)
 * [`ordinary host secrets`↴](#ordinary-host-secrets)
 * [`ordinary host secrets store`↴](#ordinary-host-secrets-store)
-* [`ordinary host info`↴](#ordinary-host-info)
-* [`ordinary host metrics`↴](#ordinary-host-metrics)
 * [`ordinary host logs`↴](#ordinary-host-logs)
 * [`ordinary host logs sync`↴](#ordinary-host-logs-sync)
 * [`ordinary host logs sync info`↴](#ordinary-host-logs-sync-info)
@@ -211,12 +209,6 @@ start the app, locally
 * `-p`, `--project <PROJECT>` — path to app/host project directory
 
   Default value: `.`
-* `--provision <PROVISION>` — what mode TLS certs should be provisioned in
-
-  Default value: `self-signed`
-
-  Possible values: `self-signed`, `staging`, `production`, `custom`
-
 * `--https-port <HTTPS_PORT>` — specify HTTPS port for server
 * `--http-port <HTTP_PORT>` — specify HTTP port for server
 * `--insecure` — run without HTTPS
@@ -255,11 +247,6 @@ combines `build`, `deploy`, `assets write`, and `functions upload`
 * `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
 
   Default value: `false`
-* `-t`, `--tls-staging` — overrides if mode=production. does nothing if mode is localhost or staging
-
-   useful for when you're validating that your DNS is configured properly, and you want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
-
-  Default value: `false`
 * `--skip-limits-check` — skip the host limits check run locally, prior to sending the `ordinary.json`
 
   Default value: `false`
@@ -288,11 +275,6 @@ deploy a changes to ordinary.json
 
   Default value: `false`
 * `-j`, `--json-to-stdout` — whether the result of the operation should be printed to stdout formatted as JSON
-
-  Default value: `false`
-* `-t`, `--tls-staging` — overrides if mode=production. does nothing if mode is localhost or staging
-
-   useful for when you're validating that your DNS is configured properly, and you want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
 
   Default value: `false`
 * `--skip-limits-check` — skip the host limits check run locally, prior to sending the `ordinary.json`
@@ -346,11 +328,6 @@ restart a deployed/running instance of the Ordinary app on `ordinaryd`
 
   Default value: `false`
 * `-j`, `--json-to-stdout` — whether the result of the operation should be printed to stdout formatted as JSON
-
-  Default value: `false`
-* `-t`, `--tls-staging` — overrides if mode=production. does nothing if mode is localhost or staging
-
-   useful for when you're validating that your DNS is configured properly, and you want to avoid the Let's Encrypt rate limit for production mode <https://letsencrypt.org/docs/rate-limits/>
 
   Default value: `false`
 * `-p`, `--project <PROJECT>` — project path
@@ -1021,8 +998,6 @@ manage an `ordinaryd` instance
 * `deploy` — deploy changes to `ordinaryd.json`
 * `extensions` — manage extensions on your Ordinary app
 * `secrets` — manage secrets in your Ordinary app
-* `info` — get system and process info for the Ordinary API server
-* `metrics` — get proxied service metrics
 * `logs` — query system and application logs
 * `accounts` — manage accounts connected to `ordinaryd`
 * `moderation` — tools for moderation
@@ -1079,12 +1054,6 @@ start the host, locally
 * `-p`, `--project <PROJECT>` — path to app/host project directory
 
   Default value: `.`
-* `--provision <PROVISION>` — what mode TLS certs should be provisioned in
-
-  Default value: `self-signed`
-
-  Possible values: `self-signed`, `staging`, `production`, `custom`
-
 * `--https-port <HTTPS_PORT>` — specify HTTPS port for server
 * `--http-port <HTTP_PORT>` — specify HTTP port for server
 * `--insecure` — run without HTTPS
@@ -1269,43 +1238,6 @@ store a host secret
 * `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
 
   Default value: `false`
-
-
-
-## `ordinary host info`
-
-get system and process info for the Ordinary API server
-
-**Usage:** `ordinary host info [OPTIONS]`
-
-###### **Options:**
-
-* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
-* `--insecure` — use HTTP instead of HTTPS
-
-  Default value: `false`
-* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
-
-  Default value: `false`
-
-
-
-## `ordinary host metrics`
-
-get proxied service metrics
-
-**Usage:** `ordinary host metrics [OPTIONS] --service <SERVICE>`
-
-###### **Options:**
-
-* `--host-domain <HOST_DOMAIN>` — should only be necessary with localhost or when addressing by IP
-* `--insecure` — use HTTP instead of HTTPS
-
-  Default value: `false`
-* `--danger-accept-invalid-certs` — DANGER: only use when working with self-signed localhost certs
-
-  Default value: `false`
-* `-s`, `--service <SERVICE>` — name of the service that you'd like to retrieve metrics for
 
 
 
