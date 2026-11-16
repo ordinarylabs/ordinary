@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+use crate::server::OrdinaryHostServerState;
 use crate::server::openapi::APP;
-use crate::server::{OrdinaryHostServerState, Server};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -56,11 +56,7 @@ pub async fn item_put(
             return code.into_response();
         }
 
-        let servers = state.servers.0.read().await;
-
-        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-            && let Server::App(wrapped_app) = server
-        {
+        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             match wrapped_app
                 .app
                 .put_item(idx, &body, id.and_then(|id| Uuid::from_str(&id).ok()))
@@ -113,11 +109,7 @@ pub async fn items_list(
             return code.into_response();
         }
 
-        let servers = state.servers.0.read().await;
-
-        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-            && let Server::App(wrapped_app) = server
-        {
+        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             match wrapped_app.app.list_items(idx, None) {
                 Ok(items) => return (StatusCode::OK, items).into_response(),
                 Err(err) => tracing::error!(%err, "failed to list items"),

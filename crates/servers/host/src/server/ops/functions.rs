@@ -7,7 +7,6 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use crate::server::Server;
 use crate::server::openapi::APP;
 use serde::Deserialize;
 use std::sync::Arc;
@@ -56,11 +55,9 @@ pub async fn upload(
 
         tracing::info!("uploading");
 
-        let servers = state.servers.0.read().await;
+        let _servers = state.servers.0.read().await;
 
-        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-            && let Server::App(wrapped_app) = server
-        {
+        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             match wrapped_app.app.set_function(&name, &body[..]).await {
                 Ok(name) => {
                     tracing::info!(name, "uploaded");

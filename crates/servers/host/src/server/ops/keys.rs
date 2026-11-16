@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::server::Server;
 use crate::server::openapi::{APP, ROOT};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -85,11 +84,7 @@ pub async fn app_dh_public_key(
 
         tracing::info!(account, "getting");
 
-        let servers = state.servers.0.read().await;
-
-        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-            && let Server::App(wrapped_app) = server
-        {
+        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             return (StatusCode::OK, wrapped_app.dh_keypair.1.to_bytes()).into_response();
         }
 

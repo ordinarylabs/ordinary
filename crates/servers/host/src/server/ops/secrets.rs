@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::server::Server;
 use crate::server::openapi::APP;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -195,11 +194,7 @@ pub async fn app_store(
 
         tracing::info!(account, "storing");
 
-        let servers = state.servers.0.read().await;
-
-        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-            && let Server::App(wrapped_app) = server
-        {
+        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             if wrapped_app.app.config.secrets.is_none() {
                 tracing::error!("no secrets configured for app");
                 return StatusCode::NOT_FOUND.into_response();

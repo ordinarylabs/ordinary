@@ -769,6 +769,8 @@ where
                 if let Some(host) = host_domain {
                     if let Some(server) = servers.server(&port, host).await {
                         (server, conn_span)
+                    } else if let Some(server) = servers.port_fallback(&port).await {
+                        (server, conn_span)
                     } else {
                         conn_span.in_scope(|| tracing::warn!("no match"));
                         return;
@@ -788,7 +790,7 @@ where
                 if let Some(server) = servers.port_fallback(&port).await {
                     (server, conn_span)
                 } else {
-                    conn_span.in_scope(|| tracing::warn!("no host"));
+                    conn_span.in_scope(|| tracing::warn!("no match"));
                     return;
                 }
             };

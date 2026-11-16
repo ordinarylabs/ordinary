@@ -229,6 +229,23 @@ impl Servers {
             lock.insert(port, map);
         }
     }
+
+    async fn get_app(&self, domain: &str) -> Option<Arc<WrappedOrdinaryAppServer>> {
+        let read = self.0.read().await;
+
+        // todo: store apps in a map for O(1) lookup
+        for servers in read.values() {
+            for (d, server) in servers {
+                if d == domain
+                    && let Server::App(app) = server
+                {
+                    return Some(app.clone());
+                }
+            }
+        }
+
+        None
+    }
 }
 
 #[expect(clippy::struct_excessive_bools)]

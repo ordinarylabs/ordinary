@@ -21,12 +21,12 @@ use axum::response::IntoResponse;
 use tracing::{Instrument, Span};
 
 use crate::PortsResponse;
+use crate::server::OrdinaryHostServerState;
 use crate::server::apps::copy_app_servers_to_host_servers;
 use crate::server::openapi::{APP, HOST, ROOT};
 use crate::server::ops::{
     LogFilesParams, LogMetadataParams, log_files_helper, log_files_metadata_helper,
 };
-use crate::server::{OrdinaryHostServerState, Server};
 use anyhow::bail;
 use getrandom::SysRng;
 use ordinary_app::server::start::{Listener, TcpListeners};
@@ -199,8 +199,6 @@ pub async fn deploy(
 
         let app_path = state.apps_dir.join(&domain);
 
-        let servers = state.servers.0.read().await;
-
         let config_path = app_path.join(APP_CONFIG_FILENAME);
         let is_first_deploy = !config_path.exists();
 
@@ -279,9 +277,7 @@ pub async fn deploy(
         .await
         {
             Ok((ports_res, app, terminate_tx, terminate_rx)) => {
-                if let Some(server) = servers.get(&0).and_then(|s| s.get(&domain))
-                    && let Server::App(wrapped_app) = server
-                {
+                if let Some(wrapped_app) = state.servers.get_app(&domain).await {
                     if let Err(err) = wrapped_app.terminate_tx.send(false) {
                         tracing::error!(%err, "terminate failed");
                     } else {
@@ -387,9 +383,7 @@ pub async fn migrate(
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
-        let servers = state.servers.0.read().await;
-
-        if servers.get(&0).and_then(|map| map.get(&domain)).is_some() {
+        if let Some(_wrapped_app) = state.servers.get_app(&domain).await {
             // todo: update the app config
             // todo: and rip over all the models and content to reformat them
         }
@@ -480,11 +474,7 @@ pub async fn kill(
         };
 
         let mut config = None;
-        let servers = state.servers.0.read().await;
-
-        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-            && let Server::App(wrapped_app) = server
-        {
+        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             let killed_path = state.apps_dir.join(&domain).join("killed");
 
             match tokio::fs::File::create(&killed_path).await {
@@ -575,7 +565,6 @@ pub async fn restart(
 
             let config_path = app_path.join(APP_CONFIG_FILENAME);
 
-            let servers = state.servers.0.read().await;
             let dbs = state.dbs.lock().await;
 
             if let Some((_env, auth, storage)) = dbs.get(&domain)
@@ -600,9 +589,7 @@ pub async fn restart(
                 .await
                 {
                     Ok((ports_res, app, terminate_tx, terminate_rx)) => {
-                        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-                            && let Server::App(wrapped_app) = server
-                        {
+                        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
                             if let Err(err) = wrapped_app.terminate_tx.send(false) {
                                 tracing::error!(%err, "terminate failed");
                             } else {
@@ -669,11 +656,7 @@ pub async fn erase(
             Err(code) => return code.into_response(),
         };
 
-        let servers = state.servers.0.read().await;
-
-        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-            && let Server::App(wrapped_app) = server
-        {
+        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             if let Err(err) = wrapped_app.terminate_tx.send(false) {
                 tracing::error!(%err, "terminate failed");
             } else {
@@ -766,11 +749,7 @@ pub async fn accounts_list(
             Err(code) => return (code, Bytes::new()),
         };
 
-        let servers = state.servers.0.read().await;
-
-        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-            && let Server::App(wrapped_app) = server
-        {
+        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             match wrapped_app.app.list_accounts() {
                 Ok(accounts) => return (StatusCode::OK, accounts),
                 Err(err) => tracing::error!(%err, "failed to list accounts"),
@@ -799,11 +778,7 @@ pub async fn invite(
             Err(code) => return code.into_response(),
         };
 
-        let servers = state.servers.0.read().await;
-
-        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-            && let Server::App(wrapped_app) = server
-        {
+        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             match wrapped_app.app.get_invite(&state.domain, &account, None) {
                 Ok(v) => (StatusCode::OK, v).into_response(),
                 Err(err) => {

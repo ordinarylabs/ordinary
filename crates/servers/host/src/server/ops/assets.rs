@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::server::Server;
 use crate::server::openapi::APP;
 use axum::body::Bytes;
 use axum::extract::State;
@@ -56,11 +55,9 @@ pub async fn write(
 
         tracing::info!("writing");
 
-        let servers = state.servers.0.read().await;
+        let _servers = state.servers.0.read().await;
 
-        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-            && let Server::App(wrapped_app) = server
-        {
+        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             if let Err(err) = wrapped_app.app.put_asset(&path, &body).await {
                 tracing::error!(%err, "failed");
             } else {
@@ -123,11 +120,9 @@ pub async fn delete(
 
         tracing::info!("writing");
 
-        let servers = state.servers.0.read().await;
+        let _servers = state.servers.0.read().await;
 
-        if let Some(server) = servers.get(&0).and_then(|map| map.get(&domain))
-            && let Server::App(wrapped_app) = server
-        {
+        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             if let Err(err) = wrapped_app.app.delete_assets(&skip_list) {
                 tracing::error!(%err, "failed");
             } else {
