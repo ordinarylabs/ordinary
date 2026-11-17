@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 
-set -e -o pipefail
+set -eu -o pipefail
 
 set -x
 
-ORDINARYD_COMMAND="$ORDINARYD_DIR/bin/ordinaryd"
+ORDINARYD_COMMAND="${ORDINARYD_HOME}/bin/ordinaryd"
 
 ORDINARYD_PROVISION=${ORDINARYD_PROVISION:-"staging"}
 ORDINARYD_HTTP_PORT=${ORDINARYD_HTTP_PORT:-"8080"}
