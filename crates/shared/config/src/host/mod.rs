@@ -231,6 +231,10 @@ impl OrdinaryHostConfig {
                     ref_function_config.name = Some(name.clone());
                 }
 
+                if let Some(apps) = &base_extension_config.apps {
+                    ref_function_config.apps = Some(apps.clone());
+                }
+
                 *base_extension_config = ref_function_config;
             } else {
                 base_extension_config.load_bindgen();
