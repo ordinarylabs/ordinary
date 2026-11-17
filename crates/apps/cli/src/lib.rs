@@ -316,6 +316,10 @@ pub fn deploy_host_local(
 ) -> anyhow::Result<()> {
     let host_dir = data_dir.as_ref().join("hosts").join(&config.domain);
 
+    if !host_dir.exists() {
+        std::fs::create_dir_all(&host_dir)?;
+    }
+
     let config_json = serde_json::to_string_pretty(&config)?;
     fs_err::write(host_dir.join(HOST_CONFIG_FILENAME), config_json.as_bytes())?;
 
@@ -364,6 +368,10 @@ pub fn deploy_app_local(
     config: &OrdinaryAppConfig,
 ) -> anyhow::Result<()> {
     let app_dir = data_dir.as_ref().join("apps").join(&config.domain(host)?);
+
+    if !app_dir.exists() {
+        std::fs::create_dir_all(&app_dir)?;
+    }
 
     let config_json = serde_json::to_string_pretty(&config)?;
     fs_err::write(app_dir.join(APP_CONFIG_FILENAME), config_json.as_bytes())?;
