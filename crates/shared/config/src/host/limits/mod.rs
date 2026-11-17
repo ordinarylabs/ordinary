@@ -249,12 +249,12 @@ fn check_app_tls_against_limits(
         }
         TlsSource::Acme { .. } => {
             if !limits.tls.source.contains(&Source::Acme) {
-                bail!("cannot use let's encrypt as a TLS cert/secret source");
+                bail!("cannot use ACME as a TLS cert/secret source");
             }
         }
         TlsSource::SelfSigned => {
             if !limits.tls.source.contains(&Source::SelfSigned) {
-                bail!("cannot use let's encrypt as a TLS cert/secret source");
+                bail!("cannot use self-signed as a TLS cert/secret source");
             }
         }
     }
