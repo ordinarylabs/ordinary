@@ -14,6 +14,7 @@ use tracing::instrument;
 
 #[derive(Subcommand, Debug)]
 pub enum Extensions {
+    /// add a new extension to your Ordinary host
     #[clap(visible_aliases(["create", "new"]))]
     Add {
         /// extension name

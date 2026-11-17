@@ -1133,7 +1133,7 @@ manage extensions on your Ordinary app
 
 ###### **Subcommands:**
 
-* `add` — 
+* `add` — add a new extension to your Ordinary host
 * `build` — build just the extensions
 * `upload` — upload extensions to Ordinary host
 
@@ -1146,6 +1146,8 @@ manage extensions on your Ordinary app
 
 
 ## `ordinary host extensions add`
+
+add a new extension to your Ordinary host
 
 **Usage:** `ordinary host extensions add [OPTIONS] <NAME>`
 
