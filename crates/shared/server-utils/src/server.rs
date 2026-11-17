@@ -420,17 +420,18 @@ pub fn generate_self_signed_loopback_certs(cert_dir_path: impl AsRef<Path>) -> a
     if !cert_path.exists() || !key_path.exists() {
         let subject_alt_names = vec!["127.0.0.1".to_string()];
 
-        let CertifiedKey { cert, signing_key } =
-            match generate_simple_self_signed(subject_alt_names) {
-                Ok(ck) => {
-                    tracing::info!("generated self-signed 127.0.0.1 cert");
-                    ck
-                }
-                Err(err) => {
-                    tracing::error!("failed to generate self-signed 127.0.0.1 cert");
-                    return Err(err.into());
-                }
-            };
+        let CertifiedKey { cert, signing_key } = match generate_simple_self_signed(
+            subject_alt_names,
+        ) {
+            Ok(ck) => {
+                tracing::info!("generated self-signed 127.0.0.1 cert");
+                ck
+            }
+            Err(err) => {
+                tracing::error!(file = %file!(), line = %line!(), "failed to generate self-signed 127.0.0.1 cert");
+                return Err(err.into());
+            }
+        };
 
         let cert = cert.pem();
         let key = signing_key.serialize_pem();
@@ -1057,7 +1058,7 @@ where
                     )
                     .await;
                 } else {
-                    tracing::error!("TLS not configured for app on a secure port");
+                    tracing::error!(file = %file!(), line = %line!(), "TLS not configured for app on a secure port");
                 }
             }
             .instrument(conn_span)

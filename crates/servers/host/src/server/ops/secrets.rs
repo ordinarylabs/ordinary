@@ -55,7 +55,7 @@ pub async fn host_store(
 
     async {
         if body.len() < MIN_BODY_LEN {
-            tracing::error!(secret = %n, "too small");
+            tracing::error!(secret = %n, file = %file!(), line = %line!(),  "too small");
             return StatusCode::BAD_REQUEST.into_response();
         }
 
@@ -64,7 +64,7 @@ pub async fn host_store(
         if let Ok(max_size) = usize::try_from(config.limits.storage.secrets.max_size)
             && body.len() > max_size + MIN_BODY_LEN - 1
         {
-            tracing::error!(secret = %n, "too big");
+            tracing::error!(secret = %n, file = %file!(), line = %line!(),  "too big");
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         }
 
@@ -90,7 +90,7 @@ pub async fn host_store(
         let read_config = state.config.read().await;
 
         if read_config.secrets.is_none() {
-            tracing::error!("no secrets configured for app");
+            tracing::error!(file = %file!(), line = %line!(), "no secrets configured for app");
             return StatusCode::NOT_FOUND.into_response();
         }
 
@@ -111,14 +111,14 @@ pub async fn host_store(
             };
 
             if let Err(err) = state.storage.secrets.put(n.as_str(), &secret) {
-                tracing::error!(%err, "failed to store secret");
+                tracing::error!(%err, file = %file!(), line = %line!(), "failed to store secret");
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
             } else {
                 tracing::info!("stored secret");
                 StatusCode::OK.into_response()
             }
         } else {
-            tracing::error!(secret = %n, "not found");
+            tracing::error!(secret = %n, file = %file!(), line = %line!(),  "not found");
             StatusCode::NOT_FOUND.into_response()
         }
     }
@@ -162,7 +162,7 @@ pub async fn app_store(
 
     async {
         if body.len() < MIN_BODY_LEN {
-            tracing::error!(%secret, "too small");
+            tracing::error!(%secret, file = %file!(), line = %line!(), "too small");
             return StatusCode::BAD_REQUEST.into_response();
         }
 
@@ -171,7 +171,7 @@ pub async fn app_store(
         if let Ok(max_size) = usize::try_from(config.limits.storage.secrets.max_size)
             && body.len() > max_size + MIN_BODY_LEN - 1
         {
-            tracing::error!(%secret, "too big");
+            tracing::error!(%secret, file = %file!(), line = %line!(), "too big");
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         }
 
@@ -196,7 +196,7 @@ pub async fn app_store(
 
         if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             if wrapped_app.app.config.secrets.is_none() {
-                tracing::error!("no secrets configured for app");
+                tracing::error!(file = %file!(), line = %line!(), "no secrets configured for app");
                 return StatusCode::NOT_FOUND.into_response();
             }
 
@@ -219,13 +219,13 @@ pub async fn app_store(
                 };
 
                 if let Err(err) = wrapped_app.app.put_secret(name, &secret) {
-                    tracing::error!(%err, "failed to store secret");
+                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to store secret");
                 } else {
                     tracing::info!("stored secret");
                     return StatusCode::OK.into_response();
                 }
             } else {
-                tracing::error!(secret = %name, "not found");
+                tracing::error!(secret = %name, file = %file!(), line = %line!(), "not found");
                 return StatusCode::NOT_FOUND.into_response();
             }
         }

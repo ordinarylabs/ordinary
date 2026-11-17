@@ -84,7 +84,7 @@ pub async fn handle_tls_handshake(
         );
 
         if let Err(err) = tls_stream.shutdown().await {
-            tracing::error!(%err, "shutdown");
+            tracing::error!(%err, file = %file!(), line = %line!(),  "shutdown");
         }
     } else {
         let Some(mut tls_stream) =
@@ -231,7 +231,7 @@ pub async fn handle_stream_for_tcp_proxy<I>(
         match tokio::time::timeout_at(deadline, TcpStream::connect(proxied_addr)).await {
             Ok(Ok(stream)) => stream,
             Ok(Err(err)) => {
-                tracing::error!(%err, "failed");
+                tracing::error!(%err, file = %file!(), line = %line!(), "failed");
                 return;
             }
             Err(elapsed) => {
@@ -343,7 +343,7 @@ async fn timeout_into_tls_stream(
     {
         Ok(Ok(stream)) => Some(stream),
         Ok(Err(err)) => {
-            tracing::error!(%err, "handshake");
+            tracing::error!(%err, file = %file!(), line = %line!(), "handshake");
             None
         }
         Err(elapsed) => {

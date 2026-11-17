@@ -325,12 +325,12 @@ pub(crate) async fn call(
     body: Bytes,
 ) -> impl IntoResponse {
     let Some((function, _)) = state.function_route_map.get(&(Method::POST, name.clone())) else {
-        tracing::error!("no function");
+        tracing::error!(file = %file!(), line = %line!(), "no function");
         return StatusCode::NOT_FOUND.into_response();
     };
 
     let Ok(root) = flexbuffers::Reader::get_root(body.as_ref()) else {
-        tracing::error!("failed to get root");
+        tracing::error!(file = %file!(), line = %line!(), "failed to get root");
         return StatusCode::BAD_REQUEST.into_response();
     };
 
@@ -347,13 +347,13 @@ pub(crate) async fn call(
         let sni = sni.map(|e| e.0);
 
         let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
-            tracing::error!("no host");
+            tracing::error!(file = %file!(), line = %line!(), "no host");
             return StatusCode::BAD_REQUEST.into_response();
         };
 
         let Some(rid) = rid.and_then(|v| v.0.header_value().to_str().map(ToString::to_string).ok())
         else {
-            tracing::error!("no rid");
+            tracing::error!(file = %file!(), line = %line!(), "no rid");
             return StatusCode::BAD_REQUEST.into_response();
         };
 
@@ -457,7 +457,7 @@ pub(crate) async fn render(
         .function_route_map
         .get(&(method.clone(), matched_path.as_str().to_owned()))
     else {
-        tracing::error!("no function");
+        tracing::error!(file = %file!(), line = %line!(), "no function");
         return StatusCode::NOT_FOUND.into_response();
     };
 
@@ -471,7 +471,7 @@ pub(crate) async fn render(
         let sni = sni.map(|s| s.0);
 
         let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
-            tracing::error!("no host");
+            tracing::error!(file = %file!(), line = %line!(), "no host");
             return StatusCode::BAD_REQUEST.into_response();
         };
 
@@ -557,7 +557,7 @@ pub(crate) async fn render(
 
                 for compression in compressions {
                     match compression {
-                        CompressionAlgorithm::All => tracing::error!("'All' should be unreachable"),
+                        CompressionAlgorithm::All => tracing::error!(file = %file!(), line = %line!(), "'All' should be unreachable"),
                         CompressionAlgorithm::Uncompressed => uncompressed = true,
                         CompressionAlgorithm::Brotli => {
                             if incoming_compressions.contains(&"br") {
@@ -704,7 +704,7 @@ pub(crate) async fn render(
         let Some(rid) =
             request_id.and_then(|v| v.header_value().to_str().map(ToString::to_string).ok())
         else {
-            tracing::error!("no rid");
+            tracing::error!(file = %file!(), line = %line!(), "no rid");
             return StatusCode::BAD_REQUEST.into_response();
         };
 
@@ -714,29 +714,29 @@ pub(crate) async fn render(
             Kind::Void => Parsed::Void,
             Kind::Blob | Kind::Json | Kind::String => {
                 if matches!(method, Method::GET | Method::DELETE) {
-                    tracing::error!("method not allowed for blob input type");
+                    tracing::error!(file = %file!(), line = %line!(), "method not allowed for blob input type");
                     return StatusCode::METHOD_NOT_ALLOWED.into_response();
                 }
 
                 match function.input {
                     Kind::Json => {
                         let Ok(json) = std::str::from_utf8(body.as_ref()) else {
-                            tracing::error!("body failed to convert to str");
+                            tracing::error!(file = %file!(), line = %line!(), "body failed to convert to str");
                             return StatusCode::BAD_REQUEST.into_response();
                         };
 
                         let Some(content_type) = headers.get(CONTENT_TYPE) else {
-                            tracing::error!("content-type header missing from request");
+                            tracing::error!(file = %file!(), line = %line!(), "content-type header missing from request");
                             return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
                         };
 
                         let Ok(content_type_str) = content_type.to_str() else {
-                            tracing::error!("content-type failed to convert to str");
+                            tracing::error!(file = %file!(), line = %line!(), "content-type failed to convert to str");
                             return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
                         };
 
                         if !content_type_str.starts_with("application/json") {
-                            tracing::error!("content type is not application/json");
+                            tracing::error!(file = %file!(), line = %line!(), "content type is not application/json");
                             return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
                         }
 
@@ -744,7 +744,7 @@ pub(crate) async fn render(
                     }
                     Kind::String => {
                         let Ok(string) = std::str::from_utf8(body.as_ref()) else {
-                            tracing::error!("failed to parse string");
+                            tracing::error!(file = %file!(), line = %line!(), "failed to parse string");
                             return StatusCode::BAD_REQUEST.into_response();
                         };
 
@@ -757,14 +757,14 @@ pub(crate) async fn render(
                 if let Some(query) = &query {
                     serde_html_form::from_str(query).ok()
                 } else if path_params.is_empty() {
-                    tracing::error!("no query or path params supplied");
+                    tracing::error!(file = %file!(), line = %line!(), "no query or path params supplied");
                     return StatusCode::BAD_REQUEST.into_response();
                 } else {
                     None
                 }
             } else if let Some(content_type) = headers.get(CONTENT_TYPE) {
                 let Ok(content_type_str) = content_type.to_str() else {
-                    tracing::error!("content-type failed to convert to str");
+                    tracing::error!(file = %file!(), line = %line!(), "content-type failed to convert to str");
                     return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
                 };
 
@@ -775,13 +775,13 @@ pub(crate) async fn render(
                 } else if content_type_str.starts_with("application/x-www-form-urlencoded") {
                     serde_html_form::from_bytes(body.as_ref()).ok()
                 } else {
-                    tracing::error!("unsupported content-type");
+                    tracing::error!(file = %file!(), line = %line!(), "unsupported content-type");
                     return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
                 }
             } else if let Some(query) = &query {
                 serde_html_form::from_str(query).ok()
             } else if path_params.is_empty() {
-                tracing::error!("no query or path params and no content-type on headers");
+                tracing::error!(file = %file!(), line = %line!(), "no query or path params and no content-type on headers");
                 return StatusCode::BAD_REQUEST.into_response();
             } else {
                 None
@@ -1075,7 +1075,7 @@ pub(crate) async fn render(
                                                 None,
                                                 true,
                                             ) {
-                                                tracing::error!(%err, "failed to write to cache");
+                                                tracing::error!(%err, file = %file!(), line = %line!(),  "failed to write to cache");
                                             }
                                         });
 
@@ -1112,7 +1112,7 @@ pub(crate) async fn render(
                                                 None,
                                                 true,
                                             ) {
-                                                tracing::error!(%err, "failed to write to cache");
+                                                tracing::error!(%err, file = %file!(), line = %line!(),  "failed to write to cache");
                                             }
                                         });
                                     }
@@ -1156,7 +1156,7 @@ pub(crate) async fn render(
                 }
             }
         } else {
-            tracing::error!(code, "invalid HTTP status");
+            tracing::error!(file = %file!(), line = %line!(), code, "invalid HTTP status");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }

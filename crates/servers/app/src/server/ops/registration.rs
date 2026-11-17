@@ -93,13 +93,13 @@ pub async fn finish(
         let sni = sni.map(|e| e.0);
 
         let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
-            tracing::error!("no host");
+            tracing::error!(file = %file!(), line = %line!(), "no host");
             return StatusCode::BAD_REQUEST.into_response();
         };
 
         let Some(rid) = rid.and_then(|v| v.0.header_value().to_str().map(ToString::to_string).ok())
         else {
-            tracing::error!("no rid");
+            tracing::error!(file = %file!(), line = %line!(), "no rid");
             return StatusCode::BAD_REQUEST.into_response();
         };
 

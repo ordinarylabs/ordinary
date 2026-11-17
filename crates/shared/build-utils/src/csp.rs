@@ -152,7 +152,7 @@ pub fn for_cli(html: &str, include_self: bool, has_wasm: bool) -> CspValues {
 pub fn save_inline_hashes(template_string: String, dir: &Path, name: &str) -> CspValues {
     let new_dir_path = dir.join(name);
     if let Err(err) = create_dir_all(&new_dir_path) {
-        tracing::error!(%err, "failed to create dir");
+        tracing::error!(%err, file = %file!(), line = %line!(), "failed to create dir");
     }
 
     swc_common::GLOBALS.set(&swc_common::Globals::new(), || {

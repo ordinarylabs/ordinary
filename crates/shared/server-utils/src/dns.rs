@@ -33,7 +33,7 @@ pub async fn custom_domain_lookup(
             }
         }
         Err(err) => {
-            tracing::error!(%err, "no TXT");
+            tracing::error!(%err, file = %file!(), line = %line!(), "no TXT");
             bail!(err);
         }
     }
@@ -42,7 +42,7 @@ pub async fn custom_domain_lookup(
         tracing::info!("valid");
         Ok(())
     } else {
-        tracing::error!("invalid");
+        tracing::error!(file = %file!(), line = %line!(), "invalid");
         bail!(
             "could not find DNS TXT record ordinary={domain} on {custom}. you may need to wait a bit or double check that it was configured properly.",
         );

@@ -67,13 +67,13 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
         let domain = match config.domain(Some(state.domain.as_ref())) {
             Ok(domain) => domain,
             Err(err) => {
-                tracing::error!(%err, "failed to get domain");
+                tracing::error!(%err, file = %file!(), line = %line!(), "failed to get domain");
                 continue;
             }
         };
 
         if !validate_domain(&state.app_domains, &domain) {
-            tracing::error!(%domain, "invalid");
+            tracing::error!(file = %file!(), line = %line!(), %domain, "invalid");
             continue;
         }
 
@@ -89,7 +89,7 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
             &state.privileged_domains,
         ) {
             app_span.in_scope(|| {
-                tracing::error!(%err, "failed limits check");
+                tracing::error!(%err, file = %file!(), line = %line!(), "failed limits check");
             });
 
             continue;
@@ -105,7 +105,7 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
             )
         {
             app_span.in_scope(|| {
-                tracing::error!(%err, "failed to add domain to log manager");
+                tracing::error!(%err, file = %file!(), line = %line!(), "failed to add domain to log manager");
             });
         }
 
@@ -114,8 +114,8 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
                 Ok(res) => res,
                 Err(err) => {
                     app_span.in_scope(|| {
-                        tracing::error!(%err, "failed to init dbs");
-                    });
+                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to init dbs");
+                });
 
                     continue;
                 }
@@ -135,7 +135,7 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
             Ok(res) => res,
             Err(err) => {
                 app_span.in_scope(|| {
-                    tracing::error!(%err, "failed to start app");
+                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to start app");
                 });
 
                 continue;

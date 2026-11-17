@@ -105,7 +105,7 @@ pub async fn host_store(
 
         tracing::info!("secret stored.");
     } else {
-        tracing::error!("provided name not in secrets");
+        tracing::error!(file = %file!(), line = %line!(), "provided name not in secrets");
     }
 
     Ok(())
@@ -207,7 +207,7 @@ pub async fn app_store(
 
         tracing::info!("secret stored.");
     } else {
-        tracing::error!("provided name not in secrets");
+        tracing::error!(file = %file!(), line = %line!(), "provided name not in secrets");
     }
 
     Ok(())

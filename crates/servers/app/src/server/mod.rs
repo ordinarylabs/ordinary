@@ -213,14 +213,14 @@ impl Servers {
         let incoming_server_is_tls = server.is_tls();
 
         if !incoming_server_is_tls && server.is_tcp_proxy() && self.0.contains_key(&port) {
-            tracing::error!("cannot have layer 4, non-TLS, TCP proxy on a shared port");
+            tracing::error!(file = %file!(), line = %line!(), "cannot have layer 4, non-TLS, TCP proxy on a shared port");
             return;
         }
 
         if let Some(map) = self.0.get_mut(&port) {
             for existing_server in map.values() {
                 if existing_server.is_tls() != incoming_server_is_tls {
-                    tracing::error!("cannot have non-TLS and TLS servers running on the same port");
+                    tracing::error!(file = %file!(), line = %line!(), "cannot have non-TLS and TLS servers running on the same port");
                     return;
                 }
             }
@@ -1233,7 +1233,7 @@ impl OrdinaryAppServer {
 
         if let Some(compression) = compression {
             if let CompressionAlgorithm::All = compression {
-                tracing::error!("should not be able to hit 'CompressionAlgorithm::All'");
+                tracing::error!(file = %file!(), line = %line!(), "should not be able to hit 'CompressionAlgorithm::All'");
             }
 
             etag.push(compression.as_char());

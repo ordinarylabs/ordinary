@@ -136,7 +136,7 @@ impl OrdinaryAppServer {
                 )
                 .await
                 {
-                    tracing::error!(%err, "server closed");
+                    tracing::error!(%err, file = %file!(), line = %line!(),  "server closed");
                 }
             });
         }
@@ -187,7 +187,7 @@ impl OrdinaryAppServer {
                 )
                 .await
                 {
-                    tracing::error!(%err, "server closed");
+                    tracing::error!(%err,file = %file!(), line = %line!(),  "server closed");
                 }
             });
         }
