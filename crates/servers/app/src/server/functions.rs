@@ -127,7 +127,9 @@ pub(super) async fn setup(
                     Ok(extension) => {
                         extensions.insert(name, extension);
                     }
-                    Err(err) => tracing::error!(%err),
+                    Err(err) => {
+                        tracing::error!(%err, file = %file!(), line = %line!());
+                    }
                 }
             }
         }
@@ -179,7 +181,7 @@ pub(super) async fn setup(
                                     match Method::from_str(other.as_str()) {
                                         Ok(other) => Some(other),
                                         Err(err) => {
-                                            tracing::error!(%err);
+                                            tracing::error!(%err, file = %file!(), line = %line!());
                                             None
                                         }
                                     }
@@ -221,7 +223,7 @@ pub(crate) fn setup_router(
         let domain = match config.domain(host_domain) {
             Ok(d) => d,
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 return None;
             }
         };
@@ -362,7 +364,7 @@ pub(crate) async fn call(
             .input
             .copy_to(&root.as_vector().idx(0), &mut input_vec, None)
         {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
 
@@ -409,7 +411,7 @@ pub(crate) async fn call(
                 }
             }
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
         }
@@ -656,7 +658,7 @@ pub(crate) async fn render(
                     ) {
                         Ok(res) => return res.into_response(),
                         Err(err) => {
-                            tracing::error!(%err);
+                            tracing::error!(%err, file = %file!(), line = %line!());
                         }
                     }
                 } else {
@@ -688,7 +690,7 @@ pub(crate) async fn render(
                     ) {
                         Ok(res) => return res.into_response(),
                         Err(err) => {
-                            tracing::error!(%err);
+                            tracing::error!(%err, file = %file!(), line = %line!());
                         }
                     }
                 }
@@ -814,7 +816,7 @@ pub(crate) async fn render(
                     if let Err(err) =
                         json_to_flexbuffer_vec(&function.input, &input, &mut input_vec)
                     {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         return StatusCode::BAD_REQUEST.into_response();
                     }
                 } else {
@@ -823,7 +825,7 @@ pub(crate) async fn render(
                             let list = serde_json::Value::Array(path_params.iter().map(|(_, v)| v.to_owned().into()).collect::<Vec<serde_json::Value>>());
 
                             if let Err(err) = json_to_flexbuffer_vec(&function.input, &list, &mut input_vec) {
-                                tracing::error!(%err);
+                                tracing::error!(%err, file = %file!(), line = %line!());
                                 return StatusCode::BAD_REQUEST.into_response();
                             }
                         }
@@ -835,13 +837,13 @@ pub(crate) async fn render(
                             }
 
                             if let Err(err) = json_to_flexbuffer_vec(&function.input, &serde_json::Value::Object(obj), &mut input_vec) {
-                                tracing::error!(%err);
+                                tracing::error!(%err, file = %file!(), line = %line!());
                                 return StatusCode::BAD_REQUEST.into_response();
                             }
                         }
                         _ => {
                             if let Some((_, val)) = &path_params.last() && let Err(err) = json_to_flexbuffer_vec(&function.input, &val.to_owned().into(), &mut input_vec) {
-                                tracing::error!(%err);
+                                tracing::error!(%err, file = %file!(), line = %line!());
                                 return StatusCode::BAD_REQUEST.into_response();
                             }
                         }
@@ -886,7 +888,7 @@ pub(crate) async fn render(
         {
             Ok(res) => res,
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             }
         };
@@ -921,17 +923,17 @@ pub(crate) async fn render(
                                             .into_response()
                                     }
                                     Err(err) => {
-                                        tracing::error!(%err);
+                                        tracing::error!(%err, file = %file!(), line = %line!());
                                         StatusCode::INTERNAL_SERVER_ERROR.into_response()
                                     }
                                 },
                                 Err(err) => {
-                                    tracing::error!(%err);
+                                    tracing::error!(%err, file = %file!(), line = %line!());
                                     StatusCode::INTERNAL_SERVER_ERROR.into_response()
                                 }
                             },
                             Err(err) => {
-                                tracing::error!(%err);
+                                tracing::error!(%err, file = %file!(), line = %line!());
                                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
                             }
                         };
@@ -965,7 +967,7 @@ pub(crate) async fn render(
                             match simd_json::from_slice(&mut csp_hashes.as_bytes().to_vec()[..]) {
                                 Ok(ch) => ch,
                                 Err(err) => {
-                                    tracing::error!(%err);
+                                    tracing::error!(%err, file = %file!(), line = %line!());
                                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                                 }
                             }
@@ -996,7 +998,7 @@ pub(crate) async fn render(
                         let csp_header = match HeaderValue::from_str(&csp_string) {
                             Ok(ch) => ch,
                             Err(err) => {
-                                tracing::error!(%err);
+                                tracing::error!(%err, file = %file!(), line = %line!());
                                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                             }
                         };
@@ -1014,7 +1016,7 @@ pub(crate) async fn render(
                         let last_modified = match UtcDateTime::now().format(&GMT_FORMAT) {
                             Ok(lm) => lm,
                             Err(err) => {
-                                tracing::error!(%err);
+                                tracing::error!(%err, file = %file!(), line = %line!());
                                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                             }
                         };
@@ -1139,7 +1141,7 @@ pub(crate) async fn render(
                         ) {
                             Ok(res) => res.into_response(),
                             Err(err) => {
-                                tracing::error!(%err);
+                                tracing::error!(%err, file = %file!(), line = %line!());
                                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
                             }
                         }
@@ -1202,7 +1204,7 @@ fn check_authn(
                             .kind
                             .copy_to(&claims_root.idx(field.idx as usize), claims_vec, None)
                     {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         return Some(StatusCode::INTERNAL_SERVER_ERROR);
                     }
                 }
@@ -1210,7 +1212,7 @@ fn check_authn(
                 None
             }
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 Some(StatusCode::UNAUTHORIZED)
             }
         };

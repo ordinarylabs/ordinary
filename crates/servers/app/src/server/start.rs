@@ -260,7 +260,7 @@ impl OrdinaryAppServer {
                     )
                     .await
                     {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                     }
                 });
             }

@@ -51,7 +51,7 @@ pub async fn deploy(
         }
         .await
         {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
 

@@ -35,7 +35,7 @@ pub fn minify(file_string: &str) -> anyhow::Result<String> {
     }) {
         Ok(v) => v,
         Err(err) => {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return Err(err.to_pretty_error());
         }
     };

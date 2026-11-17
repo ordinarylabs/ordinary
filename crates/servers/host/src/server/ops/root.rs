@@ -128,7 +128,7 @@ pub async fn lock(
         {
             Ok(()) => StatusCode::OK.into_response(),
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
         }
@@ -168,7 +168,7 @@ pub async fn unlock(
         {
             Ok(()) => StatusCode::OK.into_response(),
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
         }

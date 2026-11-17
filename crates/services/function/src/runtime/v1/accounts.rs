@@ -47,7 +47,7 @@ impl Host for ComponentRunStates {
                         &mut claims_builder,
                         None,
                     ) {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         return Ok(Err(err.to_string()));
                     }
                 }

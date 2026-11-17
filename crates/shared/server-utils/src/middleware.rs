@@ -415,7 +415,9 @@ pub fn modify_etag_for_encoding(res: &Response) -> Option<HeaderValue> {
 
             match HeaderValue::from_str(etag_string.as_str()) {
                 Ok(v) => return Some(v),
-                Err(err) => tracing::error!(%err),
+                Err(err) => {
+                    tracing::error!(%err, file = %file!(), line = %line!());
+                }
             }
         } else {
             return Some(curr_etag.to_owned());

@@ -39,7 +39,7 @@ pub fn setup_routes(config: &Arc<OrdinaryAppConfig>) -> Option<OrdinaryAppRouter
                     );
                 }
                 Err(err) => {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                 }
             }
         }

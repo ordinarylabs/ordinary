@@ -26,7 +26,7 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
     let entries = match fs::read_dir(apps_dir) {
         Ok(entries) => entries.flatten().collect::<Vec<_>>(),
         Err(err) => {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             vec![]
         }
     };

@@ -748,8 +748,47 @@ where
 
         tokio::spawn(async move {
             let (server, conn_span) = if is_http {
+                // todo: determine a better timeout
+                let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+
                 let mut buf = [0; 2048];
-                let (host_domain, host_port) = peek_host_header(&stream, &mut buf).await;
+
+                let (host_domain, host_port) =
+                    match tokio::time::timeout_at(deadline, peek_host_header(&stream, &mut buf))
+                        .await
+                    {
+                        Ok(Ok(res)) => res,
+                        Ok(Err(err)) => {
+                            let conn_span = get_conn_span(
+                                log_ips,
+                                &listener_span,
+                                Some(&remote_addr),
+                                None,
+                                None,
+                            );
+
+                            conn_span.in_scope(|| {
+                                tracing::warn!(%err, "no host header");
+                            });
+
+                            return;
+                        }
+                        Err(_) => {
+                            let conn_span = get_conn_span(
+                                log_ips,
+                                &listener_span,
+                                Some(&remote_addr),
+                                None,
+                                None,
+                            );
+
+                            conn_span.in_scope(|| {
+                                tracing::warn!("timeout");
+                            });
+
+                            return;
+                        }
+                    };
 
                 let conn_span = get_conn_span(
                     log_ips,
@@ -869,17 +908,12 @@ where
 async fn peek_host_header<'a>(
     stream: &TcpStream,
     buf: &'a mut [u8],
-) -> (Option<&'a str>, Option<u16>) {
+) -> anyhow::Result<(Option<&'a str>, Option<u16>)> {
     let mut headers = [httparse::EMPTY_HEADER; 16];
     let mut req = httparse::Request::new(&mut headers);
 
-    if let Err(err) = stream.peek(buf).await {
-        tracing::error!(%err);
-    }
-
-    if let Err(err) = req.parse(&buf[..]) {
-        tracing::error!(%err);
-    }
+    stream.peek(buf).await?;
+    req.parse(&buf[..])?;
 
     let mut host = (None, None);
 
@@ -899,7 +933,7 @@ async fn peek_host_header<'a>(
         }
     }
 
-    host
+    Ok(host)
 }
 
 #[expect(clippy::too_many_lines)]

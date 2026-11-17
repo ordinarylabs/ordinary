@@ -107,7 +107,7 @@ async fn get_refresh_token_via_web(
             "/",
             post(|Form(form): Form<WebCreds>| async move {
                 if let Err(err) = tx.send(form).await {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
 
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 }

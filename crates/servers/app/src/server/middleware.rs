@@ -217,7 +217,7 @@ async fn run_custom(
                                     }
                                 }
                                 Err(err) => {
-                                    tracing::error!(%err);
+                                    tracing::error!(%err, file = %file!(), line = %line!());
                                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                                 }
                             }
@@ -225,7 +225,7 @@ async fn run_custom(
                     }
                 }
                 Err(err) => {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 }
             },

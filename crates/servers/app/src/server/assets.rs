@@ -28,7 +28,7 @@ pub(crate) fn setup_router(
         let domain = match config.domain(host_domain) {
             Ok(d) => d,
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 return None;
             }
         };

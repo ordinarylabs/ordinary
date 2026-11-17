@@ -263,7 +263,7 @@ impl DatabaseStore {
                     item.push(flexbuffers::Blob(v.as_ref()));
                 }
                 Err(err) => {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                 }
             }
         } else if field.compressed == Some(true) {
@@ -525,7 +525,9 @@ impl DatabaseStore {
                                     push_field_from_bytes(field, &plaintext, item_vec)?;
                                 }
                             }
-                            Err(err) => tracing::error!(%err),
+                            Err(err) => {
+                                tracing::error!(%err, file = %file!(), line = %line!());
+                            }
                         }
                     } else if field.compressed == Some(true) {
                         let bytes = root_vec.idx(field.idx as usize).as_blob().0;

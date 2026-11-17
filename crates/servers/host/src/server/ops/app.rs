@@ -137,7 +137,7 @@ pub async fn deploy(
     let domain = match config.domain(Some(state.domain.as_ref())) {
         Ok(d) => d,
         Err(err) => {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
     };
@@ -170,7 +170,7 @@ pub async fn deploy(
         };
 
         if let Err(err) = config.validate(Some(state.domain.as_ref())) {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
@@ -178,7 +178,7 @@ pub async fn deploy(
             && let Err(err) =
                 OrdinaryAppServer::verify_custom_domains(&config, Some(state.domain.as_ref())).await
         {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
@@ -188,12 +188,12 @@ pub async fn deploy(
             &host_config.limits,
             &state.privileged_domains,
         ) {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
         if let Err(err) = config.load_internal(Some(state.domain.as_ref())) {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
@@ -209,7 +209,7 @@ pub async fn deploy(
             if erased_path.exists()
                 && let Err(err) = tokio::fs::remove_file(&erased_path).await
             {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
 
             if state.stored_logs
@@ -237,7 +237,7 @@ pub async fn deploy(
             let (auth, storage) = match dbs(&state, &config, &app_path, None).await {
                 Ok(value) => value,
                 Err(err) => {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 }
             };
@@ -248,7 +248,7 @@ pub async fn deploy(
             if killed_path.exists()
                 && let Err(err) = tokio::fs::remove_file(&killed_path).await
             {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
 
             let dbs = state.dbs.lock().await;
@@ -349,7 +349,7 @@ pub async fn migrate(
     let domain = match config.domain(Some(state.domain.as_ref())) {
         Ok(d) => d,
         Err(err) => {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
     };
@@ -364,7 +364,7 @@ pub async fn migrate(
         };
 
         if let Err(err) = config.validate(Some(state.domain.as_ref())) {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
@@ -374,12 +374,12 @@ pub async fn migrate(
             &host_config.limits,
             &state.privileged_domains,
         ) {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
         if let Err(err) = config.load_internal(Some(state.domain.as_ref())) {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
         }
 
@@ -485,17 +485,17 @@ pub async fn kill(
                     };
 
                     if let Err(err) = killed_file.write_all(content.as_bytes()).await {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                     }
 
                     if let Err(err) = killed_file.flush().await {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                     }
                 }
                 Err(err) => {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 }
             }
@@ -560,7 +560,7 @@ pub async fn restart(
             if killed_path.exists()
                 && let Err(err) = tokio::fs::remove_file(&killed_path).await
             {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
 
             let config_path = app_path.join(APP_CONFIG_FILENAME);
@@ -670,17 +670,17 @@ pub async fn erase(
                         };
 
                         if let Err(err) = erased_file.write_all(content.as_bytes()).await {
-                            tracing::error!(%err);
+                            tracing::error!(%err, file = %file!(), line = %line!());
                             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                         }
 
                         if let Err(err) = erased_file.flush().await {
-                            tracing::error!(%err);
+                            tracing::error!(%err, file = %file!(), line = %line!());
                             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                         }
                     }
                     Err(err) => {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                     }
                 }
@@ -695,7 +695,7 @@ pub async fn erase(
                             .unwrap_or_default(),
                     )
                 {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                 }
 
                 let killed_path = state.apps_dir.join(&domain).join("killed");
@@ -705,7 +705,7 @@ pub async fn erase(
                     if file.exists()
                         && let Err(err) = tokio::fs::remove_file(&file).await
                     {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                     }
                 }
 
@@ -717,7 +717,7 @@ pub async fn erase(
                     if dir.exists()
                         && let Err(err) = tokio::fs::remove_dir_all(&dir).await
                     {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                     }
                 }
 
@@ -782,7 +782,7 @@ pub async fn invite(
             match wrapped_app.app.get_invite(&state.domain, &account, None) {
                 Ok(v) => (StatusCode::OK, v).into_response(),
                 Err(err) => {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                     StatusCode::INTERNAL_SERVER_ERROR.into_response()
                 }
             }
@@ -1089,7 +1089,7 @@ pub async fn start(
                 app = app_fut => app,
                 _ = terminate_rx_clone.changed() => Ok(()),
             } {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
         });
     }

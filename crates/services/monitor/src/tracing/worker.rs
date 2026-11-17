@@ -213,7 +213,7 @@ impl OrdinaryWorker {
                 && let Some(writer) = writer
                 && let Err(err) = writer.erase()
             {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
 
             if self.writers.len() > *idx {

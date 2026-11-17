@@ -178,7 +178,7 @@ pub async fn write(
         )
         .await
         {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
         }
     } else {
         tracing::warn!("no \"assets\" field in ordinary.json");
@@ -225,7 +225,7 @@ pub async fn write_all(
             )
             .await
             {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
         }
     } else {

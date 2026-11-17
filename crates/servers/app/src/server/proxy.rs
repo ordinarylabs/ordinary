@@ -360,7 +360,8 @@ async fn send_proxy_req(
                 }
             }
             Err(err) => {
-                tracing::info_span!("fwd", %uri).in_scope(|| tracing::error!(%err));
+                tracing::info_span!("fwd", %uri)
+                    .in_scope(|| tracing::error!(%err, file = %file!(), line = %line!()));
                 return StatusCode::BAD_REQUEST.into_response();
             }
         }
@@ -397,7 +398,7 @@ async fn send_proxy_req(
                 get_response_for_forwarded(via_domain, res).into_response()
             }
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 StatusCode::BAD_REQUEST.into_response()
             }
         }

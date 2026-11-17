@@ -64,7 +64,7 @@ pub async fn start(
         {
             Ok(v) => (StatusCode::OK, v).into_response(),
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
         }
@@ -140,7 +140,7 @@ pub async fn finish(
                             )
                             .await
                         {
-                            tracing::error!(%err);
+                            tracing::error!(%err, file = %file!(), line = %line!());
                         }
                     }
                     .instrument(span)
@@ -150,7 +150,7 @@ pub async fn finish(
                 (StatusCode::OK, v).into_response()
             }
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
         }
@@ -320,7 +320,7 @@ pub async fn form(
                 {
                     Ok(res) => res,
                     Err(err) => {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                     }
                 };
@@ -328,7 +328,7 @@ pub async fn form(
                 match StatusCode::from_u16(code) {
                     Ok(status_code) => (status_code, res).into_response(),
                     Err(err) => {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         StatusCode::INTERNAL_SERVER_ERROR.into_response()
                     }
                 }
@@ -472,7 +472,7 @@ pub async fn hash_only(
                         )
                         .await
                     {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                     }
                 }
                 .instrument(span)

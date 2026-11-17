@@ -13,10 +13,10 @@ pub async fn get_compressed(payload: &[u8], compression: &str, level: Option<Lev
         "gzip" => {
             let mut encoder = GzipEncoder::new(Vec::new());
             if let Err(err) = encoder.write_all(payload.as_ref()).await {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
             if let Err(err) = encoder.shutdown().await {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
             Bytes::copy_from_slice(encoder.into_inner().as_slice())
         }
@@ -24,30 +24,30 @@ pub async fn get_compressed(payload: &[u8], compression: &str, level: Option<Lev
             let mut encoder =
                 ZstdEncoder::with_quality(Vec::new(), level.unwrap_or(Level::Precise(17)));
             if let Err(err) = encoder.write_all(payload).await {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
             if let Err(err) = encoder.shutdown().await {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
             Bytes::copy_from_slice(encoder.into_inner().as_slice())
         }
         "br" => {
             let mut encoder = BrotliEncoder::new(Vec::new());
             if let Err(err) = encoder.write_all(payload).await {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
             if let Err(err) = encoder.shutdown().await {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
             Bytes::copy_from_slice(encoder.into_inner().as_slice())
         }
         "deflate" => {
             let mut encoder = ZlibEncoder::new(Vec::new());
             if let Err(err) = encoder.write_all(payload).await {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
             if let Err(err) = encoder.shutdown().await {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
             Bytes::copy_from_slice(encoder.into_inner().as_slice())
         }

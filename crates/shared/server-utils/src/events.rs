@@ -105,11 +105,11 @@ where
             post(|body: Bytes| async move {
                 let mut decoder = ZlibDecoder::new(Vec::new());
                 if let Err(err) = decoder.write_all(body.as_ref()).await {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                     return StatusCode::INTERNAL_SERVER_ERROR;
                 }
                 if let Err(err) = decoder.shutdown().await {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                     return StatusCode::INTERNAL_SERVER_ERROR;
                 }
 
@@ -118,7 +118,7 @@ where
                 let events: Vec<ClientEvent> = match simd_json::from_slice(&mut events_slice) {
                     Ok(parsed) => parsed,
                     Err(err) => {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         return StatusCode::INTERNAL_SERVER_ERROR;
                     }
                 };

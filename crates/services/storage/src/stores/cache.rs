@@ -77,7 +77,7 @@ impl Lifecycle<Bytes, Option<Bytes>> for EvictionHandler {
             }
 
             if let Err(err) = txn.commit() {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
         }
     }
@@ -614,7 +614,7 @@ impl CacheStore {
                 match config.policy {
                     StoredCachePolicy::Permanent => {
                         if let Err(err) = access.del_key::<[u8]>(&self.cache_db, key.as_ref()) {
-                            tracing::error!(%err);
+                            tracing::error!(%err, file = %file!(), line = %line!());
                         }
                     }
                     StoredCachePolicy::QuickCache => {

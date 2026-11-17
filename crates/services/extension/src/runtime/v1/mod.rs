@@ -78,7 +78,7 @@ pub async fn call(
             Ok((Bytes::copy_from_slice(res.as_slice()), code, map))
         }
         Err(err) => {
-            tracing::error!(%err);
+            tracing::error!(%err, file = %file!(), line = %line!());
             Ok((
                 Bytes::new(),
                 StatusCode::INTERNAL_SERVER_ERROR.as_u16(),

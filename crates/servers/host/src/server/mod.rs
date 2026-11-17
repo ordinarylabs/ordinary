@@ -308,7 +308,7 @@ impl OrdinaryHostServerState {
 
                     // reserves the app dir so that future registrations with that domain fail
                     if let Err(err) = tokio::fs::create_dir_all(app_dir).await {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                     }
 
                     builder_vec.push(domain);
@@ -318,14 +318,14 @@ impl OrdinaryHostServerState {
                             .kind
                             .copy_to(&invite_claims_vec.idx(3), &mut builder_vec, None)
                 {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                 }
             }
 
             builder_vec.end_vector();
 
             if let Err(err) = self.auth.set_claims(account_str, builder.view()) {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
             }
         }
     }

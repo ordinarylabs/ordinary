@@ -76,7 +76,7 @@ pub async fn host_store(
         let client_public_key: [u8; 32] = match (&body[0..32]).try_into() {
             Ok(v) => v,
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             }
         };
@@ -183,7 +183,7 @@ pub async fn app_store(
         let client_public_key: [u8; 32] = match (&body[0..32]).try_into() {
             Ok(v) => v,
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             }
         };

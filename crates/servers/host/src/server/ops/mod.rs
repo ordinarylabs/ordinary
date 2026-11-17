@@ -46,12 +46,12 @@ pub async fn log_files_metadata_helper(
                     Ok(json) => (StatusCode::OK, [("content-type", "application/json")], json)
                         .into_response(),
                     Err(err) => {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         (StatusCode::INTERNAL_SERVER_ERROR, "failed to parse JSON").into_response()
                     }
                 },
                 Err(err) => {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                     (StatusCode::INTERNAL_SERVER_ERROR, "failed to get metadata").into_response()
                 }
             }
@@ -118,7 +118,7 @@ pub async fn log_files_helper(
                         .into_response(),
                 },
                 Err(err) => {
-                    tracing::error!(%err);
+                    tracing::error!(%err, file = %file!(), line = %line!());
                     (StatusCode::INTERNAL_SERVER_ERROR, "failed to get file").into_response()
                 }
             }

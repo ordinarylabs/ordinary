@@ -94,15 +94,15 @@ impl IntoResponse for Fail {
                 (StatusCode::UNAUTHORIZED, self.to_string()).into_response()
             }
             Self::NotImplemented(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 (StatusCode::NOT_IMPLEMENTED, err).into_response()
             }
             Self::InternalServerError(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 (StatusCode::INTERNAL_SERVER_ERROR, err).into_response()
             }
             Self::Anyhow(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
             }
             Self::AuthError(err) => {
@@ -135,11 +135,11 @@ impl IntoResponse for Fail {
                         (StatusCode::BAD_REQUEST, msg).into_response()
                     }
                     OrdinaryAuthError::NotConfigured(..) => {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         (StatusCode::NOT_IMPLEMENTED, err.to_string()).into_response()
                     }
                     _ => {
-                        tracing::error!(%err);
+                        tracing::error!(%err, file = %file!(), line = %line!());
                         StatusCode::INTERNAL_SERVER_ERROR.into_response()
                     }
                 }

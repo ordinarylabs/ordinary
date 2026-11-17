@@ -1044,7 +1044,7 @@ impl OrdinaryAppServer {
                                     Some(child_txn),
                                 )?
                             } else {
-                                tracing::error!(%err);
+                                tracing::error!(%err, file = %file!(), line = %line!());
                                 bail!(err);
                             }
                         }

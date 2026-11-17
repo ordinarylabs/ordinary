@@ -306,7 +306,7 @@ pub async fn call(
                 Ok((res, code, map))
             }
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 Ok((
                     Bytes::new(),
                     StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
@@ -409,7 +409,7 @@ pub async fn render(
                 Ok((res, code, map))
             }
             Err(err) => {
-                tracing::error!(%err);
+                tracing::error!(%err, file = %file!(), line = %line!());
                 Ok((
                     Bytes::new(),
                     StatusCode::INTERNAL_SERVER_ERROR.as_u16(),

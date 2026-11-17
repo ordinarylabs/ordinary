@@ -100,7 +100,7 @@ impl HostRawDb for ComponentRunStates {
                                     ),
                                     TxMessage::Commit => {
                                         if let Err(err) = send_back.send(Ok(Bytes::new())) {
-                                            tracing::error!(%err);
+                                            tracing::error!(%err, file = %file!(), line = %line!());
                                         }
 
                                         break;
@@ -111,7 +111,7 @@ impl HostRawDb for ComponentRunStates {
                                 };
 
                                 if let Err(err) = result {
-                                    tracing::error!(%err);
+                                    tracing::error!(%err, file = %file!(), line = %line!());
                                 }
                             }
                         }
@@ -177,7 +177,7 @@ impl HostRawDb for ComponentRunStates {
                                         ),
                                         TxMessage::Commit => {
                                             if let Err(err) = send_back.send(Ok(Bytes::new())) {
-                                                tracing::error!(%err);
+                                                tracing::error!(%err, file = %file!(), line = %line!());
                                             }
 
                                             break;
@@ -185,13 +185,13 @@ impl HostRawDb for ComponentRunStates {
                                     };
 
                                     if let Err(err) = result {
-                                        tracing::error!(%err);
+                                        tracing::error!(%err, file = %file!(), line = %line!());
                                     }
                                 }
                             }
 
                             if let Err(err) = write_txn.commit() {
-                                tracing::error!(%err);
+                                tracing::error!(%err, file = %file!(), line = %line!());
                             }
                         }
                     }

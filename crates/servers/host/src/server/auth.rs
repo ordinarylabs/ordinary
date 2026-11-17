@@ -143,7 +143,7 @@ pub(crate) fn check(
                                     }
                                 }
                                 Err(err) => {
-                                    tracing::error!(%err);
+                                    tracing::error!(%err, file = %file!(), line = %line!());
                                     return Err(StatusCode::UNAUTHORIZED);
                                 }
                             }
