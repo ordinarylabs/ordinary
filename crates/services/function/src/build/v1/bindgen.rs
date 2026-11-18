@@ -126,7 +126,7 @@ impl Op {
     }
 
     fn input_flexbuffer_builder(&self) -> String {
-        flexbuffer_builder(&self.input, &vec!["input".into()])
+        flexbuffer_builder(&self.input, "input", &vec!["input".into()])
     }
 
     fn input_name(&self) -> String {
@@ -383,7 +383,7 @@ trait RsTemplate {
     }
 
     fn output_flexbuffer_builder(&self) -> String {
-        flexbuffer_builder(&self.output(), &vec!["output".into()])
+        flexbuffer_builder(&self.output(), "output", &vec!["output".into()])
     }
 }
 
@@ -478,7 +478,7 @@ impl BridgeRsTemplate<'_> {
                 fields,
             };
 
-            flexbuffer_builder(&kind, &vec!["item".into()])
+            flexbuffer_builder(&kind, "item", &vec!["item".into()])
         } else {
             String::new()
         }
@@ -499,7 +499,7 @@ impl BridgeRsTemplate<'_> {
                 fields,
             };
 
-            flexbuffer_builder(&kind, &vec!["claims".into()])
+            flexbuffer_builder(&kind, "claims", &vec!["claims".into()])
         } else {
             "let builder_vec = builder.start_vector(); builder_vec.end_vector();".into()
         }

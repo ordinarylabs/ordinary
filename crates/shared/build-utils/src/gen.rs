@@ -387,7 +387,7 @@ pub fn flexbuffer_list_builder(
 }
 
 #[must_use]
-pub fn flexbuffer_builder(kind: &Kind, nest_chain: &Vec<String>) -> String {
+pub fn flexbuffer_builder(kind: &Kind, base_name: &str, nest_chain: &Vec<String>) -> String {
     let mut out = String::new();
 
     match kind {
@@ -395,22 +395,22 @@ pub fn flexbuffer_builder(kind: &Kind, nest_chain: &Vec<String>) -> String {
             flexbuffer_object_builder(&mut out, fields.clone(), name, "builder", nest_chain);
         }
         Kind::List { kind } => {
-            flexbuffer_list_builder(&mut out, kind, "list", "builder", &vec!["output".into()]);
+            flexbuffer_list_builder(&mut out, kind, "list", "builder", &vec![base_name.into()]);
         }
         Kind::String | Kind::Json | Kind::Markdown | Kind::Url => {
-            let _ = writeln!(out, "builder.build_singleton(output.as_str());");
+            let _ = writeln!(out, "builder.build_singleton({base_name}.as_str());");
         }
         Kind::Uuid | Kind::Blob => {
             let _ = writeln!(
                 out,
-                "builder.build_singleton(flexbuffers::Blob(output.as_ref()));"
+                "builder.build_singleton(flexbuffers::Blob({base_name}.as_ref()));"
             );
         }
         Kind::Ref { .. } | Kind::Void => {
             let _ = writeln!(out, "builder.build_singleton(());");
         }
         _ => {
-            let _ = writeln!(out, "builder.build_singleton(*output);");
+            let _ = writeln!(out, "builder.build_singleton(*{base_name});");
         }
     }
 

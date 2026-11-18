@@ -90,7 +90,7 @@ trait RsTemplate {
     }
 
     fn output_flexbuffer_builder(&self, output: &Kind) -> String {
-        flexbuffer_builder(output, &vec!["output".into()])
+        flexbuffer_builder(output, "output", &vec!["output".into()])
     }
 
     fn input(op: &str) -> String {
