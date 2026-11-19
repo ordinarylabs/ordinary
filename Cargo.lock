@@ -4427,7 +4427,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -4484,7 +4484,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-app"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -4545,7 +4545,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-auth"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "argon2 0.5.3",
@@ -4575,7 +4575,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-build"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "bytesize",
@@ -4592,7 +4592,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-build-utils"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -4617,7 +4617,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-builtins"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "askama",
@@ -4629,7 +4629,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-config"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -4651,7 +4651,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-doctor"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4660,7 +4660,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-extension"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "askama",
@@ -4690,7 +4690,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-function"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "askama",
@@ -4725,7 +4725,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-host"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -4788,7 +4788,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-modify"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "fs-err",
@@ -4800,7 +4800,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-monitor"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "async-compression",
@@ -4830,7 +4830,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-server-utils"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "ahash 0.8.12",
  "anyhow",
@@ -4882,7 +4882,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-storage"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -4910,14 +4910,14 @@ dependencies = [
 
 [[package]]
 name = "ordinary-test-utils"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "tracing-subscriber",
 ]
 
 [[package]]
 name = "ordinary-types"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -4934,7 +4934,7 @@ dependencies = [
 
 [[package]]
 name = "ordinaryd"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "bytesize",

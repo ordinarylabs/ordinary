@@ -36,7 +36,7 @@ use std::path::Path;
 use std::process::Command;
 use tracing::level_filters::LevelFilter;
 
-pub const COMMIT_HASH: &str = env!("COMMIT_HASH");
+pub const COMMIT_HASH: &str = include_str!("../generated/commit");
 
 pub const LETS_ENCRYPT_PRODUCTION_DIRECTORY: &str =
     "https://acme-v02.api.letsencrypt.org/directory";

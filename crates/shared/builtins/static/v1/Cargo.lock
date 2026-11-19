@@ -884,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-auth"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "argon2 0.5.3",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-config"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -927,7 +927,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-types"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "bytes",

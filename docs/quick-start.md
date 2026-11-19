@@ -26,10 +26,10 @@ OR
 
 ```sh
 ## install with RUSTFLAGS="--cfg tracing_unstable" to get nested JSON in logs
-cargo install ordinary@0.12.0
+cargo install ordinary@0.13.0
 
 ## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
-cargo binstall ordinary@0.12.0
+cargo binstall ordinary@0.13.0
 ```
 
 #### …using Homebrew

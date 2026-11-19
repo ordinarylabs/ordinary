@@ -6,9 +6,9 @@ SPDX-License-Identifier: BSD-3-Clause
 
 # Ordinary Server
 
-[![crates.io](https://img.shields.io/crates/v/ordinaryd.svg)](https://crates.io/crates/ordinaryd/0.12.0)
-[![docs.rs](https://img.shields.io/docsrs/ordinaryd/0.12.0)](https://docs.rs/ordinaryd/0.12.0)
-[![dependency status](https://deps.rs/crate/ordinaryd/0.12.0/status.svg)](https://deps.rs/crate/ordinaryd/0.12.0)
+[![crates.io](https://img.shields.io/crates/v/ordinaryd.svg)](https://crates.io/crates/ordinaryd/0.13.0)
+[![docs.rs](https://img.shields.io/docsrs/ordinaryd/0.13.0)](https://docs.rs/ordinaryd/0.13.0)
+[![dependency status](https://deps.rs/crate/ordinaryd/0.13.0/status.svg)](https://deps.rs/crate/ordinaryd/0.13.0)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue
 )](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
 
@@ -33,10 +33,10 @@ cargo install ordinaryd --git https://codeberg.org/ordinarylabs/Ordinary.git
 
 ```sh
 ## install with RUSTFLAGS="--cfg tracing_unstable" to get nested JSON in logs
-cargo install ordinaryd@0.12.0
+cargo install ordinaryd@0.13.0
 
 ## OR if your platform has prebuilt binaries in <https://codeberg.org/ordinarylabs/Ordinary/releases>
-cargo binstall ordinaryd@0.12.0
+cargo binstall ordinaryd@0.13.0
 ```
 
 ### Homebrew
