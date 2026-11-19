@@ -21,7 +21,7 @@ fn main() {
             40,
             "git commit hash MUST be 40 characters long"
         );
-        commit_hash.truncate(9);
+        commit_hash.truncate(10);
 
         let generated_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("generated");
 
