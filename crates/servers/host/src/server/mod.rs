@@ -16,7 +16,7 @@ use ordinary_app::server::OrdinaryAppServer;
 #[cfg(feature = "server")]
 use ordinary_config::OrdinaryHostLimits;
 use ordinary_monitor::service::OrdinaryMonitorService;
-use ordinary_server_utils::Servers as UtilsServers;
+use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, Servers as UtilsServers};
 use ordinary_storage::OrdinaryStorage;
 use parking_lot::RwLock;
 use rand_chacha::rand_core::Rng;
@@ -25,7 +25,6 @@ use saferlmdb::{EnvBuilder, Environment};
 use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::net::SocketAddr;
-use std::process;
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -356,7 +355,8 @@ impl OrdinaryHostServer {
         logger: Option<OrdinaryLogger>,
         log_sizes: bool,
     ) -> anyhow::Result<(String, Vec<u8>)> {
-        let span = tracing::info_span!("init", pid = process::id());
+        let span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
+        let span = span.in_scope(|| tracing::info_span!("init"));
 
         let mut limits = OrdinaryHostLimits::default();
         if let Some(pd) = privileged_domains {
@@ -447,7 +447,8 @@ impl OrdinaryHostServer {
         logger: Option<OrdinaryLogger>,
         log_sizes: bool,
     ) -> anyhow::Result<OrdinaryHostServer> {
-        let span = tracing::info_span!("setup", pid = process::id());
+        let span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
+        let span = span.in_scope(|| tracing::info_span!("setup"));
 
         let host_dir = data_dir.as_ref().join("hosts").join(&config.domain);
 
