@@ -18,10 +18,6 @@ if [[ "$ORDINARYD_DOMAIN" == *.localhost ]]; then
   OPTIONAL_PARAMS+=( --insecure)
 fi
 
-# CMD ["/usr/local/bin/ordinaryd", "app", "--project", "project", "--port", "$ORDINARYD_HTTPS_PORT", "--insecure", "--insecure-cookies", "--stdio-logs", "--log-level", "debug", "--log-ips", "--log-headers", "--log-size"]
-
-# /usr/bin/ordinaryd api --provision ${provision} --port 443 --redirect-port 80 --log-headers --json-logs --log-ips --log-sizes --storage-size ${storage_size} --swagger --redacted-header-hash=blake2
-
 set -u
 
 if [ -z "$(find "$ORDINARYD_DATA_DIR" -mindepth 1 -maxdepth 1)" ]; then
@@ -33,7 +29,6 @@ fi
 
 "$ORDINARYD_COMMAND" host \
   --project "${ORDINARYD_DATA_DIR}/hosts/${ORDINARYD_DOMAIN}" \
-  --provision "$ORDINARYD_PROVISION" \
   --http-port "$ORDINARYD_HTTP_PORT" \
   --https-port "$ORDINARYD_HTTPS_PORT" \
   --data-dir "$ORDINARYD_DATA_DIR" \
