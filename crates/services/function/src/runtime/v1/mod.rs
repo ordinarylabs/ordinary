@@ -160,6 +160,7 @@ async fn build_ctx(
     matched_path: &str,
     path_params: Vec<(String, String)>,
     query: Option<&str>,
+    body: Option<Vec<u8>>,
 ) -> anyhow::Result<Resource<Context>> {
     let inner = store.data_mut();
 
@@ -221,6 +222,7 @@ async fn build_ctx(
         headers,
         path,
         query,
+        body,
     )
     .await?;
     let ctx = HostCtx::new(inner, host, app, conn, req).await?;
@@ -244,6 +246,7 @@ pub async fn call(
     matched_path: &str,
     path_params: Vec<(String, String)>,
     query: Option<&str>,
+    body: Option<Vec<u8>>,
 ) -> anyhow::Result<(Bytes, u16, HashMap<String, String>)> {
     let args = OrdinaryFunction::format_to(&function.ffi, args, &function.input)?;
 
@@ -272,6 +275,7 @@ pub async fn call(
             matched_path,
             path_params,
             query,
+            body,
         )
         .await?;
 
@@ -333,6 +337,7 @@ pub async fn render(
     matched_path: &str,
     path_params: Vec<(String, String)>,
     query: Option<&str>,
+    body: Option<Vec<u8>>,
 ) -> anyhow::Result<(Bytes, u16, HashMap<String, String>)> {
     let args = OrdinaryFunction::format_to(&function.ffi, args, &function.input)?;
 
@@ -361,6 +366,7 @@ pub async fn render(
             matched_path,
             path_params.clone(),
             query,
+            body.clone(),
         )
         .await?;
 
@@ -378,6 +384,7 @@ pub async fn render(
             matched_path,
             path_params,
             query,
+            body,
         )
         .await?;
 

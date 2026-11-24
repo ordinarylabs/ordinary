@@ -237,6 +237,7 @@ pub struct CtxRequest {
     headers: Resource<CtxHeaders>,
     path: Resource<CtxPath>,
     query: Option<Resource<CtxQuery>>,
+    body: Option<Vec<u8>>,
 }
 
 #[expect(clippy::unused_async_trait_impl)]
@@ -249,6 +250,7 @@ impl HostReq for ComponentRunStates {
         headers: Resource<CtxHeaders>,
         path: Resource<CtxPath>,
         query: Option<Resource<CtxQuery>>,
+        body: Option<Vec<u8>>,
     ) -> wasmtime::Result<Resource<CtxRequest>> {
         Ok(self.resource_table.push(CtxRequest {
             host,
@@ -257,6 +259,7 @@ impl HostReq for ComponentRunStates {
             headers,
             path,
             query,
+            body,
         })?)
     }
 
@@ -303,6 +306,11 @@ impl HostReq for ComponentRunStates {
             .map(|query| Resource::new_own(query.rep()));
 
         Ok(query)
+    }
+
+    async fn body(&mut self, rep: Resource<CtxRequest>) -> wasmtime::Result<Option<Vec<u8>>> {
+        let req = self.resource_table.get(&rep)?;
+        Ok(req.body.clone())
     }
 
     async fn drop(&mut self, _: Resource<CtxRequest>) -> wasmtime::Result<()> {

@@ -64,6 +64,8 @@ pub enum Fail {
     Anyhow(#[from] anyhow::Error),
     #[error(transparent)]
     AuthError(#[from] OrdinaryAuthError),
+    #[error(transparent)]
+    DeserializeError(#[from] serde::de::value::Error),
 }
 
 impl IntoResponse for Fail {
@@ -80,6 +82,11 @@ impl IntoResponse for Fail {
             Self::BadRequest(msg) => {
                 tracing::warn!("{msg}");
                 (StatusCode::BAD_REQUEST, msg).into_response()
+            }
+            Self::DeserializeError(err) => {
+                let err_str = err.to_string();
+                tracing::warn!("{err_str}");
+                (StatusCode::BAD_REQUEST, err_str).into_response()
             }
             Self::Unauthorized(msg) => {
                 tracing::warn!("{msg}");

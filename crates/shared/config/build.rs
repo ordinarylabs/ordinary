@@ -25,8 +25,7 @@ fn main() {
 
         let generated_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("generated");
 
-        std::fs::create_dir_all(&generated_dir)
-            .expect("failed to create 'generated' dir");
+        std::fs::create_dir_all(&generated_dir).expect("failed to create 'generated' dir");
 
         std::fs::write(generated_dir.join("commit"), commit_hash.as_bytes())
             .expect("failed to write commit hash");

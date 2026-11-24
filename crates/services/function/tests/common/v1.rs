@@ -94,10 +94,11 @@ pub async fn test(
     let mut headers = HeaderMap::new();
 
     headers.insert("User-Agent", "test-UA".parse()?);
+    let body = Bytes::copy_from_slice(builder.view());
 
     let (call_res, _code, _metadata) = function_v1
         .call(
-            Bytes::copy_from_slice(builder.view()),
+            body.clone(),
             None,
             &IpAddr::V4(Ipv4Addr::LOCALHOST),
             8080,
@@ -109,6 +110,7 @@ pub async fn test(
             "/template",
             vec![],
             None,
+            Some(body.to_vec()),
         )
         .await?;
 
@@ -124,7 +126,7 @@ pub async fn test(
 
     let (render_res, _code, _metadata) = function_v1
         .render(
-            Bytes::copy_from_slice(builder.view()),
+            body.clone(),
             RenderMode::Input(None),
             &IpAddr::V4(Ipv4Addr::LOCALHOST),
             8080,
@@ -136,6 +138,7 @@ pub async fn test(
             "/template",
             vec![],
             None,
+            Some(body.to_vec()),
         )
         .await?;
 

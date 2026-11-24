@@ -12,7 +12,7 @@ use aes_gcm::{
 use anyhow::anyhow;
 use axum::Extension;
 use axum::body::Bytes;
-use axum::extract::{ConnectInfo, Form, MatchedPath, Path, State};
+use axum::extract::{ConnectInfo, MatchedPath, Path, State};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::IntoResponse;
@@ -137,6 +137,11 @@ pub async fn finish(
                                 matched_path.as_str(),
                                 path_params.clone(),
                                 query.as_deref(),
+                                if body.is_empty() {
+                                    None
+                                } else {
+                                    Some(body.to_vec())
+                                },
                             )
                             .await
                         {
@@ -160,7 +165,7 @@ pub async fn finish(
 }
 
 #[derive(Deserialize, Debug)]
-pub struct RegisterForm {
+struct RegisterForm {
     account: String,
     password: String,
     invite_token: Option<String>,
@@ -178,13 +183,14 @@ pub async fn form(
     headers: HeaderMap,
     method: Method,
     uri: Uri,
-    Form(register_form): Form<RegisterForm>,
+    body: Bytes,
 ) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"noscript");
 
     async {
         let path = uri.path();
         let query = uri.query().map(ToString::to_string);
+        let register_form: RegisterForm = serde_urlencoded::from_bytes(body.as_ref())?;
 
         let sni = sni.map(|e| e.0);
 
@@ -315,6 +321,11 @@ pub async fn form(
                         matched_path.as_str(),
                         path_params,
                         query.as_deref(),
+                        if body.is_empty() {
+                            None
+                        } else {
+                            Some(body.to_vec())
+                        },
                     )
                     .await
                 {
@@ -469,6 +480,11 @@ pub async fn hash_only(
                             matched_path.as_str(),
                             path_params.clone(),
                             query.as_deref(),
+                            if body.is_empty() {
+                                None
+                            } else {
+                                Some(body.to_vec())
+                            },
                         )
                         .await
                     {

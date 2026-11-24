@@ -142,6 +142,7 @@ interface context {
             headers: headers,
             path: path,
             query: option<query>,
+            body: option<list<u8>>,
         );
     
         host: func() -> string;
@@ -150,6 +151,7 @@ interface context {
         headers: func() -> headers;
         path: func() -> path;
         query: func() -> option<query>;
+        body: func() -> option<list<u8>>;
     }
     
     variant method {

@@ -398,6 +398,11 @@ pub(crate) async fn call(
                 matched_path.as_str(),
                 vec![("name".to_string(), name)],
                 query.as_deref(),
+                if body.is_empty() {
+                    None
+                } else {
+                    Some(body.to_vec())
+                },
             )
             .await
         {
@@ -750,7 +755,7 @@ pub(crate) async fn render(
 
                         Parsed::String(string.into())
                     }
-                    _ => Parsed::Blob(body)
+                    _ => Parsed::Blob(body.clone())
                 }
             }
             _ => Parsed::JsonValue(if matches!(method, Method::GET | Method::DELETE) {
@@ -768,7 +773,7 @@ pub(crate) async fn render(
                     return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
                 };
 
-                let mut body: BytesMut = body.into();
+                let mut body: BytesMut = body.clone().into();
 
                 if content_type_str.starts_with("application/json") {
                     simd_json::from_slice(&mut body[..]).ok()
@@ -883,6 +888,11 @@ pub(crate) async fn render(
                 matched_path.as_str(),
                 path_params,
                 query.as_deref(),
+                if body.is_empty() {
+                    None
+                } else {
+                    Some(body.to_vec())
+                }
             )
             .await
         {

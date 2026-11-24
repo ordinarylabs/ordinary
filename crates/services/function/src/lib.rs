@@ -439,6 +439,7 @@ impl OrdinaryFunction {
         matched_path: &str,
         path_params: Vec<(String, String)>,
         query: Option<&str>,
+        body: Option<Vec<u8>>,
     ) -> anyhow::Result<(Bytes, u16, HashMap<String, String>)> {
         match self.ffi.version {
             FfiVersion::V1 => {
@@ -456,6 +457,7 @@ impl OrdinaryFunction {
                     matched_path,
                     path_params,
                     query,
+                    body,
                 )
                 .await
             }
@@ -478,6 +480,7 @@ impl OrdinaryFunction {
         matched_path: &str,
         path_params: Vec<(String, String)>,
         query: Option<&str>,
+        body: Option<Vec<u8>>,
     ) -> anyhow::Result<(Bytes, u16, HashMap<String, String>)> {
         match self.ffi.version {
             FfiVersion::V1 => {
@@ -495,6 +498,7 @@ impl OrdinaryFunction {
                     matched_path,
                     path_params,
                     query,
+                    body,
                 )
                 .await
             }

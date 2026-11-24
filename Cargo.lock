@@ -4525,6 +4525,7 @@ dependencies = [
  "serde",
  "serde_html_form 0.4.1",
  "serde_json",
+ "serde_urlencoded",
  "sha2 0.11.1",
  "simd-json",
  "smallvec",
