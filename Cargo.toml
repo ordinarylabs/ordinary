@@ -65,10 +65,10 @@ pulldown-cmark = "0.13.6"
 schemars = { version = "1.2.3", features = ["preserve_order", "smallvec1", "url2"] }
 askama = "0.16.1"
 
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 thiserror = "2.0.21"
 
-hashbrown = "0.17.1"
+hashbrown = "0.17.2"
 arrayvec = { version = "0.7.8", features = ["serde"] }
 smallvec = { version = "1.16.3", features = ["serde"] }
 
@@ -118,7 +118,7 @@ valuable = "0.1.1"
 
 tinyvec = "1.13.3"
 
-hickory-resolver = "0.26.3"
+hickory-resolver = "0.26.4"
 reqwest = { version = "0.13.5", default-features = false, features = [
     "zstd",
     "gzip",
@@ -142,11 +142,11 @@ utoipa = { version = "6.0.0", features = ["smallvec", "uuid", "url"] }
 http = "1.5.0"
 mime = "0.3.18"
 cookie = "0.18.2"
-url = { version = "2.5.8", features = ["serde"] }
+url = { version = "2.5.9", features = ["serde"] }
 
 httparse = "1.10.1"
 http-body-util = "0.1.5"
-hyper = { version = "1.12.0", features = ["full"] }
+hyper = { version = "1.13.0", features = ["full"] }
 hyper-util = { version = "0.1.21", features = ["http2"] }
 tower-service = "0.3.3"
 tower = "0.5.3"
@@ -163,12 +163,12 @@ tower-http = { version = "0.7.1", features = [
     "propagate-header"
 ] }
 
-wasmtime = "50.0.1"
-wasmtime-wasi = "50.0.1"
+wasmtime = "51.0.0"
+wasmtime-wasi = "51.0.0"
 
 wasm-bindgen-cli = "0.2.130"
 
-clap = { version = "4.6.8", features = ["derive", "env", "string"] }
+clap = { version = "4.6.9", features = ["derive", "env", "string"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 clap-markdown = "0.1.5"
 clap_complete = { version = "4.6.12", features = ["unstable-dynamic"] }
@@ -176,7 +176,7 @@ clap_mangen = "0.3.4"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 
 zstd = "=0.13.3"
-async-compression = { version = "0.4.52", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
+async-compression = { version = "0.4.54", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
 
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
 ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
@@ -200,7 +200,7 @@ getrandom = { version = "0.4.3", features = ["sys_rng"] }
 blake3 = "1.8.7"
 rustc-hash = "2.1.3"
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
-ahash = "0.8.12"
+ahash = "0.8.13"
 foldhash = "0.2.0"
 
 openidconnect = { version = "4.1.0", features = ["timing-resistant-secret-traits"] }
@@ -208,13 +208,13 @@ keyring = "4.2.0"
 totp-rs = "6.0.0"
 qrcodegen = "1.8.0"
 
-swc_html_minifier = "64.0.0"
-swc_html_parser = "27.0.0"
-swc_common = "27.0.0"
-swc_html_codegen = "28.0.0"
-swc_ecma_minifier = "64.0.8"
-swc = "82.0.5"
-swc_html_ast = "27.0.0"
+swc_html_minifier = "65.0.0"
+swc_html_parser = "28.0.0"
+swc_common = "28.0.0"
+swc_html_codegen = "29.0.0"
+swc_ecma_minifier = "65.0.2"
+swc = "83.0.2"
+swc_html_ast = "28.0.0"
 
 lightningcss = "1.0.0-alpha.72"
 
