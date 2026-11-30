@@ -18,7 +18,7 @@ license = "BSD-3-Clause"
 repository = "https://codeberg.org/ordinarylabs/Ordinary"
 edition = "2024"
 authors = ["The Ordinary Authors"]
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 
 
 [workspace.dependencies]
@@ -69,8 +69,8 @@ anyhow = "1.0.105"
 thiserror = "2.0.21"
 
 hashbrown = "0.17.2"
-arrayvec = { version = "0.7.8", features = ["serde"] }
-smallvec = { version = "1.16.3", features = ["serde"] }
+arrayvec = { version = "0.7.9", features = ["serde"] }
+smallvec = { version = "1.16.6", features = ["serde"] }
 
 parking_lot = "0.13.0"
 oneshot = { version = "0.2.1", default-features = false, features = ["std"] }
@@ -79,7 +79,7 @@ crossbeam-channel = "0.5.17"
 flexbuffers = { package = "fexbluffers", version = "0.1.3" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_urlencoded = "0.7.1"
-serde_html_form = "0.4.1"
+serde_html_form = "0.4.2"
 simd-json = "0.19.0"
 serde_json = "1.0.154"
 
@@ -105,8 +105,8 @@ futures-util = "0.3.34"
 sync_wrapper = "1.0.2"
 async-recursion = "1.2.0"
 
-metrics = "0.24.6"
-metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
+metrics = "0.25.0"
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
 tracing = { version = "0.1.44", features = ["valuable"] }
 tracing-subscriber = { version = "0.3.23", features = ["smallvec", "env-filter", "parking_lot", "json", "valuable", "time"] }
 tracing-core = "0.1.36"
@@ -141,7 +141,7 @@ utoipa = { version = "6.0.0", features = ["smallvec", "uuid", "url"] }
 
 http = "1.5.0"
 mime = "0.3.18"
-cookie = "0.18.2"
+cookie = "0.18.3"
 url = { version = "2.5.9", features = ["serde"] }
 
 httparse = "1.10.1"
@@ -168,14 +168,14 @@ wasmtime-wasi = "51.0.0"
 
 wasm-bindgen-cli = "0.2.130"
 
-clap = { version = "4.6.9", features = ["derive", "env", "string"] }
+clap = { version = "4.6.10", features = ["derive", "env", "string"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
 clap-markdown = "0.1.5"
 clap_complete = { version = "4.6.12", features = ["unstable-dynamic"] }
 clap_mangen = "0.3.4"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 
-zstd = "=0.13.3"
+zstd = "0.14.5"
 async-compression = { version = "0.4.54", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
 
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
@@ -185,7 +185,7 @@ rcgen = "0.14.10"
 
 argon2 = "0.6.0"
 blake2 = "0.11.0"
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 
 aes-gcm = "0.11.1"
 chacha20poly1305 = "0.11.0"
@@ -197,16 +197,20 @@ rustls-platform-verifier = "0.7.1"
 rand_chacha = { version = "0.10.0" }
 getrandom = { version = "0.4.3", features = ["sys_rng"] }
 
-blake3 = "1.8.7"
+blake3 = "1.8.8"
 rustc-hash = "2.1.3"
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
-ahash = "0.8.13"
+ahash = "0.8.15"
 foldhash = "0.2.0"
 
 openidconnect = { version = "4.1.0", features = ["timing-resistant-secret-traits"] }
 keyring = "4.2.0"
 totp-rs = "6.0.0"
 qrcodegen = "1.8.0"
+
+## pegged to older version until SWC uppdates
+browserslist-rs = "=0.22.0"
+browserslist-data = "=0.4.0"
 
 swc_html_minifier = "65.0.0"
 swc_html_parser = "28.0.0"
@@ -227,7 +231,7 @@ open = "5.4.5"
 mimalloc = "0.1.52"
 tikv-jemallocator = "0.7.0"
 
-sysinfo = "0.40.4"
+sysinfo = "0.40.5"
 num_threads = "0.1.8"
 page_size = "0.6.0"
 

@@ -26,6 +26,9 @@ sha2.workspace = true
 base64.workspace = true
 blake3.workspace = true
 
+browserslist-rs.workspace = true
+browserslist-data.workspace = true
+
 swc_html_minifier.workspace = true
 swc_html_parser.workspace = true
 swc_common.workspace = true
