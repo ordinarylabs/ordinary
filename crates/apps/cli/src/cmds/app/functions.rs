@@ -121,7 +121,7 @@ impl Functions {
                 ordinary_function::modify::remove(Path::new(project), name)?;
             }
             Self::Upload { name, host } => {
-                let account = get_current_account()?;
+                let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
 
                 if let Some(name) = name {

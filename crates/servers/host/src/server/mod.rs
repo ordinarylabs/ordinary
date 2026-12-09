@@ -4,11 +4,11 @@
 
 pub(crate) mod apps;
 pub(crate) mod auth;
-pub mod console;
 pub(crate) mod openapi;
 pub(crate) mod ops;
 pub mod router;
 mod start;
+pub mod web;
 
 use axum::Router;
 use hashbrown::{HashMap, HashSet};
@@ -358,6 +358,8 @@ impl OrdinaryHostServer {
         let span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
         let span = span.in_scope(|| tracing::info_span!("init"));
 
+        let span_clone = span.clone();
+
         let mut limits = OrdinaryHostLimits::default();
         if let Some(pd) = privileged_domains {
             pd.clone_into(&mut limits.privileged_domains);
@@ -387,8 +389,15 @@ impl OrdinaryHostServer {
             fs_err::create_dir_all(&host_dir)?;
             fs_err::write(host_dir.join(HOST_CONFIG_FILENAME), config_file)?;
 
-            let host_server =
-                OrdinaryHostServer::new(config, data_dir, storage_size, logger, log_sizes).await?;
+            let host_server = OrdinaryHostServer::new(
+                config,
+                data_dir,
+                storage_size,
+                logger,
+                log_sizes,
+                Some(span_clone),
+            )
+            .await?;
 
             let mut input = domain.as_bytes().to_vec();
             input.extend_from_slice(b"root");
@@ -435,7 +444,7 @@ impl OrdinaryHostServer {
 
             Ok((totp.to_url()?, totp.secret().to_vec()))
         }
-        .instrument(span.clone())
+        .instrument(span)
         .await
     }
 
@@ -446,8 +455,9 @@ impl OrdinaryHostServer {
         storage_size: usize,
         logger: Option<OrdinaryLogger>,
         log_sizes: bool,
+        parent_span: Option<Span>,
     ) -> anyhow::Result<OrdinaryHostServer> {
-        let span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
+        let span = parent_span.unwrap_or(tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id()));
         let span = span.in_scope(|| tracing::info_span!("setup"));
 
         let host_dir = data_dir.as_ref().join("hosts").join(&config.domain);

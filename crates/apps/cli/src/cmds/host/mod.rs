@@ -178,7 +178,7 @@ impl Host {
 
                 let config = OrdinaryHostConfig::get(project, true)?;
 
-                let account = get_current_account()?;
+                let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
 
                 client.host_deploy(project).await?;
@@ -205,7 +205,7 @@ impl Host {
 
                     deploy_host_local(data_dir, project, &config)?;
                 } else {
-                    let account = get_current_account()?;
+                    let account = get_current_account(Some(host.insecure))?;
                     let client = host.client(&account, env)?;
 
                     let env_file = Path::new(project).join(".env");
@@ -230,7 +230,7 @@ impl Host {
                 secrets.handle(project, env).await?;
             }
             Self::Logs { logs, host } => {
-                let account = get_current_account()?;
+                let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
 
                 match logs {
@@ -271,7 +271,7 @@ impl Host {
                 }
             }
             Self::Moderation { moderation, host } => {
-                let account = get_current_account()?;
+                let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
 
                 match moderation {

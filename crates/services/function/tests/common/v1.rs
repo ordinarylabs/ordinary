@@ -4,7 +4,7 @@
 
 use bytes::Bytes;
 use hashbrown::HashMap;
-use http::HeaderMap;
+use http::{HeaderMap, HeaderValue};
 use ordinary_auth::OrdinaryAuth;
 use ordinary_config::{DatabaseModelConfig, FunctionConfig, OrdinaryAppConfig, ParentHostConfig};
 use ordinary_function::{OrdinaryFunction, RenderMode};
@@ -87,6 +87,7 @@ pub async fn test(
         storage.clone(),
         model_map,
         Arc::new(HashMap::new()),
+        HeaderValue::from_static("none"),
     )
     .await?;
 

@@ -81,12 +81,12 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_urlencoded = "0.7.1"
 serde_html_form = "0.4.2"
 simd-json = "0.19.0"
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 
 bytesize = "2.7.0"
 
 saferlmdb = "0.9.35"
-quick_cache = "0.7.0"
+quick_cache = "0.8.0"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 
 tokio = { version = "1.54.1", features = [
@@ -102,10 +102,10 @@ tokio = { version = "1.54.1", features = [
 ] }
 tokio-util = "0.7.20"
 futures-util = "0.3.34"
-sync_wrapper = "1.0.2"
+sync_wrapper = "1.0.3"
 async-recursion = "1.2.0"
 
-metrics = "0.25.0"
+metrics = "0.25.1"
 metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
 tracing = { version = "0.1.44", features = ["valuable"] }
 tracing-subscriber = { version = "0.3.23", features = ["smallvec", "env-filter", "parking_lot", "json", "valuable", "time"] }
@@ -139,14 +139,14 @@ axum-extra = { version = "0.12.6", features = ["cookie", "query"] }
 utoipa-swagger-ui = { version = "10.0.2", features = ["axum", "vendored"] }
 utoipa = { version = "6.0.0", features = ["smallvec", "uuid", "url"] }
 
-http = "1.5.0"
+http = "1.6.0"
 mime = "0.3.18"
 cookie = "0.18.3"
 url = { version = "2.5.9", features = ["serde"] }
 
 httparse = "1.10.1"
 http-body-util = "0.1.5"
-hyper = { version = "1.13.0", features = ["full"] }
+hyper = { version = "1.13.1", features = ["full"] }
 hyper-util = { version = "0.1.21", features = ["http2"] }
 tower-service = "0.3.3"
 tower = "0.5.3"
@@ -163,8 +163,8 @@ tower-http = { version = "0.7.1", features = [
     "propagate-header"
 ] }
 
-wasmtime = "51.0.0"
-wasmtime-wasi = "51.0.0"
+wasmtime = "51.0.1"
+wasmtime-wasi = "51.0.1"
 
 wasm-bindgen-cli = "0.2.130"
 
@@ -181,7 +181,7 @@ async-compression = { version = "0.4.54", features = ["zstd", "zlib", "gzip", "b
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
 ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
 opaque-ke = { version = "4.0.1", features = ["argon2"] }
-rcgen = "0.14.10"
+rcgen = "0.14.12"
 
 argon2 = "0.6.0"
 blake2 = "0.11.0"
@@ -190,17 +190,17 @@ sha2 = "0.11.3"
 aes-gcm = "0.11.1"
 chacha20poly1305 = "0.11.0"
 
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "ring"] }
-rustls-acme = { version = "0.15.4", default-features = false, features = ["tls12", "ring"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "aws-lc-rs"] }
+rustls-acme = { version = "0.15.4", default-features = false, features = ["tls12", "aws-lc-rs"] }
 rustls-platform-verifier = "0.7.1"
 
 rand_chacha = { version = "0.10.0" }
-getrandom = { version = "0.4.3", features = ["sys_rng"] }
+getrandom = { version = "0.4.4", features = ["sys_rng"] }
 
-blake3 = "1.8.8"
-rustc-hash = "2.1.3"
+blake3 = "1.8.9"
+rustc-hash = "2.1.4"
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
-ahash = "0.8.15"
+ahash = "0.8.16"
 foldhash = "0.2.0"
 
 openidconnect = { version = "4.1.0", features = ["timing-resistant-secret-traits"] }
@@ -216,8 +216,8 @@ swc_html_minifier = "65.0.0"
 swc_html_parser = "28.0.0"
 swc_common = "28.0.0"
 swc_html_codegen = "29.0.0"
-swc_ecma_minifier = "65.0.2"
-swc = "83.0.2"
+swc_ecma_minifier = "65.0.5"
+swc = "83.0.5"
 swc_html_ast = "28.0.0"
 
 lightningcss = "1.0.0-alpha.72"
@@ -229,7 +229,7 @@ dotenvy = "0.15.7"
 open = "5.4.5"
 
 mimalloc = "0.1.52"
-tikv-jemallocator = "0.7.0"
+tikv-jemallocator = "0.8.0"
 
 sysinfo = "0.40.5"
 num_threads = "0.1.8"

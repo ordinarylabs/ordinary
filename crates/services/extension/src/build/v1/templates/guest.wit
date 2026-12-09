@@ -12,7 +12,10 @@ interface types {
 }
 
 interface component {
-    use ordinary:host/types@1.0.0.{code, metadata};
+    use ordinary:host/context@1.0.0.{ctx};
+    use ordinary:host/types@1.0.0.{body, code, metadata};
+
+    admin: func(ctx: ctx, perms: option<list<u8>>) -> result<tuple<body, code, metadata>, string>;
 
     {% for (op_name, _) in ops %}
     {% raw %}use types.{%{% endraw %}{{ Self::input(op_name) }}{%- raw %}}{% endraw %};

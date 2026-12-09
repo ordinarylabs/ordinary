@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ordinaryd | account</title>
+
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+
+    <script type="module" src="/main.js"></script>
+
+    <script type="module">
+      import { px } from "/events.js";
+      import { auth } from "/auth.js";
+
+      const ACCOUNT_NAME = "ORDINARY_ACCOUNT_NAME";
+      const APP_DOMAIN = "ORDINARY_APP_DOMAIN";
+
+      async function init() {
+        await px();
+
+        const displayNameEl = document.getElementById("display-name");
+        if (displayNameEl) {
+          displayNameEl.textContent = `${await getAccountName()}@${await getAppDomain()}`;
+        }
+      }
+
+      let account_name = localStorage.getItem(ACCOUNT_NAME);
+
+      async function getAccountName() {
+        if (account_name) return account_name;
+
+        const access_token = await auth.getAccess();
+
+        account_name =
+          await auth.extract_account_name_from_access_token(access_token);
+        localStorage.setItem(ACCOUNT_NAME, account_name);
+
+        return account_name;
+      }
+
+      let app_domain = localStorage.getItem(APP_DOMAIN);
+
+      async function getAppDomain() {
+        if (app_domain) return app_domain;
+
+        const access_token = await auth.getAccess();
+
+        app_domain =
+          await auth.extract_app_domain_from_host_access_token(access_token);
+        localStorage.setItem(APP_DOMAIN, app_domain);
+
+        return app_domain;
+      }
+
+      document.addEventListener("DOMContentLoaded", init);
+    </script>
+  </head>
+  <body>
+    {% include "header.html" %}
+    <main><h1 id="display-name"></h1></main>
+    {% include "footer.html" %}
+  </body>
+</html>

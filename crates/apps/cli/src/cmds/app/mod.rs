@@ -303,7 +303,7 @@ impl App {
 
                 ordinary_build::app(project, true)?;
 
-                let account = get_current_account()?;
+                let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
 
                 let config = OrdinaryAppConfig::get(project, Some(client.host()), true)?;
@@ -343,7 +343,7 @@ impl App {
                     deploy_app_local(host.host_domain.as_deref(), data_dir, project, &config)?;
                     tracing::info!("app deployed");
                 } else {
-                    let account = get_current_account()?;
+                    let account = get_current_account(Some(host.insecure))?;
                     let client = host.client(&account, env)?;
 
                     let env_file = Path::new(project).join(".env");
@@ -361,7 +361,7 @@ impl App {
             }
             Self::Kill { project, host } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account()?;
+                let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
 
                 client.app_kill(project).await?;
@@ -372,7 +372,7 @@ impl App {
                 host,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account()?;
+                let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
 
                 let ports_res = client.app_restart(project).await?;
@@ -384,7 +384,7 @@ impl App {
             }
             Self::Erase { project, host } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account()?;
+                let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
 
                 client.app_erase(project).await?;
@@ -395,7 +395,7 @@ impl App {
                 host,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account()?;
+                let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
                 let host = client.host();
 
@@ -454,7 +454,7 @@ impl App {
 
                 match accounts {
                     Accounts::List { host } => {
-                        let account = get_current_account()?;
+                        let account = get_current_account(Some(host.insecure))?;
                         let client = host.client(&account, env)?;
 
                         let res = client.app_accounts_list(project).await?;
@@ -565,7 +565,7 @@ impl App {
                 host,
             } => {
                 let project = project.to_str().expect("failed to get string from project");
-                let account = get_current_account()?;
+                let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
                 let host = client.host();
 

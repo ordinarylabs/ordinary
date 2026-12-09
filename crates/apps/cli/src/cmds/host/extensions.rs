@@ -94,7 +94,7 @@ impl Extensions {
                 }
             }
             Self::Upload { host, name } => {
-                let account = get_current_account()?;
+                let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
 
                 if let Some(name) = name {

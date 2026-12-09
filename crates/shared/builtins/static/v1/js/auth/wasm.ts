@@ -10,6 +10,8 @@ import {
   login_start_req,
   registration_finish_req,
   registration_start_req,
+  extract_account_name_from_access_token as wasm_extract_account_name_from_access_token,
+  extract_app_domain_from_host_access_token as wasm_extract_app_domain_from_host_access_token,
 } from "../../wasm/client";
 import {
   hashAuthComponents,
@@ -157,4 +159,22 @@ export async function login(
   }
 
   return refresh_token;
+}
+
+export async function extract_account_name_from_access_token(
+  wasm_path: string,
+  access_token: Uint8Array<ArrayBuffer>,
+) {
+  await wasmInit(wasm_path);
+
+  return wasm_extract_account_name_from_access_token(access_token);
+}
+
+export async function extract_app_domain_from_host_access_token(
+  wasm_path: string,
+  access_token: Uint8Array<ArrayBuffer>,
+) {
+  await wasmInit(wasm_path);
+
+  return wasm_extract_app_domain_from_host_access_token(access_token);
 }

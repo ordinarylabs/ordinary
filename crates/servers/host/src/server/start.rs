@@ -14,7 +14,8 @@ use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_server_utils::tcp::serve_for_listener;
 use ordinary_server_utils::tls::get_tls_components;
 use ordinary_server_utils::{
-    SecurityMode, WrappedRedactedHashingAlg, get_host_fwd, redirect_service, start_insecure_service,
+    SERVER, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd, redirect_service,
+    start_insecure_service,
 };
 use std::net::Ipv6Addr;
 use std::sync::Arc;
@@ -53,6 +54,10 @@ impl OrdinaryHostServer {
         F: Future<Output = ()> + Send + 'static,
     {
         let server = self;
+
+        server_span.in_scope(|| {
+            tracing::info!(server = %SERVER, "starting...");
+        });
 
         let server_span_clone = server_span.clone();
         let server_span_clone2 = server_span.clone();
@@ -112,7 +117,10 @@ impl OrdinaryHostServer {
             server_tls,
         };
 
-        state.servers.insert(*port, &["A".to_string()], &host).await;
+        state
+            .servers
+            .insert(*port, std::slice::from_ref(&host_domain_clone), &host)
+            .await;
 
         let span = server_span_clone2;
 

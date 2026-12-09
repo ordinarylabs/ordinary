@@ -30,8 +30,8 @@ export function getTimezone() {
   return `UTC${offset >= 0 ? "+" : ""}${offset}`;
 }
 
-type Level = "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR";
-type Action = "trace" | "debug" | "info" | "warn" | "error";
+export type Level = "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR";
+export type Action = "trace" | "debug" | "info" | "warn" | "error";
 
 export function eventsFactory(
   setup: () => Promise<{
@@ -234,6 +234,20 @@ async function recordEvent(
       : null,
     msg: message,
   };
+
+  (Object.keys(event) as (keyof ClientEvent)[]).forEach((key) => {
+    if (event[key] == null || event[key] == undefined) {
+      delete event[key];
+    }
+
+    if (key === "fld" && event[key] !== null && event[key] !== undefined) {
+      Object.keys(event[key]).forEach((fldKey) => {
+        if (event[key]?.[fldKey] == null || event[key]?.[fldKey] == undefined) {
+          delete event[key]?.[fldKey];
+        }
+      });
+    }
+  });
 
   if (client_log) {
     const evt = JSON.stringify(event);

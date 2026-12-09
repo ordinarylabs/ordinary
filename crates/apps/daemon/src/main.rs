@@ -53,7 +53,7 @@ async fn main() -> anyhow::Result<()> {
 
         let cli = ordinaryd::Cli::parse();
 
-        if tokio_rustls::rustls::crypto::ring::default_provider()
+        if tokio_rustls::rustls::crypto::aws_lc_rs::default_provider()
             .install_default()
             .is_err()
         {

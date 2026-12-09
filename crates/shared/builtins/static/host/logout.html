@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ordinaryd | account</title>
+
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+
+    <script type="module" src="/main.js"></script>
+
+    <script type="module">
+      import { px } from "/events.js";
+      import { auth } from "/auth.js";
+
+      const ACCOUNT_NAME = "ORDINARY_ACCOUNT_NAME";
+      const APP_DOMAIN = "ORDINARY_APP_DOMAIN";
+      const EMBEDDED_TOKEN_KEY = "ORDINARY_EMBEDDED_TOKEN_KEY";
+
+      async function init() {
+        await px();
+
+        const logoutBtn = document.getElementById("logout-button");
+        if (logoutBtn) {
+          logoutBtn.addEventListener("click", async () => {
+            await auth.logout();
+
+            localStorage.removeItem(ACCOUNT_NAME);
+            localStorage.removeItem(APP_DOMAIN);
+            localStorage.removeItem(EMBEDDED_TOKEN_KEY);
+
+            window.location =
+              window.location.protocol + "//" + window.location.host + "/";
+          });
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", init);
+    </script>
+
+    <style>
+      main {
+        display: unset;
+      }
+    </style>
+  </head>
+  <body>
+    {% include "header.html" %}
+    <main>
+      <h1>logout</h1>
+      <button id="logout-button">logout</button>
+    </main>
+    {% include "footer.html" %}
+  </body>
+</html>

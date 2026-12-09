@@ -15,6 +15,12 @@ use std::time::Instant;
 use tracing::Instrument;
 use uuid::Uuid;
 
+#[expect(clippy::unused_async)]
+pub async fn admin() -> anyhow::Result<(Bytes, u16, HashMap<String, String>)> {
+    // todo: implement the admin dashboard for HTTP extension
+    Ok((Bytes::new(), 404, HashMap::new()))
+}
+
 #[expect(clippy::too_many_lines)]
 pub async fn call(
     ext: &OrdinaryExtension,

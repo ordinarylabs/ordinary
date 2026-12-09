@@ -15,11 +15,15 @@ pub const AUTH: &str = "auth";
 #[openapi(
     info(
         title = "Ordinary API Server",
-        description = "
+        description = r#"
 ## ordinary-host
 
-[![docs.rs](https://img.shields.io/docsrs/ordinary-host/0.11.1)](https://docs.rs/ordinary-host/0.11.1)
-[![dependency status](https://img.shields.io/deps-rs/ordinary-host/0.11.1)](https://deps.rs/crate/ordinary-host/0.11.1)
+<a href="/">home</a> | <a href="/console">console</a>
+
+<hr />
+
+[![docs.rs](https://img.shields.io/docsrs/ordinary-host/0.13.0)](https://docs.rs/ordinary-host/0.13.0)
+[![dependency status](https://img.shields.io/deps-rs/ordinary-host/0.11.1)](https://deps.rs/crate/ordinary-host/0.13.0)
 
 ### Access Token
 
@@ -28,7 +32,7 @@ Use the [Ordinary CLI](https://crates.io/crates/ordinary) to get an access token
 ```sh
 ordinary host accounts access get --min 15
 ```
-",
+"#,
         contact(),
     ),
     modifiers(&Security),

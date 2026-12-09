@@ -49,8 +49,15 @@ pub async fn run(
     let server_span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
 
     tracing::debug!("constructing host server...");
-    let host_server =
-        OrdinaryHostServer::new(config.clone(), &data_dir, storage_size, logger, log_sizes).await?;
+    let host_server = OrdinaryHostServer::new(
+        config.clone(),
+        &data_dir,
+        storage_size,
+        logger,
+        log_sizes,
+        Some(server_span.clone()),
+    )
+    .await?;
 
     tracing::debug!("initializing listeners...");
 

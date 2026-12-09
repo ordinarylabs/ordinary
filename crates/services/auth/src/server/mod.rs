@@ -39,7 +39,9 @@ use crate::{
     token::generate_hmac,
 };
 
-use crate::token::{extract_hmac_no_check, verify_client_signature, verify_hmac};
+use crate::token::{
+    extract_claims_vec, extract_hmac_no_check, verify_client_signature, verify_hmac,
+};
 use sha2::{Digest, Sha256};
 
 pub mod oidc;
@@ -1822,8 +1824,7 @@ impl OrdinaryAuth {
 
         span.in_scope(|| {
             let claims: &'a [u8] = extract_hmac_no_check(token)?;
-
-            let claims_vec = Self::get_claims_vec_off_token(claims)?;
+            let claims_vec = extract_claims_vec(claims)?;
 
             let system_claims = claims_vec.idx(0).as_vector();
 
@@ -1911,7 +1912,7 @@ impl OrdinaryAuth {
 
         span.in_scope(|| {
             let claims = extract_hmac_no_check(token)?;
-            let claims_vec = Self::get_claims_vec_off_token(claims)?;
+            let claims_vec = extract_claims_vec(claims)?;
 
             let token_uuid_bytes: [u8; 16] = claims_vec.idx(0).as_blob().0.try_into()?;
 
@@ -1965,8 +1966,7 @@ impl OrdinaryAuth {
         token: &'a [u8],
     ) -> Result<(&'a str, Uuid), OrdinaryAuthError> {
         let claims: &'a [u8] = extract_hmac_no_check(token)?;
-
-        let claims_vec = Self::get_claims_vec_off_token(claims)?;
+        let claims_vec = extract_claims_vec(claims)?;
 
         let token_uuid_bytes: [u8; 16] = claims_vec.idx(0).as_blob().0.try_into()?;
 
@@ -2011,19 +2011,5 @@ impl OrdinaryAuth {
                 "domain {claims_domain} does not match for user {claims_account_name} with token {claims_uuid_str}"
             )))
         }
-    }
-
-    fn get_claims_vec_off_token(claims: &[u8]) -> Result<VectorReader<&[u8]>, OrdinaryAuthError> {
-        Ok(
-            match flexbuffers::Reader::get_root(
-                &claims[..claims
-                    .len()
-                    .checked_sub(EXP_LEN + SIG_LEN)
-                    .unwrap_or(claims.len())],
-            ) {
-                Ok(v) => v.as_vector(),
-                Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
-            },
-        )
     }
 }

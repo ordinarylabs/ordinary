@@ -23,10 +23,10 @@ pub mod tls;
 use ordinary_config::COMMIT_HASH;
 
 use axum::http::StatusCode;
+use axum::http::header::{InvalidHeaderName, InvalidHeaderValue};
 use axum::response::{IntoResponse, Response};
 pub use server::*;
 use std::sync::LazyLock;
-
 use time::format_description::BorrowedFormatItem;
 use time::macros::format_description;
 use tokio::signal;
@@ -66,6 +66,10 @@ pub enum Fail {
     AuthError(#[from] OrdinaryAuthError),
     #[error(transparent)]
     DeserializeError(#[from] serde::de::value::Error),
+    #[error(transparent)]
+    InvalidHeaderName(#[from] InvalidHeaderName),
+    #[error(transparent)]
+    InvalidHeaderValue(#[from] InvalidHeaderValue),
 }
 
 impl IntoResponse for Fail {
@@ -98,7 +102,7 @@ impl IntoResponse for Fail {
             }
             Self::Conflict(..) => {
                 tracing::warn!("{}", self.to_string());
-                (StatusCode::UNAUTHORIZED, self.to_string()).into_response()
+                (StatusCode::CONFLICT, self.to_string()).into_response()
             }
             Self::NotImplemented(err) => {
                 tracing::error!(%err, file = %file!(), line = %line!());
@@ -109,6 +113,14 @@ impl IntoResponse for Fail {
                 (StatusCode::INTERNAL_SERVER_ERROR, err).into_response()
             }
             Self::Anyhow(err) => {
+                tracing::error!(%err, file = %file!(), line = %line!());
+                (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
+            }
+            Self::InvalidHeaderName(err) => {
+                tracing::error!(%err, file = %file!(), line = %line!());
+                (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
+            }
+            Self::InvalidHeaderValue(err) => {
                 tracing::error!(%err, file = %file!(), line = %line!());
                 (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
             }

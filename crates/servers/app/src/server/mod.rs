@@ -14,7 +14,8 @@ pub mod start;
 use hashbrown::HashMap;
 use ordinary_config::{
     CompressionAlgorithm, HttpCache, HttpEtag, HttpEtagAlgorithm, HttpRouteConfig,
-    OrdinaryHostConfig, OrdinaryHostLimits, RedirectMethod,
+    OrdinaryHostConfig, OrdinaryHostLimits, RedirectMethod, STANDARD_HTTP_PORT,
+    STANDARD_HTTPS_PORT,
 };
 use std::future::ready;
 
@@ -54,6 +55,7 @@ use hyper::{HeaderMap, Method, header};
 use metrics_exporter_prometheus::PrometheusHandle;
 use mime::Mime;
 use ordinary_builtins::{APP_V1_JS, APP_V1_JS_PX, IMG_PX, V1_WASM};
+use ordinary_extension::OrdinaryExtension;
 use ordinary_server_utils::Servers as UtilsServers;
 use ordinary_server_utils::compression::{get_compressed, get_compressed_all};
 use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware, get_etag_hash};
@@ -267,6 +269,7 @@ pub(crate) struct OrdinaryAppServerState {
     auth: Arc<OrdinaryAuth>,
     storage: Arc<OrdinaryStorage>,
     function_route_map: HashMap<(Method, String), (Arc<OrdinaryFunction>, Option<HttpRouteConfig>)>,
+    extensions_map: Arc<HashMap<String, OrdinaryExtension>>,
     registration_function: Option<Arc<OrdinaryFunction>>,
 
     html_asset_csp: HeaderValue,
@@ -292,6 +295,11 @@ impl OrdinaryAppServer {
     pub fn set_killed(&self, val: bool) {
         let mut lock = self.state.is_killed.write();
         *lock = val;
+    }
+
+    #[must_use]
+    pub fn get_extension(&self, name: &str) -> Option<&OrdinaryExtension> {
+        self.state.extensions_map.get(name)
     }
 
     pub async fn verify_custom_domains(
@@ -342,7 +350,6 @@ impl OrdinaryAppServer {
         clippy::too_many_arguments,
         clippy::too_many_lines,
         clippy::fn_params_excessive_bools,
-        clippy::result_large_err,
         clippy::similar_names
     )]
     pub async fn new(
@@ -373,6 +380,14 @@ impl OrdinaryAppServer {
             server_span.in_scope(|| tracing::info_span!("app", %domain))
         } else {
             tracing::info_span!("app", %domain)
+        };
+
+        let host = app_config.host(Some(host_config.domain.as_str()));
+
+        let primary_http_port = if secure {
+            override_https_port.unwrap_or(app_config.https_port(host.as_deref()))
+        } else {
+            override_http_port.unwrap_or(app_config.http_port(host.as_deref()))
         };
 
         async {
@@ -440,9 +455,26 @@ impl OrdinaryAppServer {
                 }
             }
 
+            let reporting_endpoints = if primary_http_port == STANDARD_HTTP_PORT
+                || primary_http_port == STANDARD_HTTPS_PORT
+            {
+                format!(
+                    "csp=\"http{}://{}/.ordinary/reports/csp\"",
+                    if secure { "s" } else { "" },
+                    domain,
+                )
+            } else {
+                format!(
+                    "csp=\"http{}://{}:{primary_http_port}/.ordinary/reports/csp\"",
+                    if secure { "s" } else { "" },
+                    domain,
+                )
+            };
+            let reporting_endpoints = HeaderValue::from_str(reporting_endpoints.as_str())?;
+
             let app_config = Arc::new(app_config);
 
-            let (function_route_map, registration_function) = functions::setup(
+            let (function_route_map, registration_function, extensions_map) = functions::setup(
                 &host_config.clone(),
                 &app_config.clone(),
                 app_path,
@@ -454,6 +486,7 @@ impl OrdinaryAppServer {
                 log_headers,
                 log_ips,
                 redacted_hash.clone(),
+                reporting_endpoints.clone(),
             )
             .await;
 
@@ -481,12 +514,6 @@ impl OrdinaryAppServer {
                         )
                     });
 
-            let reporting_endpoints = format!(
-                "csp=\"http{}://{}/.ordinary/reports/csp\"",
-                if secure { "s" } else { "" },
-                domain,
-            );
-
             let is_killed = Arc::new(RwLock::new(false));
 
             let state = Arc::new(OrdinaryAppServerState {
@@ -497,12 +524,10 @@ impl OrdinaryAppServer {
                 storage,
                 function_route_map,
                 registration_function,
+                extensions_map,
                 secure_cookies,
                 html_asset_csp: HeaderValue::from_str(html_asset_csp.as_str())?,
-                html_asset_reporting_endpoints: (
-                    REPORTING_ENDPOINTS,
-                    HeaderValue::from_str(reporting_endpoints.as_str())?,
-                ),
+                html_asset_reporting_endpoints: (REPORTING_ENDPOINTS, reporting_endpoints),
                 is_killed: is_killed.clone(),
                 reqwest_client: get_no_decompression_reqwest_client()?,
                 redacted_hash: redacted_hash.clone(),
@@ -942,14 +967,6 @@ impl OrdinaryAppServer {
             }
 
             let service = Arc::new(service);
-
-            let host = app_config.host(Some(host_config.domain.as_str()));
-
-            let primary_http_port = if secure {
-                override_https_port.unwrap_or(app_config.https_port(host.as_deref()))
-            } else {
-                override_http_port.unwrap_or(app_config.http_port(host.as_deref()))
-            };
 
             let domains = app_config.all_domains(host_domain.as_deref());
 

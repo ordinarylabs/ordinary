@@ -24,14 +24,143 @@ interface secrets {
   get: func(name: string) -> option<string>;
 }
 
+interface context {
+  resource ctx {
+    constructor(host: option<ctx-host>, app: app, conn: conn, req: req);
+
+    host: func() -> option<ctx-host>;
+
+    app: func() -> app;
+    conn: func() -> conn;
+    req: func() -> req;
+  }
+
+  resource ctx-host {
+    constructor(
+      domain: string,
+    );
+
+    domain: func() -> string;
+  }
+
+  resource app {
+    constructor(
+      domain: string,
+      version: string,
+      canonical: string,
+      globals: list<tuple<string, string>>,
+    );
+
+    domain: func() -> string;
+    version: func() -> string;
+    canonical: func() -> string;
+    global: func(name: string) -> option<string>;
+  }
+
+  resource conn {
+    constructor(
+      ip: ip,
+      port: u16,
+    );
+
+    ip: func() -> ip;
+    port: func() -> u16;
+  }
+
+  resource ip {
+    constructor(
+      addr: ip-addr,
+    );
+
+    to-string: func() -> string;
+  }
+
+  variant ip-addr {
+    v4(tuple<u8, u8, u8, u8>),
+    v6(tuple<u16, u16, u16, u16, u16, u16, u16, u16>),
+  }
+
+  resource req {
+    constructor(
+      host: string,
+      id: string,
+      method: method,
+      headers: headers,
+      path: path,
+      query: option<query>,
+      body: option<list<u8>>,
+    );
+
+    host: func() -> string;
+    id: func() -> string;
+    method: func() -> method;
+    headers: func() -> headers;
+    path: func() -> path;
+    query: func() -> option<query>;
+    body: func() -> option<list<u8>>;
+  }
+
+  variant method {
+    get,
+    head,
+    post,
+    put,
+    delete,
+    connect,
+    options,
+    trace,
+    patch,
+    query,
+    other(string),
+  }
+
+  resource headers {
+    constructor(
+      headers: list<tuple<string, string>>,
+    );
+
+    get: func(name: string) -> option<string>;
+  }
+
+  resource path {
+    constructor(
+      raw: string,
+      matched: string,
+      params: list<tuple<string, string>>,
+    );
+
+    raw: func() -> string;
+    matched: func() -> string;
+    get: func(name: string) -> option<string>;
+  }
+
+  resource query {
+    constructor(
+      raw: string,
+    );
+
+    raw: func() -> string;
+    /// uses the [`serde_urlencoded`](https://crates.io/crates/serde_urlencoded)
+    /// crate to create a map of `[string]: string` pairs from the URL query.
+    get: func(name: string) -> option<string>;
+
+    /// uses the [`serde_html_form`](https://crates.io/crates/serde_html_form)
+    /// crate to create a map of `[string]: string[]` pairs from the URL query.
+    get-list: func(name: string) -> option<list<string>>;
+  }
+}
+
 interface types {
+    type body = list<u8>;
     type code = u16;
     type metadata = list<tuple<string, string>>;
 }
 
 interface component {
-    use types.{code, metadata};
+    use context.{ctx};
+    use types.{body, code, metadata};
 
+    raw-admin: func(ctx: ctx, perms: option<list<u8>>) -> result<tuple<body, code, metadata>, string>;
     raw-call: func(operation: u16, input: list<u8>) -> result<tuple<list<u8>, code, metadata>, string>;
 }
 

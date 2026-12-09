@@ -57,12 +57,10 @@ pub struct Params {
 )]
 pub async fn upload(
     State(state): State<Arc<OrdinaryHostServerState>>,
-    Query(Params { name: n }): Query<Params>,
+    Query(Params { name }): Query<Params>,
     headers: HeaderMap,
     body: Bytes,
 ) -> impl IntoResponse {
-    let name = n;
-
     let span = tracing::info_span!("host");
     let span = span.in_scope(|| tracing::info_span!("ext", %name));
     let span = span.in_scope(|| tracing::info_span!("upload"));

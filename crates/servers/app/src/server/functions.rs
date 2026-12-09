@@ -60,9 +60,11 @@ pub(super) async fn setup(
     log_headers: bool,
     log_ips: bool,
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
+    reporting_endpoints: HeaderValue,
 ) -> (
     HashMap<(Method, String), (Arc<OrdinaryFunction>, Option<HttpRouteConfig>)>,
     Option<Arc<OrdinaryFunction>>,
+    Arc<HashMap<String, OrdinaryExtension>>,
 ) {
     let mut function_route_map = HashMap::new();
     let mut registration_function = None;
@@ -111,6 +113,7 @@ pub(super) async fn setup(
                 host_extensions.get(&format!("@{}/{}", extension_config.registry, name.clone()))
             {
                 match OrdinaryExtension::new(
+                    Some(host_config.domain.clone()),
                     name.clone(),
                     host_extension.clone(),
                     extension_config.clone(),
@@ -152,6 +155,7 @@ pub(super) async fn setup(
                 storage.clone(),
                 model_map,
                 extensions.clone(),
+                reporting_endpoints.clone(),
             )
             .await
             {
@@ -207,7 +211,7 @@ pub(super) async fn setup(
     }
 
     function_route_map.shrink_to_fit();
-    (function_route_map, registration_function)
+    (function_route_map, registration_function, extensions)
 }
 
 pub(crate) fn setup_router(

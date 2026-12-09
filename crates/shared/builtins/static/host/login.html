@@ -8,10 +8,14 @@
     <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
     <link rel="stylesheet" href="/styles.css" />
 
+    <script type="module" src="/main.js"></script>
+
     <script type="module">
-      import { events } from "/events.js";
+      import { events, px } from "/events.js";
 
       async function init() {
+        await px();
+
         const params = new URLSearchParams(window.location.search);
 
         const paramsDeviceId = params.get("device");

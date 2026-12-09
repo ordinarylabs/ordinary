@@ -186,6 +186,26 @@ pub fn decrypt_token(response: Vec<u8>, session_key: Vec<u8>) -> Result<Vec<u8>,
     }
 }
 
+#[wasm_bindgen]
+pub fn extract_account_name_from_access_token(access_token: Vec<u8>) -> Result<String, String> {
+    let claims = ordinary_auth::token::extract_hmac_no_check(&access_token)
+        .map_err(|err| err.to_string())?;
+    let claims_vec =
+        ordinary_auth::token::extract_claims_vec(claims).map_err(|err| err.to_string())?;
+
+    Ok(claims_vec.idx(0).as_vector().idx(2).as_str().to_string())
+}
+
+#[wasm_bindgen]
+pub fn extract_app_domain_from_host_access_token(access_token: Vec<u8>) -> Result<String, String> {
+    let claims = ordinary_auth::token::extract_hmac_no_check(&access_token)
+        .map_err(|err| err.to_string())?;
+    let claims_vec =
+        ordinary_auth::token::extract_claims_vec(claims).map_err(|err| err.to_string())?;
+
+    Ok(claims_vec.idx(1).as_str().to_string())
+}
+
 fn invoke_req_from_json_and_kind_str(
     json_str: &str,
     kind_str: &str,

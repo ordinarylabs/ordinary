@@ -5,7 +5,7 @@
 use std::time::SystemTime;
 
 #[cfg(feature = "server")]
-use crate::{SIG_LEN, ZEROED_KEY};
+use crate::ZEROED_KEY;
 use anyhow::bail;
 use blake2::digest::KeyInit;
 #[cfg(feature = "server")]
@@ -15,9 +15,10 @@ use bytes::{BufMut, Bytes, BytesMut};
 #[cfg(feature = "server")]
 use std::time::Duration;
 
-use crate::{EXP_LEN, MAC_LEN};
+use crate::{EXP_LEN, MAC_LEN, SIG_LEN};
 #[cfg(feature = "server")]
 use ed25519_dalek::{Signature, VerifyingKey};
+use flexbuffers::VectorReader;
 #[cfg(feature = "server")]
 use tracing::{Level, instrument};
 
@@ -82,6 +83,20 @@ pub fn extract_hmac_no_check<'a>(token: &'a [u8]) -> anyhow::Result<&'a [u8]> {
     } else {
         bail!("no signature for token")
     }
+}
+
+pub fn extract_claims_vec(claims: &[u8]) -> anyhow::Result<VectorReader<&[u8]>> {
+    Ok(
+        match flexbuffers::Reader::get_root(
+            &claims[..claims
+                .len()
+                .checked_sub(EXP_LEN + SIG_LEN)
+                .unwrap_or(claims.len())],
+        ) {
+            Ok(v) => v.as_vector(),
+            Err(_) => flexbuffers::Reader::get_root(claims)?.as_vector(),
+        },
+    )
 }
 
 #[cfg(feature = "server")]

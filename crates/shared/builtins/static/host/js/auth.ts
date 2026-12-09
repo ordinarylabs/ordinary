@@ -2,7 +2,9 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-import * as shared from "../../v1/js/auth/wasm";
+import * as wasm from "../../v1/js/auth/wasm";
+import * as shared from "../../v1/js/auth";
+import * as utils from "../../v1/js/utils";
 import * as oidc from "./oidc";
 import { wrappedFetch } from "../../v1/js/utils";
 
@@ -14,7 +16,7 @@ async function register(
   domain: string,
   invite_token: string,
 ) {
-  return shared.register(
+  return wasm.register(
     account,
     password,
     domain,
@@ -33,7 +35,7 @@ async function login(
   domain: string,
   verifying_key: Uint8Array<ArrayBuffer> | null = null,
 ) {
-  return shared.login(
+  return wasm.login(
     account,
     password,
     mfa_code,
@@ -42,6 +44,32 @@ async function login(
     BASE_ACCOUNTS_ROUTE,
     "/client.wasm",
     verifying_key,
+  );
+}
+
+async function getAccess() {
+  return await shared.getAccess(BASE_ACCOUNTS_ROUTE, false, false);
+}
+
+async function getHeaders(params?: { authorization: boolean }) {
+  return await utils.getHeaders(BASE_ACCOUNTS_ROUTE, false, params);
+}
+
+async function extract_account_name_from_access_token(
+  access_token: Uint8Array<ArrayBuffer>,
+) {
+  return await wasm.extract_account_name_from_access_token(
+    "/client.wasm",
+    access_token,
+  );
+}
+
+async function extract_app_domain_from_host_access_token(
+  access_token: Uint8Array<ArrayBuffer>,
+) {
+  return await wasm.extract_app_domain_from_host_access_token(
+    "/client.wasm",
+    access_token,
   );
 }
 
@@ -160,6 +188,11 @@ async function redirectOut(
 export const auth = {
   login,
   register,
+  logout: () => shared.logout(),
+  getAccess,
+  getHeaders,
+  extract_account_name_from_access_token,
+  extract_app_domain_from_host_access_token,
   oidcStart: (
     account: string,
     provider: string,

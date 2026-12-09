@@ -9,3 +9,10 @@ export const events = eventsFactory(async () => ({
   version: "{{ version }}",
   beacon: "/v1/events",
 }));
+
+export async function px() {
+  await events.info("px", {
+    ua: navigator.userAgent,
+    ref: document.referrer ? document.referrer : null,
+  });
+}

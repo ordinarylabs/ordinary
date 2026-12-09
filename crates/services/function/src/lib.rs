@@ -107,6 +107,7 @@ impl OrdinaryFunction {
         storage: Arc<OrdinaryStorage>,
         model_map: &HashMap<String, DatabaseModelConfig>,
         extensions: Arc<HashMap<String, OrdinaryExtension>>,
+        reporting_endpoints: HeaderValue,
     ) -> anyhow::Result<Self> {
         let domain = app_config.domain(host)?;
         let ffi = fn_config.ffi_validated();
@@ -283,12 +284,6 @@ impl OrdinaryFunction {
             Arc::new(tokio::sync::Mutex::new(None))
         };
 
-        let reporting_endpoints = format!(
-            "csp=\"http{}://{}/.ordinary/reports/csp\"",
-            if secure { "s" } else { "" },
-            domain,
-        );
-
         let mut input = fn_config.input_validated().clone();
         let mut output = fn_config.output_validated().clone();
 
@@ -311,7 +306,7 @@ impl OrdinaryFunction {
             fn_config,
 
             secure,
-            reporting_endpoints: HeaderValue::from_str(&reporting_endpoints)?,
+            reporting_endpoints,
 
             engine,
             host_v1,

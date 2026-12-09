@@ -28,12 +28,12 @@ pub const V1_WASM: &[u8] = include_bytes!(concat!(
 
 pub const HOST_FAVICON: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/api/favicon.svg"
+    "/generated/host/favicon.svg"
 ));
 
 pub const HOST_AUTH_JS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/api/js/auth.js"
+    "/generated/host/js/auth.js"
 ));
 
 #[derive(Template)]
@@ -42,9 +42,28 @@ pub struct HostEventsJs<'a> {
     pub version: &'a str,
 }
 
+#[derive(Template)]
+#[template(path = "js/embedded.js")]
+pub struct HostEmbeddedJs<'a> {
+    pub version: &'a str,
+    pub parent_origin: &'a str,
+}
+
+#[derive(Template)]
+#[template(path = "js/wrapper.js")]
+pub struct HostWrapperJs<'a> {
+    pub version: &'a str,
+}
+
+#[derive(Template)]
+#[template(path = "js/main.js")]
+pub struct HostMainJs<'a> {
+    pub version: &'a str,
+}
+
 pub const HOST_STYLES_CSS: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/api/styles.css"
+    "/generated/host/styles.css"
 ));
 
 #[derive(Template)]
@@ -57,12 +76,48 @@ pub struct HostIndexHtml<'a> {
 
 pub const HOST_INDEX_HTML_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/api/index.html.csp"
+    "/generated/host/index.html.csp"
 ));
 
 pub const HOST_INDEX_HTML_INSECURE_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/api/index.html.insecure.csp"
+    "/generated/host/index.html.insecure.csp"
+));
+
+#[derive(Template)]
+#[template(path = "account.html")]
+pub struct HostAccountHtml<'a> {
+    pub domain: &'a str,
+    pub server: &'a str,
+    pub swagger: bool,
+}
+
+pub const HOST_ACCOUNT_HTML_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/host/account.html.csp"
+));
+
+pub const HOST_ACCOUNT_HTML_INSECURE_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/host/account.html.insecure.csp"
+));
+
+#[derive(Template)]
+#[template(path = "logout.html")]
+pub struct HostLogoutHtml<'a> {
+    pub domain: &'a str,
+    pub server: &'a str,
+    pub swagger: bool,
+}
+
+pub const HOST_LOGOUT_HTML_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/host/logout.html.csp"
+));
+
+pub const HOST_LOGOUT_HTML_INSECURE_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/host/logout.html.insecure.csp"
 ));
 
 #[derive(Template)]
@@ -76,12 +131,12 @@ pub struct HostRegisterHtml<'a> {
 
 pub const HOST_REGISTER_HTML_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/api/register.html.csp"
+    "/generated/host/register.html.csp"
 ));
 
 pub const HOST_REGISTER_HTML_INSECURE_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/api/register.html.insecure.csp"
+    "/generated/host/register.html.insecure.csp"
 ));
 
 #[derive(Template)]
@@ -94,12 +149,12 @@ pub struct HostLoginHtml<'a> {
 
 pub const HOST_LOGIN_HTML_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/api/login.html.csp"
+    "/generated/host/login.html.csp"
 ));
 
 pub const HOST_LOGIN_HTML_INSECURE_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/api/login.html.insecure.csp"
+    "/generated/host/login.html.insecure.csp"
 ));
 
 #[derive(Template)]
@@ -111,10 +166,27 @@ pub struct HostOidcHtml<'a> {
 
 pub const HOST_OIDC_HTML_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/api/oidc.html.csp"
+    "/generated/host/oidc.html.csp"
 ));
 
 pub const HOST_OIDC_HTML_INSECURE_CSP: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/generated/api/oidc.html.insecure.csp"
+    "/generated/host/oidc.html.insecure.csp"
+));
+
+#[derive(Template)]
+#[template(path = "console.html")]
+pub struct HostConsoleHtml<'a> {
+    pub domain: &'a str,
+    pub swagger: bool,
+}
+
+pub const HOST_CONSOLE_HTML_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/host/console.html.csp"
+));
+
+pub const HOST_CONSOLE_HTML_INSECURE_CSP: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/generated/host/console.html.insecure.csp"
 ));

@@ -38,7 +38,7 @@ pub use opaque_rand::rngs::OsRng;
 
 pub const ZEROED_KEY: [u8; 32] = [0u8; 32];
 pub const EXP_LEN: usize = 8;
-#[cfg(feature = "server")]
+
 pub(crate) const SIG_LEN: usize = 64;
 pub(crate) const MAC_LEN: usize = 32;
 

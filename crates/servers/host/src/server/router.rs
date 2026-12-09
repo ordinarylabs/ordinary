@@ -16,7 +16,9 @@ use ordinary_auth::oidc::reqwest::header::{
     CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderMap, HeaderValue,
 };
 use ordinary_auth::oidc::reqwest::{StatusCode, header};
-use ordinary_config::{DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT};
+use ordinary_config::{
+    DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT,
+};
 use ordinary_server_utils::metrics::setup_metrics;
 use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_server_utils::{
@@ -153,11 +155,22 @@ pub async fn host_service(
         }))
     })?;
 
-    let reporting_endpoints = format!(
-        "csp=\"http{}://{}/reports/csp\"",
-        if state.secure { "s" } else { "" },
-        server.config.domain
-    );
+    let port = if secure { https_port } else { http_port };
+
+    let reporting_endpoints = if port == STANDARD_HTTP_PORT || port == STANDARD_HTTPS_PORT {
+        format!(
+            "csp=\"http{}://{}/reports/csp\"",
+            if state.secure { "s" } else { "" },
+            server.config.domain
+        )
+    } else {
+        format!(
+            "csp=\"http{}://{}:{port}/reports/csp\"",
+            if state.secure { "s" } else { "" },
+            server.config.domain
+        )
+    };
+
     let reporting_endpoints = HeaderValue::from_str(reporting_endpoints.as_str())?;
 
     let last_modified = UtcDateTime::now();
@@ -258,8 +271,13 @@ pub async fn host_service(
     if server.config.console {
         let config = state.config.read().await;
 
-        let mut console_router = super::console::setup_routes(
+        let mut console_router = super::web::setup_routes(
             &config.domain,
+            if state.secure {
+                config.https_port.unwrap_or(STANDARD_HTTPS_PORT)
+            } else {
+                config.http_port.unwrap_or(STANDARD_HTTP_PORT)
+            },
             swagger,
             config.invite_token_link.as_deref().unwrap_or("/"),
             state.secure,

@@ -26,7 +26,7 @@ use std::error::Error;
 async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     init_tracing_subscriber("app");
 
-    if tokio_rustls::rustls::crypto::ring::default_provider()
+    if tokio_rustls::rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .is_err()
     {

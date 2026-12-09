@@ -4,7 +4,7 @@
 
 use ordinary_config::OrdinaryHostConfig;
 use ordinary_host::{client::OrdinaryHostClient, server::OrdinaryHostServer};
-use ordinary_server_utils::{SecurityMode, shutdown_signal};
+use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, SecurityMode, shutdown_signal};
 use ordinary_test_utils::init_tracing_subscriber;
 use saferlmdb::EnvBuilder;
 use std::sync::Arc;
@@ -14,9 +14,7 @@ use tokio::net::TcpListener;
 static USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
 async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
-    init_tracing_subscriber("host");
-
-    if tokio_rustls::rustls::crypto::ring::default_provider()
+    if tokio_rustls::rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .is_err()
     {
@@ -38,7 +36,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
 
     let storage_size = 16384 * 64 * 10;
 
-    let server_span = tracing::info_span!("test");
+    let server_span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
 
     let (_, mfa_secret) = OrdinaryHostServer::init(
         "testhost.example.com",
@@ -56,7 +54,15 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
     let config =
         OrdinaryHostConfig::get(data_dir.join("hosts").join("testhost.example.com"), true)?;
     config.validate()?;
-    let host_server = OrdinaryHostServer::new(config, &data_dir, storage_size, None, false).await?;
+    let host_server = OrdinaryHostServer::new(
+        config,
+        &data_dir,
+        storage_size,
+        None,
+        false,
+        Some(server_span.clone()),
+    )
+    .await?;
 
     tokio::spawn(async move {
         host_server
@@ -88,6 +94,8 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
 
 #[tokio::test]
 async fn admin() -> anyhow::Result<()> {
+    init_tracing_subscriber("host");
+
     let project_path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join("project");

@@ -3,15 +3,21 @@ wit_bindgen::generate!({
     world: "ordinary:guest/guest",
     with: {
         "ordinary:host/types@1.0.0": generate,
+        "ordinary:host/context@1.0.0": generate,
         "ordinary:host/component@1.0.0": generate,
     },
 });
 
-use ordinary::host::types::{Metadata, Code};
+use ordinary::host::types::{Body, Code, Metadata};
+use ordinary::host::context::Ctx;
 
 struct Component;
 
 impl exports::ordinary::host::component::Guest for Component {
+    fn raw_admin(ctx: Ctx, perms: Option<Vec<u8>>) -> Result<(Body, Code, Metadata), String> {
+        ordinary::guest::component::admin(ctx, perms.as_deref())
+    }
+
     fn raw_call(operation: u16, input: Vec<u8>) -> Result<(Vec<u8>, Code, Metadata), String> {
         match operation {
             {% for (op_name, op) in ops %}

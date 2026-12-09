@@ -10,8 +10,14 @@ use std::process::Command;
 /// (entry point, bundled output)
 const JS_BUNDLES: &[(&str, &str)] = &[
     ("static/app/v1/js/index.js", "generated/app/v1/js/index.js"),
-    ("static/api/js/auth.ts", "generated/api/js/auth.js"),
-    ("static/api/js/events.ts", "generated/api/js/events.js"),
+    ("static/host/js/auth.ts", "generated/host/js/auth.js"),
+    ("static/host/js/events.ts", "generated/host/js/events.js"),
+    (
+        "static/host/js/embedded.ts",
+        "generated/host/js/embedded.js",
+    ),
+    ("static/host/js/wrapper.ts", "generated/host/js/wrapper.js"),
+    ("static/host/js/main.ts", "generated/host/js/main.js"),
 ];
 
 fn main() -> anyhow::Result<()> {
@@ -103,8 +109,8 @@ fn main() -> anyhow::Result<()> {
             v1_img_dir.join("px.png"),
         )?;
 
-        let host_src_dir = Path::new("static").join("api");
-        let host_dest_dir = Path::new("generated").join("api");
+        let host_src_dir = Path::new("static").join("host");
+        let host_dest_dir = Path::new("generated").join("host");
         create_dir_all(&host_dest_dir)?;
 
         let mut html_files = vec![];

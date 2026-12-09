@@ -17,6 +17,14 @@ export const ALG = {
   Sha256: "SHA-256",
 } as const;
 
+export async function logout() {
+  localStorage.removeItem(REFRESH_TOKEN);
+  localStorage.removeItem(ACCESS_TOKEN);
+  localStorage.removeItem(TOKEN_SIGNING_KEY);
+
+  // todo: POST to a /logout endpoint
+}
+
 export async function hashAuthComponents(
   client_hash: keyof typeof ALG,
   domain: string,

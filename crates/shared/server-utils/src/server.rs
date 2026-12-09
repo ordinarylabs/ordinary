@@ -44,7 +44,7 @@ use rcgen::{CertifiedKey, generate_simple_self_signed};
 use reqwest::redirect::Policy;
 use rustls_acme::caches::DirCache;
 use rustls_acme::rustls::ClientConfig;
-use rustls_acme::rustls::crypto::ring;
+use rustls_acme::rustls::crypto::aws_lc_rs;
 use rustls_acme::{AcmeConfig, AcmeState, EventError, EventOk};
 use std::any::Any;
 use std::env::home_dir;
@@ -377,7 +377,7 @@ where
 
     let cache_path = Path::new(cert_dir_path.as_ref()).join("cache");
 
-    let provider = Arc::new(ring::default_provider());
+    let provider = Arc::new(aws_lc_rs::default_provider());
 
     let client_config = Arc::new(
         ClientConfig::builder_with_provider(provider.clone())

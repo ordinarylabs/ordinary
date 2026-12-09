@@ -3,13 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ordinaryd | console</title>
+    <title>ordinaryd | home</title>
 
     <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
     <link rel="stylesheet" href="/styles.css" />
 
-    <script defer>
-      function init() {
+    <script type="module" src="/main.js"></script>
+
+    <script type="module">
+      import { px } from "/events.js";
+
+      async function init() {
+        await px();
+
         const installMethodSelect = document.getElementById("install-method");
 
         const cargoInstallBlock = document.getElementById("cargo-install");

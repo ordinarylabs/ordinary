@@ -6,12 +6,18 @@ wit_bindgen::generate!({
 
 use exports::ordinary::guest::component::Guest;
 
-use ordinary::host::types::{Code, Metadata};
+use ordinary::host::types::{Body, Code, Metadata};
+use ordinary::host::context::Ctx;
+
 use ordinary::guest;
 
 struct Component;
 
 impl Guest for Component {
+    fn admin(ctx: Ctx, perms: Option<Vec<u8>>) -> Result<(Body, Code, Metadata), String> {
+        Ok((vec![], 404, vec![]))
+    }
+
     fn echo(input: guest::types::EchoInput) -> Result<(guest::types::EchoOutput, Code, Metadata), String> {
         Ok((input, 0, vec![]))
     }

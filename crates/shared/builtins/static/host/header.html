@@ -1,0 +1,21 @@
+<header>
+  <nav>
+    <a href="/">home</a>
+    | <a href="/console">console</a> {% if swagger %} |
+    <a href="/swagger">swagger</a>
+    {% endif %}
+    <!-- | <a href="/announcements">announcements</a> -->
+  </nav>
+  <nav id="register-login">
+    <a href="/register">register</a>
+    | <a href="/login">login</a>
+  </nav>
+  <nav id="account" class="hidden">
+    <a href="/account">account</a>
+    | <a href="/logout">logout</a>
+  </nav>
+</header>
+
+<noscript>
+  <img loading="lazy" src="/px.png" height="0" alt="browser loaded check" />
+</noscript>

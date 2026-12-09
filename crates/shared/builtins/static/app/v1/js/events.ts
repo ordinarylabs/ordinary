@@ -25,7 +25,7 @@ export const events = eventsFactory(async () => {
   };
 });
 
-// allows app owner to check if requests are being loaded by a browser
+// allows app owner to check when/if requests are being loaded by a browser
 export async function px() {
   await events.info("px", {
     ua: navigator.userAgent,
