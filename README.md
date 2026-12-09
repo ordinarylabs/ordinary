@@ -16,11 +16,13 @@ SPDX-License-Identifier: BSD-3-Clause
 
 An installable platform: web server, cache, reverse proxy, auth provider, built-in telemetry, attached database, and universal runtime, all rolled into one.
 
+<a href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy"><img alt="made by hand" src="./made-by-hand.svg" height="86px" /></a>
+
 ## Details
 
 - Storage built atop [LMDB](https://docs.rs/saferlmdb/latest/saferlmdb/) ⚡️
 - Host and App servers written in [Rust](https://rust-lang.org) 🦀
-- Guest code execution sandboxed using [wasmtime](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
+- Guest code execution sandboxed using [WebAssembly](https://docs.rs/wasmtime/latest/wasmtime/) 🕸️
 - Authentication extends the [OPAQUE](https://docs.rs/opaque-ke/latest/opaque_ke/) protocol 🔐
 
 ## Supported Languages
@@ -150,7 +152,7 @@ and [`CONTRIBUTING.md`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/ma
 
 See also: our ['AI' policy](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy).
 
-_It is assumed that unless stated otherwise all submissions/contributions are licensed under the [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)_ 
+_It is assumed that unless stated otherwise all submissions/contributions are licensed under the [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)_
 
 ## Social
 
