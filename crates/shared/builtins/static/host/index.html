@@ -59,6 +59,10 @@
       section > hr {
         width: 100%;
       }
+
+      pre {
+        margin-bottom: 40px;
+      }
     </style>
   </head>
   <body>
@@ -96,14 +100,19 @@
 
         <pre
           id="cargo-install"
-        ><code><span class="code-comment"># download and build from <a
+        ><code><span class="code-comment"># <a href="https://crates.io/crates/cargo-binstall">cargo-binstall</a> if <a
+          href="https://codeberg.org/ordinarylabs/Ordinary/releases">binaries have been prebuilt</a> for your platform</span>
+cargo binstall ordinary
+
+<span class="code-comment"># needs <a href="https://esbuild.github.io/getting-started/#install-esbuild">esbuild</a> installed to build from source</span>
+<span class="code-comment"># build with RUSTFLAGS="--cfg tracing_unstable" to get nested JSON in logs</span>
+
+<span class="code-comment"># download and build from <a
                 href="https://crates.io/crates/ordinary">crates.io</a></span>
-<span class="code-comment"># install with RUSTFLAGS="--cfg tracing_unstable" to get nested JSON in logs</span>
 cargo install ordinary
 
-<span class="code-comment"># OR with <a href="https://crates.io/crates/cargo-binstall">cargo-binstall</a> if your platform has <a
-        href="https://codeberg.org/ordinarylabs/Ordinary/releases">prebuilt binaries</a></span>
-cargo binstall ordinary</code></pre>
+<span class="code-comment"># or with git</span>
+cargo install ordinary --git https://codeberg.org/ordinarylabs/Ordinary.git</code></pre>
 
         <pre
           id="homebrew-install"
@@ -116,6 +125,8 @@ brew trust ordinarylabs/tap
 
 <span class="code-comment"># supported for `aarch64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`</span>
 brew install ordinary</code></pre>
+
+        {% include "made-by-hand.svg" %}
       </section>
     </main>
     {% include "footer.html" %}

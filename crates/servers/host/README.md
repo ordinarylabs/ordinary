@@ -14,7 +14,7 @@ SPDX-License-Identifier: BSD-3-Clause
 
 Host server/client for Ordinary.
 
-<a href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy"><img alt="made by hand" src="https://codeberg.org/ordinarylabs/Ordinary/raw/branch/main/made-by-hand.svg" height="120px" /></a>
+[![made by hand](https://codeberg.org/ordinarylabs/Ordinary/raw/branch/main/made-by-hand.svg)](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy)
 
 ## License
 

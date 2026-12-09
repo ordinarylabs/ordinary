@@ -127,7 +127,7 @@ fn main() -> anyhow::Result<()> {
                 let path = entry.path();
                 if path.is_file()
                     && let Some(ext) = path.extension()
-                    && ext == "html"
+                    && (ext == "html" || ext == "svg")
                     && let Some(file_name) = path.file_name()
                     && let Some(file_str) = file_name.to_str()
                 {

@@ -4,3 +4,7 @@ dirs = ["generated/host"]
 [[escaper]]
 path = "askama::filters::Text"
 extensions = ["js"]
+
+[[escaper]]
+path = "askama::filters::Html"
+extensions = ["svg"]
