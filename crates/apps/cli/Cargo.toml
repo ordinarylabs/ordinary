@@ -41,7 +41,7 @@ ordinary-build.workspace = true
 ordinary-build-utils.workspace = true
 ordinary-host = { path = "../../servers/host", default-features = false, features = [
     "client",
-], version = "0.13.0" }
+], version = "0.14.0" }
 ordinary-config = { workspace = true, features = ["cli"] }
 ordinary-function = { workspace = true, features = ["modify"] }
 ordinary-extension = { workspace = true, features = ["modify"] }

@@ -22,8 +22,8 @@ pub const AUTH: &str = "auth";
 
 <hr />
 
-[![docs.rs](https://img.shields.io/docsrs/ordinary-host/0.13.0)](https://docs.rs/ordinary-host/0.13.0)
-[![dependency status](https://img.shields.io/deps-rs/ordinary-host/0.11.1)](https://deps.rs/crate/ordinary-host/0.13.0)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-host/0.14.0)](https://docs.rs/ordinary-host/0.14.0)
+[![dependency status](https://img.shields.io/deps-rs/ordinary-host/0.14.0)](https://deps.rs/crate/ordinary-host/0.14.0)
 
 ### Access Token
 

@@ -6,9 +6,9 @@ SPDX-License-Identifier: BSD-3-Clause
 
 # Ordinary Auth
 
-[![crates.io](https://img.shields.io/crates/v/ordinary-auth.svg)](https://crates.io/crates/ordinary-auth/0.13.0)
-[![docs.rs](https://img.shields.io/docsrs/ordinary-auth/0.13.0)](https://docs.rs/ordinary-auth/0.13.0)
-[![dependency status](https://deps.rs/crate/ordinary-auth/0.13.0/status.svg)](https://deps.rs/crate/ordinary-auth/0.13.0)
+[![crates.io](https://img.shields.io/crates/v/ordinary-auth.svg)](https://crates.io/crates/ordinary-auth/0.14.0)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-auth/0.14.0)](https://docs.rs/ordinary-auth/0.14.0)
+[![dependency status](https://deps.rs/crate/ordinary-auth/0.14.0/status.svg)](https://deps.rs/crate/ordinary-auth/0.14.0)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue
 )](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
 
