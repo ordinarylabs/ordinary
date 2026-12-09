@@ -12,7 +12,9 @@ SPDX-License-Identifier: BSD-3-Clause
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue
 )](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
 
-Utils for Ordinary.
+Server utils for Ordinary.
+
+<a href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy"><img alt="made by hand" src="https://codeberg.org/ordinarylabs/Ordinary/raw/branch/main/made-by-hand.svg" height="120px" /></a>
 
 ## License
 

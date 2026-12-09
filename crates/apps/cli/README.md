@@ -14,7 +14,7 @@ SPDX-License-Identifier: BSD-3-Clause
 
 Command line interface for Ordinary.
 
-The Ordinary CLI is built with [Clap](https://docs.rs/clap/latest/clap/).
+<a href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy"><img alt="made by hand" src="https://codeberg.org/ordinarylabs/Ordinary/raw/branch/main/made-by-hand.svg" height="120px" /></a>
 
 ## Installation
 
