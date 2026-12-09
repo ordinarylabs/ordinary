@@ -16,7 +16,7 @@ SPDX-License-Identifier: BSD-3-Clause
 
 An installable platform: web server, cache, reverse proxy, auth provider, built-in telemetry, attached database, and universal runtime, all rolled into one.
 
-<a href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy"><img alt="made by hand" src="./made-by-hand.svg" height="86px" /></a>
+<a href="https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy"><img alt="made by hand" src="./made-by-hand.svg" height="120px" /></a>
 
 ## Details
 
