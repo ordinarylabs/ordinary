@@ -17,9 +17,10 @@ jobs:
         # depends on a working keyring
         run: |
           set -x
-          eval $(dbus-launch --sh-syntax)
           gnome-keyring-daemon --components=secrets --daemonize --unlock <<< 'foobar'
       #      - name: build
       #        run: cargo build
       - name: test
-        run: cargo test -p ordinary-host
+        run: |
+          eval $(dbus-launch --sh-syntax)
+          cargo test -p ordinary-host
