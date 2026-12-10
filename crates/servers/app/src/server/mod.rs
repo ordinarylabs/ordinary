@@ -1114,19 +1114,32 @@ impl OrdinaryAppServer {
 
                 let mut no_compress = false;
 
-                let mime = if let Some(ext_str) = path.split_once('.').map(|(_, ext)| ext) {
-                    if !self
-                        .limits
-                        .storage
-                        .assets
-                        .allowed_extensions
-                        .contains(ext_str)
-                        && !self.limits.storage.assets.allowed_extensions.contains("*")
-                    {
-                        bail!("extension '.{ext_str}' is not allowed");
+                let (mime, ext) = if let Some(ext_str) = path.split_once('.').map(|(_, ext)| ext) {
+                    let mut ext_str = ext_str;
+
+                    if self.limits.storage.assets.allowed_extensions.contains("*") {
+                        ext_str = ext_str.rsplit_once('.').map_or(ext_str, |(_, ext)| ext);
+                    } else {
+                        loop {
+                            if self
+                                .limits
+                                .storage
+                                .assets
+                                .allowed_extensions
+                                .contains(ext_str)
+                            {
+                                break;
+                            }
+
+                            if let Some(ext) = ext_str.split_once('.').map(|(_, ext)| ext) {
+                                ext_str = ext;
+                            } else {
+                                bail!("extension '.{ext_str}' is not allowed");
+                            }
+                        }
                     }
 
-                    if let Some(ext_mime_map) = &assets_config.ext_mime_map
+                    let mime = if let Some(ext_mime_map) = &assets_config.ext_mime_map
                         && let Some((mime_str, should_compress)) = ext_mime_map.get(ext_str)
                     {
                         no_compress = !should_compress;
@@ -1200,9 +1213,11 @@ impl OrdinaryAppServer {
                             "wasm" => Mime::from_str("application/wasm")?,
                             _ => mime::APPLICATION_OCTET_STREAM,
                         }
-                    }
+                    };
+
+                    (mime, ext_str)
                 } else {
-                    mime::APPLICATION_OCTET_STREAM
+                    (mime::APPLICATION_OCTET_STREAM, "")
                 };
 
                 if !no_compress && let Some(precompression) = &assets_config.internal_precompression
@@ -1215,6 +1230,8 @@ impl OrdinaryAppServer {
 
                 self.put_asset_with_compression(path, content, None, &mime)
                     .await?;
+
+                tracing::info!(%path, %mime, %ext);
 
                 Ok(())
             } else {
