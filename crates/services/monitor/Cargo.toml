@@ -18,14 +18,10 @@ categories = ["web-programming", "visualization"]
 
 [features]
 default = ["client", "service"]
-client = ["dep:rusqlite"]
+client = []
 service = []
 
 [dependencies]
-
-# client
-rusqlite = { workspace = true, optional = true }
-
 tokio = { workspace = true, features = ["fs"] }
 anyhow.workspace = true
 tracing.workspace = true

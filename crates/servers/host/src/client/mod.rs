@@ -547,16 +547,6 @@ impl<'a> OrdinaryHostClient<'a> {
         ops::logs::logs_sync(self, "root", force, file, false, None).await
     }
 
-    /// query system logs
-    #[instrument(skip_all, err)]
-    pub fn root_logs_query(
-        &self,
-        query: &str,
-        json_columns: Option<&Vec<String>>,
-    ) -> anyhow::Result<String> {
-        ops::logs::logs_query("root", query, json_columns, None)
-    }
-
     /// list system log files
     #[instrument(skip_all, err)]
     pub fn root_logs_file_list(&self) -> anyhow::Result<()> {
@@ -605,18 +595,6 @@ impl<'a> OrdinaryHostClient<'a> {
         host: Option<&str>,
     ) -> anyhow::Result<()> {
         ops::logs::logs_sync(self, proj_path, force, file, true, host).await
-    }
-
-    /// query an app's logs
-    #[instrument(skip_all, err)]
-    pub fn app_logs_query(
-        &self,
-        proj_path: &str,
-        query: &str,
-        json_columns: Option<&Vec<String>>,
-        host: Option<&str>,
-    ) -> anyhow::Result<String> {
-        ops::logs::logs_query(proj_path, query, json_columns, host)
     }
 
     /// list app log files

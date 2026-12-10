@@ -400,25 +400,6 @@ impl App {
                 let host = client.host();
 
                 match logs {
-                    Logs::Query {
-                        query,
-                        json_columns,
-                        sync,
-                    } => {
-                        if sync == &Some(true) {
-                            client
-                                .app_logs_sync(project, None, None, Some(host))
-                                .await?;
-                        }
-
-                        let res = client.app_logs_query(
-                            project,
-                            query,
-                            json_columns.as_ref(),
-                            Some(host),
-                        )?;
-                        print!("{res}");
-                    }
                     Logs::List => client.app_logs_file_list(project, Some(host))?,
                     Logs::Read { name } => {
                         if let Some(name) = name {

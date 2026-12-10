@@ -151,8 +151,6 @@ pub async fn logs_sync(
         OrdinaryMonitorClient::new("system")?
     };
 
-    let sqlite_conn = monitor_client.sqlite_connect()?;
-
     if let Some(name) = file {
         let params = vec![(
             "domain",
@@ -171,7 +169,6 @@ pub async fn logs_sync(
                     .await?;
 
             monitor_client.store(name, file_bytes.as_ref(), true)?;
-            monitor_client.sqlite_index(&sqlite_conn, name, None, true)?;
 
             anyhow::Ok(())
         }
@@ -227,10 +224,8 @@ pub async fn logs_sync(
 
             if force {
                 monitor_client.store(&name, file_bytes.as_ref(), true)?;
-                monitor_client.sqlite_index(&sqlite_conn, &name, None, true)?;
             } else {
                 monitor_client.store(&name, file_bytes.as_ref(), false)?;
-                monitor_client.sqlite_index(&sqlite_conn, &name, cursor, false)?;
             }
 
             anyhow::Ok(())
@@ -240,22 +235,6 @@ pub async fn logs_sync(
     }
 
     Ok(())
-}
-
-pub fn logs_query(
-    proj_path: &str,
-    query: &str,
-    json_columns: Option<&Vec<String>>,
-    host: Option<&str>,
-) -> anyhow::Result<String> {
-    let monitor_client = if proj_path == "root" {
-        OrdinaryMonitorClient::new("system")?
-    } else {
-        let config = OrdinaryAppConfig::get(proj_path, host, true)?;
-        OrdinaryMonitorClient::new(&config.domain(host)?)?
-    };
-
-    monitor_client.sqlite_query(query, json_columns)
 }
 
 pub fn logs_file_list(proj_path: &str, host: Option<&str>) -> anyhow::Result<()> {

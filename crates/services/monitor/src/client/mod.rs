@@ -2,48 +2,13 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-mod sqlite;
-
 use crate::LogFileMetadata;
 use fs_err::{File, read_to_string};
-use rusqlite::Connection;
-use serde::Deserialize;
 use std::env::home_dir;
-use std::fmt::{Debug, Display, Formatter};
 use std::io;
 use std::io::Write as W;
 use std::path::PathBuf;
 use tracing::instrument;
-
-#[derive(Deserialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub enum QueryFormat {
-    All,
-    Count,
-    Top,
-}
-
-impl QueryFormat {
-    fn format(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        match *self {
-            Self::All => write!(f, "all"),
-            Self::Count => write!(f, "count"),
-            Self::Top => write!(f, "top"),
-        }
-    }
-}
-
-impl Display for QueryFormat {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        self.format(f)
-    }
-}
-
-impl Debug for QueryFormat {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        self.format(f)
-    }
-}
 
 pub struct OrdinaryMonitorClient {
     logs_dir: PathBuf,
@@ -189,35 +154,5 @@ impl OrdinaryMonitorClient {
         }
 
         Ok(Some(0))
-    }
-
-    #[must_use]
-    pub fn sqlite_path(&self) -> PathBuf {
-        sqlite::path(&self.logs_dir)
-    }
-
-    #[instrument(name = "query:connect", skip_all, err)]
-    pub fn sqlite_connect(&self) -> anyhow::Result<Connection> {
-        sqlite::connect(&self.logs_dir)
-    }
-
-    #[instrument(name = "query:index", skip_all, err)]
-    pub fn sqlite_index(
-        &self,
-        conn: &Connection,
-        name: &str,
-        cursor: Option<u64>,
-        force: bool,
-    ) -> anyhow::Result<()> {
-        sqlite::index(self, conn, name, cursor, force)
-    }
-
-    #[instrument(name = "query", skip_all, err)]
-    pub fn sqlite_query(
-        &self,
-        query: &str,
-        json_columns: Option<&Vec<String>>,
-    ) -> anyhow::Result<String> {
-        sqlite::query(self, query, json_columns)
     }
 }

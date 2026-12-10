@@ -23,51 +23,6 @@ pub enum Logs {
         /// name of the log file to read
         name: Option<String>,
     },
-    /// query logs with SQL
-    ///
-    /// stored in a `SQLite` file located at `~/.ordinary/logs/<your-domain>/events.sqlite`.
-    ///
-    /// results are logged to stdout as JSON lines.
-    Query {
-        /// [reference](https://sqlite.org/lang.html)
-        ///
-        /// schema:
-        ///
-        /// ```sql
-        /// CREATE TABLE IF NOT EXISTS events (
-        ///     id   TEXT PRIMARY KEY, -- string formatted UUID
-        ///     ts   TEXT NOT NULL,    -- timestamp (2026-06-28T14:19:54.937575Z)
-        ///     lvl  TEXT NOT NULL,    -- level string (TRACE | DEBUG | INFO | WARN | ERROR)
-        ///     spn  BLOB,             -- JSONB formatted spans
-        ///     fld  BLOB,             -- JSONB formatted fields
-        ///     file TEXT NOT NULL     -- file name the event was pulled from
-        /// );
-        /// ```
-        ///
-        /// query:
-        ///
-        /// ```sql
-        /// SELECT file, id, ts, lvl, json(spn), json(fld) FROM events;
-        /// ```
-        ///
-        query: String,
-
-        #[arg(short, long, value_delimiter = ',')]
-        /// which columns should be nested as JSON
-        ///
-        /// i.e.
-        ///
-        /// ```sh
-        /// ordinary app logs query \
-        ///     'SELECT file, id, ts, lvl, json(spn) as spn, json(fld) as fld FROM events'  \
-        ///     --json-columns spn,fld
-        /// ```
-        json_columns: Option<Vec<String>>,
-
-        #[arg(short, long)]
-        /// whether to sync from remote
-        sync: Option<bool>,
-    },
 }
 
 #[derive(Subcommand, Debug)]
