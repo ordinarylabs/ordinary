@@ -166,6 +166,12 @@ NOTICE: you are logging in on behalf of an external client
               );
             } else {
               await auth.login(account, password, mfa_code, domain);
+
+              window.location =
+                window.location.protocol +
+                "//" +
+                window.location.host +
+                "/console";
             }
           } catch (err) {
             if (typeof err == "string") {
