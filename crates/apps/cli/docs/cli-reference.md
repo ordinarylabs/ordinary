@@ -21,7 +21,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary app logs sync all`↴](#ordinary-app-logs-sync-all)
 * [`ordinary app logs list`↴](#ordinary-app-logs-list)
 * [`ordinary app logs read`↴](#ordinary-app-logs-read)
-* [`ordinary app logs query`↴](#ordinary-app-logs-query)
 * [`ordinary app assets`↴](#ordinary-app-assets)
 * [`ordinary app assets write`↴](#ordinary-app-assets-write)
 * [`ordinary app assets prune`↴](#ordinary-app-assets-prune)
@@ -66,7 +65,6 @@ This document contains the help content for the `ordinary` command-line program.
 * [`ordinary host logs sync all`↴](#ordinary-host-logs-sync-all)
 * [`ordinary host logs list`↴](#ordinary-host-logs-list)
 * [`ordinary host logs read`↴](#ordinary-host-logs-read)
-* [`ordinary host logs query`↴](#ordinary-host-logs-query)
 * [`ordinary host accounts`↴](#ordinary-host-accounts)
 * [`ordinary host accounts register`↴](#ordinary-host-accounts-register)
 * [`ordinary host accounts login`↴](#ordinary-host-accounts-login)
@@ -368,7 +366,6 @@ query application logs
 * `sync` — sync files, indexes and tables
 * `list` — list all log files
 * `read` — read one or all files to stdout
-* `query` — query logs with SQL
 
 ###### **Options:**
 
@@ -457,42 +454,6 @@ read one or all files to stdout
 ###### **Options:**
 
 * `-n`, `--name <NAME>` — name of the log file to read
-
-
-
-## `ordinary app logs query`
-
-query logs with SQL
-
-stored in a `SQLite` file located at `~/.ordinary/logs/<your-domain>/events.sqlite`.
-
-results are logged to stdout as JSON lines.
-
-**Usage:** `ordinary app logs query [OPTIONS] <QUERY>`
-
-###### **Arguments:**
-
-* `<QUERY>` — [reference](https://sqlite.org/lang.html)
-
-   schema:
-
-   ```sql CREATE TABLE IF NOT EXISTS events ( id   TEXT PRIMARY KEY, -- string formatted UUID ts   TEXT NOT NULL,    -- timestamp (2026-06-28T14:19:54.937575Z) lvl  TEXT NOT NULL,    -- level string (TRACE | DEBUG | INFO | WARN | ERROR) spn  BLOB,             -- JSONB formatted spans fld  BLOB,             -- JSONB formatted fields file TEXT NOT NULL     -- file name the event was pulled from ); ```
-
-   query:
-
-   ```sql SELECT file, id, ts, lvl, json(spn), json(fld) FROM events; ```
-
-###### **Options:**
-
-* `-j`, `--json-columns <JSON_COLUMNS>` — which columns should be nested as JSON
-
-   i.e.
-
-   ```sh ordinary app logs query \ 'SELECT file, id, ts, lvl, json(spn) as spn, json(fld) as fld FROM events'  \ --json-columns spn,fld ```
-* `-s`, `--sync <SYNC>` — whether to sync from remote
-
-  Possible values: `true`, `false`
-
 
 
 
@@ -1254,7 +1215,6 @@ query system and application logs
 * `sync` — sync files, indexes and tables
 * `list` — list all log files
 * `read` — read one or all files to stdout
-* `query` — query logs with SQL
 
 ###### **Options:**
 
@@ -1340,42 +1300,6 @@ read one or all files to stdout
 ###### **Options:**
 
 * `-n`, `--name <NAME>` — name of the log file to read
-
-
-
-## `ordinary host logs query`
-
-query logs with SQL
-
-stored in a `SQLite` file located at `~/.ordinary/logs/<your-domain>/events.sqlite`.
-
-results are logged to stdout as JSON lines.
-
-**Usage:** `ordinary host logs query [OPTIONS] <QUERY>`
-
-###### **Arguments:**
-
-* `<QUERY>` — [reference](https://sqlite.org/lang.html)
-
-   schema:
-
-   ```sql CREATE TABLE IF NOT EXISTS events ( id   TEXT PRIMARY KEY, -- string formatted UUID ts   TEXT NOT NULL,    -- timestamp (2026-06-28T14:19:54.937575Z) lvl  TEXT NOT NULL,    -- level string (TRACE | DEBUG | INFO | WARN | ERROR) spn  BLOB,             -- JSONB formatted spans fld  BLOB,             -- JSONB formatted fields file TEXT NOT NULL     -- file name the event was pulled from ); ```
-
-   query:
-
-   ```sql SELECT file, id, ts, lvl, json(spn), json(fld) FROM events; ```
-
-###### **Options:**
-
-* `-j`, `--json-columns <JSON_COLUMNS>` — which columns should be nested as JSON
-
-   i.e.
-
-   ```sh ordinary app logs query \ 'SELECT file, id, ts, lvl, json(spn) as spn, json(fld) as fld FROM events'  \ --json-columns spn,fld ```
-* `-s`, `--sync <SYNC>` — whether to sync from remote
-
-  Possible values: `true`, `false`
-
 
 
 
