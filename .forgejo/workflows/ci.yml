@@ -12,13 +12,9 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
-      - name: build
-        run: cargo build
-      - name: start keyring
-        # keyring must be unlocked for the tests to work, as the host client
-        # depends on a working keyring
-        run:
+      - name: test
+        run: |
+          set -x
           eval $(dbus-launch --sh-syntax)
           gnome-keyring-daemon --components=secrets --daemonize --unlock <<< 'foobar'
-      - name: test
-        run: cargo test -p ordinary-host
+          cargo test -p ordinary-host
