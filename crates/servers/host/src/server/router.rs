@@ -325,7 +325,15 @@ pub async fn host_service(
             post(ops::accounts::login_finish),
         )
         .route("/v1/accounts/access", get(ops::accounts::access_get))
-        .route("/v1/accounts/logout", put(ops::accounts::logout))
+        .route(
+            "/v1/accounts/access/cookies",
+            get(ops::accounts::access_cookies),
+        )
+        .route("/v1/accounts/logout", post(ops::accounts::logout))
+        .route(
+            "/v1/accounts/logout/cookies",
+            post(ops::accounts::logout_cookies),
+        )
         // reset password
         .route(
             "/v1/accounts/password/reset/login/start",

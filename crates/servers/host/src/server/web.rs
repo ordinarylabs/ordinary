@@ -7,12 +7,13 @@ use askama::Template;
 use axum::extract::{ConnectInfo, MatchedPath, Path, Query, State};
 use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use axum::http::{HeaderName, HeaderValue, Method, Response, StatusCode, Uri};
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Redirect};
 use axum::routing::{any, get};
 use axum::{Extension, Router};
+use axum_extra::extract::CookieJar;
 use bytes::Bytes;
 use hyper::HeaderMap;
-use hyper::header::{ACCESS_CONTROL_ALLOW_ORIGIN, AUTHORIZATION};
+use hyper::header::{ACCESS_CONTROL_ALLOW_CREDENTIALS, ACCESS_CONTROL_ALLOW_ORIGIN, AUTHORIZATION};
 use ordinary_builtins::{
     HOST_ACCOUNT_HTML_CSP, HOST_ACCOUNT_HTML_INSECURE_CSP, HOST_AUTH_JS, HOST_CONSOLE_HTML_CSP,
     HOST_CONSOLE_HTML_INSECURE_CSP, HOST_FAVICON, HOST_INDEX_HTML_CSP,
@@ -205,7 +206,7 @@ pub fn setup_routes(
         .route("/embedded.js", get(move || {
             ready((
                 StatusCode::OK,
-                [(CONTENT_TYPE, "text/javascript"), (ACCESS_CONTROL_ALLOW_ORIGIN, "null")],
+                [(CONTENT_TYPE, "text/javascript"), (ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"), (ACCESS_CONTROL_ALLOW_ORIGIN, "null")],
                 embedded_js.clone(),
             ))
         }))
@@ -362,7 +363,17 @@ pub fn setup_routes(
         )
         .route(
             "/console",
-            get(move || {
+            get(move |State(state): State<Arc<OrdinaryHostServerState>>, jar: CookieJar| {
+                let console_name = if state.secure {
+                    "__Secure-ORDINARY-CONSOLE"
+                } else {
+                    "ORDINARY-CONSOLE"
+                };
+
+                if jar.get(console_name).is_none() {
+                    return ready(Redirect::to("/login").into_response())
+                }
+
                 ready((
                     StatusCode::OK,
                     [
@@ -377,7 +388,7 @@ pub fn setup_routes(
                         ),
                     ],
                     console_html.clone(),
-                ))
+                ).into_response())
             }),
         )
         .route(
@@ -408,6 +419,7 @@ async fn extension_admin(
     headers: HeaderMap,
     method: Method,
     uri: Uri,
+    jar: CookieJar,
     body: Bytes,
 ) -> Result<impl IntoResponse, Fail> {
     let Some(name) = segments.first() else {
@@ -420,9 +432,15 @@ async fn extension_admin(
             Err(code) => return Ok(code.into_response()),
         }
     } else {
-        // todo: manage unauthenticated request validation with cookies
-        // todo: for now `perms.is_none()` reqs should mostly be used for scripts
-        // todo: and stylesheets.
+        let extension_name = if state.secure {
+            "__Secure-ORDINARY-EXTENSION"
+        } else {
+            "ORDINARY-EXTENSION"
+        };
+
+        if jar.get(extension_name).is_none() {
+            return Err(Fail::Unauthorized("no extension cookie"));
+        }
 
         None
     };

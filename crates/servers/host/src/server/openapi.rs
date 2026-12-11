@@ -84,6 +84,7 @@ impl Modify for Security {
     ops::accounts::login_start,
     ops::accounts::login_finish,
     ops::accounts::access_get,
+    ops::accounts::access_cookies,
     ops::accounts::password_reset_login_start,
     ops::accounts::password_reset_login_finish,
     ops::accounts::password_reset_registration_start,

@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 import { base64decode, base64encode, getHeaders } from "../utils";
-import { BASE_ACCOUNTS_ROUTE } from "../../../app/v1/js/core";
 
 const REFRESH_TOKEN = "ORDINARY_REFRESH_TOKEN";
 const ACCESS_TOKEN = "ORDINARY_ACCESS_TOKEN";
@@ -17,12 +16,31 @@ export const ALG = {
   Sha256: "SHA-256",
 } as const;
 
-export async function logout() {
+export async function logout(
+  baseRoute: string,
+  withCookies: boolean,
+  cookies_enabled: boolean,
+) {
   localStorage.removeItem(REFRESH_TOKEN);
   localStorage.removeItem(ACCESS_TOKEN);
   localStorage.removeItem(TOKEN_SIGNING_KEY);
 
-  // todo: POST to a /logout endpoint
+  if (withCookies && cookies_enabled) {
+    await fetch(`${baseRoute}/logout/cookies`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        ...(await getHeaders(baseRoute, cookies_enabled)),
+      },
+    });
+  } else {
+    await fetch(`${baseRoute}/logout`, {
+      method: "POST",
+      headers: {
+        ...(await getHeaders(baseRoute, cookies_enabled)),
+      },
+    });
+  }
 }
 
 export async function hashAuthComponents(
@@ -137,14 +155,14 @@ async function refetchAccess(
     access_res = await fetch(`${baseRoute}/access/cookies`, {
       credentials: "include",
       headers: {
-        ...(await getHeaders(BASE_ACCOUNTS_ROUTE, cookies_enabled)),
+        ...(await getHeaders(baseRoute, cookies_enabled)),
         authorization: `Bearer ${base64encode(signed_token)}`,
       },
     });
   } else {
     access_res = await fetch(`${baseRoute}/access`, {
       headers: {
-        ...(await getHeaders(BASE_ACCOUNTS_ROUTE, cookies_enabled)),
+        ...(await getHeaders(baseRoute, cookies_enabled)),
         authorization: `Bearer ${base64encode(signed_token)}`,
       },
     });

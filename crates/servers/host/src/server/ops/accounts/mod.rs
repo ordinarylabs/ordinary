@@ -6,19 +6,22 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum_extra::extract::Query;
+use axum_extra::extract::{CookieJar, Query};
 use hyper::HeaderMap;
 
 use crate::server::OrdinaryHostServerState;
 use ordinary_auth::{OrdinaryAccount, validate_domain};
 
 use crate::server::openapi::{AUTH, HOST, ROOT};
+use axum_extra::extract::cookie::{Cookie, SameSite};
 use flexbuffers::VectorReader;
 use ordinary_server_utils::{Fail, get_bearer_token_as_bytes};
 use serde::Deserialize;
 use std::sync::Arc;
+use time::Duration;
 use tracing::{Instrument, instrument};
 use utoipa::IntoParams;
+use uuid::Uuid;
 
 pub mod oidc;
 
@@ -385,13 +388,120 @@ pub async fn access_get(
     Ok((StatusCode::OK, res).into_response())
 }
 
+#[utoipa::path(
+    get,
+    path = "/accounts/access/cookies",
+    tag = AUTH,
+    description = "get an `access_token` with a `refresh_token`",
+    responses(
+        (status = 500, description = "access token generation error"),
+        (status = 401, description = "invalid refresh token"),
+        (
+            status = 200,
+            body = [u8],
+            description = "valid access token",
+        ),
+    ),
+    security(
+        ("refresh" = []),
+    ),
+)]
+#[instrument(name = "auth" skip_all)]
+pub async fn access_cookies(
+    State(state): State<Arc<OrdinaryHostServerState>>,
+    headers: HeaderMap,
+    jar: CookieJar,
+) -> Result<impl IntoResponse, Fail> {
+    let Ok(refresh_token) = get_bearer_token_as_bytes(&headers) else {
+        return Err(Fail::Unauthorized("failed to get refresh token as bytes"));
+    };
+
+    let res = state.auth.create_access_token(&refresh_token.into())?;
+
+    let console_name = if state.secure {
+        "__Secure-ORDINARY-CONSOLE"
+    } else {
+        "ORDINARY-CONSOLE"
+    };
+
+    let extension_name = if state.secure {
+        "__Secure-ORDINARY-EXTENSION"
+    } else {
+        "ORDINARY-EXTENSION"
+    };
+
+    let jar = jar
+        .add(
+            Cookie::build((console_name, Uuid::new_v4().to_string()))
+                .secure(state.secure)
+                .http_only(true)
+                .path("/console")
+                .same_site(SameSite::Strict)
+                .max_age(Duration::seconds(i64::from(
+                    state.auth.config.access_token.lifetime,
+                ))),
+        )
+        .add(
+            Cookie::build((extension_name, Uuid::new_v4().to_string()))
+                .secure(state.secure)
+                .http_only(true)
+                .path("/x")
+                .same_site(SameSite::Strict)
+                .max_age(Duration::seconds(i64::from(
+                    state.auth.config.access_token.lifetime,
+                ))),
+        );
+
+    Ok((StatusCode::OK, jar, res).into_response())
+}
+
 #[instrument(name = "auth" skip_all)]
 pub async fn logout(
     State(_state): State<Arc<OrdinaryHostServerState>>,
     _body: Bytes,
 ) -> impl IntoResponse {
-    // todo: add refresh token to block set
-    (StatusCode::NOT_IMPLEMENTED, Bytes::new())
+    // todo: add refresh and access tokens to a blocked set
+
+    StatusCode::NOT_IMPLEMENTED
+}
+
+#[instrument(name = "auth" skip_all)]
+pub async fn logout_cookies(
+    State(state): State<Arc<OrdinaryHostServerState>>,
+    jar: CookieJar,
+    _body: Bytes,
+) -> impl IntoResponse {
+    let console_name = if state.secure {
+        "__Secure-ORDINARY-CONSOLE"
+    } else {
+        "ORDINARY-CONSOLE"
+    };
+
+    let extension_name = if state.secure {
+        "__Secure-ORDINARY-EXTENSION"
+    } else {
+        "ORDINARY-EXTENSION"
+    };
+
+    let jar = jar
+        .remove(
+            Cookie::build(console_name)
+                .secure(state.secure)
+                .http_only(true)
+                .path("/console")
+                .same_site(SameSite::Strict),
+        )
+        .remove(
+            Cookie::build(extension_name)
+                .secure(state.secure)
+                .http_only(true)
+                .path("/x")
+                .same_site(SameSite::Strict),
+        );
+
+    // todo: add refresh and access tokens to a blocked set
+
+    (StatusCode::OK, jar)
 }
 
 #[utoipa::path(

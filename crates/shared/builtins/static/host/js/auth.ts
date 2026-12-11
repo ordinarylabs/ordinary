@@ -48,11 +48,11 @@ async function login(
 }
 
 async function getAccess() {
-  return await shared.getAccess(BASE_ACCOUNTS_ROUTE, false, false);
+  return await shared.getAccess(BASE_ACCOUNTS_ROUTE, true, true);
 }
 
 async function getHeaders(params?: { authorization: boolean }) {
-  return await utils.getHeaders(BASE_ACCOUNTS_ROUTE, false, params);
+  return await utils.getHeaders(BASE_ACCOUNTS_ROUTE, true, params);
 }
 
 async function extract_account_name_from_access_token(
@@ -188,7 +188,7 @@ async function redirectOut(
 export const auth = {
   login,
   register,
-  logout: () => shared.logout(),
+  logout: () => shared.logout(BASE_ACCOUNTS_ROUTE, true, true),
   getAccess,
   getHeaders,
   extract_account_name_from_access_token,

@@ -205,6 +205,7 @@ NOTICE: you are registering on behalf of an external client
                   );
                 } else {
                   await auth.login(account, password, mfa_code, domain);
+                  await auth.getAccess();
 
                   window.location =
                     window.location.protocol +
