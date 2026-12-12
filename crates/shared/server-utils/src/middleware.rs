@@ -9,9 +9,9 @@ use crate::metrics::metrics_middleware;
 use crate::response::IsProxy;
 use crate::tcp::{ConnSpan, Sni};
 use crate::{
-    CROSS_ORIGIN_OPENER_POLICY, CROSS_ORIGIN_RESOURCE_POLICY, GMT_FORMAT, LatencyDisplay, SERVER,
-    WrappedRedactedHashingAlg, X_CORRELATION_ID, X_REQUEST_ID, get_host_fwd, get_http_version_str,
-    response_for_panic,
+    CROSS_ORIGIN_EMBEDDER_POLICY, CROSS_ORIGIN_OPENER_POLICY, CROSS_ORIGIN_RESOURCE_POLICY,
+    GMT_FORMAT, LatencyDisplay, SERVER, WrappedRedactedHashingAlg, X_CORRELATION_ID, X_REQUEST_ID,
+    get_host_fwd, get_http_version_str, response_for_panic,
 };
 use ahash::AHasher;
 use axum::Router;
@@ -141,6 +141,7 @@ where
     let redacted_hash_clone = redacted_hash.clone();
     let domain = Arc::new(domain);
     let same_origin = HeaderValue::from_static("same-origin");
+    let require_corp = HeaderValue::from_static("require-corp; report-to=\"coep\"");
 
     router
         .with_state(state.clone())
@@ -268,6 +269,21 @@ where
                             )
                         {
                             return Some(same_origin.clone());
+                        }
+
+                        None
+                    },
+                ))
+                .layer(SetResponseHeaderLayer::if_not_present(
+                    CROSS_ORIGIN_EMBEDDER_POLICY,
+                    move |res: &Response<_>| {
+                        if let Some(content_type) = res.headers().get(CONTENT_TYPE)
+                            && matches!(
+                                content_type.as_bytes(),
+                                b"text/html" | b"text/html; charset=utf-8"
+                            )
+                        {
+                            return Some(require_corp.clone());
                         }
 
                         None

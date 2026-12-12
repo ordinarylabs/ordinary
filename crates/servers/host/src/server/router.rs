@@ -157,20 +157,22 @@ pub async fn host_service(
 
     let port = if secure { https_port } else { http_port };
 
-    let reporting_endpoints = if port == STANDARD_HTTP_PORT || port == STANDARD_HTTPS_PORT {
+    let reports_endpoint = if port == STANDARD_HTTP_PORT || port == STANDARD_HTTPS_PORT {
         format!(
-            "csp=\"http{}://{}/reports/csp\"",
+            "http{}://{}/reports",
             if state.secure { "s" } else { "" },
             server.config.domain
         )
     } else {
         format!(
-            "csp=\"http{}://{}:{port}/reports/csp\"",
+            "http{}://{}:{port}/reports",
             if state.secure { "s" } else { "" },
             server.config.domain
         )
     };
 
+    let reporting_endpoints =
+        format!("csp=\"{reports_endpoint}/csp\", coep=\"{reports_endpoint}/coep\"");
     let reporting_endpoints = HeaderValue::from_str(reporting_endpoints.as_str())?;
 
     let last_modified = UtcDateTime::now();
@@ -288,7 +290,7 @@ pub async fn host_service(
     }
 
     tracing::debug!("setting up CSP reports");
-    let reports_router = reports::setup_routes("/reports/csp");
+    let reports_router = reports::setup_routes("/reports");
     service = service.merge(reports_router);
 
     tracing::debug!("setting up base service");

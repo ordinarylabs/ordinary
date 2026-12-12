@@ -455,21 +455,24 @@ impl OrdinaryAppServer {
                 }
             }
 
-            let reporting_endpoints = if primary_http_port == STANDARD_HTTP_PORT
+            let reports_endpoint = if primary_http_port == STANDARD_HTTP_PORT
                 || primary_http_port == STANDARD_HTTPS_PORT
             {
                 format!(
-                    "csp=\"http{}://{}/.ordinary/reports/csp\"",
+                    "http{}://{}/.ordinary/reports",
                     if secure { "s" } else { "" },
-                    domain,
+                    domain
                 )
             } else {
                 format!(
-                    "csp=\"http{}://{}:{primary_http_port}/.ordinary/reports/csp\"",
+                    "http{}://{}:{primary_http_port}/.ordinary/reports",
                     if secure { "s" } else { "" },
-                    domain,
+                    domain
                 )
             };
+
+            let reporting_endpoints =
+                format!("csp=\"{reports_endpoint}/csp\", coep=\"{reports_endpoint}/coep\"");
             let reporting_endpoints = HeaderValue::from_str(reporting_endpoints.as_str())?;
 
             let app_config = Arc::new(app_config);
@@ -552,7 +555,7 @@ impl OrdinaryAppServer {
                 ),
             );
 
-            let reports_router = reports::setup_routes("/.ordinary/reports/csp");
+            let reports_router = reports::setup_routes("/.ordinary/reports");
             router = router.merge(reports_router);
 
             if let Some(events_router) =
