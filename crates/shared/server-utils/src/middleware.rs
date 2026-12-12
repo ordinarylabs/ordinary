@@ -20,7 +20,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use hyper::header::LAST_MODIFIED;
+use hyper::header::{LAST_MODIFIED, X_CONTENT_TYPE_OPTIONS};
 use hyper::{HeaderMap, Version};
 use ordinary_auth::oidc::reqwest::header::CONTENT_TYPE;
 use ordinary_config::{HttpCache, HttpEtagAlgorithm, XXH3Variation};
@@ -248,6 +248,10 @@ where
                 .layer(SetResponseHeaderLayer::if_not_present(
                     header::SERVER,
                     HeaderValue::from_static(SERVER),
+                ))
+                .layer(SetResponseHeaderLayer::if_not_present(
+                    X_CONTENT_TYPE_OPTIONS,
+                    HeaderValue::from_static("nosniff"),
                 ))
                 .layer(SetResponseHeaderLayer::if_not_present(
                     CROSS_ORIGIN_OPENER_POLICY,
