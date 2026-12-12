@@ -26,7 +26,7 @@ use ordinary_builtins::{
 };
 use ordinary_config::{OidcProvider, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
 use ordinary_server_utils::tcp::Sni;
-use ordinary_server_utils::{Fail, SERVER, events, get_host_fwd};
+use ordinary_server_utils::{CROSS_ORIGIN_RESOURCE_POLICY, Fail, SERVER, events, get_host_fwd};
 use serde::Deserialize;
 use std::future::ready;
 use std::net::SocketAddr;
@@ -199,7 +199,9 @@ pub fn setup_routes(
         .route("/px.png", get(|| async {
             (
                 StatusCode::OK,
-                [(CONTENT_TYPE, HeaderValue::from_static("img/png"))],
+                [
+                    (CONTENT_TYPE, HeaderValue::from_static("image/png")),
+                ],
                 IMG_PX,
             )
         }))
@@ -398,7 +400,21 @@ pub fn setup_routes(
         .route(
             "/x/{name}/",
             any(extension_admin),
-        );
+        )
+        .route("/x/{name}/px.png", get(async |State(state): State<Arc<OrdinaryHostServerState>>, Query(DomainParam { domain }): Query<DomainParam>| {
+            if state.servers.get_app(&domain).await.is_none() {
+                return Err(Fail::NotFound("app not found"));
+            }
+
+            Ok((
+                StatusCode::OK,
+                [
+                    (CONTENT_TYPE, HeaderValue::from_static("image/png")),
+                    (CROSS_ORIGIN_RESOURCE_POLICY, HeaderValue::from_static("cross-origin")),
+                ],
+                IMG_PX,
+            ))
+        }));
 
     if let Some(events_router) = events::setup_routes(Some(&true), "/v1/events") {
         router = router.merge(events_router);

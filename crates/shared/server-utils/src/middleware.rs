@@ -9,8 +9,9 @@ use crate::metrics::metrics_middleware;
 use crate::response::IsProxy;
 use crate::tcp::{ConnSpan, Sni};
 use crate::{
-    CROSS_ORIGIN_OPENER_POLICY, GMT_FORMAT, LatencyDisplay, SERVER, WrappedRedactedHashingAlg,
-    X_CORRELATION_ID, X_REQUEST_ID, get_host_fwd, get_http_version_str, response_for_panic,
+    CROSS_ORIGIN_OPENER_POLICY, CROSS_ORIGIN_RESOURCE_POLICY, GMT_FORMAT, LatencyDisplay, SERVER,
+    WrappedRedactedHashingAlg, X_CORRELATION_ID, X_REQUEST_ID, get_host_fwd, get_http_version_str,
+    response_for_panic,
 };
 use ahash::AHasher;
 use axum::Router;
@@ -252,6 +253,10 @@ where
                 .layer(SetResponseHeaderLayer::if_not_present(
                     X_CONTENT_TYPE_OPTIONS,
                     HeaderValue::from_static("nosniff"),
+                ))
+                .layer(SetResponseHeaderLayer::if_not_present(
+                    CROSS_ORIGIN_RESOURCE_POLICY,
+                    HeaderValue::from_static("same-origin"),
                 ))
                 .layer(SetResponseHeaderLayer::if_not_present(
                     CROSS_ORIGIN_OPENER_POLICY,

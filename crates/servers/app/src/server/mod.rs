@@ -646,7 +646,7 @@ impl OrdinaryAppServer {
                     get(|| async {
                         (
                             StatusCode::OK,
-                            [(CONTENT_TYPE, HeaderValue::from_static("img/png"))],
+                            [(CONTENT_TYPE, HeaderValue::from_static("image/png"))],
                             IMG_PX,
                         )
                     })
