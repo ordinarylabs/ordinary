@@ -4,7 +4,7 @@
 
 use anyhow::bail;
 use ordinary_config::{DatabaseModelConfig, StorageLimits, UuidVersion};
-use ordinary_storage::{OrdinaryStorage, RefDepth};
+use ordinary_storage::{OrdinaryStorage, RefDepth, init_env};
 use ordinary_test_utils::init_tracing_subscriber;
 use ordinary_types::{Field, Kind};
 use saferlmdb::EnvBuilder;
@@ -24,20 +24,7 @@ async fn integration() -> anyhow::Result<()> {
 
     std::fs::create_dir_all(&store_dir)?;
 
-    let env = Arc::new(unsafe {
-        let mut env_builder = EnvBuilder::new()?;
-        env_builder.set_maxreaders(126)?;
-        env_builder.set_mapsize(16384 * 64 * 10)?;
-        env_builder.set_maxdbs(14)?;
-        env_builder.open(
-            store_dir.to_str().expect("store dir to str"),
-            // &(saferlmdb::open::Flags::NORDAHEAD
-            //                | saferlmdb::open::Flags::WRITEMAP
-            //                | saferlmdb::open::Flags::MAPASYNC),
-            &saferlmdb::open::Flags::NORDAHEAD,
-            0o600,
-        )?
-    });
+    let env = init_env(16384 * 64 * 10, &store_dir)?;
 
     let model_configs = vec![
         DatabaseModelConfig {

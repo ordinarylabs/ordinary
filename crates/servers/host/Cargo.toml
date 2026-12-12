@@ -96,7 +96,6 @@ uuid.workspace = true
 zstd.workspace = true
 bytesize.workspace = true
 totp-rs.workspace = true
-page_size.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 x25519-dalek.workspace = true

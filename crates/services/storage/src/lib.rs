@@ -8,7 +8,7 @@
 
 mod stores;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 pub use stores::{
     artifact::{ArtifactKind, ArtifactStore},
     assets::AssetStore,
@@ -17,19 +17,49 @@ pub use stores::{
     secrets::SecretsStore,
 };
 
+use anyhow::bail;
+pub use bytes;
+use bytes::{BufMut, Bytes, BytesMut};
 use flexbuffers::Reader;
 use ordinary_config::{DatabaseModelConfig, StorageLimits};
 use ordinary_types::{Field, Kind, TimeUnit};
 use saferlmdb::{
-    ConstAccessor, Environment, ReadTransaction, Stat, WriteAccessor, WriteTransaction,
+    ConstAccessor, EnvBuilder, Environment, ReadTransaction, Stat, WriteAccessor, WriteTransaction,
 };
 use std::sync::Arc;
 
-pub use bytes;
-use bytes::{BufMut, Bytes, BytesMut};
-
 use crate::stores::database::DatabaseStore;
 pub use saferlmdb;
+
+pub fn init_env(storage_size: usize, data_dir: &Path) -> anyhow::Result<Arc<Environment>> {
+    std::fs::create_dir_all(data_dir)?;
+
+    let ps = page_size::get();
+
+    // round up to full OS page
+    let remainder = storage_size % ps;
+    let mapsize = (storage_size - remainder) + ps;
+
+    tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64).display().si_short());
+
+    Ok(Arc::new(unsafe {
+        let mut env_builder = EnvBuilder::new()?;
+        env_builder.set_maxreaders(126)?;
+        env_builder.set_mapsize(mapsize)?;
+        env_builder.set_maxdbs(14)?;
+        env_builder.open(
+            match data_dir.to_str() {
+                Some(v) => v,
+                None => bail!("data_dir not a str"),
+            },
+            // &(saferlmdb::open::Flags::NORDAHEAD
+            //                | saferlmdb::open::Flags::WRITEMAP
+            //                | saferlmdb::open::Flags::MAPASYNC),
+            &saferlmdb::open::Flags::NORDAHEAD,
+            0o600,
+        )?
+    }))
+}
 
 fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Bytes {
     let mut out = BytesMut::new();

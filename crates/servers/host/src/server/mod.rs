@@ -17,11 +17,11 @@ use ordinary_app::server::OrdinaryAppServer;
 use ordinary_config::OrdinaryHostLimits;
 use ordinary_monitor::service::OrdinaryMonitorService;
 use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, Servers as UtilsServers};
-use ordinary_storage::OrdinaryStorage;
+use ordinary_storage::{OrdinaryStorage, init_env};
 use parking_lot::RwLock;
 use rand_chacha::rand_core::Rng;
 use rand_chacha::rand_core::SeedableRng;
-use saferlmdb::{EnvBuilder, Environment};
+use saferlmdb::Environment;
 use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::net::SocketAddr;
@@ -448,7 +448,7 @@ impl OrdinaryHostServer {
         .await
     }
 
-    #[expect(clippy::too_many_lines, clippy::missing_panics_doc)]
+    #[expect(clippy::missing_panics_doc)]
     pub async fn new(
         config: OrdinaryHostConfig,
         data_dir: impl AsRef<Path>,
@@ -467,30 +467,7 @@ impl OrdinaryHostServer {
 
             fs_err::create_dir_all(&data_path)?;
 
-            let ps = page_size::get();
-
-            // round up to full OS page
-            let remainder = storage_size % ps;
-            let mapsize = (storage_size - remainder) + ps;
-
-            tracing::info!(mapsize = %bytesize::ByteSize(mapsize as u64).display().si_short());
-
-            let env = Arc::new(unsafe {
-                let mut env_builder = EnvBuilder::new()?;
-                env_builder.set_maxreaders(126)?;
-                env_builder.set_mapsize(mapsize)?;
-                env_builder.set_maxdbs(14)?;
-                env_builder.open(
-                    match data_path.to_str() {
-                        Some(v) => v,
-                        None => bail!("data_path not a str"),
-                    },
-                    &(saferlmdb::open::Flags::NORDAHEAD
-                        | saferlmdb::open::Flags::WRITEMAP
-                        | saferlmdb::open::Flags::MAPASYNC),
-                    0o600,
-                )?
-            });
+            let env = init_env(storage_size, &data_path)?;
 
             let keys_dir = host_dir.join("keys");
             fs_err::create_dir_all(&keys_dir)?;

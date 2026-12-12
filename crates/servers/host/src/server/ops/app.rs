@@ -6,8 +6,7 @@ use axum::Json;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::OrdinaryAuth;
 use ordinary_config::{APP_CONFIG_FILENAME, OrdinaryAppConfig};
-use ordinary_storage::OrdinaryStorage;
-use ordinary_storage::saferlmdb::{self, EnvBuilder};
+use ordinary_storage::{OrdinaryStorage, init_env};
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -820,36 +819,12 @@ async fn inner_dbs(
 
     fs::create_dir_all(&data_dir)?;
 
-    let ps = page_size::get() as u64;
-
     let storage_size = match &config.storage_size {
         Some(s) => *s,
         None => OrdinaryAppConfig::default_storage_size().unwrap_or_default(),
     };
 
-    // round up to full OS page
-    let remainder = storage_size % ps;
-    let mapsize = (storage_size - remainder) + ps;
-
-    tracing::info!(mapsize = %bytesize::ByteSize(mapsize).display().si_short());
-
-    let env = Arc::new(unsafe {
-        let mut env_builder = EnvBuilder::new()?;
-        env_builder.set_maxreaders(126)?;
-        env_builder.set_mapsize(usize::try_from(mapsize)?)?;
-        env_builder.set_maxdbs(14)?;
-        env_builder.open(
-            match data_dir.to_str() {
-                Some(v) => v,
-                None => bail!("data_dir not a str"),
-            },
-            // &(saferlmdb::open::Flags::NORDAHEAD
-            //                | saferlmdb::open::Flags::WRITEMAP
-            //                | saferlmdb::open::Flags::MAPASYNC),
-            &saferlmdb::open::Flags::NORDAHEAD,
-            0o600,
-        )?
-    });
+    let env = init_env(usize::try_from(storage_size)?, &data_dir)?;
 
     let keys_dir = app_dir.join("keys");
     fs::create_dir_all(&keys_dir)?;

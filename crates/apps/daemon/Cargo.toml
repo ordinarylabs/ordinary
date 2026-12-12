@@ -55,7 +55,6 @@ qrcodegen.workspace = true
 bytesize.workspace = true
 rand_chacha.workspace = true
 getrandom.workspace = true
-page_size.workspace = true
 fs-err = { workspace = true }
 hashbrown.workspace = true
 parking_lot.workspace = true

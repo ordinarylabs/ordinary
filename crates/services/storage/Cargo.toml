@@ -39,6 +39,7 @@ hashbrown.workspace = true
 rustc-hash.workspace = true
 smallvec.workspace = true
 valuable.workspace = true
+page_size.workspace = true
 
 [dev-dependencies]
 ordinary-test-utils.workspace = true

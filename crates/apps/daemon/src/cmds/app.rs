@@ -12,8 +12,7 @@ use ordinary_auth::OrdinaryAuth;
 use ordinary_config::{APP_CONFIG_FILENAME, FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
 use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, SecurityMode, shutdown_signal};
 use ordinary_storage::bytes::Bytes;
-use ordinary_storage::saferlmdb::EnvBuilder;
-use ordinary_storage::{OrdinaryStorage, saferlmdb};
+use ordinary_storage::{OrdinaryStorage, init_env};
 use ordinary_types::json_to_flexbuffer_vec;
 use parking_lot::Mutex;
 use rand_chacha::rand_core::SeedableRng;
@@ -76,34 +75,12 @@ pub async fn run(
     let store_path = app_dir.join("data");
     std::fs::create_dir_all(&store_path)?;
 
-    let ps = page_size::get() as u64;
-
     let storage_size = match &config.storage_size {
         Some(s) => *s,
         None => OrdinaryAppConfig::default_storage_size().unwrap_or_default(),
     };
 
-    // round up to full OS page
-    let remainder = storage_size % ps;
-    let mapsize = (storage_size - remainder) + ps;
-
-    tracing::info!(mapsize = %bytesize::ByteSize(mapsize).display().si_short());
-
-    let env = Arc::new(unsafe {
-        let mut env_builder = EnvBuilder::new()?;
-        env_builder.set_maxreaders(126)?;
-        env_builder.set_mapsize(usize::try_from(mapsize)?)?;
-        env_builder.set_maxdbs(14)?;
-        env_builder.open(
-            store_path.to_str().expect("store_path not a str"),
-            // todo: flags should be configurable
-            // &(saferlmdb::open::Flags::NORDAHEAD
-            //                | saferlmdb::open::Flags::WRITEMAP
-            //                | saferlmdb::open::Flags::MAPASYNC),
-            &saferlmdb::open::Flags::NORDAHEAD,
-            0o600,
-        )?
-    });
+    let env = init_env(usize::try_from(storage_size)?, &store_path)?;
 
     tracing::debug!("setting up auth...");
     let keys_dir = app_dir.join("keys");

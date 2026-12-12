@@ -14,7 +14,7 @@ mod units;
 use clap::{Args, Parser, Subcommand};
 use clap_verbosity_flag::{Verbosity, WarnLevel};
 use clio::ClioPath;
-use saferlmdb::{EnvBuilder, Environment};
+use saferlmdb::Environment;
 use std::env::home_dir;
 use std::path::Path;
 use std::sync::Arc;
@@ -34,6 +34,7 @@ use ordinary_config::{
     APP_CONFIG_FILENAME, FfiVersion, HOST_CONFIG_FILENAME, OrdinaryAppConfig, OrdinaryHostConfig,
 };
 use ordinary_host::client::OrdinaryHostClient;
+use ordinary_storage::init_env;
 pub use permission::Permission;
 
 #[cfg(target_os = "macos")]
@@ -253,14 +254,6 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
 #[expect(clippy::missing_panics_doc)]
 #[instrument(name = "ordinary", skip_all, err)]
 pub async fn run(cli: &Cli) -> anyhow::Result<()> {
-    let storage_size = 16384 * 64 * 10;
-    let ps = page_size::get() as u64;
-
-    let remainder = storage_size % ps;
-    let mapsize = (storage_size - remainder) + ps;
-
-    tracing::debug!(mapsize = %bytesize::ByteSize(mapsize).display().si_short());
-
     let cli_path = home_dir()
         .expect("failed to get home dir")
         .join(".ordinary")
@@ -271,21 +264,7 @@ pub async fn run(cli: &Cli) -> anyhow::Result<()> {
         fs_err::create_dir_all(&cli_path)?;
     }
 
-    let env = Arc::new(unsafe {
-        let mut env_builder = EnvBuilder::new()?;
-        env_builder.set_maxreaders(126)?;
-        env_builder.set_mapsize(usize::try_from(mapsize)?)?;
-        env_builder.set_maxdbs(14)?;
-        env_builder.open(
-            cli_path.to_str().expect("store_path not a str"),
-            // todo: flags should be configurable
-            // &(saferlmdb::open::Flags::NORDAHEAD
-            //                | saferlmdb::open::Flags::WRITEMAP
-            //                | saferlmdb::open::Flags::MAPASYNC),
-            &saferlmdb::open::Flags::NORDAHEAD,
-            0o600,
-        )?
-    });
+    let env = init_env(16384 * 64 * 10, cli_path.as_path())?;
 
     match &cli.commands {
         Commands::Ssg { ssg, project } => {

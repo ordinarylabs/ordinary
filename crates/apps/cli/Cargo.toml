@@ -59,7 +59,6 @@ clap_complete = { workspace = true }
 clap-markdown = { workspace = true, optional = true }
 clap_mangen = { workspace = true, optional = true }
 
-page_size.workspace = true
 saferlmdb.workspace = true
 bytesize.workspace = true
 anyhow.workspace = true

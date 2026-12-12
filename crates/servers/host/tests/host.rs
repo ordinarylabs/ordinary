@@ -5,6 +5,7 @@
 use ordinary_config::OrdinaryHostConfig;
 use ordinary_host::{client::OrdinaryHostClient, server::OrdinaryHostServer};
 use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, SecurityMode, shutdown_signal};
+use ordinary_storage::init_env;
 use ordinary_test_utils::init_tracing_subscriber;
 use saferlmdb::EnvBuilder;
 use std::sync::Arc;
@@ -128,14 +129,6 @@ async fn admin() -> anyhow::Result<()> {
 
     std::fs::create_dir_all(&client_dir)?;
 
-    let storage_size = 16384 * 64 * 10;
-    let ps = page_size::get() as u64;
-
-    let remainder = storage_size % ps;
-    let mapsize = (storage_size - remainder) + ps;
-
-    tracing::debug!(mapsize = %bytesize::ByteSize(mapsize).display().si_short());
-
     let data_path = Path::new(".ordinary").join("cli").join("data");
 
     if data_path.exists() {
@@ -144,21 +137,7 @@ async fn admin() -> anyhow::Result<()> {
 
     std::fs::create_dir_all(&data_path)?;
 
-    let env = Arc::new(unsafe {
-        let mut env_builder = EnvBuilder::new()?;
-        env_builder.set_maxreaders(126)?;
-        env_builder.set_mapsize(usize::try_from(mapsize)?)?;
-        env_builder.set_maxdbs(14)?;
-        env_builder.open(
-            data_path.to_str().expect("store_path not a str"),
-            // todo: flags should be configurable
-            // &(saferlmdb::open::Flags::NORDAHEAD
-            //                | saferlmdb::open::Flags::WRITEMAP
-            //                | saferlmdb::open::Flags::MAPASYNC),
-            &saferlmdb::open::Flags::NORDAHEAD,
-            0o600,
-        )?
-    });
+    let env = init_env(16384 * 64 * 10, &data_path)?;
 
     scopeguard::defer! {
         let entry = keyring::Entry::new("ordinary", "test").expect("failed to get keyring entry");

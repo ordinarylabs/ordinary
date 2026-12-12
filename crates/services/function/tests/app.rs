@@ -9,7 +9,7 @@ use hashbrown::HashMap;
 use ordinary_auth::OrdinaryAuth;
 use ordinary_config::StorageLimits;
 use ordinary_storage::{
-    OrdinaryStorage,
+    OrdinaryStorage, init_env,
     saferlmdb::{self, EnvBuilder},
 };
 use ordinary_test_utils::init_tracing_subscriber;
@@ -26,22 +26,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         std::fs::remove_dir_all(&store_dir)?;
     }
 
-    std::fs::create_dir_all(&store_dir)?;
-
-    let env = Arc::new(unsafe {
-        let mut env_builder = EnvBuilder::new()?;
-        env_builder.set_maxreaders(126)?;
-        env_builder.set_mapsize(16384 * 64 * 10)?;
-        env_builder.set_maxdbs(14)?;
-        env_builder.open(
-            store_dir.to_str().expect("store dir is not str"),
-            // &(saferlmdb::open::Flags::NORDAHEAD
-            //                | saferlmdb::open::Flags::WRITEMAP
-            //                | saferlmdb::open::Flags::MAPASYNC),
-            &saferlmdb::open::Flags::NORDAHEAD,
-            0o600,
-        )?
-    });
+    let env = init_env(16384 * 64 * 10, &store_dir)?;
 
     let auth = Arc::new(OrdinaryAuth::new(
         "example.com".into(),
