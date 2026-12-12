@@ -9,8 +9,8 @@ use crate::metrics::metrics_middleware;
 use crate::response::IsProxy;
 use crate::tcp::{ConnSpan, Sni};
 use crate::{
-    GMT_FORMAT, LatencyDisplay, SERVER, WrappedRedactedHashingAlg, X_CORRELATION_ID, X_REQUEST_ID,
-    get_host_fwd, get_http_version_str, response_for_panic,
+    CROSS_ORIGIN_OPENER_POLICY, GMT_FORMAT, LatencyDisplay, SERVER, WrappedRedactedHashingAlg,
+    X_CORRELATION_ID, X_REQUEST_ID, get_host_fwd, get_http_version_str, response_for_panic,
 };
 use ahash::AHasher;
 use axum::Router;
@@ -22,6 +22,7 @@ use axum::response::{IntoResponse, Response};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use hyper::header::LAST_MODIFIED;
 use hyper::{HeaderMap, Version};
+use ordinary_auth::oidc::reqwest::header::CONTENT_TYPE;
 use ordinary_config::{HttpCache, HttpEtagAlgorithm, XXH3Variation};
 use std::fmt::{Display, Formatter};
 use std::hash::{BuildHasher, Hasher};
@@ -138,6 +139,7 @@ where
     let server_span = server_span.map(|span| ConnSpan(span.to_owned()));
     let redacted_hash_clone = redacted_hash.clone();
     let domain = Arc::new(domain);
+    let same_origin = HeaderValue::from_static("same-origin");
 
     router
         .with_state(state.clone())
@@ -246,6 +248,21 @@ where
                 .layer(SetResponseHeaderLayer::if_not_present(
                     header::SERVER,
                     HeaderValue::from_static(SERVER),
+                ))
+                .layer(SetResponseHeaderLayer::if_not_present(
+                    CROSS_ORIGIN_OPENER_POLICY,
+                    move |res: &Response<_>| {
+                        if let Some(content_type) = res.headers().get(CONTENT_TYPE)
+                            && matches!(
+                                content_type.as_bytes(),
+                                b"text/html" | b"text/html; charset=utf-8"
+                            )
+                        {
+                            return Some(same_origin.clone());
+                        }
+
+                        None
+                    },
                 ))
                 .layer(SetResponseHeaderLayer::overriding(
                     header::ETAG,
