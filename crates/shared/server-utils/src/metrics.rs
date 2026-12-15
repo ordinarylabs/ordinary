@@ -145,6 +145,37 @@ pub fn tcp_metrics(port: u16) -> metrics::Gauge {
     connections_gauge
 }
 
+#[inline]
+pub fn ws_metrics(
+    domain_string: String,
+    port_string: String,
+    version_string: String,
+    path_string: String,
+) -> metrics::Gauge {
+    let labels = base_labels(&[
+        ("domain", domain_string),
+        ("port", port_string),
+        ("version", version_string),
+        ("path", path_string),
+    ]);
+
+    metrics::counter!(
+        description: "total number of WebSocket connections established",
+        "ws_connections_total",
+        &labels,
+    )
+    .increment(1);
+
+    let connections_gauge = metrics::gauge!(
+        description: "current number of open WebSocket connections",
+        "ws_connections_open",
+        &labels,
+    );
+    connections_gauge.increment(1.0);
+
+    connections_gauge
+}
+
 pub async fn metrics_middleware(req: Request, next: Next) -> impl IntoResponse {
     let start = Instant::now();
 

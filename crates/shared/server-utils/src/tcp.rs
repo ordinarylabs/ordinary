@@ -187,7 +187,7 @@ pub async fn handle_stream_for_tower<I>(
                     conn.as_mut().graceful_shutdown();
                 }
                 _ = terminate_rx.changed() => {
-                    tracing::warn!("shutdown");
+                    tracing::warn!("terminated");
                     conn.as_mut().graceful_shutdown();
                 }
             }
@@ -260,7 +260,7 @@ pub async fn handle_stream_for_tcp_proxy<I>(
                 tracing::warn!("shutdown");
             }
             _ = terminate_rx.changed() => {
-                tracing::warn!("shutdown");
+                tracing::warn!("terminated");
             }
         }
     } else {

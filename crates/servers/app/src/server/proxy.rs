@@ -3,26 +3,37 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::server::{OrdinaryAppRouter, OrdinaryAppServerState, Server, Servers};
-use axum::Router;
-use axum::extract::{Request, State};
+use axum::extract::ws::WebSocket;
+use axum::extract::{FromRequestParts, MatchedPath, Request, State, WebSocketUpgrade};
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{Method, StatusCode};
+use axum::http::{Method, Response, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::any;
+use axum::{Error, Router};
+use futures_util::FutureExt;
+use futures_util::stream::SplitSink;
+use futures_util::{SinkExt, StreamExt};
 use ordinary_config::OrdinaryAppConfig;
 use ordinary_server_utils::headers::{get_request_headers_for_forward, log_request, log_response};
-use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
+use ordinary_server_utils::metrics::ws_metrics;
+use ordinary_server_utils::middleware::{DomainExt, ServiceKind, apply_common_middleware};
 use ordinary_server_utils::response::get_response_for_forwarded;
+use ordinary_server_utils::tcp::Port;
 use ordinary_server_utils::tls::get_tls_components;
 use ordinary_server_utils::{LatencyDisplay, WrappedRedactedHashingAlg};
 use rustc_hash::FxHashMap;
 use rustls_acme::AcmeState;
 use std::net::SocketAddr;
 use std::path::Path;
+use std::pin::pin;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Instant;
+use tokio::net::TcpStream;
+use tokio_tungstenite::MaybeTlsStream;
+use tokio_tungstenite::{WebSocketStream, connect_async};
 use tracing::{Instrument, Span};
+use tungstenite::client::IntoClientRequest;
 use url::Url;
 use uuid::Uuid;
 
@@ -97,6 +108,12 @@ pub fn setup_services(
             let parsed_target = Url::parse(&proxy_config.target)?;
             let target_base_has_no_path = parsed_target.path() == "/";
 
+            let ws_scheme = if parsed_target.scheme() == "https" {
+                "wss"
+            } else {
+                "ws"
+            };
+
             let target_base = proxy_config.target.clone();
 
             let target_base_without_trailing_slash = match proxy_config.target.strip_suffix("/") {
@@ -150,6 +167,7 @@ pub fn setup_services(
                                 state.redacted_hash.clone(),
                                 &proxy_domain,
                                 host_domain.as_deref(),
+                                ws_scheme,
                             )
                             .await
                             .into_response()
@@ -191,6 +209,7 @@ pub fn setup_services(
                                     state.redacted_hash.clone(),
                                     &proxy_domain_clone,
                                     host_domain_clone.as_deref(),
+                                    ws_scheme,
                                 )
                                 .await
                                 .into_response()
@@ -257,6 +276,7 @@ pub fn setup_services(
                             state.redacted_hash.clone(),
                             &proxy_domain_clone,
                             host_domain.as_deref(),
+                            ws_scheme,
                         )
                         .await
                         .into_response()
@@ -321,7 +341,7 @@ pub fn setup_services(
     Ok((proxy_routers, proxy_router, acme_states))
 }
 
-#[expect(clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines, clippy::too_many_arguments)]
 async fn send_proxy_req(
     state: &Arc<OrdinaryAppServerState>,
     req: Request,
@@ -333,12 +353,196 @@ async fn send_proxy_req(
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     proxy_domain: &str,
     host_domain: Option<&str>,
+    ws_scheme: &str,
 ) -> impl IntoResponse {
     let start = Instant::now();
 
     let via_domain = host_domain.unwrap_or(proxy_domain);
     let method = req.method().clone();
-    let headers = get_request_headers_for_forward(&req, forwarded_by, forwarded_proto, via_domain);
+    let version = req.version();
+    let mut headers =
+        get_request_headers_for_forward(&req, forwarded_by, forwarded_proto, via_domain);
+
+    let domain_string = req
+        .extensions()
+        .get::<DomainExt>()
+        .map_or("unknown", |de| de.0.as_str())
+        .to_string();
+    let port = req.extensions().get::<Port>().map_or(0, |port| port.0);
+    let path_string = if let Some(matched_path) = req.extensions().get::<MatchedPath>() {
+        matched_path.as_str().to_owned()
+    } else {
+        "unmatched".to_owned()
+    };
+
+    let (mut parts, body) = req.into_parts();
+
+    let ws = WebSocketUpgrade::from_request_parts(&mut parts, &()).await;
+
+    if let Ok(ws) = ws {
+        let Ok(mut url) = uri.parse::<Url>() else {
+            tracing::error!(file = %file!(), line = %line!(), "failed to parse url");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+
+        if url.set_scheme(ws_scheme).is_err() {
+            tracing::error!(file = %file!(), line = %line!(), "failed to change url scheme");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+
+        let mut outbound_req = match url.as_str().into_client_request() {
+            Ok(req) => req,
+            Err(err) => {
+                tracing::error!(%err, file = %file!(), line = %line!(), "failed to convert url to client req");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        };
+
+        let span = get_fwd_span(forwarded_by, &url, outbound_req.method());
+
+        for (k, v) in outbound_req.headers() {
+            headers.insert(k, v.clone());
+        }
+
+        *outbound_req.headers_mut() = headers;
+
+        span.in_scope(|| {
+            log_request(log_headers, log_ips, outbound_req.headers(), &redacted_hash);
+        });
+
+        let (stream, res) = match connect_async(outbound_req).await {
+            Ok(ca) => ca,
+            Err(err) => {
+                return match err {
+                    tungstenite::Error::Http(err) => {
+                        let (parts, body) = err.into_parts();
+
+                        let res = if let Some(body) = body {
+                            Response::from_parts(parts, body.into())
+                        } else {
+                            Response::from_parts(parts, ().into())
+                        };
+
+                        let status = res.status().as_u16();
+                        let latency = LatencyDisplay(start.elapsed().as_nanos() as f64);
+
+                        span.in_scope(|| {
+                            log_response(
+                                status,
+                                log_headers,
+                                &redacted_hash,
+                                &latency,
+                                res.headers(),
+                                res.version(),
+                            );
+                        });
+
+                        res
+                    }
+                    tungstenite::Error::HttpFormat(err) => {
+                        tracing::error!(%err, file = %file!(), line = %line!(), "failed to connect");
+                        StatusCode::BAD_REQUEST.into_response()
+                    }
+                    _ => {
+                        tracing::error!(%err, file = %file!(), line = %line!(), "failed to connect");
+                        StatusCode::BAD_GATEWAY.into_response()
+                    }
+                };
+            }
+        };
+
+        let status = res.status().as_u16();
+        let latency = LatencyDisplay(start.elapsed().as_nanos() as f64);
+
+        span.in_scope(|| {
+            log_response(
+                status,
+                log_headers,
+                &redacted_hash,
+                &latency,
+                res.headers(),
+                res.version(),
+            );
+        });
+
+        let (mut write, mut read) = stream.split();
+
+        let version_string = format!("{version:?}");
+        let port_string = port.to_string();
+
+        let span = tracing::info_span!("ws");
+
+        let Some(signal_tx) = state.signal_tx.read().clone() else {
+            tracing::error!(file = %file!(), line = %line!(), "signal_tx not set");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+
+        let Some(close_rx) = state.close_rx.read().clone() else {
+            tracing::error!(file = %file!(), line = %line!(), "close_rx not set");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+
+        let mut terminate_rx = state.terminate_rx.read().clone();
+
+        return ws.on_upgrade(move |mut ws| {
+            async move {
+                tracing::info!("connected");
+
+                let connections_gauge = ws_metrics(domain_string, port_string, version_string, path_string);
+
+                scopeguard::defer!(
+                    connections_gauge.decrement(1.0);
+                );
+
+                let mut signal_closed = pin!(signal_tx.closed().fuse());
+
+                if let Some(terminate_rx) = terminate_rx.as_mut() {
+                    loop {
+                        tokio::select! {
+                            res = ws.recv() => {
+                                if let ControlFlow::Break = handle_incoming_ws_msg(res, &mut write, &start).await {
+                                    break;
+                                }
+                            },
+                            res = read.next() => {
+                                if let ControlFlow::Break = handle_outgoing_ws_msg(res, &mut ws, &start).await {
+                                    break;
+                                }
+                            }
+                            () = &mut signal_closed => {
+                                tracing::warn!("shutdown");
+                                break;
+                            }
+                            _ = terminate_rx.changed() => {
+                                tracing::warn!("terminated");
+                            }
+                        }
+                    }
+                } else {
+                    loop {
+                        tokio::select! {
+                            res = ws.recv() => {
+                                if let ControlFlow::Break = handle_incoming_ws_msg(res, &mut write, &start).await {
+                                    break;
+                                }
+                            },
+                            res = read.next() => {
+                                if let ControlFlow::Break = handle_outgoing_ws_msg(res, &mut ws, &start).await {
+                                    break;
+                                }
+                            }
+                            () = &mut signal_closed => {
+                                tracing::warn!("shutdown");
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                drop(close_rx);
+            }.instrument(span)
+        });
+    }
 
     let req = {
         match uri.parse::<Url>() {
@@ -347,7 +551,7 @@ async fn send_proxy_req(
                     let mut out_req = reqwest::Request::new(method, uri);
 
                     *out_req.body_mut() = Some(reqwest::Body::wrap_stream(
-                        sync_wrapper::SyncStream::new(req.into_body().into_data_stream()),
+                        sync_wrapper::SyncStream::new(body.into_data_stream()),
                     ));
                     *out_req.headers_mut() = headers;
 
@@ -367,16 +571,7 @@ async fn send_proxy_req(
         }
     };
 
-    let url = req.url();
-
-    let span = tracing::info_span!(
-        "fwd",
-        by = %forwarded_by,
-        host = url.host().map(display),
-        method = %req.method(),
-        path = %url.path(),
-        query = url.query().map(display),
-    );
+    let span = get_fwd_span(forwarded_by, req.url(), req.method());
 
     async {
         log_request(log_headers, log_ips, req.headers(), &redacted_hash);
@@ -405,4 +600,122 @@ async fn send_proxy_req(
     }
     .instrument(span)
     .await
+}
+
+#[inline]
+fn get_fwd_span(forwarded_by: &str, url: &Url, method: &Method) -> Span {
+    tracing::info_span!(
+        "fwd",
+        by = %forwarded_by,
+        host = url.host().map(display),
+        method = %method,
+        path = %url.path(),
+        query = url.query().map(display),
+    )
+}
+
+enum ControlFlow {
+    None,
+    Break,
+}
+
+#[inline]
+async fn handle_incoming_ws_msg(
+    res: Option<Result<axum::extract::ws::Message, Error>>,
+    write: &mut SplitSink<WebSocketStream<MaybeTlsStream<TcpStream>>, tungstenite::Message>,
+    start: &Instant,
+) -> ControlFlow {
+    match res {
+        Some(Ok(msg)) => {
+            match msg {
+                axum::extract::ws::Message::Text(msg) => {
+                    tracing::info!(origin = %"downstream", size = %bytesize::ByteSize(msg.len() as u64).display().si_short(), "text");
+                    let _ = write.send(tungstenite::Message::text(msg.as_str())).await;
+                }
+                axum::extract::ws::Message::Binary(msg) => {
+                    tracing::info!(origin = %"downstream", size = %bytesize::ByteSize(msg.len() as u64).display().si_short(), "binary");
+                    let _ = write.send(tungstenite::Message::binary(msg)).await;
+                }
+                axum::extract::ws::Message::Ping(msg) => {
+                    tracing::info!(origin = %"downstream", size = %bytesize::ByteSize(msg.len() as u64).display().si_short(), "ping");
+                }
+                axum::extract::ws::Message::Pong(msg) => {
+                    tracing::info!(origin = %"downstream", size = %bytesize::ByteSize(msg.len() as u64).display().si_short(), "pong");
+                }
+                axum::extract::ws::Message::Close(msg) => {
+                    if let Some(msg) = msg {
+                        tracing::info!(origin = %"downstream", size = %bytesize::ByteSize(msg.reason.len() as u64 + 2).display().si_short(), "close");
+                    } else {
+                        tracing::info!(origin = %"downstream", "close");
+                    }
+                }
+            }
+
+            ControlFlow::None
+        }
+        Some(Err(err)) => {
+            let elapsed = LatencyDisplay(start.elapsed().as_nanos() as f64);
+            tracing::warn!(origin = %"downstream", %err, %elapsed, "disconnected");
+
+            ControlFlow::Break
+        }
+        None => {
+            let elapsed = LatencyDisplay(start.elapsed().as_nanos() as f64);
+            tracing::info!(origin = %"downstream", %elapsed, "disconnected");
+
+            ControlFlow::Break
+        }
+    }
+}
+
+#[inline]
+async fn handle_outgoing_ws_msg(
+    res: Option<Result<tungstenite::Message, tungstenite::Error>>,
+    ws: &mut WebSocket,
+    start: &Instant,
+) -> ControlFlow {
+    match res {
+        Some(Ok(msg)) => {
+            match msg {
+                tungstenite::Message::Text(msg) => {
+                    tracing::info!(origin = %"upstream", size = %bytesize::ByteSize(msg.len() as u64).display().si_short(), "text");
+                    let _ = ws
+                        .send(axum::extract::ws::Message::text(msg.as_str()))
+                        .await;
+                }
+                tungstenite::Message::Binary(msg) => {
+                    tracing::info!(origin = %"upstream", size = %bytesize::ByteSize(msg.len() as u64).display().si_short(), "binary");
+                    let _ = ws.send(axum::extract::ws::Message::binary(msg)).await;
+                }
+                tungstenite::Message::Ping(msg) => {
+                    tracing::info!(origin = %"upstream", size = %bytesize::ByteSize(msg.len() as u64).display().si_short(), "ping");
+                }
+                tungstenite::Message::Pong(msg) => {
+                    tracing::info!(origin = %"upstream", size = %bytesize::ByteSize(msg.len() as u64).display().si_short(), "pong");
+                }
+                tungstenite::Message::Close(msg) => {
+                    if let Some(msg) = msg {
+                        tracing::info!(origin = %"upstream", size = %bytesize::ByteSize(msg.reason.len() as u64 + 2).display().si_short(), "close");
+                    } else {
+                        tracing::info!(origin = %"upstream", "close");
+                    }
+                }
+                tungstenite::Message::Frame(_) => {}
+            }
+
+            ControlFlow::None
+        }
+        Some(Err(err)) => {
+            let elapsed = LatencyDisplay(start.elapsed().as_nanos() as f64);
+            tracing::warn!(origin = %"upstream", %err, %elapsed, "disconnected");
+
+            ControlFlow::Break
+        }
+        None => {
+            let elapsed = LatencyDisplay(start.elapsed().as_nanos() as f64);
+            tracing::info!(origin = %"upstream", %elapsed, "disconnected");
+
+            ControlFlow::Break
+        }
+    }
 }

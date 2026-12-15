@@ -71,6 +71,7 @@ use rand_chacha::rand_core::{Rng, SeedableRng};
 use rustc_hash::FxHashMap;
 use rustls_acme::AcmeState;
 use time::UtcDateTime;
+use tokio::sync::watch::{Receiver, Sender};
 use tokio_rustls::rustls::ServerConfig;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
@@ -284,6 +285,10 @@ pub(crate) struct OrdinaryAppServerState {
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     log_headers: bool,
     log_ips: bool,
+
+    signal_tx: Arc<RwLock<Option<Sender<()>>>>,
+    close_rx: Arc<RwLock<Option<Receiver<()>>>>,
+    terminate_rx: Arc<RwLock<Option<Receiver<bool>>>>,
 }
 
 impl OrdinaryAppServer {
@@ -537,6 +542,9 @@ impl OrdinaryAppServer {
                 log_headers,
                 log_ips,
                 metrics: Arc::new(RwLock::new(None)),
+                signal_tx: Arc::new(RwLock::new(None)),
+                close_rx: Arc::new(RwLock::new(None)),
+                terminate_rx: Arc::new(RwLock::new(None)),
             });
 
             let mut router = Router::new();

@@ -79,7 +79,20 @@ impl OrdinaryAppServer {
         let (signal_tx, signal_rx) = watch::channel(());
         let (close_tx, close_rx) = watch::channel(());
 
+        {
+            let mut signal_tx_lock = self.state.signal_tx.write();
+            *signal_tx_lock = Some(signal_tx.clone());
+
+            let mut close_rx_lock = self.state.close_rx.write();
+            *close_rx_lock = Some(close_rx.clone());
+
+            let mut terminate_rx_lock = self.state.terminate_rx.write();
+            (*terminate_rx_lock).clone_from(&terminate_rx);
+        }
+
         let signal_span = span.clone();
+
+        let signal_tx_clone = self.state.signal_tx.clone();
 
         tokio::spawn(async move {
             signal().await;
@@ -87,6 +100,11 @@ impl OrdinaryAppServer {
             signal_span.in_scope(|| {
                 tracing::warn!("graceful shutdown");
             });
+
+            {
+                let mut signal_tx_lock = signal_tx_clone.write();
+                *signal_tx_lock = None;
+            }
 
             drop(signal_rx);
         });
@@ -264,6 +282,16 @@ impl OrdinaryAppServer {
                     }
                 });
             }
+        }
+
+        {
+            let mut signal_tx_write = self.state.signal_tx.write();
+            let mut close_rx_write = self.state.close_rx.write();
+            let mut terminate_rx_write = self.state.terminate_rx.write();
+
+            *signal_tx_write = None;
+            *close_rx_write = None;
+            *terminate_rx_write = None;
         }
 
         drop(close_rx);
