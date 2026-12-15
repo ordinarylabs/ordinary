@@ -4,7 +4,7 @@
 
 use crate::middleware::DomainExt;
 use crate::tcp::Port;
-use crate::{NODE_ID, ORDINARYD_SEMVER};
+use crate::{NODE_ID, ORDINARYD_SEMVER, get_http_version_str};
 use axum::extract::{MatchedPath, Request};
 use axum::middleware::Next;
 use axum::response::IntoResponse;
@@ -179,7 +179,7 @@ pub fn ws_metrics(
 pub async fn metrics_middleware(req: Request, next: Next) -> impl IntoResponse {
     let start = Instant::now();
 
-    let version_string = format!("{:?}", req.version());
+    let version_string = get_http_version_str(req.version());
 
     let domain_string = req
         .extensions()
@@ -209,7 +209,7 @@ pub async fn metrics_middleware(req: Request, next: Next) -> impl IntoResponse {
     let labels = base_labels(&[
         ("domain", domain_string),
         ("port", port_string),
-        ("version", version_string),
+        ("version", version_string.to_string()),
         ("method", method_string),
         ("path", path_string),
         ("status", status_string),

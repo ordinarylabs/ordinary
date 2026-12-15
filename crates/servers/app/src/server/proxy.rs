@@ -20,7 +20,7 @@ use ordinary_server_utils::middleware::{DomainExt, ServiceKind, apply_common_mid
 use ordinary_server_utils::response::get_response_for_forwarded;
 use ordinary_server_utils::tcp::Port;
 use ordinary_server_utils::tls::get_tls_components;
-use ordinary_server_utils::{LatencyDisplay, WrappedRedactedHashingAlg};
+use ordinary_server_utils::{LatencyDisplay, WrappedRedactedHashingAlg, get_http_version_str};
 use rustc_hash::FxHashMap;
 use rustls_acme::AcmeState;
 use std::net::SocketAddr;
@@ -467,7 +467,7 @@ async fn send_proxy_req(
 
         let (mut write, mut read) = stream.split();
 
-        let version_string = format!("{version:?}");
+        let version_string = get_http_version_str(version);
         let port_string = port.to_string();
 
         let span = tracing::info_span!("ws");
@@ -488,7 +488,7 @@ async fn send_proxy_req(
             async move {
                 tracing::info!("connected");
 
-                let connections_gauge = ws_metrics(domain_string, port_string, version_string, path_string);
+                let connections_gauge = ws_metrics(domain_string, port_string, version_string.to_string(), path_string);
 
                 scopeguard::defer!(
                     connections_gauge.decrement(1.0);
