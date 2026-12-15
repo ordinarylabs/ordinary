@@ -47,7 +47,6 @@ use rustls_acme::rustls::ClientConfig;
 use rustls_acme::rustls::crypto::aws_lc_rs;
 use rustls_acme::{AcmeConfig, AcmeState, EventError, EventOk};
 use std::any::Any;
-use std::env::home_dir;
 use std::fmt;
 use std::fmt::{Debug, Display};
 use std::fs::File;
@@ -594,25 +593,26 @@ where
     )))
 }
 
+pub static DATA_DIR: OnceLock<String> = OnceLock::new();
+
 pub static NODE_ID: LazyLock<String> = LazyLock::new(|| {
-    if let Ok(node_id) = get_node_id() {
+    if let Some(data_dir) = DATA_DIR.get()
+        && let Ok(node_id) = get_node_id(data_dir)
+    {
         node_id
     } else {
         Uuid::new_v4().to_string()
     }
 });
 
-fn get_node_id() -> anyhow::Result<String> {
-    let node_path = home_dir()
-        .expect("failed to get home dir")
-        .join(".ordinary")
-        .join("node");
+fn get_node_id(data_dir: &str) -> anyhow::Result<String> {
+    let node_path = Path::new(data_dir).join("node");
 
     if !node_path.exists() {
         std::fs::create_dir_all(&node_path)?;
     }
 
-    let node_id_path = node_path.join("node");
+    let node_id_path = node_path.join("id");
 
     if node_id_path.exists() {
         Ok(std::fs::read_to_string(node_id_path)?)

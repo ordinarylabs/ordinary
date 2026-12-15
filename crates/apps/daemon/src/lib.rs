@@ -15,6 +15,7 @@ use ordinary_config::COMMIT_HASH;
 use ordinary_config::{OrdinaryAppConfig, OrdinaryHostConfig, ServerLoggingConfig};
 use ordinary_monitor::LOG_FILE_FORMAT;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
+use ordinary_server_utils::DATA_DIR;
 use std::fs::DirEntry;
 use std::path::Path;
 
@@ -291,6 +292,8 @@ pub async fn run(
     logger: Option<OrdinaryLogger>,
     logging: ServerLoggingConfig,
 ) -> anyhow::Result<()> {
+    DATA_DIR.get_or_init(|| cli.global_args.data_dir.clone());
+
     match &cli.commands {
         Commands::App { app_host, host } => {
             Box::pin(cmds::app::run(
