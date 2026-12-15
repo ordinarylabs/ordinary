@@ -337,7 +337,10 @@ pub fn rustls_server_config_from_paths(
     let key = PrivateKeyDer::from_pem_file(key)?;
     let certs = CertificateDer::pem_file_iter(cert)?.flatten().collect();
 
-    let mut config = ServerConfig::builder()
+    let provider = Arc::new(aws_lc_rs::default_provider());
+
+    let mut config = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()?
         .with_no_client_auth()
         .with_single_cert(certs, key)?;
 
@@ -357,7 +360,10 @@ pub fn rustls_server_config_from_bytes(
     let key = PrivateKeyDer::from_pem_slice(key)?;
     let certs = CertificateDer::pem_slice_iter(cert).flatten().collect();
 
-    let mut config = ServerConfig::builder()
+    let provider = Arc::new(aws_lc_rs::default_provider());
+
+    let mut config = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()?
         .with_no_client_auth()
         .with_single_cert(certs, key)?;
 
