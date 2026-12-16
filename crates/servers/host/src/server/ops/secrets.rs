@@ -91,7 +91,7 @@ pub async fn host_store(
 
         if read_config.secrets.is_none() {
             tracing::error!(file = %file!(), line = %line!(), "no secrets configured for app");
-            return StatusCode::NOT_FOUND.into_response();
+            return (StatusCode::NOT_FOUND, "not found").into_response();
         }
 
         if let Some(secrets) = &read_config.secrets
@@ -119,7 +119,7 @@ pub async fn host_store(
             }
         } else {
             tracing::error!(secret = %n, file = %file!(), line = %line!(),  "not found");
-            StatusCode::NOT_FOUND.into_response()
+            (StatusCode::NOT_FOUND, "not found").into_response()
         }
     }
     .instrument(span)
@@ -197,7 +197,7 @@ pub async fn app_store(
         if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             if wrapped_app.app.config.secrets.is_none() {
                 tracing::error!(file = %file!(), line = %line!(), "no secrets configured for app");
-                return StatusCode::NOT_FOUND.into_response();
+                return (StatusCode::NOT_FOUND, "not found").into_response();
             }
 
             let name = secret.as_str();
@@ -226,7 +226,7 @@ pub async fn app_store(
                 }
             } else {
                 tracing::error!(secret = %name, file = %file!(), line = %line!(), "not found");
-                return StatusCode::NOT_FOUND.into_response();
+                return (StatusCode::NOT_FOUND, "not found").into_response();
             }
         }
 

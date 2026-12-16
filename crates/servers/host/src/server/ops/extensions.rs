@@ -78,7 +78,7 @@ pub async fn upload(
             .find(|e| e.name_validated() == name)
         else {
             tracing::warn!(%name, "not found");
-            return StatusCode::NOT_FOUND.into_response();
+            return (StatusCode::NOT_FOUND, "not found").into_response();
         };
 
         tracing::info!("uploading");

@@ -88,7 +88,7 @@ pub async fn app_dh_public_key(
             return (StatusCode::OK, wrapped_app.dh_keypair.1.to_bytes()).into_response();
         }
 
-        StatusCode::NOT_FOUND.into_response()
+        (StatusCode::NOT_FOUND, "not found").into_response()
     }
     .instrument(span)
     .await

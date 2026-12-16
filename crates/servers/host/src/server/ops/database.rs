@@ -68,7 +68,7 @@ pub async fn item_put(
             }
         }
 
-        StatusCode::NOT_FOUND.into_response()
+        (StatusCode::NOT_FOUND, "not found").into_response()
     }
     .instrument(span)
     .await
@@ -120,7 +120,7 @@ pub async fn items_list(
             }
         }
 
-        StatusCode::NOT_FOUND.into_response()
+        (StatusCode::NOT_FOUND, "not found").into_response()
     }
     .instrument(span)
     .await

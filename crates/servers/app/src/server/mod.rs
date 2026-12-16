@@ -20,7 +20,7 @@ use ordinary_config::{
 use std::future::ready;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::State;
 use axum::http::{HeaderName, Request, StatusCode};
 use axum::http::{HeaderValue, Uri};
 use axum::response::IntoResponse;
@@ -857,9 +857,7 @@ impl OrdinaryAppServer {
             }
 
             router = router.fallback(
-                |State(state): State<Arc<OrdinaryAppServerState>>,
-                 _addr: ConnectInfo<SocketAddr>,
-                 req: Request<_>| async move {
+                |State(state): State<Arc<OrdinaryAppServerState>>, req: Request<_>| async move {
                     let headers = req.headers();
 
                     if let Some(error_config) = &state.config.error
@@ -875,7 +873,7 @@ impl OrdinaryAppServer {
                         .into_response();
                     }
 
-                    StatusCode::NOT_FOUND.into_response()
+                    (StatusCode::NOT_FOUND, "not found").into_response()
                 },
             );
 

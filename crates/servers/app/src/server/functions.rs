@@ -330,7 +330,7 @@ pub(crate) async fn call(
 ) -> impl IntoResponse {
     let Some((function, _)) = state.function_route_map.get(&(Method::POST, name.clone())) else {
         tracing::error!(file = %file!(), line = %line!(), "no function");
-        return StatusCode::NOT_FOUND.into_response();
+        return (StatusCode::NOT_FOUND, "no function").into_response();
     };
 
     let Ok(root) = flexbuffers::Reader::get_root(body.as_ref()) else {
@@ -467,7 +467,7 @@ pub(crate) async fn render(
         .get(&(method.clone(), matched_path.as_str().to_owned()))
     else {
         tracing::error!(file = %file!(), line = %line!(), "no function");
-        return StatusCode::NOT_FOUND.into_response();
+        return (StatusCode::NOT_FOUND, "no function").into_response();
     };
 
     let span = tracing::info_span!(

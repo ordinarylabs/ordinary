@@ -620,7 +620,7 @@ pub async fn restart(
                 }
             }
 
-            StatusCode::NOT_FOUND.into_response()
+            (StatusCode::NOT_FOUND, "not found").into_response()
         }
         .instrument(span),
     )
@@ -726,7 +726,7 @@ pub async fn erase(
             return StatusCode::OK.into_response();
         }
 
-        StatusCode::NOT_FOUND.into_response()
+        (StatusCode::NOT_FOUND, "not found").into_response()
     }
     .instrument(span)
     .await
@@ -786,7 +786,7 @@ pub async fn invite(
                 }
             }
         } else {
-            StatusCode::NOT_FOUND.into_response()
+            (StatusCode::NOT_FOUND, "not found").into_response()
         }
     }
     .instrument(span)

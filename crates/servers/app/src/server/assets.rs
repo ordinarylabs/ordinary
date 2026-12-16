@@ -98,7 +98,7 @@ pub(crate) async fn get_asset_to_res(
     async {
         let Some(assets_config) = &state.config.assets else {
             tracing::warn!("no assets config");
-            return StatusCode::NOT_FOUND.into_response();
+            return (StatusCode::NOT_FOUND, "no assets config").into_response();
         };
 
         let append_index_html = assets_config.append_index_html.unwrap_or(false);
@@ -185,7 +185,7 @@ pub(crate) async fn get_asset_to_res(
                 .into_response();
         }
 
-        StatusCode::NOT_FOUND.into_response()
+        (StatusCode::NOT_FOUND, "not found").into_response()
     }
     .instrument(span)
     .await

@@ -453,7 +453,7 @@ pub async fn host_service(
             "/v1/app/database/models/items",
             get(ops::database::items_list),
         )
-        .fallback(|| async { StatusCode::NOT_FOUND });
+        .fallback(|| async { (StatusCode::NOT_FOUND, "not found") });
 
     tracing::debug!("applying common middleware");
     let mut service = apply_common_middleware(
