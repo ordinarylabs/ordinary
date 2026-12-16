@@ -210,7 +210,7 @@ impl Servers {
         if let Some(map) = lock.get_mut(&port) {
             for existing_server in map.values() {
                 if existing_server.is_tls() != incoming_server_is_tls {
-                    tracing::error!("cannot have non-TLS and TLS servers running on the same port");
+                    tracing::error!(file = %file!(), line = %line!(), "cannot have non-TLS and TLS servers running on the same port");
                     return;
                 }
             }

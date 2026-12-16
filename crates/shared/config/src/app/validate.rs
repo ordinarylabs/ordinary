@@ -144,29 +144,6 @@ pub fn validate(config: &OrdinaryAppConfig, host: Option<&str>) -> anyhow::Resul
                 );
             }
 
-            if let Some(proxy_port) = &proxy.port {
-                if proxy_port == &https_port {
-                    bail!(
-                        "proxy port {proxy_port} for target {} cannot be the same as primary port",
-                        proxy.target
-                    )
-                }
-
-                if proxy_port == &http_port {
-                    bail!(
-                        "proxy port {proxy_port} for target {} cannot be the same as http_port",
-                        proxy.target
-                    )
-                }
-
-                if proxy_port == &https_port {
-                    bail!(
-                        "proxy port {proxy_port} for target {} cannot be the same as https_port",
-                        proxy.target
-                    )
-                }
-            }
-
             if proxy.path.is_some() && proxy.domain.is_some() {
                 tracing::warn!(
                     "`path` {} and `domain` {} should not be set at the same time, only one or the other should be picked; if both are set, only the `path` will be evaluated",

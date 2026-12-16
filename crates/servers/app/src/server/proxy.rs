@@ -79,8 +79,8 @@ pub fn setup_services(
 
                 Server::TcpProxy {
                     addr: socket_addr,
-                    acme_tls: Some(server_tls),
-                    server_tls: acme_tls,
+                    acme_tls,
+                    server_tls: Some(server_tls),
                 }
             } else {
                 Server::TcpProxy {
@@ -323,8 +323,8 @@ pub fn setup_services(
 
                     Server::HttpProxy {
                         service: Arc::new(proxy_service),
-                        acme_tls: Some(server_tls),
-                        server_tls: acme_tls,
+                        acme_tls,
+                        server_tls: Some(server_tls),
                     }
                 } else {
                     Server::HttpProxy {
