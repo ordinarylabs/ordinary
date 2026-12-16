@@ -171,7 +171,7 @@ pub fn save_inline_hashes(template_string: String, dir: &Path, name: &str) -> Cs
                     script_src_json.as_bytes(),
                 )
             {
-                tracing::error!(%err, "failed to write file");
+                tracing::error!(%err, file = %file!(), line = %line!(), "failed to write file");
             }
 
             if let Ok(style_src_json) = serde_json::to_string(&csp_values.style_src_inline_hashes)
@@ -180,7 +180,7 @@ pub fn save_inline_hashes(template_string: String, dir: &Path, name: &str) -> Cs
                     style_src_json.as_bytes(),
                 )
             {
-                tracing::error!(%err, "failed to write file");
+                tracing::error!(%err, file = %file!(), line = %line!(), "failed to write file");
             }
         }
 

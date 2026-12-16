@@ -57,7 +57,7 @@ async fn main() -> anyhow::Result<()> {
             .install_default()
             .is_err()
         {
-            tracing::error!("failed to get rustls default provider");
+            tracing::error!(file = %file!(), line = %line!(), "failed to get rustls default provider");
         }
 
         let (logger, logging) = setup(&cli, None)?;

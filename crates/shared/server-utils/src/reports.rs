@@ -30,7 +30,7 @@ where
 
                     StatusCode::OK
                 } else {
-                    tracing::error!("failed to parse report");
+                    tracing::error!(file = %file!(), line = %line!(), "failed to parse report");
                     StatusCode::UNSUPPORTED_MEDIA_TYPE
                 }
             }),
@@ -51,7 +51,7 @@ where
 
                     StatusCode::OK
                 } else {
-                    tracing::error!("failed to parse report");
+                    tracing::error!(file = %file!(), line = %line!(), "failed to parse report");
                     StatusCode::UNSUPPORTED_MEDIA_TYPE
                 }
             }),

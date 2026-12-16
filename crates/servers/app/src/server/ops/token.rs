@@ -143,10 +143,10 @@ pub async fn access_redirect(
                     ));
                 }
             } else {
-                tracing::error!("failed to decode refresh cookie");
+                tracing::error!(file = %file!(), line = %line!(), "failed to decode refresh cookie");
             }
         } else {
-            tracing::error!("no refresh cookie");
+            tracing::warn!("no refresh cookie");
         }
 
         Err(StatusCode::UNAUTHORIZED)

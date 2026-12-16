@@ -93,6 +93,7 @@ fn field_to_bytes(field: &Field, reader: &Reader<&[u8]>) -> Bytes {
         },
         _ => {
             tracing::error!(
+                file = %file!(), line = %line!(),
                 "kind '{:?}' does not support encrypted/compressed",
                 field.kind
             );
@@ -132,6 +133,7 @@ fn push_field_from_bytes(
         },
         _ => {
             tracing::error!(
+                file = %file!(), line = %line!(),
                 "kind '{:?}' does not support encrypted/compressed",
                 field.kind
             );

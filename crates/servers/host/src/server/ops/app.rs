@@ -229,7 +229,7 @@ pub async fn deploy(
                 }
 
                 if let Err(err) = monitor.add(domain.as_str(), &additional_domains) {
-                    tracing::error!(%err, "failed to add domain to log manager");
+                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to add domain to log manager");
                 }
             }
 
@@ -252,7 +252,7 @@ pub async fn deploy(
 
             let dbs = state.dbs.lock().await;
             let Some((_env, auth, storage)) = dbs.get(&domain) else {
-                tracing::error!("failed to get dbs for existing app");
+                tracing::error!(file = %file!(), line = %line!(), "failed to get dbs for existing app");
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             };
 
@@ -278,32 +278,32 @@ pub async fn deploy(
             Ok((ports_res, app, terminate_tx, terminate_rx)) => {
                 if let Some(wrapped_app) = state.servers.get_app(&domain).await {
                     if let Err(err) = wrapped_app.terminate_tx.send(false) {
-                        tracing::error!(%err, "terminate failed");
+                        tracing::error!(%err, file = %file!(), line = %line!(), "terminate failed");
                     } else {
                         tracing::info!(version = &wrapped_app.app.config.version, "killed");
                     }
                 }
 
                 let Ok(mut config_file) = tokio::fs::File::create(config_path).await else {
-                    tracing::error!("failed to create ordinary.json");
+                    tracing::error!(file = %file!(), line = %line!(), "failed to create ordinary.json");
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 };
 
                 let ordinary_json = match simd_json::serde::to_vec_pretty(&*app.config) {
                     Ok(oj) => oj,
                     Err(err) => {
-                        tracing::error!(%err, "failed to serialize ordinary.json");
+                        tracing::error!(%err, file = %file!(), line = %line!(), "failed to serialize ordinary.json");
                         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                     }
                 };
 
                 if let Err(err) = config_file.write_all(&ordinary_json).await {
-                    tracing::error!(%err, "failed to write_all ordinary.json");
+                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to write_all ordinary.json");
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 }
 
                 if let Err(err) = config_file.flush().await {
-                    tracing::error!(%err, "failed to flush ordinary.json");
+                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to flush ordinary.json");
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 }
 
@@ -479,7 +479,7 @@ pub async fn kill(
             match tokio::fs::File::create(&killed_path).await {
                 Ok(mut killed_file) => {
                     let Ok(content) = UtcDateTime::now().format(LOG_FILE_FORMAT) else {
-                        tracing::error!("failed to format date");
+                        tracing::error!(file = %file!(), line = %line!(), "failed to format date");
                         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                     };
 
@@ -590,7 +590,7 @@ pub async fn restart(
                     Ok((ports_res, app, terminate_tx, terminate_rx)) => {
                         if let Some(wrapped_app) = state.servers.get_app(&domain).await {
                             if let Err(err) = wrapped_app.terminate_tx.send(false) {
-                                tracing::error!(%err, "terminate failed");
+                                tracing::error!(%err, file = %file!(), line = %line!(), "terminate failed");
                             } else {
                                 tracing::info!(version = &wrapped_app.app.config.version, "killed");
                             }
@@ -616,7 +616,7 @@ pub async fn restart(
 
                         return (StatusCode::OK, Json(ports_res)).into_response();
                     }
-                    Err(err) => tracing::error!(%err, "restart failed"),
+                    Err(err) => tracing::error!(%err, file = %file!(), line = %line!(), "restart failed"),
                 }
             }
 
@@ -657,14 +657,14 @@ pub async fn erase(
 
         if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             if let Err(err) = wrapped_app.terminate_tx.send(false) {
-                tracing::error!(%err, "terminate failed");
+                tracing::error!(%err, file = %file!(), line = %line!(), "terminate failed");
             } else {
                 let erased_path = state.apps_dir.join(&domain).join("erased");
 
                 match tokio::fs::File::create(&erased_path).await {
                     Ok(mut erased_file) => {
                         let Ok(content) = UtcDateTime::now().format(LOG_FILE_FORMAT) else {
-                            tracing::error!("failed to format date");
+                            tracing::error!(file = %file!(), line = %line!(), "failed to format date");
                             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                         };
 
@@ -751,7 +751,7 @@ pub async fn accounts_list(
         if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             match wrapped_app.app.list_accounts() {
                 Ok(accounts) => return (StatusCode::OK, accounts),
-                Err(err) => tracing::error!(%err, "failed to list accounts"),
+                Err(err) => tracing::error!(%err, file = %file!(), line = %line!(), "failed to list accounts"),
             }
         }
 

@@ -62,7 +62,9 @@ pub async fn item_put(
                 .put_item(idx, &body, id.and_then(|id| Uuid::from_str(&id).ok()))
             {
                 Ok(uuid) => return (StatusCode::OK, uuid).into_response(),
-                Err(err) => tracing::error!(%err, "failed to put item"),
+                Err(err) => {
+                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to put item");
+                }
             }
         }
 
@@ -112,7 +114,9 @@ pub async fn items_list(
         if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             match wrapped_app.app.list_items(idx, None) {
                 Ok(items) => return (StatusCode::OK, items).into_response(),
-                Err(err) => tracing::error!(%err, "failed to list items"),
+                Err(err) => {
+                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to list items");
+                }
             }
         }
 

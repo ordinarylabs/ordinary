@@ -203,7 +203,7 @@ impl Servers {
         let mut lock = self.0.write().await;
 
         if !incoming_server_is_tls && server.is_tcp_proxy() && lock.contains_key(&port) {
-            tracing::error!("cannot have layer 4, non-TLS, TCP proxy on a shared port");
+            tracing::error!(file = %file!(), line = %line!(), "cannot have layer 4, non-TLS, TCP proxy on a shared port");
             return;
         }
 

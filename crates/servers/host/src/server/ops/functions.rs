@@ -64,7 +64,7 @@ pub async fn upload(
                     return StatusCode::OK.into_response();
                 }
                 Err(err) => {
-                    tracing::error!(%err, "failed");
+                    tracing::error!(%err, file = %file!(), line = %line!(), "failed");
                 }
             }
         }

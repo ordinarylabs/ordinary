@@ -10,34 +10,33 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use hyper::{HeaderMap, header};
+use ordinary_server_utils::Fail;
 
 pub async fn reset_login_start(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.reset_password_login_start(&body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(e) => {
-            tracing::error!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
+    span.in_scope(|| {
+        Ok((
+            StatusCode::OK,
+            state.auth.reset_password_login_start(&body)?,
+        ))
     })
 }
 
 pub async fn reset_login_finish(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.reset_password_login_finish(&body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(e) => {
-            tracing::error!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
+    span.in_scope(|| {
+        Ok((
+            StatusCode::OK,
+            state.auth.reset_password_login_finish(&body)?,
+        ))
     })
 }
 
@@ -45,7 +44,7 @@ pub async fn reset_registration_start(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| {
@@ -60,16 +59,15 @@ pub async fn reset_registration_start(
         }
 
         if token.is_empty() {
-            return (StatusCode::UNAUTHORIZED, Bytes::new());
+            return Err(Fail::Unauthorized("invalid token"));
         }
 
-        match state.auth.reset_password_registration_start(&body, &token) {
-            Ok(v) => (StatusCode::OK, v),
-            Err(e) => {
-                tracing::error!("{e}");
-                (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-            }
-        }
+        Ok((
+            StatusCode::OK,
+            state
+                .auth
+                .reset_password_registration_start(&body, &token)?,
+        ))
     })
 }
 
@@ -77,7 +75,7 @@ pub async fn reset_registration_finish(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| {
@@ -92,45 +90,32 @@ pub async fn reset_registration_finish(
         }
 
         if token.is_empty() {
-            return StatusCode::UNAUTHORIZED;
+            return Err(Fail::Unauthorized("invalid token"));
         }
 
-        match state.auth.reset_password_registration_finish(&body, &token) {
-            Ok(()) => StatusCode::OK,
-            Err(e) => {
-                tracing::error!("{e}");
-                StatusCode::INTERNAL_SERVER_ERROR
-            }
-        }
+        Ok((
+            StatusCode::OK,
+            state
+                .auth
+                .reset_password_registration_finish(&body, &token)?,
+        ))
     })
 }
 
 pub async fn forgot_start(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.forgot_password_start(body) {
-        Ok(v) => (StatusCode::OK, v),
-        Err(e) => {
-            tracing::error!("{e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
-        }
-    })
+    span.in_scope(|| Ok((StatusCode::OK, state.auth.forgot_password_start(body)?)))
 }
 
 pub async fn forgot_finish(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
-    span.in_scope(|| match state.auth.forgot_password_finish(body) {
-        Ok(()) => StatusCode::OK,
-        Err(e) => {
-            tracing::error!("{e}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
-    })
+    span.in_scope(|| Ok((StatusCode::OK, state.auth.forgot_password_finish(body)?)))
 }
