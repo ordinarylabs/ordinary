@@ -200,7 +200,7 @@ rand_chacha = { version = "0.10.0" }
 getrandom = { version = "0.4.4", features = ["sys_rng"] }
 
 blake3 = "1.8.9"
-rustc-hash = "2.1.4"
+rustc-hash = "2.1.5"
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 ahash = "0.8.17"
 foldhash = "0.2.0"
