@@ -355,7 +355,7 @@ impl OrdinaryHostServer {
         logger: Option<OrdinaryLogger>,
         log_sizes: bool,
     ) -> anyhow::Result<(String, Vec<u8>)> {
-        let span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
+        let span = tracing::info_span!("ordinaryd", pid = std::process::id(), version = %*ORDINARYD_SEMVER, node = %*NODE_ID);
         let span = span.in_scope(|| tracing::info_span!("init"));
 
         let span_clone = span.clone();
@@ -457,7 +457,7 @@ impl OrdinaryHostServer {
         log_sizes: bool,
         parent_span: Option<Span>,
     ) -> anyhow::Result<OrdinaryHostServer> {
-        let span = parent_span.unwrap_or(tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id()));
+        let span = parent_span.unwrap_or(tracing::info_span!("ordinaryd", pid = std::process::id(), version = %*ORDINARYD_SEMVER, node = %*NODE_ID));
         let span = span.in_scope(|| tracing::info_span!("setup"));
 
         let host_dir = data_dir.as_ref().join("hosts").join(&config.domain);

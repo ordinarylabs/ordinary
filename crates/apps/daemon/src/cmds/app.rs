@@ -179,7 +179,7 @@ pub async fn run(
 
     tracing::debug!("instantiating app...");
 
-    let server_span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
+    let server_span = tracing::info_span!("ordinaryd", pid = std::process::id(), version = %*ORDINARYD_SEMVER, node = %*NODE_ID);
 
     let (app, acme_states) = OrdinaryAppServer::new(
         config_for_send,

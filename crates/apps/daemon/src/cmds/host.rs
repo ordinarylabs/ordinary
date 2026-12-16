@@ -46,7 +46,7 @@ pub async fn run(
 
     fs_err::create_dir_all(&host_dir)?;
 
-    let server_span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
+    let server_span = tracing::info_span!("ordinaryd", pid = std::process::id(), version = %*ORDINARYD_SEMVER, node = %*NODE_ID);
 
     tracing::debug!("constructing host server...");
     let host_server = OrdinaryHostServer::new(

@@ -35,7 +35,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
 
     let storage_size = 16384 * 64 * 10;
 
-    let server_span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
+    let server_span = tracing::info_span!("ordinaryd", pid = std::process::id(), version = %*ORDINARYD_SEMVER, node = %*NODE_ID);
 
     let (_, mfa_secret) = OrdinaryHostServer::init(
         "testhost.example.com",

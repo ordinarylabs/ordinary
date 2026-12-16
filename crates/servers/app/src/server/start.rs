@@ -46,7 +46,7 @@ impl OrdinaryAppServer {
     where
         F: Future<Output = ()> + Send + 'static,
     {
-        let span = tracing::info_span!("ordinaryd", version = %*ORDINARYD_SEMVER, node = %*NODE_ID, pid = std::process::id());
+        let span = tracing::info_span!("ordinaryd", pid = std::process::id(), version = %*ORDINARYD_SEMVER, node = %*NODE_ID);
         let span_clone = span.clone();
 
         let server = self;
