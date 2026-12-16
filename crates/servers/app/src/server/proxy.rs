@@ -250,7 +250,7 @@ pub fn setup_services(
                         if *state.is_killed.read() {
                             return (
                                 StatusCode::SERVICE_UNAVAILABLE,
-                                [(CONTENT_TYPE, "text/html")],
+                                [(CONTENT_TYPE, mime::TEXT_HTML_UTF_8.as_ref())],
                                 "<h1>503 Service Unavailable</h1>",
                             )
                                 .into_response();

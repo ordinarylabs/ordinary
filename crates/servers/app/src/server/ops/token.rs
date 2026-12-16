@@ -13,11 +13,11 @@ use cookie::time::Duration;
 use std::sync::Arc;
 
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use hyper::HeaderMap;
+use hyper::{HeaderMap, header};
 use ordinary_config::AuthConfig;
 
 fn get_token_from_headers(headers: &HeaderMap) -> anyhow::Result<Bytes> {
-    if let Some(val) = headers.get("authorization")
+    if let Some(val) = headers.get(header::AUTHORIZATION)
         && let Ok(str_val) = val.to_str()
         && let Some(b64_token) = str_val.strip_prefix("Bearer ")
         && let Ok(token) = b64.decode(b64_token)

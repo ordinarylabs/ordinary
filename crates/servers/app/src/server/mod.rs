@@ -555,7 +555,7 @@ impl OrdinaryAppServer {
                     |State(state): State<Arc<OrdinaryAppServerState>>| async move {
                         (
                             StatusCode::OK,
-                            [("content-type", "text/plain")],
+                            [(CONTENT_TYPE, mime::TEXT_PLAIN_UTF_8.as_ref())],
                             state.config.version.clone(),
                         )
                             .into_response()
@@ -612,7 +612,7 @@ impl OrdinaryAppServer {
                 &shared_last_modified,
                 shared_last_modified_ts,
                 &prebuilt_http_cache,
-                HeaderValue::from_static("application/json"),
+                HeaderValue::from_static(mime::APPLICATION_JSON.as_ref()),
                 &OnceLock::from(compression_map),
             )?;
 
@@ -627,7 +627,7 @@ impl OrdinaryAppServer {
                 &shared_last_modified,
                 shared_last_modified_ts,
                 &prebuilt_http_cache,
-                HeaderValue::from_static("text/javascript"),
+                HeaderValue::from_static(mime::TEXT_JAVASCRIPT.as_ref()),
                 &V1_JS_COMPRESSION,
             )?;
 
@@ -642,7 +642,7 @@ impl OrdinaryAppServer {
                 &shared_last_modified,
                 shared_last_modified_ts,
                 &prebuilt_http_cache,
-                HeaderValue::from_static("text/javascript"),
+                HeaderValue::from_static(mime::TEXT_JAVASCRIPT.as_ref()),
                 &V1_JS_PX_COMPRESSION,
             )?;
 
@@ -657,7 +657,10 @@ impl OrdinaryAppServer {
                     get(|| async {
                         (
                             StatusCode::OK,
-                            [(CONTENT_TYPE, HeaderValue::from_static("image/png"))],
+                            [(
+                                CONTENT_TYPE,
+                                HeaderValue::from_static(mime::IMAGE_PNG.as_ref()),
+                            )],
                             IMG_PX,
                         )
                     })
@@ -959,7 +962,7 @@ impl OrdinaryAppServer {
                         if *lock {
                             Err((
                                 StatusCode::SERVICE_UNAVAILABLE,
-                                [(CONTENT_TYPE, "text/html")],
+                                [(CONTENT_TYPE, mime::TEXT_HTML_UTF_8.as_ref())],
                                 "<h1>503 Service Unavailable</h1>",
                             )
                                 .into_response())

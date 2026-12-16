@@ -265,8 +265,14 @@ pub async fn host_service(
 
         service = service.route(
             "/openapi",
-            get(|| ready((StatusCode::OK, [(CONTENT_TYPE, "application/json")], api)))
-                .route_layer(ordinaryd_resource_layers.clone()),
+            get(|| {
+                ready((
+                    StatusCode::OK,
+                    [(CONTENT_TYPE, mime::APPLICATION_JSON.as_ref())],
+                    api,
+                ))
+            })
+            .route_layer(ordinaryd_resource_layers.clone()),
         );
     }
 

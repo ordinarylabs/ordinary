@@ -6,7 +6,9 @@ use crate::client::OrdinaryHostClient;
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::Bytes;
+use hyper::header;
 use ordinary_config::OrdinaryAppConfig;
+use ordinary_server_utils::X_CORRELATION_ID;
 use ordinary_types::{flexbuffer_reader_to_json, json_to_flexbuffer_vec};
 use std::path::Path;
 use uuid::Uuid;
@@ -47,13 +49,13 @@ pub async fn item_put(
         .put(format!("{}/v1/app/database/models/items", host_client.addr))
         .query(&query)
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(access_token)),
         )
         .body(body);
 
     if let Some(correlation_id) = correlation_id {
-        req = req.header("x-correlation-id", correlation_id);
+        req = req.header(X_CORRELATION_ID, correlation_id);
     }
 
     let res = req.send().await?.bytes().await?;
@@ -147,12 +149,12 @@ pub async fn items_list(
             ("idx", model_config.idx.to_string()),
         ])
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(access_token)),
         );
 
     if let Some(correlation_id) = correlation_id {
-        req = req.header("x-correlation-id", correlation_id);
+        req = req.header(X_CORRELATION_ID, correlation_id);
     }
 
     let res = req.send().await?.bytes().await?;

@@ -70,6 +70,7 @@ keyring = { workspace = true, optional = true }
 ordinary-config = { workspace = true, features = ["utoipa"] }
 ordinary-monitor.workspace = true
 
+mime.workspace = true
 reqwest.workspace = true
 
 rustc-hash.workspace = true

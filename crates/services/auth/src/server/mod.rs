@@ -56,7 +56,7 @@ pub enum OrdinaryAuthServerError {
     AccountDeleted(String, Uuid),
     #[error("unauthorized: {0}")]
     Unauthorized(&'static str),
-    #[error("unauthorized: MFA codes do not match")]
+    #[error("MFA codes do not match")]
     MfaCodesDoNotMatch,
     #[error("formatting: {0}")]
     Formatting(&'static str),

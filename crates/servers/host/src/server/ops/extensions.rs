@@ -29,7 +29,7 @@ use utoipa::IntoParams;
 pub async fn list(State(state): State<Arc<OrdinaryHostServerState>>) -> impl IntoResponse {
     (
         StatusCode::OK,
-        [(header::CONTENT_TYPE, "application/json")],
+        [(header::CONTENT_TYPE, mime::APPLICATION_JSON.as_ref())],
         state.extensions_string.clone(),
     )
 }
@@ -151,7 +151,7 @@ pub async fn app_list(
 
         (
             StatusCode::OK,
-            [(header::CONTENT_TYPE, "application/json")],
+            [(header::CONTENT_TYPE, mime::APPLICATION_JSON.as_ref())],
             state.extensions_string.clone(), // todo: only include the extensions the app has access to
         )
             .into_response()

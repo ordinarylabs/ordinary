@@ -243,7 +243,7 @@ pub fn get_mapped_ip_for_addr(addr: &SocketAddr) -> IpAddr {
 }
 
 pub fn get_bearer_token_as_bytes(headers: &HeaderMap) -> anyhow::Result<Vec<u8>> {
-    if let Some(auth_header) = headers.get("authorization")
+    if let Some(auth_header) = headers.get(AUTHORIZATION)
         && let Ok(str_val) = auth_header.to_str()
         && let Some(b64_token) = str_val.strip_prefix("Bearer ")
         && let Ok(token) = b64.decode(b64_token)

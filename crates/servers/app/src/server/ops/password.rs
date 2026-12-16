@@ -9,7 +9,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use hyper::HeaderMap;
+use hyper::{HeaderMap, header};
 
 pub async fn reset_login_start(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
@@ -51,7 +51,7 @@ pub async fn reset_registration_start(
     span.in_scope(|| {
         let mut token: Vec<u8> = vec![];
 
-        if let Some(val) = headers.get("authorization")
+        if let Some(val) = headers.get(header::AUTHORIZATION)
             && let Ok(str_val) = val.to_str()
             && let Some(b64_token) = str_val.strip_prefix("Bearer ")
             && let Ok(t) = b64.decode(b64_token)
@@ -83,7 +83,7 @@ pub async fn reset_registration_finish(
     span.in_scope(|| {
         let mut token: Vec<u8> = vec![];
 
-        if let Some(val) = headers.get("authorization")
+        if let Some(val) = headers.get(header::AUTHORIZATION)
             && let Ok(str_val) = val.to_str()
             && let Some(b64_token) = str_val.strip_prefix("Bearer ")
             && let Ok(t) = b64.decode(b64_token)

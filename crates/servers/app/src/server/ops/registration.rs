@@ -350,7 +350,7 @@ pub async fn form(
 
         Ok((
             StatusCode::INTERNAL_SERVER_ERROR,
-            [(CONTENT_TYPE, "text/plain".to_string())],
+            [(CONTENT_TYPE, mime::TEXT_PLAIN.as_ref())],
             Bytes::copy_from_slice(b"error!"),
         )
             .into_response())

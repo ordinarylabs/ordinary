@@ -5,7 +5,9 @@
 use crate::client::{OrdinaryHostClient, compress_zstd};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use hyper::header;
 use ordinary_config::{FfiVersion, HostExtensionConfig, OrdinaryHostConfig};
+use ordinary_server_utils::X_CORRELATION_ID;
 use std::path::Path;
 
 pub async fn upload(
@@ -42,10 +44,10 @@ pub async fn upload(
             .put(format!("{}/v1/extensions", host_client.addr))
             .query(&[("name", extension_name)])
             .body(compress_zstd(&extension_bytes[..])?)
-            .header("x-correlation-id", correlation_id.as_str())
-            .header("Content-Encoding", "zstd")
+            .header(X_CORRELATION_ID, correlation_id.as_str())
+            .header(header::CONTENT_ENCODING, "zstd")
             .header(
-                "Authorization",
+                header::AUTHORIZATION,
                 format!("Bearer {}", b64.encode(&access_token)),
             )
             .send()
@@ -90,10 +92,10 @@ pub async fn upload_all(
             .put(format!("{}/v1/extensions", host_client.addr))
             .query(&[("name", extension_config.name_validated())])
             .body(compress_zstd(&extension_bytes[..])?)
-            .header("x-correlation-id", correlation_id.as_str())
-            .header("Content-Encoding", "zstd")
+            .header(X_CORRELATION_ID, correlation_id.as_str())
+            .header(header::CONTENT_ENCODING, "zstd")
             .header(
-                "Authorization",
+                header::AUTHORIZATION,
                 format!("Bearer {}", b64.encode(&access_token)),
             )
             .send()

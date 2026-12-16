@@ -142,7 +142,7 @@ impl<'a> OrdinaryHostClient<'a> {
         }
 
         if let Some(token) = token {
-            req = req.header("Authorization", format!("Bearer {token}"));
+            req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
         }
 
         let res = req.send().await?;

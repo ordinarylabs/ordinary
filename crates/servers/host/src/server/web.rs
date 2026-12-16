@@ -161,7 +161,7 @@ pub fn setup_routes(
             get(|| {
                 ready((
                     StatusCode::OK,
-                    [(CONTENT_TYPE, "image/svg+xml")],
+                    [(CONTENT_TYPE, mime::IMAGE_SVG.as_ref())],
                     HOST_FAVICON,
                 ))
             }),
@@ -181,7 +181,7 @@ pub fn setup_routes(
             get(|| {
                 ready((
                     StatusCode::OK,
-                    [(CONTENT_TYPE, "text/javascript")],
+                    [(CONTENT_TYPE, mime::TEXT_JAVASCRIPT.as_ref())],
                     HOST_AUTH_JS,
                 ))
             }),
@@ -191,7 +191,7 @@ pub fn setup_routes(
             get(move || {
                 ready((
                     StatusCode::OK,
-                    [(CONTENT_TYPE, "text/javascript")],
+                    [(CONTENT_TYPE, mime::TEXT_JAVASCRIPT.as_ref())],
                     events_js.clone(),
                 ))
             }),
@@ -200,7 +200,7 @@ pub fn setup_routes(
             (
                 StatusCode::OK,
                 [
-                    (CONTENT_TYPE, HeaderValue::from_static("image/png")),
+                    (CONTENT_TYPE, mime::IMAGE_PNG.as_ref()),
                 ],
                 IMG_PX,
             )
@@ -208,21 +208,21 @@ pub fn setup_routes(
         .route("/embedded.js", get(move || {
             ready((
                 StatusCode::OK,
-                [(CONTENT_TYPE, "text/javascript"), (ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"), (ACCESS_CONTROL_ALLOW_ORIGIN, "null")],
+                [(CONTENT_TYPE, mime::TEXT_JAVASCRIPT.as_ref()), (ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"), (ACCESS_CONTROL_ALLOW_ORIGIN, "null")],
                 embedded_js.clone(),
             ))
         }))
         .route("/wrapper.js", get(move || {
             ready((
                 StatusCode::OK,
-                [(CONTENT_TYPE, "text/javascript")],
+                [(CONTENT_TYPE, mime::TEXT_JAVASCRIPT.as_ref())],
                 wrapper_js.clone(),
             ))
         }))
         .route("/main.js", get(move || {
             ready((
                 StatusCode::OK,
-                [(CONTENT_TYPE, "text/javascript")],
+                [(CONTENT_TYPE, mime::TEXT_JAVASCRIPT.as_ref())],
                 main_js.clone(),
             ))
         }))
@@ -231,7 +231,7 @@ pub fn setup_routes(
             get(|| {
                 ready((
                     StatusCode::OK,
-                    [(CONTENT_TYPE, "text/css")],
+                    [(CONTENT_TYPE, mime::TEXT_CSS_UTF_8.as_ref())],
                     HOST_STYLES_CSS,
                 ))
             }),
@@ -242,7 +242,7 @@ pub fn setup_routes(
                 ready((
                     StatusCode::OK,
                     [
-                        (CONTENT_TYPE, "text/html"),
+                        (CONTENT_TYPE, mime::TEXT_HTML_UTF_8.as_ref()),
                         (
                             CONTENT_SECURITY_POLICY,
                             if secure {
@@ -262,7 +262,7 @@ pub fn setup_routes(
                 ready((
                     StatusCode::OK,
                     [
-                        (CONTENT_TYPE, "text/html"),
+                        (CONTENT_TYPE, mime::TEXT_HTML.as_ref()),
                         (
                             CONTENT_SECURITY_POLICY,
                             if secure {
@@ -282,7 +282,7 @@ pub fn setup_routes(
                 ready((
                     StatusCode::OK,
                     [
-                        (CONTENT_TYPE, "text/html"),
+                        (CONTENT_TYPE, mime::TEXT_HTML.as_ref()),
                         (
                             CONTENT_SECURITY_POLICY,
                             if secure {
@@ -311,7 +311,7 @@ pub fn setup_routes(
                 Ok((
                     StatusCode::OK,
                     [
-                        (CONTENT_TYPE, "text/html"),
+                        (CONTENT_TYPE, mime::TEXT_HTML.as_ref()),
                         (CONTENT_SECURITY_POLICY, csp.as_str()),
                     ],
                     register_html.clone(),
@@ -334,7 +334,7 @@ pub fn setup_routes(
                 Ok((
                     StatusCode::OK,
                     [
-                        (CONTENT_TYPE, "text/html"),
+                        (CONTENT_TYPE, mime::TEXT_HTML.as_ref()),
                         (CONTENT_SECURITY_POLICY, csp.as_str()),
                     ],
                     login_html.clone(),
@@ -355,7 +355,7 @@ pub fn setup_routes(
                 (
                     StatusCode::OK,
                     [
-                        (CONTENT_TYPE, "text/html"),
+                        (CONTENT_TYPE, mime::TEXT_HTML.as_ref()),
                         (CONTENT_SECURITY_POLICY, csp.as_str()),
                     ],
                     oidc_html.clone(),
@@ -379,7 +379,7 @@ pub fn setup_routes(
                 ready((
                     StatusCode::OK,
                     [
-                        (CONTENT_TYPE, "text/html"),
+                        (CONTENT_TYPE, mime::TEXT_HTML.as_ref()),
                         (
                             CONTENT_SECURITY_POLICY,
                             if secure {
@@ -409,7 +409,7 @@ pub fn setup_routes(
             Ok((
                 StatusCode::OK,
                 [
-                    (CONTENT_TYPE, HeaderValue::from_static("image/png")),
+                    (CONTENT_TYPE, HeaderValue::from_static(mime::IMAGE_PNG.as_ref())),
                     (CROSS_ORIGIN_RESOURCE_POLICY, HeaderValue::from_static("cross-origin")),
                 ],
                 IMG_PX,

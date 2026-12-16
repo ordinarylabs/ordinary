@@ -5,6 +5,8 @@
 use crate::client::OrdinaryHostClient;
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use hyper::header;
+use ordinary_server_utils::X_CORRELATION_ID;
 use uuid::Uuid;
 
 pub async fn set_lock(
@@ -24,8 +26,6 @@ pub async fn set_lock(
         .host_get_access(None, Some(correlation_id.clone()))
         .await?;
 
-    vec![("a", account)];
-
     let lock_req = host_client
         .client
         .post(if lock {
@@ -33,11 +33,12 @@ pub async fn set_lock(
         } else {
             format!("{}/v1/moderation/unlock", host_client.addr)
         })
+        .query(&[("account", account)])
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(&access_token)),
         )
-        .header("x-correlation-id", correlation_id.clone());
+        .header(X_CORRELATION_ID, correlation_id.clone());
 
     let lock_res = lock_req.send().await?;
 

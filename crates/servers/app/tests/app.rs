@@ -17,6 +17,7 @@ use ordinary_config::{
     StorageLimits,
 };
 
+use hyper::header;
 use ordinary_app::server::start::{Listener, TcpListeners};
 use ordinary_server_utils::shutdown_signal;
 use ordinary_storage::init_env;
@@ -248,7 +249,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
     let _access_token = client
         .get(format!("http://{addr}/.ordinary/v1/accounts/access"))
         .header(
-            "authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(refresh_token)),
         )
         .send()
@@ -306,7 +307,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         ))
         .body(req)
         .header(
-            "authorization",
+            header::AUTHORIZATION,
             format!("Bearer {b64_password_reset_token}"),
         )
         .send()
@@ -327,7 +328,7 @@ async fn integration() -> Result<(), Box<dyn Error>> {
         ))
         .body(req)
         .header(
-            "authorization",
+            header::AUTHORIZATION,
             format!("Bearer {b64_password_reset_token}"),
         )
         .send()

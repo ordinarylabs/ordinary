@@ -9,9 +9,11 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::{Bytes, BytesMut};
 use ed25519_dalek::SigningKey;
 use getrandom::{SysRng, rand_core::UnwrapErr};
+use hyper::header;
 use ordinary_auth::token::check_exp;
 use ordinary_auth::{AuthClient, EXP_LEN, OrdinaryAccount};
 use ordinary_config::OrdinaryAppConfig;
+use ordinary_server_utils::X_CORRELATION_ID;
 use ordinary_types::flexbuffer_reader_to_json;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -181,12 +183,12 @@ pub async fn get_access(
             .client
             .get(format!("{}/v1/accounts/access", host_client.addr))
             .header(
-                "Authorization",
+                header::AUTHORIZATION,
                 format!("Bearer {}", b64.encode(&refresh_token)),
             );
 
         if let Some(correlation_id) = correlation_id {
-            req = req.header("x-correlation-id", correlation_id);
+            req = req.header(X_CORRELATION_ID, correlation_id);
         }
 
         let res = req.send().await?;
@@ -621,14 +623,13 @@ pub async fn invite_account(
         .client
         .get(format!("{}/v1/accounts/invite", host_client.addr))
         .query(&params)
-        .header("Content-Encoding", "zstd")
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(access_token)),
         );
 
     if let Some(correlation_id) = host_client.correlation_id {
-        req = req.header("x-correlation-id", correlation_id.to_string());
+        req = req.header(X_CORRELATION_ID, correlation_id.to_string());
     }
 
     let res = req.send().await?;
@@ -665,12 +666,12 @@ pub async fn accounts_list(
         .get(format!("{}/v1/accounts", host_client.addr))
         .query(&params)
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(access_token)),
         );
 
     if let Some(correlation_id) = host_client.correlation_id {
-        req = req.header("x-correlation-id", correlation_id.to_string());
+        req = req.header(X_CORRELATION_ID, correlation_id.to_string());
     }
 
     let res = req.send().await?.bytes().await?;

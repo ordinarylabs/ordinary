@@ -7,8 +7,9 @@ use crate::client::{OrdinaryHostClient, compress_zstd};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use hashbrown::HashSet;
-use hyper::StatusCode;
+use hyper::{StatusCode, header};
 use ordinary_config::{OrdinaryAppConfig, OrdinaryHostLimits};
+use ordinary_server_utils::X_CORRELATION_ID;
 use ordinary_types::flexbuffer_reader_to_json;
 use reqwest::Response;
 use serde_json::Value;
@@ -44,7 +45,7 @@ async fn check_limits(
     let host_limits: OrdinaryHostLimits = host_client
         .client
         .get(format!("{}/v1/limits", host_client.addr))
-        .header("x-correlation-id", correlation_id)
+        .header(X_CORRELATION_ID, correlation_id)
         .send()
         .await?
         .json()
@@ -127,13 +128,13 @@ pub async fn deploy(
         .body(compress_zstd(
             serde_json::to_string(&app_config)?.as_bytes(),
         )?)
-        .header("x-correlation-id", correlation_id)
-        .header("Content-Encoding", "zstd")
+        .header(X_CORRELATION_ID, correlation_id)
+        .header(header::CONTENT_ENCODING, "zstd")
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(access_token)),
         )
-        .header("Content-Type", "application/json")
+        .header(header::CONTENT_TYPE, mime::APPLICATION_JSON.as_ref())
         .send()
         .await?;
 
@@ -155,14 +156,14 @@ pub async fn kill(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> anyh
         .client
         .put(format!("{}/v1/app/kill", host_client.addr))
         .query(&[("domain", config.domain(Some(host))?)])
-        .header("Content-Encoding", "zstd")
+        .header(header::CONTENT_ENCODING, "zstd")
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(access_token)),
         );
 
     if let Some(correlation_id) = correlation_id {
-        req = req.header("x-correlation-id", correlation_id);
+        req = req.header(X_CORRELATION_ID, correlation_id);
     }
 
     let res = req.send().await?;
@@ -195,14 +196,14 @@ pub async fn restart(
         .client
         .post(format!("{}/v1/app/restart", host_client.addr))
         .query(&query)
-        .header("Content-Encoding", "zstd")
+        .header(header::CONTENT_ENCODING, "zstd")
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(access_token)),
         );
 
     if let Some(correlation_id) = correlation_id {
-        req = req.header("x-correlation-id", correlation_id);
+        req = req.header(X_CORRELATION_ID, correlation_id);
     }
 
     let res = req.send().await?;
@@ -225,14 +226,14 @@ pub async fn erase(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> any
         .client
         .delete(format!("{}/v1/app/erase", host_client.addr))
         .query(&[("domain", config.domain(Some(host))?)])
-        .header("Content-Encoding", "zstd")
+        .header(header::CONTENT_ENCODING, "zstd")
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(access_token)),
         );
 
     if let Some(correlation_id) = correlation_id {
-        req = req.header("x-correlation-id", correlation_id);
+        req = req.header(X_CORRELATION_ID, correlation_id);
     }
 
     let res = req.send().await?;
@@ -264,12 +265,12 @@ pub async fn accounts_list(
         .get(format!("{}/v1/app/accounts", host_client.addr))
         .query(&[("domain", config.domain(Some(host))?)])
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(access_token)),
         );
 
     if let Some(correlation_id) = correlation_id {
-        req = req.header("x-correlation-id", correlation_id);
+        req = req.header(X_CORRELATION_ID, correlation_id);
     }
 
     let res = req.send().await?.bytes().await?;

@@ -9,7 +9,9 @@ use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
     aead::{Aead, Generate},
 };
+use hyper::header;
 use ordinary_config::{OrdinaryAppConfig, OrdinaryHostConfig, SecretSource};
+use ordinary_server_utils::X_CORRELATION_ID;
 use x25519_dalek::{EphemeralSecret, PublicKey};
 
 const ZEROED_KEY: [u8; 32] = [0u8; 32];
@@ -40,9 +42,9 @@ pub async fn host_store(
         let res = host_client
             .client
             .get(format!("{}/v1/keys/dh/public", host_client.addr))
-            .header("x-correlation-id", correlation_id.as_str())
+            .header(X_CORRELATION_ID, correlation_id.as_str())
             .header(
-                "Authorization",
+                header::AUTHORIZATION,
                 format!("Bearer {}", b64.encode(&access_token)),
             )
             .send()
@@ -91,9 +93,9 @@ pub async fn host_store(
             .put(format!("{}/v1/secrets", host_client.addr))
             .body(payload)
             .query(&[("secret", name.to_string())])
-            .header("x-correlation-id", correlation_id.as_str())
+            .header(X_CORRELATION_ID, correlation_id.as_str())
             .header(
-                "Authorization",
+                header::AUTHORIZATION,
                 format!("Bearer {}", b64.encode(&access_token)),
             )
             .send()
@@ -139,9 +141,9 @@ pub async fn app_store(
             .client
             .get(format!("{}/v1/app/keys/dh/public", host_client.addr))
             .query(&[("domain", config.domain(Some(host))?)])
-            .header("x-correlation-id", correlation_id.as_str())
+            .header(X_CORRELATION_ID, correlation_id.as_str())
             .header(
-                "Authorization",
+                header::AUTHORIZATION,
                 format!("Bearer {}", b64.encode(&access_token)),
             )
             .send()
@@ -193,9 +195,9 @@ pub async fn app_store(
                 ("domain", config.domain(Some(host))?),
                 ("secret", name.to_string()),
             ])
-            .header("x-correlation-id", correlation_id.as_str())
+            .header(X_CORRELATION_ID, correlation_id.as_str())
             .header(
-                "Authorization",
+                header::AUTHORIZATION,
                 format!("Bearer {}", b64.encode(&access_token)),
             )
             .send()

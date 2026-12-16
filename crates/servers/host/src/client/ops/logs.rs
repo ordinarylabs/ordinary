@@ -6,9 +6,11 @@ use crate::client::OrdinaryHostClient;
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use bytes::Bytes;
+use hyper::header;
 use ordinary_config::OrdinaryAppConfig;
 use ordinary_monitor::LogFileMetadata;
 use ordinary_monitor::client::OrdinaryMonitorClient;
+use ordinary_server_utils::X_CORRELATION_ID;
 use tracing::Instrument;
 use uuid::Uuid;
 
@@ -51,10 +53,10 @@ async fn fetch_log_file(
         ))
         .query(params)
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(&access_token)),
         )
-        .header("x-correlation-id", correlation_id);
+        .header(X_CORRELATION_ID, correlation_id);
 
     let file_res = file_req.send().await?;
     let status = file_res.status();
@@ -112,10 +114,10 @@ pub async fn logs_remote_metadata(
                 config.map_or(anyhow::Ok("system".to_string()), |c| c.domain(host))?,
             )])
             .header(
-                "Authorization",
+                header::AUTHORIZATION,
                 format!("Bearer {}", b64.encode(&access_token)),
             )
-            .header("x-correlation-id", correlation_id.clone());
+            .header(X_CORRELATION_ID, correlation_id.clone());
 
         let metadata_res = metadata_req.send().await?;
         tracing::info!("fetched");

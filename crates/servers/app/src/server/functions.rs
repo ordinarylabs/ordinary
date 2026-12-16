@@ -1186,7 +1186,7 @@ fn check_authn(
     claims_vec: &mut VectorBuilder,
     jar: Option<CookieJar>,
 ) -> Option<StatusCode> {
-    let b64_token = if let Some(val) = headers.get("authorization")
+    let b64_token = if let Some(val) = headers.get(header::AUTHORIZATION)
         && let Ok(str_val) = val.to_str()
         && let Some(b64_token) = str_val.strip_prefix("Bearer ")
     {

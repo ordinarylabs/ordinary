@@ -4800,6 +4800,7 @@ dependencies = [
  "keyring",
  "metrics",
  "metrics-exporter-prometheus",
+ "mime",
  "oneshot",
  "ordinary-app",
  "ordinary-auth",

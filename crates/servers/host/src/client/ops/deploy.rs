@@ -5,7 +5,9 @@
 use crate::client::{OrdinaryHostClient, compress_zstd};
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
+use hyper::header;
 use ordinary_config::OrdinaryHostConfig;
+use ordinary_server_utils::X_CORRELATION_ID;
 use uuid::Uuid;
 
 fn set_contacts(host_config: &mut OrdinaryHostConfig) -> anyhow::Result<()> {
@@ -48,13 +50,13 @@ pub async fn deploy(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> an
         .client
         .put(format!("{}/v1/deploy", host_client.addr))
         .body(compress_zstd(serde_json::to_string(&config)?.as_bytes())?)
-        .header("x-correlation-id", correlation_id)
-        .header("Content-Encoding", "zstd")
+        .header(X_CORRELATION_ID, correlation_id)
+        .header(header::CONTENT_ENCODING, "zstd")
         .header(
-            "Authorization",
+            header::AUTHORIZATION,
             format!("Bearer {}", b64.encode(access_token)),
         )
-        .header("Content-Type", "application/json")
+        .header(header::CONTENT_TYPE, mime::APPLICATION_JSON.as_ref())
         .send()
         .await?;
 

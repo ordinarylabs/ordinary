@@ -21,7 +21,7 @@ use std::sync::Arc;
 pub async fn limits(State(state): State<Arc<OrdinaryHostServerState>>) -> impl IntoResponse {
     (
         StatusCode::OK,
-        [(header::CONTENT_TYPE, "application/json")],
+        [(header::CONTENT_TYPE, mime::APPLICATION_JSON.as_ref())],
         state.limits_string.clone(),
     )
 }

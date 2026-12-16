@@ -8,6 +8,8 @@ use ordinary_config::{AssetsConfig, OrdinaryAppConfig};
 use parking_lot::Mutex;
 
 use anyhow::bail;
+use hyper::header;
+use ordinary_server_utils::X_CORRELATION_ID;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -108,12 +110,12 @@ async fn make_write_req(
                 ("path", path.clone()),
             ])
             .header(
-                "Authorization",
+                header::AUTHORIZATION,
                 format!("Bearer {}", b64.encode(access_token)),
             );
 
         if let Some(correlation_id) = correlation_id {
-            request = request.header("x-correlation-id", correlation_id);
+            request = request.header(X_CORRELATION_ID, correlation_id);
         }
 
         if no_compress {
@@ -121,7 +123,7 @@ async fn make_write_req(
         } else {
             request = request
                 .body(compress_zstd(&content[..])?)
-                .header("Content-Encoding", "zstd");
+                .header(header::CONTENT_ENCODING, "zstd");
         }
 
         let status = request.send().await?.status();
@@ -279,10 +281,10 @@ pub async fn prune(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> any
             .delete(format!("{}/v1/app/assets", host_client.addr))
             .query(&query)
             .header(
-                "Authorization",
+                header::AUTHORIZATION,
                 format!("Bearer {}", b64.encode(access_token)),
             )
-            .header("x-correlation-id", correlation_id);
+            .header(X_CORRELATION_ID, correlation_id);
 
         let status = request.send().await?.status();
 
@@ -327,10 +329,10 @@ pub async fn delete_all(
             .delete(format!("{}/v1/app/assets", host_client.addr))
             .query(&query)
             .header(
-                "Authorization",
+                header::AUTHORIZATION,
                 format!("Bearer {}", b64.encode(access_token)),
             )
-            .header("x-correlation-id", correlation_id);
+            .header(X_CORRELATION_ID, correlation_id);
 
         let status = request.send().await?.status();
 

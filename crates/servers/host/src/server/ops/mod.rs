@@ -6,6 +6,7 @@ use crate::server::OrdinaryHostServerState;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum_extra::response::FileStream;
+use hyper::header;
 use ordinary_monitor::service::FileResult;
 use serde::Deserialize;
 use std::sync::Arc;
@@ -43,7 +44,11 @@ pub async fn log_files_metadata_helper(
         if let Some(monitor) = &*state.monitor {
             match monitor.metadata(&query.domain).await {
                 Ok(lfm) => match serde_json::to_string(&lfm) {
-                    Ok(json) => (StatusCode::OK, [("content-type", "application/json")], json)
+                    Ok(json) => (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, mime::APPLICATION_JSON.as_ref())],
+                        json,
+                    )
                         .into_response(),
                     Err(err) => {
                         tracing::error!(%err, file = %file!(), line = %line!());
@@ -95,8 +100,8 @@ pub async fn log_files_helper(
                             (
                                 StatusCode::OK,
                                 [
-                                    ("content-type", "application/jsonl"),
-                                    ("content-encoding", "zstd"),
+                                    (header::CONTENT_TYPE, "application/jsonl"),
+                                    (header::CONTENT_ENCODING, "zstd"),
                                 ],
                                 file_stream_resp,
                             )
@@ -104,7 +109,7 @@ pub async fn log_files_helper(
                         } else {
                             (
                                 StatusCode::OK,
-                                [("content-type", "application/jsonl")],
+                                [(header::CONTENT_TYPE, "application/jsonl")],
                                 file_stream_resp,
                             )
                                 .into_response()
@@ -112,7 +117,7 @@ pub async fn log_files_helper(
                     }
                     FileResult::Bytes(bytes) => (
                         StatusCode::OK,
-                        [("content-type", "application/jsonl")],
+                        [(header::CONTENT_TYPE, "application/jsonl")],
                         bytes,
                     )
                         .into_response(),
