@@ -406,12 +406,12 @@ pub async fn list(
     span.in_scope(|| {
         let _domain = match crate::server::auth::check(&state, &headers, 1, "root") {
             Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
+            Err(code) => return code.into_response(),
         };
 
         // todo: list apps
 
-        (StatusCode::OK, Bytes::new())
+        StatusCode::OK.into_response()
     })
 }
 
@@ -428,12 +428,12 @@ pub async fn bridge(
     span.in_scope(|| {
         let _domain = match crate::server::auth::check(&state, &headers, 7, &domain) {
             Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
+            Err(code) => return code.into_response(),
         };
 
         // todo: bridge
 
-        (StatusCode::OK, Bytes::new())
+        StatusCode::OK.into_response()
     })
 }
 
@@ -745,17 +745,17 @@ pub async fn accounts_list(
     async {
         match crate::server::auth::check(&state, &headers, 1, &domain) {
             Ok(account) => account,
-            Err(code) => return (code, Bytes::new()),
+            Err(code) => return code.into_response(),
         };
 
         if let Some(wrapped_app) = state.servers.get_app(&domain).await {
             match wrapped_app.app.list_accounts() {
-                Ok(accounts) => return (StatusCode::OK, accounts),
+                Ok(accounts) => return (StatusCode::OK, accounts).into_response(),
                 Err(err) => tracing::error!(%err, file = %file!(), line = %line!(), "failed to list accounts"),
             }
         }
 
-        (StatusCode::INTERNAL_SERVER_ERROR, Bytes::new())
+        StatusCode::INTERNAL_SERVER_ERROR.into_response()
     }
     .instrument(span)
     .await

@@ -4,8 +4,8 @@
 
 use crate::server::OrdinaryHostServerState;
 use anyhow::bail;
-use axum::http::{HeaderMap, StatusCode};
-use ordinary_server_utils::get_bearer_token_as_bytes;
+use axum::http::HeaderMap;
+use ordinary_server_utils::{Fail, get_bearer_token_as_bytes};
 use saferlmdb::{Database, DatabaseOptions, Environment, ReadTransaction, WriteTransaction, put};
 use std::sync::Arc;
 use tracing::instrument;
@@ -89,97 +89,64 @@ pub(crate) fn check(
     headers: &HeaderMap,
     permission: u8,
     domain: &str,
-) -> Result<String, StatusCode> {
-    if let Ok(token) = get_bearer_token_as_bytes(headers) {
-        match state.auth.verify_access_token(token.as_ref()) {
-            Ok((account_name, account_id, claims)) => {
-                let span = tracing::info_span!("permission", action = "check", account.name = %account_name, account.id = %account_id);
+) -> Result<String, Fail> {
+    let Ok(token) = get_bearer_token_as_bytes(headers) else {
+        return Err(Fail::Unauthorized("invalid token"));
+    };
 
-                span.in_scope(|| {
-                    tracing::info!("checking");
+    let (account_name, account_id, claims) = state.auth.verify_access_token(token.as_ref())?;
 
-                    if account_name == "root" {
-                        tracing::info!(role = "root", "granted");
-                        return Ok(account_name.to_string());
-                    }
+    let span = tracing::info_span!("permission", action = "check", account.name = %account_name, account.id = %account_id);
 
-                    if domain == "root" {
-                        tracing::error!("root-only operation disallowed");
-                        return Err(StatusCode::UNAUTHORIZED);
-                    }
+    span.in_scope(|| {
+        tracing::info!("checking");
 
-                    let check_domain = claims.idx(1).as_str();
+        if account_name == "root" {
+            tracing::info!(role = "root", "granted");
+            return Ok(account_name.to_string());
+        }
 
-                    if check_domain != domain {
-                        tracing::error!(domain, "token domain '{check_domain}' does not match");
-                        return Err(StatusCode::UNAUTHORIZED);
-                    }
+        if domain == "root" {
+            return Err(Fail::Unauthorized("root-only operation disallowed"));
+        }
 
-                    let permissions = claims.idx(2).as_vector();
+        let check_domain = claims.idx(1).as_str();
 
-                    for claim_permission in &permissions {
-                        if claim_permission.as_u8() == 0 || claim_permission.as_u8() == permission {
-                            tracing::info!(
-                                role = match claim_permission.as_u8() {
-                                    0 => "admin",
-                                    1 => "read",
-                                    2 => "write",
-                                    3 => "update",
-                                    4 => "template",
-                                    5 => "function",
-                                    6 => "deploy",
-                                    7 => "bridge",
-                                    8 => "kill",
-                                    9 => "erase",
-                                    _ => "invalid",
-                                },
-                                "granted"
-                            );
+        if check_domain != domain {
+            return Err(Fail::Unauthorized("token domain does not match"));
+        }
 
-                            match state.account_lock_manager.is_locked(account_name) {
-                                Ok(is_locked) => {
-                                    if is_locked {
-                                        return Err(StatusCode::UNAUTHORIZED);
-                                    }
-                                }
-                                Err(err) => {
-                                    tracing::error!(%err, file = %file!(), line = %line!());
-                                    return Err(StatusCode::UNAUTHORIZED);
-                                }
-                            }
+        let permissions = claims.idx(2).as_vector();
 
-                            return Ok(account_name.to_string());
-                        }
-                    }
+        for claim_permission in &permissions {
+            if claim_permission.as_u8() == 0 || claim_permission.as_u8() == permission {
+                tracing::info!(
+                    role = match claim_permission.as_u8() {
+                        0 => "admin",
+                        1 => "read",
+                        2 => "write",
+                        3 => "update",
+                        4 => "template",
+                        5 => "function",
+                        6 => "deploy",
+                        7 => "bridge",
+                        8 => "kill",
+                        9 => "erase",
+                        _ => "invalid",
+                    },
+                    "granted"
+                );
 
-                    tracing::error!(
-                        permission = match permission {
-                            0 => "admin",
-                            1 => "read",
-                            2 => "write",
-                            3 => "update",
-                            4 => "template",
-                            5 => "function",
-                            6 => "deploy",
-                            7 => "bridge",
-                            8 => "kill",
-                            9 => "erase",
-                            _ => "invalid",
-                        },
-                        "not in token permissions"
-                    );
-                    Err(StatusCode::UNAUTHORIZED)
-                })
-            }
-            Err(err) => {
-                tracing::error!(%err, "access denied");
-                Err(StatusCode::UNAUTHORIZED)
+                if state.account_lock_manager.is_locked(account_name)? {
+                    return Err(Fail::Unauthorized("account is locked"));
+                }
+
+                return Ok(account_name.to_string());
             }
         }
-    } else {
-        tracing::error!("invalid token");
-        Err(StatusCode::UNAUTHORIZED)
-    }
+
+        Err(Fail::Unauthorized("insufficient permissions"))
+    })
 }
 
 #[instrument(name = "auth" skip_all)]
@@ -187,60 +154,43 @@ pub(crate) fn get_perms(
     state: &OrdinaryHostServerState,
     headers: &HeaderMap,
     domain: &str,
-) -> Result<Vec<u8>, StatusCode> {
-    if let Ok(token) = get_bearer_token_as_bytes(headers) {
-        match state.auth.verify_access_token(token.as_ref()) {
-            Ok((account_name, account_id, claims)) => {
-                let span = tracing::info_span!("permission", action = "get", account.name = %account_name, account.id = %account_id);
+) -> Result<Vec<u8>, Fail> {
+    let Ok(token) = get_bearer_token_as_bytes(headers) else {
+        return Err(Fail::Unauthorized("invalid token"));
+    };
 
-                span.in_scope(|| {
-                    tracing::info!("checking");
+    let (account_name, account_id, claims) = state.auth.verify_access_token(token.as_ref())?;
 
-                    if account_name == "root" {
-                        tracing::info!(role = "root", "granted");
-                        return Ok(vec![0]);
-                    }
+    let span = tracing::info_span!("permission", action = "get", account.name = %account_name, account.id = %account_id);
 
-                    if domain == "root" {
-                        tracing::error!("root-only operation disallowed");
-                        return Err(StatusCode::UNAUTHORIZED);
-                    }
+    span.in_scope(|| {
+        tracing::info!("checking");
 
-                    let check_domain = claims.idx(1).as_str();
-
-                    if check_domain != domain {
-                        tracing::error!(domain, "token domain '{check_domain}' does not match");
-                        return Err(StatusCode::UNAUTHORIZED);
-                    }
-
-                    match state.account_lock_manager.is_locked(account_name) {
-                        Ok(is_locked) => {
-                            if is_locked {
-                                return Err(StatusCode::UNAUTHORIZED);
-                            }
-                        }
-                        Err(err) => {
-                            tracing::error!(%err, file = %file!(), line = %line!());
-                            return Err(StatusCode::UNAUTHORIZED);
-                        }
-                    }
-
-                    let mut perms = vec![];
-
-                    for perm in &claims.idx(2).as_vector() {
-                        perms.push(perm.as_u8());
-                    }
-
-                    Ok(perms)
-                })
-            }
-            Err(err) => {
-                tracing::error!(%err, "access denied");
-                Err(StatusCode::UNAUTHORIZED)
-            }
+        if account_name == "root" {
+            tracing::info!(role = "root", "granted");
+            return Ok(vec![0]);
         }
-    } else {
-        tracing::error!("invalid token");
-        Err(StatusCode::UNAUTHORIZED)
-    }
+
+        if domain == "root" {
+            return Err(Fail::Unauthorized("root-only operation disallowed"));
+        }
+
+        let check_domain = claims.idx(1).as_str();
+
+        if check_domain != domain {
+            return Err(Fail::Unauthorized("token domain does not match"));
+        }
+
+        if state.account_lock_manager.is_locked(account_name)? {
+            return Err(Fail::Unauthorized("account is locked"));
+        }
+
+        let mut perms = vec![];
+
+        for perm in &claims.idx(2).as_vector() {
+            perms.push(perm.as_u8());
+        }
+
+        Ok(perms)
+    })
 }

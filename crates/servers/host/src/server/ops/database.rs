@@ -8,6 +8,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use bytes::Bytes;
+use ordinary_server_utils::Fail;
 use serde::Deserialize;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -46,29 +47,24 @@ pub async fn item_put(
     Query(PutParams { domain, idx, id }): Query<PutParams>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("items", i = idx));
     let span = span.in_scope(|| tracing::info_span!("put"));
 
     async {
-        if let Err(code) = crate::server::auth::check(&state, &headers, 0, &domain) {
-            return code.into_response();
-        }
+        crate::server::auth::check(&state, &headers, 0, &domain)?;
 
         if let Some(wrapped_app) = state.servers.get_app(&domain).await {
-            match wrapped_app
-                .app
-                .put_item(idx, &body, id.and_then(|id| Uuid::from_str(&id).ok()))
-            {
-                Ok(uuid) => return (StatusCode::OK, uuid).into_response(),
-                Err(err) => {
-                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to put item");
-                }
-            }
-        }
+            let uuid =
+                wrapped_app
+                    .app
+                    .put_item(idx, &body, id.and_then(|id| Uuid::from_str(&id).ok()))?;
 
-        (StatusCode::NOT_FOUND, "not found").into_response()
+            Ok((StatusCode::OK, uuid).into_response())
+        } else {
+            Err(Fail::NotFound("app not found"))
+        }
     }
     .instrument(span)
     .await
