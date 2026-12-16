@@ -86,7 +86,7 @@ pub async fn invite(
         if !validate_domain(&state.app_domains, domain.as_str())
             && !state.privileged_domains.contains(&domain)
         {
-            return Err(Fail::BadRequest("invalid domain"));
+            return Err(Fail::BadRequest("invalid domain".into()));
         }
 
         let invited_domain = domain;

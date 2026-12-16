@@ -84,7 +84,7 @@ pub async fn app_dh_public_key(
 
         tracing::info!(account, "getting");
 
-        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
+        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
             return (StatusCode::OK, wrapped_app.dh_keypair.1.to_bytes()).into_response();
         }
 

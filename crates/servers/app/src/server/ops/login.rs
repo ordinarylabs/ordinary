@@ -90,7 +90,7 @@ pub async fn form(
         let account = login_form.account.as_bytes();
 
         if account.len() > 255 {
-            return Err(Fail::BadRequest("account length exceeds 255"));
+            return Err(Fail::BadRequest("account length exceeds 255".into()));
         }
 
         let password = login_form.password.as_bytes();
@@ -161,7 +161,7 @@ pub async fn hash_only(
             let account_len = *account_len as usize;
 
             if body.len() < account_len + 1 + 32 + 32 {
-                return Err(Fail::BadRequest("payload is too small"));
+                return Err(Fail::BadRequest("payload is too small".into()));
             }
 
             let account = &body[1..=account_len];
@@ -208,6 +208,6 @@ pub async fn hash_only(
             return Ok((StatusCode::OK, cookie, token).into_response());
         }
 
-        Err(Fail::BadRequest("body has no bytes"))
+        Err(Fail::BadRequest("body has no bytes".into()))
     })
 }

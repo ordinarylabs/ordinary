@@ -30,8 +30,8 @@ use anyhow::bail;
 use getrandom::SysRng;
 use ordinary_app::server::start::{Listener, TcpListeners};
 use ordinary_monitor::{LOG_FILE_FORMAT, LogFileMetadata, LogLine};
-use ordinary_server_utils::SecurityMode;
 use ordinary_server_utils::shutdown_signal;
+use ordinary_server_utils::{Fail, SecurityMode};
 use rustc_hash::FxHashMap;
 use std::fs;
 use std::fs::File;
@@ -59,19 +59,16 @@ pub async fn log_files_metadata(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(query): Query<LogMetadataParams>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", domain = %query.domain);
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 1, query.domain.as_str()) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 1, &query.domain)?;
 
-        log_files_metadata_helper(&state, &query)
+        Ok(log_files_metadata_helper(&state, &query)
             .await
-            .into_response()
+            .into_response())
     }
     .instrument(span)
     .await
@@ -95,19 +92,16 @@ pub async fn log_files(
     Query(query): Query<LogFilesParams>,
     Path(file_name): Path<String>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", domain = %query.domain);
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     async move {
-        match crate::server::auth::check(&state, &headers, 1, query.domain.as_str()) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 1, &query.domain)?;
 
-        log_files_helper(&state, &query, file_name.as_str())
+        Ok(log_files_helper(&state, &query, file_name.as_str())
             .await
-            .into_response()
+            .into_response())
     }
     .instrument(span)
     .await
@@ -132,12 +126,11 @@ pub async fn deploy(
     State(state): State<Arc<OrdinaryHostServerState>>,
     headers: HeaderMap,
     Json(mut config): Json<OrdinaryAppConfig>,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let domain = match config.domain(Some(state.domain.as_ref())) {
         Ok(d) => d,
         Err(err) => {
-            tracing::error!(%err, file = %file!(), line = %line!());
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+            return Err(Fail::BadRequest(err.to_string()));
         }
     };
 
@@ -158,27 +151,18 @@ pub async fn deploy(
         span
     });
 
-    let Ok(_shared_rt) = tokio::runtime::Handle::try_current() else {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    };
-
     Box::pin(async {
-        match crate::server::auth::check(&state, &headers, 6, &domain) {
-            Ok(a) => a,
-            Err(err) => return err.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 6, &domain)?;
 
         if let Err(err) = config.validate(Some(state.domain.as_ref())) {
-            tracing::error!(%err, file = %file!(), line = %line!());
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+            return Err(Fail::BadRequest(err.to_string()));
         }
 
         if !state.danger_dns_no_verify
             && let Err(err) =
                 OrdinaryAppServer::verify_custom_domains(&config, Some(state.domain.as_ref())).await
         {
-            tracing::error!(%err, file = %file!(), line = %line!());
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+            return Err(Fail::BadRequest(err.to_string()));
         }
 
         let host_config = state.config.read().await;
@@ -187,13 +171,11 @@ pub async fn deploy(
             &host_config.limits,
             &state.privileged_domains,
         ) {
-            tracing::error!(%err, file = %file!(), line = %line!());
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+            return Err(Fail::BadRequest(err.to_string()));
         }
 
         if let Err(err) = config.load_internal(Some(state.domain.as_ref())) {
-            tracing::error!(%err, file = %file!(), line = %line!());
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+            return Err(Fail::BadRequest(err.to_string()));
         }
 
         let app_path = state.apps_dir.join(&domain);
@@ -233,13 +215,7 @@ pub async fn deploy(
                 }
             }
 
-            let (auth, storage) = match dbs(&state, &config, &app_path, None).await {
-                Ok(value) => value,
-                Err(err) => {
-                    tracing::error!(%err, file = %file!(), line = %line!());
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                }
-            };
+            let (auth, storage) = dbs(&state, &config, &app_path, None).await?;
 
             (auth, storage)
         } else {
@@ -252,14 +228,13 @@ pub async fn deploy(
 
             let dbs = state.dbs.lock().await;
             let Some((_env, auth, storage)) = dbs.get(&domain) else {
-                tracing::error!(file = %file!(), line = %line!(), "failed to get dbs for existing app");
-                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                return Err(Fail::InternalServerError("failed to get dbs for existing app"));
             };
 
             (auth.clone(), storage.clone())
         };
 
-        match start(
+        let (ports_res, app, terminate_tx, terminate_rx) = start(
             &state,
             &config,
             &app_path,
@@ -273,62 +248,51 @@ pub async fn deploy(
                     .in_scope(|| tracing::info_span!("app", domain = %domain)),
             ),
         )
-        .await
-        {
-            Ok((ports_res, app, terminate_tx, terminate_rx)) => {
-                if let Some(wrapped_app) = state.servers.get_app(&domain).await {
-                    if let Err(err) = wrapped_app.terminate_tx.send(false) {
-                        tracing::error!(%err, file = %file!(), line = %line!(), "terminate failed");
-                    } else {
-                        tracing::info!(version = &wrapped_app.app.config.version, "killed");
-                    }
-                }
+        .await?;
 
-                let Ok(mut config_file) = tokio::fs::File::create(config_path).await else {
-                    tracing::error!(file = %file!(), line = %line!(), "failed to create ordinary.json");
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                };
-
-                let ordinary_json = match simd_json::serde::to_vec_pretty(&*app.config) {
-                    Ok(oj) => oj,
-                    Err(err) => {
-                        tracing::error!(%err, file = %file!(), line = %line!(), "failed to serialize ordinary.json");
-                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                    }
-                };
-
-                if let Err(err) = config_file.write_all(&ordinary_json).await {
-                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to write_all ordinary.json");
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                }
-
-                if let Err(err) = config_file.flush().await {
-                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to flush ordinary.json");
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                }
-
-                copy_app_servers_to_host_servers(
-                    &state.servers,
-                    &app,
-                    &terminate_tx,
-                    &terminate_rx,
-                )
-                .await;
-
-                #[cfg(tracing_unstable)]
-                let ports = ports_res
-                    .ports
-                    .as_ref()
-                    .map(|p| tracing::field::valuable(p));
-                #[cfg(not(tracing_unstable))]
-                let ports = ports_res.ports.as_ref().map(|p| tracing::field::debug(p));
-
-                tracing::info!(ports, "restarted");
-
-                (StatusCode::OK, Json(ports_res)).into_response()
+        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
+            if let Err(err) = wrapped_app.terminate_tx.send(false) {
+                tracing::error!(%err, file = %file!(), line = %line!(), "terminate failed");
+            } else {
+                tracing::info!(version = &wrapped_app.inner.config.version, "killed");
             }
-            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         }
+
+        let Ok(mut config_file) = tokio::fs::File::create(config_path).await else {
+            return Err(Fail::InternalServerError("failed to create ordinary.json"));
+        };
+
+        let Ok(ordinary_json) = simd_json::serde::to_vec_pretty(&*app.config) else {
+            return Err(Fail::InternalServerError("failed to serialize ordinary.json"));
+        };
+
+        if config_file.write_all(&ordinary_json).await.is_err() {
+            return Err(Fail::InternalServerError("failed to write_all ordinary.json"));
+        }
+
+        if config_file.flush().await.is_err() {
+            return Err(Fail::InternalServerError("failed to flush ordinary.json"));
+        }
+
+        copy_app_servers_to_host_servers(
+            &state.servers,
+            &app,
+            &terminate_tx,
+            &terminate_rx,
+        )
+        .await;
+
+        #[cfg(tracing_unstable)]
+        let ports = ports_res
+            .ports
+            .as_ref()
+            .map(|p| tracing::field::valuable(p));
+        #[cfg(not(tracing_unstable))]
+        let ports = ports_res.ports.as_ref().map(|p| tracing::field::debug(p));
+
+        tracing::info!(ports, "restarted");
+
+        Ok((StatusCode::OK, Json(ports_res)).into_response())
     })
     .instrument(span)
     .await
@@ -344,12 +308,11 @@ pub async fn migrate(
     State(state): State<Arc<OrdinaryHostServerState>>,
     headers: HeaderMap,
     Json(MigrateBody { mut config }): Json<MigrateBody>,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let domain = match config.domain(Some(state.domain.as_ref())) {
         Ok(d) => d,
         Err(err) => {
-            tracing::error!(%err, file = %file!(), line = %line!());
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+            return Err(Fail::BadRequest(err.to_string()));
         }
     };
 
@@ -357,14 +320,10 @@ pub async fn migrate(
     let span = span.in_scope(|| tracing::info_span!("migrate", version = %config.version));
 
     async {
-        match crate::server::auth::check(&state, &headers, 6, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 6, &domain)?;
 
         if let Err(err) = config.validate(Some(state.domain.as_ref())) {
-            tracing::error!(%err, file = %file!(), line = %line!());
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+            return Err(Fail::BadRequest(err.to_string()));
         }
 
         let host_config = state.config.read().await;
@@ -373,21 +332,18 @@ pub async fn migrate(
             &host_config.limits,
             &state.privileged_domains,
         ) {
-            tracing::error!(%err, file = %file!(), line = %line!());
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+            return Err(Fail::BadRequest(err.to_string()));
         }
 
         if let Err(err) = config.load_internal(Some(state.domain.as_ref())) {
-            tracing::error!(%err, file = %file!(), line = %line!());
-            return (StatusCode::BAD_REQUEST, err.to_string()).into_response();
+            return Err(Fail::BadRequest(err.to_string()));
         }
 
-        if let Some(_wrapped_app) = state.servers.get_app(&domain).await {
-            // todo: update the app config
-            // todo: and rip over all the models and content to reformat them
-        }
+        let _wrapped_app = state.servers.get_app(&domain).await?;
+        // todo: update the app config
+        // todo: and rip over all the models and content to reformat them
 
-        StatusCode::OK.into_response()
+        Ok(StatusCode::OK.into_response())
     }
     .instrument(span)
     .await
@@ -398,20 +354,17 @@ pub async fn list(
     State(state): State<Arc<OrdinaryHostServerState>>,
     headers: HeaderMap,
     _body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("root");
     let span = span.in_scope(|| tracing::info_span!("apps"));
     let span = span.in_scope(|| tracing::info_span!("list"));
 
     span.in_scope(|| {
-        let _domain = match crate::server::auth::check(&state, &headers, 1, "root") {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 1, "root")?;
 
         // todo: list apps
 
-        StatusCode::OK.into_response()
+        Ok(StatusCode::OK.into_response())
     })
 }
 
@@ -421,19 +374,16 @@ pub async fn bridge(
     headers: HeaderMap,
     Path(domain): Path<String>,
     _body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("bridge"));
 
     span.in_scope(|| {
-        let _domain = match crate::server::auth::check(&state, &headers, 7, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 7, &domain)?;
 
         // todo: bridge
 
-        StatusCode::OK.into_response()
+        Ok(StatusCode::OK.into_response())
     })
 }
 
@@ -462,45 +412,35 @@ pub async fn kill(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(Params { domain }): Query<Params>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("kill"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 8, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 8, &domain)?;
 
         let mut config = None;
-        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
+        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
             let killed_path = state.apps_dir.join(&domain).join("killed");
 
-            match tokio::fs::File::create(&killed_path).await {
-                Ok(mut killed_file) => {
-                    let Ok(content) = UtcDateTime::now().format(LOG_FILE_FORMAT) else {
-                        tracing::error!(file = %file!(), line = %line!(), "failed to format date");
-                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                    };
+            let Ok(mut killed_file) = tokio::fs::File::create(&killed_path).await else {
+                return Err(Fail::InternalServerError("failed to create killed file"));
+            };
 
-                    if let Err(err) = killed_file.write_all(content.as_bytes()).await {
-                        tracing::error!(%err, file = %file!(), line = %line!());
-                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                    }
+            let Ok(content) = UtcDateTime::now().format(LOG_FILE_FORMAT) else {
+                return Err(Fail::InternalServerError("failed to format date"));
+            };
 
-                    if let Err(err) = killed_file.flush().await {
-                        tracing::error!(%err, file = %file!(), line = %line!());
-                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                    }
-                }
-                Err(err) => {
-                    tracing::error!(%err, file = %file!(), line = %line!());
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                }
+            if killed_file.write_all(content.as_bytes()).await.is_err() {
+                return Err(Fail::InternalServerError("failed to write_all killed file"));
             }
 
-            wrapped_app.app.set_killed(true);
-            config = Some(wrapped_app.app.config.clone());
+            if killed_file.flush().await.is_err() {
+                return Err(Fail::InternalServerError("failed to flush killed file"));
+            }
+
+            wrapped_app.inner.set_killed(true);
+            config = Some(wrapped_app.inner.config.clone());
         }
 
         if let Some(config) = config {
@@ -510,7 +450,7 @@ pub async fn kill(
             );
         }
 
-        StatusCode::OK.into_response()
+        Ok(StatusCode::OK.into_response())
     }
     .instrument(span)
     .await
@@ -588,11 +528,11 @@ pub async fn restart(
                 .await
                 {
                     Ok((ports_res, app, terminate_tx, terminate_rx)) => {
-                        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
+                        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
                             if let Err(err) = wrapped_app.terminate_tx.send(false) {
                                 tracing::error!(%err, file = %file!(), line = %line!(), "terminate failed");
                             } else {
-                                tracing::info!(version = &wrapped_app.app.config.version, "killed");
+                                tracing::info!(version = &wrapped_app.inner.config.version, "killed");
                             }
                         }
 
@@ -655,7 +595,7 @@ pub async fn erase(
             Err(code) => return code.into_response(),
         };
 
-        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
+        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
             if let Err(err) = wrapped_app.terminate_tx.send(false) {
                 tracing::error!(%err, file = %file!(), line = %line!(), "terminate failed");
             } else {
@@ -688,7 +628,7 @@ pub async fn erase(
                     && let Err(err) = monitor.erase(
                         domain.as_str(),
                         &wrapped_app
-                            .app
+                            .inner
                             .config
                             .cnames(Some(state.domain.as_ref()))
                             .unwrap_or_default(),
@@ -720,7 +660,7 @@ pub async fn erase(
                     }
                 }
 
-                tracing::info!(version = &wrapped_app.app.config.version, "erased");
+                tracing::info!(version = &wrapped_app.inner.config.version, "erased");
             }
 
             return StatusCode::OK.into_response();
@@ -748,8 +688,8 @@ pub async fn accounts_list(
             Err(code) => return code.into_response(),
         };
 
-        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
-            match wrapped_app.app.list_accounts() {
+        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
+            match wrapped_app.inner.list_accounts() {
                 Ok(accounts) => return (StatusCode::OK, accounts).into_response(),
                 Err(err) => tracing::error!(%err, file = %file!(), line = %line!(), "failed to list accounts"),
             }
@@ -777,8 +717,8 @@ pub async fn invite(
             Err(code) => return code.into_response(),
         };
 
-        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
-            match wrapped_app.app.get_invite(&state.domain, &account, None) {
+        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
+            match wrapped_app.inner.get_invite(&state.domain, &account, None) {
                 Ok(v) => (StatusCode::OK, v).into_response(),
                 Err(err) => {
                     tracing::error!(%err, file = %file!(), line = %line!());

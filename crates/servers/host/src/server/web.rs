@@ -402,7 +402,7 @@ pub fn setup_routes(
             any(extension_admin),
         )
         .route("/x/{name}/px.png", get(async |State(state): State<Arc<OrdinaryHostServerState>>, Query(DomainParam { domain }): Query<DomainParam>| {
-            if state.servers.get_app(&domain).await.is_none() {
+            if state.servers.get_app_opt(&domain).await.is_none() {
                 return Err(Fail::NotFound("app not found"));
             }
 
@@ -439,7 +439,7 @@ async fn extension_admin(
     body: Bytes,
 ) -> Result<impl IntoResponse, Fail> {
     let Some(name) = segments.first() else {
-        return Err(Fail::BadRequest("no 'name' segment on path"));
+        return Err(Fail::BadRequest("no 'name' segment on path".into()));
     };
 
     let perms = if headers.contains_key(AUTHORIZATION) {
@@ -461,11 +461,11 @@ async fn extension_admin(
         None
     };
 
-    let Some(app) = state.servers.get_app(&domain).await else {
+    let Some(app) = state.servers.get_app_opt(&domain).await else {
         return Err(Fail::NotFound("app not found"));
     };
 
-    let Some(extension) = app.app.get_extension(name) else {
+    let Some(extension) = app.inner.get_extension(name) else {
         return Err(Fail::NotFound("extension not found"));
     };
 
@@ -490,7 +490,7 @@ async fn extension_admin(
 
     let (res, code, metadata) = match extension
         .admin(
-            &app.app.config,
+            &app.inner.config,
             perms.as_deref(),
             &addr.ip(),
             addr.port(),

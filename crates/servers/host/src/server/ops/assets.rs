@@ -57,8 +57,8 @@ pub async fn write(
 
         let _servers = state.servers.0.read().await;
 
-        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
-            if let Err(err) = wrapped_app.app.put_asset(&path, &body).await {
+        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
+            if let Err(err) = wrapped_app.inner.put_asset(&path, &body).await {
                 tracing::error!(%err, file = %file!(), line = %line!(), "failed");
             } else {
                 tracing::info!("written");
@@ -122,8 +122,8 @@ pub async fn delete(
 
         let _servers = state.servers.0.read().await;
 
-        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
-            if let Err(err) = wrapped_app.app.delete_assets(&skip_list) {
+        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
+            if let Err(err) = wrapped_app.inner.delete_assets(&skip_list) {
                 tracing::error!(%err, file = %file!(), line = %line!(), "failed");
             } else {
                 tracing::info!("written");

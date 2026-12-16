@@ -195,19 +195,19 @@ pub async fn form(
         let sni = sni.map(|e| e.0);
 
         let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
-            return Err(Fail::BadRequest("no host"));
+            return Err(Fail::BadRequest("no host".into()));
         };
 
         let Some(rid) = rid.and_then(|v| v.0.header_value().to_str().map(ToString::to_string).ok())
         else {
-            return Err(Fail::BadRequest("no request ID"));
+            return Err(Fail::BadRequest("no request ID".into()));
         };
 
         let account = register_form.account.as_bytes();
 
         if account.len() > 255 {
             return Err(Fail::BadRequest(
-                "invalid account length; account can't be longer than 255 bytes",
+                "invalid account length; account can't be longer than 255 bytes".into(),
             ));
         }
 
@@ -243,7 +243,7 @@ pub async fn form(
                     Some(checked_claims)
                 }
                 Err(_) => {
-                    return Err(Fail::BadRequest("failed to decode invite token"));
+                    return Err(Fail::BadRequest("failed to decode invite token".into()));
                 }
             }
         } else {
@@ -383,12 +383,12 @@ pub async fn hash_only(
         let sni = sni.map(|e| e.0);
 
         let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
-            return Err(Fail::BadRequest("no host"));
+            return Err(Fail::BadRequest("no host".into()));
         };
 
         let Some(rid) = rid.and_then(|v| v.0.header_value().to_str().map(ToString::to_string).ok())
         else {
-            return Err(Fail::BadRequest("no request ID"));
+            return Err(Fail::BadRequest("no request ID".into()));
         };
 
         let invite_token: Vec<u8>;
@@ -410,7 +410,7 @@ pub async fn hash_only(
             let account_len = *account_len as usize;
 
             if body.len() < account_len + 1 + 32 + 32 {
-                return Err(Fail::BadRequest("invalid account length"));
+                return Err(Fail::BadRequest("invalid account length".into()));
             }
 
             let account_bytes = &body[1..=account_len];
@@ -419,7 +419,7 @@ pub async fn hash_only(
                 match body[account_len + 1 + 32..account_len + 1 + 32 + 32].try_into() {
                     Ok(pk) => {
                         if pk == ZEROED_KEY {
-                            return Err(Fail::BadRequest("public key cannot be all 0s"));
+                            return Err(Fail::BadRequest("public key cannot be all 0s".into()));
                         }
 
                         pk
@@ -509,7 +509,7 @@ pub async fn hash_only(
 
             let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
             if !shared_secret.was_contributory() {
-                return Err(Fail::BadRequest("non-contributory shared secret"));
+                return Err(Fail::BadRequest("non-contributory shared secret".into()));
             }
 
             {

@@ -54,17 +54,13 @@ pub async fn item_put(
 
     async {
         crate::server::auth::check(&state, &headers, 0, &domain)?;
+        let app = state.servers.get_app(&domain).await?;
 
-        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
-            let uuid =
-                wrapped_app
-                    .app
-                    .put_item(idx, &body, id.and_then(|id| Uuid::from_str(&id).ok()))?;
+        let uuid = app
+            .inner
+            .put_item(idx, &body, id.and_then(|id| Uuid::from_str(&id).ok()))?;
 
-            Ok((StatusCode::OK, uuid).into_response())
-        } else {
-            Err(Fail::NotFound("app not found"))
-        }
+        Ok((StatusCode::OK, uuid).into_response())
     }
     .instrument(span)
     .await
@@ -97,26 +93,18 @@ pub async fn items_list(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(ListParams { domain, idx }): Query<ListParams>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("items", i = idx));
     let span = span.in_scope(|| tracing::info_span!("list"));
 
     async {
-        if let Err(code) = crate::server::auth::check(&state, &headers, 1, &domain) {
-            return code.into_response();
-        }
+        crate::server::auth::check(&state, &headers, 1, &domain)?;
+        let app = state.servers.get_app(&domain).await?;
 
-        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
-            match wrapped_app.app.list_items(idx, None) {
-                Ok(items) => return (StatusCode::OK, items).into_response(),
-                Err(err) => {
-                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to list items");
-                }
-            }
-        }
+        let items = app.inner.list_items(idx, None)?;
 
-        (StatusCode::NOT_FOUND, "not found").into_response()
+        Ok((StatusCode::OK, items).into_response())
     }
     .instrument(span)
     .await

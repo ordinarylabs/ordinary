@@ -76,10 +76,12 @@ pub async fn start(
     }): axum::extract::Json<StartRequest>,
 ) -> Result<impl IntoResponse, Fail> {
     let Ok(public_key) = b64.decode(public_key) else {
-        return Err(Fail::BadRequest("failed to decode public key"));
+        return Err(Fail::BadRequest("failed to decode public key".into()));
     };
     let Ok(public_key): Result<[u8; 32], Vec<u8>> = public_key.try_into() else {
-        return Err(Fail::BadRequest("failed to convert public key to bytes"));
+        return Err(Fail::BadRequest(
+            "failed to convert public key to bytes".into(),
+        ));
     };
 
     let config_reader = host_state.config.read().await;
@@ -168,10 +170,12 @@ pub async fn finish(
     }): axum::extract::Json<FinishRequest>,
 ) -> Result<impl IntoResponse, Fail> {
     let Ok(verifying_key) = b64.decode(verifying_key) else {
-        return Err(Fail::BadRequest("failed to decode verifying key"));
+        return Err(Fail::BadRequest("failed to decode verifying key".into()));
     };
     let Ok(verifying_key): Result<[u8; 32], Vec<u8>> = verifying_key.try_into() else {
-        return Err(Fail::BadRequest("failed to convert verifying key to bytes"));
+        return Err(Fail::BadRequest(
+            "failed to convert verifying key to bytes".into(),
+        ));
     };
 
     let mut sessions = OIDC_SESSIONS.lock().await;
@@ -287,7 +291,7 @@ pub async fn finish(
 
     let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
     if !shared_secret.was_contributory() {
-        return Err(Fail::BadRequest("non-contributory shared secret"));
+        return Err(Fail::BadRequest("non-contributory shared secret".into()));
     }
 
     let key =

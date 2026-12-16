@@ -57,8 +57,8 @@ pub async fn upload(
 
         let _servers = state.servers.0.read().await;
 
-        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
-            match wrapped_app.app.set_function(&name, &body[..]).await {
+        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
+            match wrapped_app.inner.set_function(&name, &body[..]).await {
                 Ok(name) => {
                     tracing::info!(name, "uploaded");
                     return StatusCode::OK.into_response();

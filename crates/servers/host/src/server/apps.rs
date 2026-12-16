@@ -178,7 +178,7 @@ pub async fn copy_app_servers_to_host_servers(
                     let public_key = PublicKey::from(&static_secret);
 
                     Server::App(Arc::new(WrappedOrdinaryAppServer {
-                        app: app.clone(),
+                        inner: app.clone(),
                         terminate_tx: terminate_tx.clone(),
                         terminate_rx: terminate_rx.clone(),
                         dh_keypair: (static_secret, public_key),

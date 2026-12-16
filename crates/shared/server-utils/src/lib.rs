@@ -44,7 +44,7 @@ pub enum Fail {
     #[error("{0}")]
     NotFound(&'static str),
     #[error("{0}")]
-    BadRequest(&'static str),
+    BadRequest(String),
     #[error("{0}")]
     ExpectationFailed(String),
     #[error("{0}")]

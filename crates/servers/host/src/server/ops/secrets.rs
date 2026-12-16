@@ -194,15 +194,15 @@ pub async fn app_store(
 
         tracing::info!(account, "storing");
 
-        if let Some(wrapped_app) = state.servers.get_app(&domain).await {
-            if wrapped_app.app.config.secrets.is_none() {
+        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
+            if wrapped_app.inner.config.secrets.is_none() {
                 tracing::error!(file = %file!(), line = %line!(), "no secrets configured for app");
                 return (StatusCode::NOT_FOUND, "not found").into_response();
             }
 
             let name = secret.as_str();
 
-            if let Some(secrets) = &wrapped_app.app.config.secrets
+            if let Some(secrets) = &wrapped_app.inner.config.secrets
                 && let Some(secret) = secrets.get(name)
                 && let SecretSource::Stored = secret.source
             {
@@ -218,7 +218,7 @@ pub async fn app_store(
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 };
 
-                if let Err(err) = wrapped_app.app.put_secret(name, &secret) {
+                if let Err(err) = wrapped_app.inner.put_secret(name, &secret) {
                     tracing::error!(%err, file = %file!(), line = %line!(), "failed to store secret");
                 } else {
                     tracing::info!("stored secret");

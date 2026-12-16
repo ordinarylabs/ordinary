@@ -16,7 +16,7 @@ use ordinary_app::server::OrdinaryAppServer;
 #[cfg(feature = "server")]
 use ordinary_config::OrdinaryHostLimits;
 use ordinary_monitor::service::OrdinaryMonitorService;
-use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, Servers as UtilsServers};
+use ordinary_server_utils::{Fail, NODE_ID, ORDINARYD_SEMVER, Servers as UtilsServers};
 use ordinary_storage::{OrdinaryStorage, init_env};
 use parking_lot::RwLock;
 use rand_chacha::rand_core::Rng;
@@ -50,7 +50,7 @@ use tokio::sync::watch::{Receiver, Sender};
 use x25519_dalek::{PublicKey, StaticSecret};
 
 pub struct WrappedOrdinaryAppServer {
-    app: Arc<OrdinaryAppServer>,
+    inner: Arc<OrdinaryAppServer>,
     terminate_tx: Sender<bool>,
     terminate_rx: Receiver<bool>,
     dh_keypair: (StaticSecret, PublicKey),
@@ -119,7 +119,7 @@ impl Server {
                 terminate_rx: None,
             },
             Server::App(wrapped_app) => ordinary_server_utils::Server::App {
-                service: (*wrapped_app.app.app_service).clone(),
+                service: (*wrapped_app.inner.app_service).clone(),
                 acme_tls: wrapped_app.acme_tls.clone(),
                 server_tls: wrapped_app.server_tls.clone(),
                 terminate_rx: Some(wrapped_app.terminate_rx.clone()),
@@ -229,7 +229,7 @@ impl Servers {
         }
     }
 
-    async fn get_app(&self, domain: &str) -> Option<Arc<WrappedOrdinaryAppServer>> {
+    async fn get_app_opt(&self, domain: &str) -> Option<Arc<WrappedOrdinaryAppServer>> {
         let read = self.0.read().await;
 
         // todo: store apps in a map for O(1) lookup
@@ -244,6 +244,23 @@ impl Servers {
         }
 
         None
+    }
+
+    async fn get_app(&self, domain: &str) -> Result<Arc<WrappedOrdinaryAppServer>, Fail> {
+        let read = self.0.read().await;
+
+        // todo: store apps in a map for O(1) lookup
+        for servers in read.values() {
+            for (d, server) in servers {
+                if d == domain
+                    && let Server::App(app) = server
+                {
+                    return Ok(app.clone());
+                }
+            }
+        }
+
+        Err(Fail::NotFound("app not found"))
     }
 }
 
