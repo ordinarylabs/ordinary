@@ -52,7 +52,7 @@ pub mod token;
 #[cfg(feature = "server")]
 mod server;
 #[cfg(feature = "server")]
-pub use server::{OrdinaryAuth, OrdinaryAuthError, oidc};
+pub use server::{OrdinaryAuth, OrdinaryAuthServerError, oidc};
 
 #[cfg(feature = "server")]
 pub mod recovery;
@@ -60,7 +60,7 @@ pub mod recovery;
 #[cfg(feature = "client")]
 mod client;
 #[cfg(feature = "client")]
-pub use client::AuthClient;
+pub use client::{AuthClient, OrdinaryAuthClientError};
 
 pub struct DefaultCipherSuite;
 

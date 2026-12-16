@@ -7,9 +7,8 @@ use std::time::SystemTime;
 #[cfg(feature = "server")]
 use crate::ZEROED_KEY;
 use anyhow::bail;
-use blake2::digest::KeyInit;
 #[cfg(feature = "server")]
-use blake2::digest::{FixedOutput, Mac};
+use blake2::digest::{FixedOutput, KeyInit, Mac};
 #[cfg(feature = "server")]
 use bytes::{BufMut, Bytes, BytesMut};
 #[cfg(feature = "server")]

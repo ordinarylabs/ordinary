@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::client::{OrdinaryHostClient, compress_zstd, strip_http};
+use crate::client::{OrdinaryHostClient, strip_http};
 use crate::host_account_claims;
 use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
@@ -22,11 +22,6 @@ pub async fn register(
     password: &str,
     invite_token: &str,
 ) -> anyhow::Result<(Totp, String)> {
-    let correlation_id = host_client
-        .correlation_id
-        .unwrap_or(uuid::Uuid::new_v4())
-        .to_string();
-
     let (password, domain) = host_client.get_password_hash_and_domain(password);
 
     let (state, registration_start_req) = AuthClient::registration_start_req(
@@ -34,28 +29,17 @@ pub async fn register(
         &password,
     )?;
 
-    tracing::info!("registration starting...");
-    let res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/registration/start",
-            host_client.addr
-        ))
-        .body(compress_zstd(&registration_start_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .header("Authorization", format!("Bearer {invite_token}"))
-        .send()
+    tracing::info!("starting registration...");
+    let registration_start_res = host_client
+        .post(
+            "/v1/accounts/registration/start",
+            registration_start_req,
+            true,
+            Some(invite_token),
+        )
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!(
-            "failed 'registration start' request. status: {}",
-            res.status()
-        );
-    }
-
-    let registration_start_res = res.bytes().await?;
 
     let (private_key, registration_finish_req) = AuthClient::registration_finish_req(
         &OrdinaryAccount::Internal(host_client.account),
@@ -65,26 +49,16 @@ pub async fn register(
     )?;
 
     tracing::info!("finishing registration...");
-    let res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/registration/finish",
-            host_client.addr
-        ))
-        .body(compress_zstd(&registration_finish_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    let registration_finish_res = host_client
+        .post(
+            "/v1/accounts/registration/finish",
+            registration_finish_req,
+            true,
+            None,
+        )
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!(
-            "failed 'registration finish' request. status: {}",
-            res.status()
-        );
-    }
-
-    let registration_finish_res = res.bytes().await?;
 
     tracing::info!("registration finished.");
 
@@ -103,11 +77,6 @@ pub async fn login(
     password: &str,
     mfa_code: &str,
 ) -> anyhow::Result<()> {
-    let correlation_id = host_client
-        .correlation_id
-        .unwrap_or(uuid::Uuid::new_v4())
-        .to_string();
-
     let (password, _) = host_client.get_password_hash_and_domain(password);
     let (mfa_code, domain) = host_client.get_password_hash_and_domain(mfa_code);
 
@@ -118,21 +87,12 @@ pub async fn login(
     let (state, login_start_req) =
         AuthClient::login_start_req(&OrdinaryAccount::Internal(host_client.account), &password)?;
 
-    tracing::info!("login starting...");
-    let res = host_client
-        .client
-        .post(format!("{}/v1/accounts/login/start", host_client.addr))
-        .body(compress_zstd(&login_start_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    tracing::info!("starting login...");
+    let login_start_res = host_client
+        .post("/v1/accounts/login/start", login_start_req, true, None)
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!("failed 'login start' request. status: {}", res.status());
-    }
-
-    let login_start_res = res.bytes().await?;
 
     let (login_finish_req, session_key) = AuthClient::login_finish_req(
         &OrdinaryAccount::Internal(host_client.account),
@@ -144,20 +104,11 @@ pub async fn login(
     )?;
 
     tracing::info!("finishing login...");
-    let res = host_client
-        .client
-        .post(format!("{}/v1/accounts/login/finish", host_client.addr))
-        .body(compress_zstd(&login_finish_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    let login_finish_res = host_client
+        .post("/v1/accounts/login/finish", login_finish_req, true, None)
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!("failed 'login finish' request. status: {}", res.status());
-    }
-
-    let login_finish_res = res.bytes().await?;
 
     tracing::info!("login finished.");
     let refresh_token = AuthClient::decrypt_token(&login_finish_res, &session_key)?;
@@ -174,7 +125,10 @@ pub async fn login(
     host_client.clear_access_token(domain, host_client.account);
 
     host_client
-        .host_get_access(None, Some(correlation_id))
+        .host_get_access(
+            None,
+            host_client.correlation_id.map(|uuid| uuid.to_string()),
+        )
         .await?;
 
     tracing::info!("logged in.");
@@ -265,18 +219,12 @@ pub async fn get_access(
     Ok(access_token.into())
 }
 
-#[expect(clippy::too_many_lines)]
 pub async fn reset_password(
     host_client: &OrdinaryHostClient<'_>,
     old_password: &str,
     mfa_code: &str,
     new_password: &str,
 ) -> anyhow::Result<()> {
-    let correlation_id = host_client
-        .correlation_id
-        .unwrap_or(uuid::Uuid::new_v4())
-        .to_string();
-
     let (old_password, domain) = host_client.get_password_hash_and_domain(old_password);
     let (mfa_code, _) = host_client.get_password_hash_and_domain(mfa_code);
 
@@ -287,17 +235,15 @@ pub async fn reset_password(
         &old_password,
     )?;
 
-    tracing::info!("reset login starting...");
+    tracing::info!("starting reset login...");
+
     let login_start_res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/password/reset/login/start",
-            host_client.addr
-        ))
-        .body(compress_zstd(&login_start_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+        .post(
+            "/v1/accounts/password/reset/login/start",
+            login_start_req,
+            true,
+            None,
+        )
         .await?
         .bytes()
         .await?;
@@ -317,15 +263,12 @@ pub async fn reset_password(
 
     tracing::info!("finishing reset login...");
     let login_finish_res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/password/reset/login/finish",
-            host_client.addr
-        ))
-        .body(compress_zstd(&login_finish_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+        .post(
+            "/v1/accounts/password/reset/login/finish",
+            login_finish_req,
+            true,
+            None,
+        )
         .await?
         .bytes()
         .await?;
@@ -349,21 +292,17 @@ pub async fn reset_password(
         &new_password,
     )?;
 
-    tracing::info!("reset re-registration starting...");
+    let encoded_token = b64.encode(&reset_token[..]);
+
+    tracing::info!("starting reset re-registration...");
+
     let registration_start_res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/password/reset/registration/start",
-            host_client.addr
-        ))
-        .body(compress_zstd(&registration_start_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .header(
-            "Authorization",
-            format!("Bearer {}", b64.encode(&reset_token[..])),
+        .post(
+            "/v1/accounts/password/reset/registration/start",
+            registration_start_req,
+            true,
+            Some(&encoded_token),
         )
-        .send()
         .await?
         .bytes()
         .await?;
@@ -377,19 +316,12 @@ pub async fn reset_password(
 
     tracing::info!("finishing reset re-registration...");
     host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/password/reset/registration/finish",
-            host_client.addr
-        ))
-        .body(compress_zstd(&registration_finish_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .header(
-            "Authorization",
-            format!("Bearer {}", b64.encode(&reset_token[..])),
+        .post(
+            "/v1/accounts/password/reset/registration/finish",
+            registration_finish_req,
+            true,
+            Some(&encoded_token),
         )
-        .send()
         .await?
         .bytes()
         .await?;
@@ -404,11 +336,6 @@ pub async fn forgot_password(
     password: &str,
     recovery_code: &str,
 ) -> anyhow::Result<()> {
-    let correlation_id = host_client
-        .correlation_id
-        .unwrap_or(uuid::Uuid::new_v4())
-        .to_string();
-
     let (password, _) = host_client.get_password_hash_and_domain(password);
 
     let mut hasher = Sha256::new();
@@ -421,27 +348,17 @@ pub async fn forgot_password(
         &hashed_recovery_code,
     )?;
 
-    tracing::info!("forgot password starting...");
-    let res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/password/forgot/start",
-            host_client.addr
-        ))
-        .body(compress_zstd(&forgot_password_start_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    tracing::info!("starting forgot password...");
+    let forgot_password_start_res = host_client
+        .post(
+            "/v1/accounts/password/forgot/start",
+            forgot_password_start_req,
+            true,
+            None,
+        )
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!(
-            "failed 'forgot password start' request. status: {}",
-            res.status()
-        );
-    }
-
-    let forgot_password_start_res = res.bytes().await?;
 
     let forgot_password_finish_req = AuthClient::forgot_password_finish_req(
         &OrdinaryAccount::Internal(host_client.account),
@@ -452,24 +369,14 @@ pub async fn forgot_password(
     )?;
 
     tracing::info!("finishing forgot password...");
-    let res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/password/forgot/finish",
-            host_client.addr
-        ))
-        .body(compress_zstd(&forgot_password_finish_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    host_client
+        .post(
+            "/v1/accounts/password/forgot/finish",
+            forgot_password_finish_req,
+            true,
+            None,
+        )
         .await?;
-
-    if !res.status().is_success() {
-        bail!(
-            "failed 'forgot password finish' request. status: {}",
-            res.status()
-        );
-    }
 
     tracing::info!("forgot password finished.");
 
@@ -481,11 +388,6 @@ pub async fn mfa_totp_reset(
     password: &str,
     mfa_code: &str,
 ) -> anyhow::Result<Totp> {
-    let correlation_id = host_client
-        .correlation_id
-        .unwrap_or(uuid::Uuid::new_v4())
-        .to_string();
-
     let (password, _) = host_client.get_password_hash_and_domain(password);
     let (mfa_code, domain) = host_client.get_password_hash_and_domain(mfa_code);
 
@@ -494,27 +396,17 @@ pub async fn mfa_totp_reset(
         &password,
     )?;
 
-    tracing::info!("MFA TOTP reset starting...");
-    let res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/mfa/totp/reset/start",
-            host_client.addr
-        ))
-        .body(compress_zstd(&totp_mfa_reset_start_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    tracing::info!("starting MFA TOTP reset...");
+    let mfa_totp_reset_start_res = host_client
+        .post(
+            "/v1/accounts/mfa/totp/reset/start",
+            totp_mfa_reset_start_req,
+            true,
+            None,
+        )
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!(
-            "failed 'MFA TOTP reset start' request. status: {}",
-            res.status()
-        );
-    }
-
-    let mfa_totp_reset_start_res = res.bytes().await?;
 
     let (mfa_totp_reset_finish_req, session_key) = AuthClient::reset_totp_mfa_finish_req(
         &OrdinaryAccount::Internal(host_client.account),
@@ -525,26 +417,16 @@ pub async fn mfa_totp_reset(
     )?;
 
     tracing::info!("finishing MFA TOTP reset...");
-    let res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/mfa/totp/reset/finish",
-            host_client.addr
-        ))
-        .body(compress_zstd(&mfa_totp_reset_finish_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    let mfa_totp_reset_finish_res = host_client
+        .post(
+            "/v1/accounts/mfa/totp/reset/finish",
+            mfa_totp_reset_finish_req,
+            true,
+            None,
+        )
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!(
-            "failed 'MFA TOTP reset finish' request. status: {}",
-            res.status()
-        );
-    }
-
-    let mfa_totp_reset_finish_res = res.bytes().await?;
 
     tracing::info!("MFA TOTP reset finished.");
 
@@ -563,11 +445,6 @@ pub async fn mfa_totp_lost(
     password: &str,
     recovery_code: &str,
 ) -> anyhow::Result<Totp> {
-    let correlation_id = host_client
-        .correlation_id
-        .unwrap_or(uuid::Uuid::new_v4())
-        .to_string();
-
     let (password, domain) = host_client.get_password_hash_and_domain(password);
 
     let mut hasher = Sha256::new();
@@ -580,27 +457,17 @@ pub async fn mfa_totp_lost(
         &hashed_recovery_code,
     )?;
 
-    tracing::info!("MFA TOTP lost starting...");
-    let res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/mfa/totp/lost/start",
-            host_client.addr
-        ))
-        .body(compress_zstd(&totp_mfa_lost_start_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    tracing::info!("starting MFA TOTP lost...");
+    let mfa_totp_lost_start_res = host_client
+        .post(
+            "/v1/accounts/mfa/totp/lost/start",
+            totp_mfa_lost_start_req,
+            true,
+            None,
+        )
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!(
-            "failed 'MFA TOTP lost start' request. status: {}",
-            res.status()
-        );
-    }
-
-    let mfa_totp_lost_start_res = res.bytes().await?;
 
     let (mfa_totp_lost_finish_req, session_key) = AuthClient::lost_totp_mfa_finish_req(
         &OrdinaryAccount::Internal(host_client.account),
@@ -611,26 +478,16 @@ pub async fn mfa_totp_lost(
     )?;
 
     tracing::info!("finishing MFA TOTP lost...");
-    let res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/mfa/totp/lost/finish",
-            host_client.addr
-        ))
-        .body(compress_zstd(&mfa_totp_lost_finish_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    let mfa_totp_reset_finish_res = host_client
+        .post(
+            "/v1/accounts/mfa/totp/lost/finish",
+            mfa_totp_lost_finish_req,
+            true,
+            None,
+        )
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!(
-            "failed 'MFA TOTP lost finish' request. status: {}",
-            res.status()
-        );
-    }
-
-    let mfa_totp_reset_finish_res = res.bytes().await?;
 
     tracing::info!("MFA TOTP reset finished.");
 
@@ -649,11 +506,6 @@ pub async fn recovery_codes_reset(
     password: &str,
     mfa_code: &str,
 ) -> anyhow::Result<String> {
-    let correlation_id = host_client
-        .correlation_id
-        .unwrap_or(uuid::Uuid::new_v4())
-        .to_string();
-
     let (password, _) = host_client.get_password_hash_and_domain(password);
     let (mfa_code, _) = host_client.get_password_hash_and_domain(mfa_code);
 
@@ -662,27 +514,17 @@ pub async fn recovery_codes_reset(
         &password,
     )?;
 
-    tracing::info!("recovery codes reset starting...");
-    let res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/recovery-codes/reset/start",
-            host_client.addr
-        ))
-        .body(compress_zstd(&totp_mfa_lost_start_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    tracing::info!("starting recovery codes reset...");
+    let mfa_totp_lost_start_res = host_client
+        .post(
+            "/v1/accounts/recovery-codes/reset/start",
+            totp_mfa_lost_start_req,
+            true,
+            None,
+        )
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!(
-            "failed 'recovery codes reset start' request. status: {}",
-            res.status()
-        );
-    }
-
-    let mfa_totp_lost_start_res = res.bytes().await?;
 
     let (mfa_totp_lost_finish_req, session_key) = AuthClient::reset_recovery_codes_finish_req(
         &OrdinaryAccount::Internal(host_client.account),
@@ -693,26 +535,16 @@ pub async fn recovery_codes_reset(
     )?;
 
     tracing::info!("finishing recovery codes reset...");
-    let res = host_client
-        .client
-        .post(format!(
-            "{}/v1/accounts/recovery-codes/reset/finish",
-            host_client.addr
-        ))
-        .body(compress_zstd(&mfa_totp_lost_finish_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    let mfa_totp_reset_finish_res = host_client
+        .post(
+            "/v1/accounts/recovery-codes/reset/finish",
+            mfa_totp_lost_finish_req,
+            true,
+            None,
+        )
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!(
-            "failed 'recovery codes reset finish' status: {}",
-            res.status()
-        );
-    }
-
-    let mfa_totp_reset_finish_res = res.bytes().await?;
 
     tracing::info!("recovery codes reset finished.");
 
@@ -727,11 +559,6 @@ pub async fn delete(
     password: &str,
     mfa_code: &str,
 ) -> anyhow::Result<()> {
-    let correlation_id = host_client
-        .correlation_id
-        .unwrap_or(uuid::Uuid::new_v4())
-        .to_string();
-
     let (password, _) = host_client.get_password_hash_and_domain(password);
     let (mfa_code, _) = host_client.get_password_hash_and_domain(mfa_code);
 
@@ -740,21 +567,12 @@ pub async fn delete(
         &password,
     )?;
 
-    tracing::info!("delete starting...");
-    let res = host_client
-        .client
-        .post(format!("{}/v1/accounts/delete/start", host_client.addr))
-        .body(compress_zstd(&delete_start_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    tracing::info!("starting delete...");
+    let delete_start_res = host_client
+        .post("/v1/accounts/delete/start", delete_start_req, true, None)
+        .await?
+        .bytes()
         .await?;
-
-    if !res.status().is_success() {
-        bail!("failed 'delete start' request. status: {}", res.status());
-    }
-
-    let delete_start_res = res.bytes().await?;
 
     let delete_finish_req = AuthClient::delete_account_finish_req(
         &OrdinaryAccount::Internal(host_client.account),
@@ -765,18 +583,9 @@ pub async fn delete(
     )?;
 
     tracing::info!("finishing delete...");
-    let res = host_client
-        .client
-        .post(format!("{}/v1/accounts/delete/finish", host_client.addr))
-        .body(compress_zstd(&delete_finish_req[..])?)
-        .header("Content-Encoding", "zstd")
-        .header("x-correlation-id", correlation_id.as_str())
-        .send()
+    host_client
+        .post("/v1/accounts/delete/finish", delete_finish_req, true, None)
         .await?;
-
-    if !res.status().is_success() {
-        bail!("failed 'delete finish' request. status: {}", res.status());
-    }
 
     tracing::info!("account deleted.");
 

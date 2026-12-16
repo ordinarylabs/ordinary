@@ -7,8 +7,6 @@ use ordinary_host::{client::OrdinaryHostClient, server::OrdinaryHostServer};
 use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, SecurityMode, shutdown_signal};
 use ordinary_storage::init_env;
 use ordinary_test_utils::init_tracing_subscriber;
-use saferlmdb::EnvBuilder;
-use std::sync::Arc;
 use std::{net::SocketAddr, path::Path};
 use tokio::net::TcpListener;
 

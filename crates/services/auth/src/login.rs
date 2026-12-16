@@ -3,7 +3,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::DefaultCipherSuite;
-use anyhow::bail;
+#[cfg(feature = "client")]
+use crate::OrdinaryAuthClientError;
+#[cfg(feature = "server")]
+use crate::OrdinaryAuthServerError;
+use anyhow::anyhow;
 use blake2::{
     Blake2b,
     digest::{Digest, consts::U32},
@@ -33,7 +37,7 @@ pub fn server_start(
     account_name: &str,
     password_file: &[u8],
     client_start: &[u8],
-) -> anyhow::Result<(Vec<u8>, Bytes)> {
+) -> Result<(Vec<u8>, Bytes), OrdinaryAuthServerError> {
     let password_file = ServerRegistration::<DefaultCipherSuite>::deserialize(password_file)?;
     let mut rng = OsRng;
     let login_start_result = ServerLogin::start(
@@ -63,7 +67,7 @@ pub fn server_finish(
     mfa_hash_nonce: &[u8],
     client_finish: &[u8],
     server_start: &[u8],
-) -> anyhow::Result<(Bytes, [u8; 32], Option<Bytes>)> {
+) -> Result<(Bytes, [u8; 32], Option<Bytes>), OrdinaryAuthServerError> {
     let start_state = ServerLogin::<DefaultCipherSuite>::deserialize(server_start)?;
 
     let finish_result = start_state.finish(
@@ -79,13 +83,10 @@ pub fn server_finish(
     let cipher = XChaCha20Poly1305::new(&key);
 
     let mfa_nonce = XNonce::try_from(mfa_hash_nonce)?;
-    let mfa_hash_verifier_key_bytes = match cipher.decrypt(&mfa_nonce, encrypted_mfa_hash) {
-        Ok(v) => v,
-        Err(err) => bail!("{err}"),
-    };
+    let mfa_hash_verifier_key_bytes = cipher.decrypt(&mfa_nonce, encrypted_mfa_hash)?;
 
     if mfa_hash != &mfa_hash_verifier_key_bytes[0..32] {
-        bail!("MFA codes do not match");
+        return Err(OrdinaryAuthServerError::MfaCodesDoNotMatch);
     }
 
     let verifier;
@@ -103,10 +104,7 @@ pub fn server_finish(
     };
 
     let nonce = XNonce::generate();
-    let mut ciphertext = match cipher.encrypt(&nonce, token.as_ref()) {
-        Ok(v) => v,
-        Err(err) => bail!("{err}"),
-    };
+    let mut ciphertext = cipher.encrypt(&nonce, token.as_ref())?;
 
     ciphertext.extend_from_slice(&nonce);
 
@@ -115,16 +113,14 @@ pub fn server_finish(
 
 /// (state, message)
 #[cfg(feature = "client")]
-pub fn client_start(password: &[u8]) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
+pub fn client_start(password: &[u8]) -> Result<(Vec<u8>, Vec<u8>), OrdinaryAuthClientError> {
     let mut rng = OsRng;
+    let login = ClientLogin::<DefaultCipherSuite>::start(&mut rng, password)?;
 
-    match ClientLogin::<DefaultCipherSuite>::start(&mut rng, password) {
-        Ok(login) => Ok((
-            login.state.serialize().to_vec(),
-            login.message.serialize().to_vec(),
-        )),
-        Err(err) => bail!("{err}"),
-    }
+    Ok((
+        login.state.serialize().to_vec(),
+        login.message.serialize().to_vec(),
+    ))
 }
 
 /// (message, `session_key`)
@@ -133,36 +129,31 @@ pub fn client_finish(
     password: &[u8],
     client_start: &[u8],
     server_start: &[u8],
-) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
-    let client_login = match ClientLogin::<DefaultCipherSuite>::deserialize(client_start) {
-        Ok(l) => l,
-        Err(err) => bail!("{err}"),
-    };
-
-    let server_start = match CredentialResponse::deserialize(server_start) {
-        Ok(s) => s,
-        Err(err) => bail!("{err}"),
-    };
+) -> Result<(Vec<u8>, Vec<u8>), OrdinaryAuthClientError> {
+    let client_login = ClientLogin::<DefaultCipherSuite>::deserialize(client_start)?;
+    let server_start = CredentialResponse::deserialize(server_start)?;
 
     let mut rng = OsRng;
 
-    match client_login.finish(
+    let finish = client_login.finish(
         &mut rng,
         password,
         server_start,
         ClientLoginFinishParameters::default(),
-    ) {
-        Ok(finish) => Ok((
-            finish.message.serialize().to_vec(),
-            finish.session_key.to_vec(),
-        )),
-        Err(err) => bail!("{err}"),
-    }
+    )?;
+
+    Ok((
+        finish.message.serialize().to_vec(),
+        finish.session_key.to_vec(),
+    ))
 }
 
 /// token
 #[cfg(feature = "client")]
-pub fn decrypt_token(encrypted_token: &[u8], session_key: &[u8]) -> anyhow::Result<Bytes> {
+pub fn decrypt_token(
+    encrypted_token: &[u8],
+    session_key: &[u8],
+) -> Result<Bytes, OrdinaryAuthClientError> {
     let mut hasher = Blake2bVar::new();
 
     hasher.update(session_key);
@@ -174,13 +165,12 @@ pub fn decrypt_token(encrypted_token: &[u8], session_key: &[u8]) -> anyhow::Resu
         let cipher = XChaCha20Poly1305::new(&key);
         let nonce = XNonce::try_from(&encrypted_token[nonce_start..])?;
 
-        let plaintext = match cipher.decrypt(&nonce, encrypted_token[..nonce_start].as_ref()) {
-            Ok(pt) => pt,
-            Err(err) => bail!("{err}"),
-        };
+        let plaintext = cipher.decrypt(&nonce, encrypted_token[..nonce_start].as_ref())?;
 
         Ok(Bytes::copy_from_slice(&plaintext))
     } else {
-        bail!("encrypted token is not long enough to have nonce or claims")
+        Err(OrdinaryAuthClientError::Anyhow(anyhow!(
+            "encrypted token is not long enough to have nonce or claims"
+        )))
     }
 }

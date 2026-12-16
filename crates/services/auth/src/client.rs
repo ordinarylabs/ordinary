@@ -19,6 +19,49 @@ use totp_rs::{Algorithm, Totp};
 use crate::{OrdinaryAccount, ZEROED_KEY};
 use anyhow::bail;
 use std::fmt::Write;
+use uuid::Uuid;
+
+#[derive(thiserror::Error, Debug)]
+pub enum OrdinaryAuthClientError {
+    #[error("conflict: '{0}' already exists")]
+    AccountAlreadyExists(String),
+    #[error("account '{0}' not found")]
+    AccountNotFound(String),
+    #[error("account '{0}' {1} deleted")]
+    AccountDeleted(String, Uuid),
+    #[error("unauthorized: {0}")]
+    Unauthorized(&'static str),
+    #[error("formatting: {0}")]
+    Formatting(&'static str),
+    #[error("invalid recovery code")]
+    InvalidRecoveryCode,
+    #[error("non-contributory shared secret")]
+    NonContributorySharedSecret,
+    #[error("account mismatch")]
+    AccountMismatch,
+    #[error("failed to encrypt")]
+    EncryptError,
+    #[error("failed to decrypt")]
+    DecryptError,
+    #[error("not configured: {0}")]
+    NotConfigured(&'static str),
+    #[error("(FlexBuffers) {0}")]
+    FlexBuffersReaderError(#[from] flexbuffers::ReaderError),
+    #[error(transparent)]
+    Anyhow(#[from] anyhow::Error),
+    #[error(transparent)]
+    Utf8Error(#[from] std::str::Utf8Error),
+    #[error(transparent)]
+    TryFromSliceError(#[from] std::array::TryFromSliceError),
+    #[error(transparent)]
+    UuidError(#[from] uuid::Error),
+    #[error(transparent)]
+    OpaqueProtocolError(#[from] opaque_ke::errors::ProtocolError),
+    #[error(transparent)]
+    TotpError(#[from] totp_rs::TotpError),
+    #[error(transparent)]
+    AeadError(#[from] aead::Error),
+}
 
 type Blake2bVar = Blake2b<U32>;
 
@@ -211,7 +254,8 @@ impl AuthClient {
     }
 
     pub fn decrypt_token(response: &Bytes, session_key: &[u8]) -> anyhow::Result<Bytes> {
-        crate::login::decrypt_token(response, session_key)
+        let bytes = crate::login::decrypt_token(response, session_key)?;
+        Ok(bytes)
     }
 
     pub fn reset_password_login_start_req(

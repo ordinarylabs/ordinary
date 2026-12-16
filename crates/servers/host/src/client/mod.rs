@@ -20,10 +20,12 @@ use tracing::{Level, instrument};
 use crate::PortsResponse;
 use ed25519_dalek::{Signer, SigningKey};
 use getrandom::SysRng;
+use ordinary_auth::oidc::reqwest::header;
 use ordinary_monitor::LogFileMetadata;
+use ordinary_server_utils::{X_CORRELATION_ID, X_REQUEST_ID};
 use ordinary_storage::SecretsStore;
 use rand_chacha::rand_core::SeedableRng;
-use reqwest::Client;
+use reqwest::{Client, Response};
 use saferlmdb::Environment;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -114,6 +116,54 @@ impl<'a> OrdinaryHostClient<'a> {
             correlation_id: correlation_id.then(Uuid::new_v4),
             secrets_store,
         })
+    }
+
+    pub async fn post(
+        &self,
+        path: &str,
+        body: Bytes,
+        should_compress: bool,
+        token: Option<&str>,
+    ) -> anyhow::Result<Response> {
+        let correlation_id = self.correlation_id.unwrap_or(Uuid::new_v4()).to_string();
+        let url = format!("{}{path}", self.addr);
+
+        let mut req = self
+            .client
+            .post(&url)
+            .header(X_CORRELATION_ID, correlation_id.as_str());
+
+        if should_compress {
+            req = req
+                .body(compress_zstd(body.as_ref())?)
+                .header(header::CONTENT_ENCODING, "zstd"); // todo: "zstd" should be constant
+        } else {
+            req = req.body(compress_zstd(body.as_ref())?);
+        }
+
+        if let Some(token) = token {
+            req = req.header("Authorization", format!("Bearer {token}"));
+        }
+
+        let res = req.send().await?;
+
+        let status = res.status();
+
+        if !status.is_success() {
+            let rid = res
+                .headers()
+                .get(X_REQUEST_ID)
+                .map_or("none", |id| id.to_str().unwrap_or("none"))
+                .to_string();
+
+            if let Ok(text) = res.text().await {
+                bail!("failed POST {url} request. {text}, status: {status}, x-request-id: {rid}");
+            }
+
+            bail!("failed POST {url} request. status: {status}, x-request-id: {rid}");
+        }
+
+        Ok(res)
     }
 
     pub fn secrets_store(

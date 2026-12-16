@@ -33,7 +33,7 @@ use tokio::signal;
 
 #[cfg(tracing_unstable)]
 use crate::json::JsonValuable;
-use ordinary_auth::OrdinaryAuthError;
+use ordinary_auth::OrdinaryAuthServerError;
 #[cfg(tracing_unstable)]
 use valuable::{Mappable, Valuable, Value, Visit};
 
@@ -63,7 +63,7 @@ pub enum Fail {
     #[error(transparent)]
     Anyhow(#[from] anyhow::Error),
     #[error(transparent)]
-    AuthError(#[from] OrdinaryAuthError),
+    AuthError(#[from] OrdinaryAuthServerError),
     #[error(transparent)]
     DeserializeError(#[from] serde::de::value::Error),
     #[error(transparent)]
@@ -128,32 +128,36 @@ impl IntoResponse for Fail {
                 match err {
                     // todo: audit which if any of these leaks useful information
                     // todo: to a credential-stuffing entity
-                    OrdinaryAuthError::AccountAlreadyExists(..) => {
+                    OrdinaryAuthServerError::AccountAlreadyExists(..) => {
                         tracing::warn!("{err}");
                         (StatusCode::CONFLICT, err.to_string()).into_response()
                     }
-                    OrdinaryAuthError::AccountNotFound(..) => {
+                    OrdinaryAuthServerError::AccountNotFound(..) => {
                         tracing::warn!("{err}");
                         (StatusCode::NOT_FOUND, err.to_string()).into_response()
                     }
-                    OrdinaryAuthError::AccountDeleted(..) => {
+                    OrdinaryAuthServerError::AccountDeleted(..) => {
                         tracing::warn!("{err}");
                         (StatusCode::GONE, err.to_string()).into_response()
                     }
-                    OrdinaryAuthError::Unauthorized(..) => {
+                    OrdinaryAuthServerError::Unauthorized(..) => {
                         tracing::warn!("{err}");
                         (StatusCode::UNAUTHORIZED, err.to_string()).into_response()
                     }
-                    OrdinaryAuthError::InvalidRecoveryCode
-                    | OrdinaryAuthError::NonContributorySharedSecret => {
+                    OrdinaryAuthServerError::MfaCodesDoNotMatch => {
                         tracing::warn!("{err}");
                         (StatusCode::UNAUTHORIZED, err.to_string()).into_response()
                     }
-                    OrdinaryAuthError::Formatting(msg) => {
+                    OrdinaryAuthServerError::InvalidRecoveryCode
+                    | OrdinaryAuthServerError::NonContributorySharedSecret => {
+                        tracing::warn!("{err}");
+                        (StatusCode::UNAUTHORIZED, err.to_string()).into_response()
+                    }
+                    OrdinaryAuthServerError::Formatting(msg) => {
                         tracing::warn!("{msg}");
                         (StatusCode::BAD_REQUEST, msg).into_response()
                     }
-                    OrdinaryAuthError::NotConfigured(..) => {
+                    OrdinaryAuthServerError::NotConfigured(..) => {
                         tracing::error!(%err, file = %file!(), line = %line!());
                         (StatusCode::NOT_IMPLEMENTED, err.to_string()).into_response()
                     }

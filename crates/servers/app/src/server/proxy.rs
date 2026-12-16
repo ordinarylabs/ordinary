@@ -593,8 +593,16 @@ async fn send_proxy_req(
                 get_response_for_forwarded(via_domain, res).into_response()
             }
             Err(err) => {
-                tracing::error!(%err, file = %file!(), line = %line!());
-                StatusCode::BAD_REQUEST.into_response()
+                if err.is_request() {
+                    tracing::error!(%err, file = %file!(), line = %line!());
+                    StatusCode::BAD_GATEWAY.into_response()
+                } else if err.is_timeout() {
+                    tracing::error!(%err, file = %file!(), line = %line!());
+                    StatusCode::GATEWAY_TIMEOUT.into_response()
+                } else {
+                    tracing::error!(%err, file = %file!(), line = %line!());
+                    StatusCode::BAD_REQUEST.into_response()
+                }
             }
         }
     }

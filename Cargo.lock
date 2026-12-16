@@ -4596,6 +4596,7 @@ dependencies = [
 name = "ordinary-auth"
 version = "0.14.0"
 dependencies = [
+ "aead",
  "anyhow",
  "argon2 0.5.3",
  "argon2 0.6.0",

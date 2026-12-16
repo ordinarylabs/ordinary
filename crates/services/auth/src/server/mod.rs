@@ -47,7 +47,7 @@ use sha2::{Digest, Sha256};
 pub mod oidc;
 
 #[derive(thiserror::Error, Debug)]
-pub enum OrdinaryAuthError {
+pub enum OrdinaryAuthServerError {
     #[error("conflict: '{0}' already exists")]
     AccountAlreadyExists(String),
     #[error("account '{0}' not found")]
@@ -56,6 +56,8 @@ pub enum OrdinaryAuthError {
     AccountDeleted(String, Uuid),
     #[error("unauthorized: {0}")]
     Unauthorized(&'static str),
+    #[error("unauthorized: MFA codes do not match")]
+    MfaCodesDoNotMatch,
     #[error("formatting: {0}")]
     Formatting(&'static str),
     #[error("invalid recovery code")]
@@ -86,6 +88,8 @@ pub enum OrdinaryAuthError {
     OpaqueProtocolError(#[from] opaque_ke::errors::ProtocolError),
     #[error(transparent)]
     TotpError(#[from] totp_rs::TotpError),
+    #[error(transparent)]
+    AeadError(#[from] aead::Error),
 }
 
 pub enum Transaction<'a> {
@@ -400,7 +404,7 @@ impl OrdinaryAuth {
         &self,
         account_name: &str,
         txn: &Transaction,
-    ) -> Result<Uuid, OrdinaryAuthError> {
+    ) -> Result<Uuid, OrdinaryAuthServerError> {
         match txn {
             Transaction::Write(txn) => {
                 let access = txn.access();
@@ -410,7 +414,9 @@ impl OrdinaryAuth {
                 {
                     Ok(uuid)
                 } else {
-                    Err(OrdinaryAuthError::AccountNotFound(account_name.to_string()))
+                    Err(OrdinaryAuthServerError::AccountNotFound(
+                        account_name.to_string(),
+                    ))
                 }
             }
             Transaction::Read(txn) => {
@@ -421,7 +427,9 @@ impl OrdinaryAuth {
                 {
                     Ok(uuid)
                 } else {
-                    Err(OrdinaryAuthError::AccountNotFound(account_name.to_string()))
+                    Err(OrdinaryAuthServerError::AccountNotFound(
+                        account_name.to_string(),
+                    ))
                 }
             }
         }
@@ -432,7 +440,7 @@ impl OrdinaryAuth {
         &self,
         oidc_name: &str,
         account: &str,
-    ) -> Result<Option<(Uuid, String)>, OrdinaryAuthError> {
+    ) -> Result<Option<(Uuid, String)>, OrdinaryAuthServerError> {
         let txn = ReadTransaction::new(self.env.clone())?;
 
         let accounts = {
@@ -452,7 +460,7 @@ impl OrdinaryAuth {
                 let account_name = accounts.idx(0).as_str();
 
                 if account_name != account {
-                    return Err(OrdinaryAuthError::AccountMismatch);
+                    return Err(OrdinaryAuthServerError::AccountMismatch);
                 }
 
                 let account_id = self.get_account_id(account_name, &Transaction::Read(&txn))?;
@@ -469,7 +477,7 @@ impl OrdinaryAuth {
                 }
             }
 
-            Err(OrdinaryAuthError::AccountMismatch)
+            Err(OrdinaryAuthServerError::AccountMismatch)
         } else {
             Ok(None)
         }
@@ -486,17 +494,17 @@ impl OrdinaryAuth {
         existing_account: Option<&str>,
         invite_claims_validator: Option<InviteClaimsValidator>,
         checked_claims: Option<(VectorReader<&[u8]>, &[u8])>,
-    ) -> Result<Bytes, OrdinaryAuthError> {
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         use chacha20poly1305::aead::KeyInit;
 
         if payload.len() < Self::MIN_REGISTRATION_START_LEN {
-            return Err(OrdinaryAuthError::Formatting("payload too small"));
+            return Err(OrdinaryAuthServerError::Formatting("payload too small"));
         }
 
         let account_len = payload[0] as usize;
 
         if account_len != payload.len() - Self::MIN_REGISTRATION_START_LEN {
-            return Err(OrdinaryAuthError::Formatting("invalid format"));
+            return Err(OrdinaryAuthServerError::Formatting("invalid format"));
         }
 
         let raw_account = &payload[1..=account_len];
@@ -507,21 +515,21 @@ impl OrdinaryAuth {
         if let Some(existing_account) = existing_account
             && existing_account != account_name
         {
-            return Err(OrdinaryAuthError::AccountMismatch);
+            return Err(OrdinaryAuthServerError::AccountMismatch);
         }
 
         tracing::info!(account = %account_name);
 
         let invite_claims = if self.config.invite.is_some() && existing_account.is_none() {
             let Some((claims_vec, claims)) = checked_claims else {
-                return Err(OrdinaryAuthError::Unauthorized("no checked claims"));
+                return Err(OrdinaryAuthServerError::Unauthorized("no checked claims"));
             };
 
             if let Some(validator) = invite_claims_validator {
                 let res = validator(&account_name, &claims_vec)?;
 
                 if !res {
-                    return Err(OrdinaryAuthError::Unauthorized(
+                    return Err(OrdinaryAuthServerError::Unauthorized(
                         "failed to validate invite token claims",
                     ));
                 }
@@ -542,15 +550,18 @@ impl OrdinaryAuth {
                     .get::<[u8], [u8]>(&self.lookup_db, account_name.as_bytes())
                     .is_ok()
                 {
-                    return Err(OrdinaryAuthError::AccountAlreadyExists(account_name));
+                    return Err(OrdinaryAuthServerError::AccountAlreadyExists(account_name));
                 }
 
                 if let Ok(res) = access.get::<[u8], [u8]>(&self.state_db, account_name.as_bytes()) {
                     if res == b"deleted" {
-                        return Err(OrdinaryAuthError::AccountDeleted(account_name, Uuid::nil()));
+                        return Err(OrdinaryAuthServerError::AccountDeleted(
+                            account_name,
+                            Uuid::nil(),
+                        ));
                     }
 
-                    return Err(OrdinaryAuthError::AccountAlreadyExists(account_name));
+                    return Err(OrdinaryAuthServerError::AccountAlreadyExists(account_name));
                 }
 
                 Uuid::new_v4()
@@ -570,7 +581,7 @@ impl OrdinaryAuth {
 
             let mut encrypted_stored = cipher
                 .encrypt(&nonce, opaque.serialize().as_ref())
-                .map_err(|_| OrdinaryAuthError::EncryptError)?;
+                .map_err(|_| OrdinaryAuthServerError::EncryptError)?;
             encrypted_stored.extend_from_slice(&nonce);
 
             if let Some(invite_claims) = invite_claims {
@@ -609,18 +620,18 @@ impl OrdinaryAuth {
         payload: &Bytes,
         existing_account: Option<&str>,
         oidc_account: Option<&str>,
-    ) -> Result<(Bytes, Uuid, String, Option<Bytes>), OrdinaryAuthError> {
+    ) -> Result<(Bytes, Uuid, String, Option<Bytes>), OrdinaryAuthServerError> {
         use chacha20poly1305::aead::KeyInit;
         use getrandom::{SysRng, rand_core::UnwrapErr};
 
         if payload.len() < Self::MIN_REGISTRATION_FINISH_LEN {
-            return Err(OrdinaryAuthError::Formatting("payload too small"));
+            return Err(OrdinaryAuthServerError::Formatting("payload too small"));
         }
 
         let account_len = payload[0] as usize;
 
         if account_len != payload.len() - Self::MIN_REGISTRATION_FINISH_LEN {
-            return Err(OrdinaryAuthError::Formatting(
+            return Err(OrdinaryAuthServerError::Formatting(
                 "remaining payload not exactly 224 bytes",
             ));
         }
@@ -633,7 +644,7 @@ impl OrdinaryAuth {
         if let Some(existing_account) = existing_account
             && existing_account != account_name
         {
-            return Err(OrdinaryAuthError::AccountMismatch);
+            return Err(OrdinaryAuthServerError::AccountMismatch);
         }
 
         tracing::info!(account.name = %account_name);
@@ -641,7 +652,9 @@ impl OrdinaryAuth {
         let public_key: [u8; 32] = payload[account_len + 1..account_len + 33].try_into()?;
 
         if public_key == ZEROED_KEY {
-            return Err(OrdinaryAuthError::Formatting("public key cannot be all 0s"));
+            return Err(OrdinaryAuthServerError::Formatting(
+                "public key cannot be all 0s",
+            ));
         }
 
         let client_finish = &payload[account_len + 33..account_len + 33 + 192];
@@ -663,7 +676,7 @@ impl OrdinaryAuth {
                     .get::<[u8], [u8]>(&self.lookup_db, account_name.as_bytes())
                     .is_ok()
                 {
-                    return Err(OrdinaryAuthError::AccountAlreadyExists(format!(
+                    return Err(OrdinaryAuthServerError::AccountAlreadyExists(format!(
                         "account '{account_name}' has already been registered"
                     )));
                 }
@@ -672,7 +685,7 @@ impl OrdinaryAuth {
 
                 let mut password_file = cipher
                     .encrypt(&password_file_nonce, password_file.as_ref())
-                    .map_err(|_| OrdinaryAuthError::EncryptError)?;
+                    .map_err(|_| OrdinaryAuthServerError::EncryptError)?;
                 password_file.extend_from_slice(&password_file_nonce);
 
                 // len == 20
@@ -680,7 +693,7 @@ impl OrdinaryAuth {
 
                 let mut encrypted_totp_mfa_secret = cipher
                     .encrypt(&totp_nonce, totp_mfa_secret.as_ref())
-                    .map_err(|_| OrdinaryAuthError::EncryptError)?;
+                    .map_err(|_| OrdinaryAuthServerError::EncryptError)?;
                 encrypted_totp_mfa_secret.extend_from_slice(&totp_nonce);
 
                 password_file.splice(0..0, encrypted_totp_mfa_secret.iter().copied());
@@ -689,7 +702,10 @@ impl OrdinaryAuth {
                     access.get::<[u8], [u8]>(&self.state_db, account_name.as_bytes())?;
 
                 if serialized_opaque_and_invite_claims == b"deleted" {
-                    return Err(OrdinaryAuthError::AccountDeleted(account_name, Uuid::nil()));
+                    return Err(OrdinaryAuthServerError::AccountDeleted(
+                        account_name,
+                        Uuid::nil(),
+                    ));
                 }
 
                 let account_id = Uuid::from_slice(&serialized_opaque_and_invite_claims[0..16])?;
@@ -763,19 +779,25 @@ impl OrdinaryAuth {
                     access.get::<[u8], [u8]>(&self.state_db, account_name.as_bytes())?;
 
                 if serialized_opaque == b"deleted" {
-                    return Err(OrdinaryAuthError::AccountDeleted(account_name, account_id));
+                    return Err(OrdinaryAuthServerError::AccountDeleted(
+                        account_name,
+                        account_id,
+                    ));
                 }
 
                 let account_record: &[u8] = access.get(&self.account_db, account_id.as_bytes())?;
 
                 if account_record == b"deleted" {
-                    return Err(OrdinaryAuthError::AccountDeleted(account_name, account_id));
+                    return Err(OrdinaryAuthServerError::AccountDeleted(
+                        account_name,
+                        account_id,
+                    ));
                 }
 
                 let password_file = crate::registration::server_finish(client_finish)?;
                 let mut encrypted_password_file = cipher
                     .encrypt(&password_file_nonce, password_file.as_ref())
-                    .map_err(|_| OrdinaryAuthError::EncryptError)?;
+                    .map_err(|_| OrdinaryAuthServerError::EncryptError)?;
                 encrypted_password_file.extend_from_slice(&password_file_nonce);
 
                 let mut record = BytesMut::new();
@@ -813,7 +835,7 @@ impl OrdinaryAuth {
             let shared_secret = ephemeral_secret.diffie_hellman(&public_key);
 
             if !shared_secret.was_contributory() {
-                return Err(OrdinaryAuthError::NonContributorySharedSecret);
+                return Err(OrdinaryAuthServerError::NonContributorySharedSecret);
             }
 
             let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
@@ -823,7 +845,7 @@ impl OrdinaryAuth {
 
             let mut encrypted_secret = cipher
                 .encrypt(&nonce, totp_mfa_secret.as_ref())
-                .map_err(|_| OrdinaryAuthError::EncryptError)?;
+                .map_err(|_| OrdinaryAuthServerError::EncryptError)?;
             encrypted_secret.extend_from_slice(&nonce);
             encrypted_secret.extend_from_slice(ephemeral_public_key.as_bytes());
 
@@ -843,15 +865,15 @@ impl OrdinaryAuth {
 
     /// (account, `client_start`)
     #[instrument(skip_all)]
-    pub fn login_start(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn login_start(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthServerError> {
         if payload.len() < Self::MIN_LOGIN_START_LEN {
-            return Err(OrdinaryAuthError::Formatting("payload too small"));
+            return Err(OrdinaryAuthServerError::Formatting("payload too small"));
         }
 
         let account_len = payload[0] as usize;
 
         if account_len != payload.len() - Self::MIN_LOGIN_START_LEN {
-            return Err(OrdinaryAuthError::Formatting(
+            return Err(OrdinaryAuthServerError::Formatting(
                 "remaining payload not 96 bytes",
             ));
         }
@@ -876,7 +898,10 @@ impl OrdinaryAuth {
             let account_record: &[u8] = access.get(&self.account_db, account_id.as_bytes())?;
 
             if account_record == b"deleted" {
-                return Err(OrdinaryAuthError::AccountDeleted(account_name, account_id));
+                return Err(OrdinaryAuthServerError::AccountDeleted(
+                    account_name,
+                    account_id,
+                ));
             }
 
             let cipher = XChaCha20Poly1305::new(&self.encryption_key.into());
@@ -884,14 +909,14 @@ impl OrdinaryAuth {
             let nonce = XNonce::try_from(&account_record[144..168])?;
             let serialized_opaque = cipher
                 .decrypt(&nonce, &account_record[0..144])
-                .map_err(|_| OrdinaryAuthError::DecryptError)?;
+                .map_err(|_| OrdinaryAuthServerError::DecryptError)?;
 
             let opaque = ServerSetup::<DefaultCipherSuite>::deserialize(&serialized_opaque)?;
 
             let nonce = XNonce::try_from(&account_record[436..460])?;
             let password_file = cipher
                 .decrypt(&nonce, &account_record[228..436])
-                .map_err(|_| OrdinaryAuthError::DecryptError)?;
+                .map_err(|_| OrdinaryAuthServerError::DecryptError)?;
 
             let (state, message) =
                 crate::login::server_start(&opaque, &account_name, &password_file, client_start)?;
@@ -920,11 +945,11 @@ impl OrdinaryAuth {
         &self,
         payload: &Bytes,
         check_mfa: bool,
-    ) -> Result<(Bytes, [u8; 32], Option<Bytes>), OrdinaryAuthError> {
+    ) -> Result<(Bytes, [u8; 32], Option<Bytes>), OrdinaryAuthServerError> {
         let payload_len = payload.len();
 
         if payload_len < Self::MIN_LOGIN_FINISH_LEN {
-            return Err(OrdinaryAuthError::Formatting("payload is too small"));
+            return Err(OrdinaryAuthServerError::Formatting("payload is too small"));
         }
 
         let account_len = payload[0] as usize;
@@ -932,7 +957,7 @@ impl OrdinaryAuth {
         if payload_len != account_len + Self::MIN_LOGIN_FINISH_LEN
             && payload_len != account_len + Self::MIN_LOGIN_FINISH_LEN + 32
         {
-            return Err(OrdinaryAuthError::Formatting("invalid format"));
+            return Err(OrdinaryAuthServerError::Formatting("invalid format"));
         }
 
         let raw_account = &payload[1..=account_len];
@@ -955,7 +980,10 @@ impl OrdinaryAuth {
             let account_record: &[u8] = access.get(&self.account_db, account_id.as_bytes())?;
 
             if account_record == b"deleted" {
-                return Err(OrdinaryAuthError::AccountDeleted(account_name, account_id));
+                return Err(OrdinaryAuthServerError::AccountDeleted(
+                    account_name,
+                    account_id,
+                ));
             }
 
             let cipher = {
@@ -966,7 +994,7 @@ impl OrdinaryAuth {
             let nonce = XNonce::try_from(&account_record[204..228])?;
             let mfa_secret = cipher
                 .decrypt(&nonce, &account_record[168..204])
-                .map_err(|_| OrdinaryAuthError::DecryptError)?;
+                .map_err(|_| OrdinaryAuthServerError::DecryptError)?;
 
             let mfa_hash = if check_mfa {
                 let mfa_code = totp_rs::Builder::new()
@@ -996,7 +1024,10 @@ impl OrdinaryAuth {
             let server_start: &[u8] = access.get(&self.state_db, account_name.as_bytes())?;
 
             if server_start == b"deleted" {
-                return Err(OrdinaryAuthError::AccountDeleted(account_name, account_id));
+                return Err(OrdinaryAuthServerError::AccountDeleted(
+                    account_name,
+                    account_id,
+                ));
             }
 
             let (encrypted_refresh_token, key, verifier) = crate::login::server_finish(
@@ -1020,12 +1051,18 @@ impl OrdinaryAuth {
     }
 
     #[instrument(skip_all)]
-    pub fn reset_password_login_start(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn reset_password_login_start(
+        &self,
+        payload: &Bytes,
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         self.login_start(payload)
     }
 
     #[instrument(skip_all)]
-    pub fn reset_password_login_finish(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn reset_password_login_finish(
+        &self,
+        payload: &Bytes,
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         use chacha20poly1305::aead::KeyInit;
 
         let (_, key, verifier) = self.login_finish(payload, true)?;
@@ -1063,7 +1100,7 @@ impl OrdinaryAuth {
         let nonce = XNonce::generate();
         let mut encrypted_password_reset_token = cipher
             .encrypt(&nonce, password_reset_token.as_ref())
-            .map_err(|_| OrdinaryAuthError::EncryptError)?;
+            .map_err(|_| OrdinaryAuthServerError::EncryptError)?;
 
         encrypted_password_reset_token.extend_from_slice(&nonce);
 
@@ -1075,7 +1112,7 @@ impl OrdinaryAuth {
         &self,
         payload: &Bytes,
         token: &[u8],
-    ) -> Result<Bytes, OrdinaryAuthError> {
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         let (account_name, _account_id) = self.verify_password_reset_token(token)?;
         self.registration_start(payload, Some(account_name), None, None)
     }
@@ -1085,7 +1122,7 @@ impl OrdinaryAuth {
         &self,
         payload: &Bytes,
         token: &[u8],
-    ) -> Result<(), OrdinaryAuthError> {
+    ) -> Result<(), OrdinaryAuthServerError> {
         let (account_name, _account_id) = self.verify_password_reset_token(token)?;
         self.registration_finish(payload, Some(account_name), None)?;
 
@@ -1093,17 +1130,20 @@ impl OrdinaryAuth {
     }
 
     #[instrument(skip_all)]
-    pub fn forgot_password_start(&self, mut payload: Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn forgot_password_start(
+        &self,
+        mut payload: Bytes,
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         let payload_len = payload.len();
         if payload_len < 33 {
-            return Err(OrdinaryAuthError::Formatting("payload too small"));
+            return Err(OrdinaryAuthServerError::Formatting("payload too small"));
         }
 
         let recovery_code = payload.split_off(payload_len - 32);
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
         if account_len > payload.len() - 1 {
-            return Err(OrdinaryAuthError::Formatting("invalid format"));
+            return Err(OrdinaryAuthServerError::Formatting("invalid format"));
         }
 
         let account_bytes = Bytes::copy_from_slice(&payload[1..=account_len]);
@@ -1118,7 +1158,7 @@ impl OrdinaryAuth {
         let read_recovery_codes = access.get(&self.recovery_db, account_id.as_bytes())?;
 
         if read_recovery_codes == b"deleted" {
-            return Err(OrdinaryAuthError::AccountDeleted(
+            return Err(OrdinaryAuthServerError::AccountDeleted(
                 account_name.to_string(),
                 account_id,
             ));
@@ -1127,24 +1167,27 @@ impl OrdinaryAuth {
         let is_valid_recovery_code = check_code(&recovery_code[..], read_recovery_codes)?;
 
         if !is_valid_recovery_code {
-            return Err(OrdinaryAuthError::InvalidRecoveryCode);
+            return Err(OrdinaryAuthServerError::InvalidRecoveryCode);
         }
 
         self.registration_start(&payload, Some(account_name), None, None)
     }
 
     #[instrument(skip_all)]
-    pub fn forgot_password_finish(&self, mut payload: Bytes) -> Result<(), OrdinaryAuthError> {
+    pub fn forgot_password_finish(
+        &self,
+        mut payload: Bytes,
+    ) -> Result<(), OrdinaryAuthServerError> {
         let payload_len = payload.len();
         if payload_len < 12 {
-            return Err(OrdinaryAuthError::Formatting("invalid payload"));
+            return Err(OrdinaryAuthServerError::Formatting("invalid payload"));
         }
 
         let recovery_code = payload.split_off(payload_len - 11);
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
         if account_len > payload.len() - 1 {
-            return Err(OrdinaryAuthError::Formatting("invalid format"));
+            return Err(OrdinaryAuthServerError::Formatting("invalid format"));
         }
 
         let account_bytes = Bytes::copy_from_slice(&payload[1..=account_len]);
@@ -1158,7 +1201,7 @@ impl OrdinaryAuth {
             let read_recovery_codes = access.get(&self.recovery_db, account_id.as_bytes())?;
 
             if read_recovery_codes == b"deleted" {
-                return Err(OrdinaryAuthError::AccountDeleted(
+                return Err(OrdinaryAuthServerError::AccountDeleted(
                     account_name.to_string(),
                     account_id,
                 ));
@@ -1175,7 +1218,7 @@ impl OrdinaryAuth {
                     &put::Flags::empty(),
                 )?;
             } else {
-                return Err(OrdinaryAuthError::InvalidRecoveryCode);
+                return Err(OrdinaryAuthServerError::InvalidRecoveryCode);
             }
         }
 
@@ -1187,12 +1230,12 @@ impl OrdinaryAuth {
     }
 
     #[instrument(skip_all)]
-    pub fn reset_totp_mfa_start(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn reset_totp_mfa_start(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthServerError> {
         self.login_start(payload)
     }
 
     #[instrument(skip_all)]
-    pub fn reset_totp_mfa_finish(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn reset_totp_mfa_finish(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthServerError> {
         use chacha20poly1305::aead::KeyInit;
 
         let (_, key, _) = self.login_finish(payload, true)?;
@@ -1213,13 +1256,13 @@ impl OrdinaryAuth {
 
             let mut encrypted_mfa_secret = cipher
                 .encrypt(&nonce, mfa_secret.as_ref())
-                .map_err(|_| OrdinaryAuthError::EncryptError)?;
+                .map_err(|_| OrdinaryAuthServerError::EncryptError)?;
             encrypted_mfa_secret.extend_from_slice(&nonce);
 
             let account_record: &[u8] = access.get(&self.account_db, account_id.as_bytes())?;
 
             if account_record == b"deleted" {
-                return Err(OrdinaryAuthError::AccountDeleted(
+                return Err(OrdinaryAuthServerError::AccountDeleted(
                     account_name.to_string(),
                     account_id,
                 ));
@@ -1245,7 +1288,7 @@ impl OrdinaryAuth {
         let nonce = XNonce::generate();
         let mut encrypted_mfa_secret = cipher
             .encrypt(&nonce, mfa_secret.as_ref())
-            .map_err(|_| OrdinaryAuthError::EncryptError)?;
+            .map_err(|_| OrdinaryAuthServerError::EncryptError)?;
 
         encrypted_mfa_secret.extend_from_slice(&nonce);
 
@@ -1253,10 +1296,13 @@ impl OrdinaryAuth {
     }
 
     #[instrument(skip_all)]
-    pub fn lost_totp_mfa_start(&self, mut payload: Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn lost_totp_mfa_start(
+        &self,
+        mut payload: Bytes,
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         let payload_len = payload.len();
         if payload_len < 33 {
-            return Err(OrdinaryAuthError::Formatting("invalid payload"));
+            return Err(OrdinaryAuthServerError::Formatting("invalid payload"));
         }
 
         let recovery_code = payload.split_off(payload_len - 32);
@@ -1274,7 +1320,7 @@ impl OrdinaryAuth {
         let read_recovery_codes = access.get(&self.recovery_db, account_id.as_bytes())?;
 
         if read_recovery_codes == b"deleted" {
-            return Err(OrdinaryAuthError::AccountDeleted(
+            return Err(OrdinaryAuthServerError::AccountDeleted(
                 account_name.to_string(),
                 account_id,
             ));
@@ -1283,19 +1329,22 @@ impl OrdinaryAuth {
         let is_valid_recovery_code = check_code(&recovery_code[..], read_recovery_codes)?;
 
         if !is_valid_recovery_code {
-            return Err(OrdinaryAuthError::InvalidRecoveryCode);
+            return Err(OrdinaryAuthServerError::InvalidRecoveryCode);
         }
 
         Ok(server_message)
     }
 
     #[instrument(skip_all)]
-    pub fn lost_totp_mfa_finish(&self, mut payload: Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn lost_totp_mfa_finish(
+        &self,
+        mut payload: Bytes,
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         use chacha20poly1305::aead::KeyInit;
 
         let payload_len = payload.len();
         if payload_len < 12 {
-            return Err(OrdinaryAuthError::Formatting("invalid payload"));
+            return Err(OrdinaryAuthServerError::Formatting("invalid payload"));
         }
 
         let recovery_code = payload.split_off(payload_len - 11);
@@ -1314,7 +1363,7 @@ impl OrdinaryAuth {
             let read_recovery_codes = access.get(&self.recovery_db, account_id.as_bytes())?;
 
             if read_recovery_codes == b"deleted" {
-                return Err(OrdinaryAuthError::AccountDeleted(
+                return Err(OrdinaryAuthServerError::AccountDeleted(
                     account_name.to_string(),
                     account_id,
                 ));
@@ -1338,13 +1387,13 @@ impl OrdinaryAuth {
 
                 let mut encrypted_mfa_secret = cipher
                     .encrypt(&nonce, mfa_secret.as_ref())
-                    .map_err(|_| OrdinaryAuthError::EncryptError)?;
+                    .map_err(|_| OrdinaryAuthServerError::EncryptError)?;
                 encrypted_mfa_secret.extend_from_slice(&nonce);
 
                 let account_record: &[u8] = access.get(&self.account_db, account_id.as_bytes())?;
 
                 if account_record == b"deleted" {
-                    return Err(OrdinaryAuthError::AccountDeleted(
+                    return Err(OrdinaryAuthServerError::AccountDeleted(
                         account_name.to_string(),
                         account_id,
                     ));
@@ -1363,7 +1412,7 @@ impl OrdinaryAuth {
 
                 mfa_secret
             } else {
-                return Err(OrdinaryAuthError::InvalidRecoveryCode);
+                return Err(OrdinaryAuthServerError::InvalidRecoveryCode);
             }
         };
 
@@ -1373,7 +1422,7 @@ impl OrdinaryAuth {
         let nonce = XNonce::generate();
         let mut encrypted_mfa_secret = cipher
             .encrypt(&nonce, mfa_secret.as_ref())
-            .map_err(|_| OrdinaryAuthError::EncryptError)?;
+            .map_err(|_| OrdinaryAuthServerError::EncryptError)?;
 
         encrypted_mfa_secret.extend_from_slice(&nonce);
 
@@ -1381,12 +1430,18 @@ impl OrdinaryAuth {
     }
 
     #[instrument(skip_all)]
-    pub fn reset_recovery_codes_start(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn reset_recovery_codes_start(
+        &self,
+        payload: &Bytes,
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         self.login_start(payload)
     }
 
     #[instrument(skip_all)]
-    pub fn reset_recovery_codes_finish(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn reset_recovery_codes_finish(
+        &self,
+        payload: &Bytes,
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         use chacha20poly1305::aead::KeyInit;
 
         let (_, key, _) = self.login_finish(payload, true)?;
@@ -1416,7 +1471,7 @@ impl OrdinaryAuth {
         let nonce = XNonce::generate();
         let mut encrypted_recovery_codes = cipher
             .encrypt(&nonce, recovery_codes.as_bytes())
-            .map_err(|_| OrdinaryAuthError::EncryptError)?;
+            .map_err(|_| OrdinaryAuthServerError::EncryptError)?;
 
         encrypted_recovery_codes.extend_from_slice(&nonce);
 
@@ -1424,12 +1479,12 @@ impl OrdinaryAuth {
     }
 
     #[instrument(skip_all)]
-    pub fn delete_account_start(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn delete_account_start(&self, payload: &Bytes) -> Result<Bytes, OrdinaryAuthServerError> {
         self.login_start(payload)
     }
 
     #[instrument(skip_all)]
-    pub fn delete_account_finish(&self, payload: &Bytes) -> Result<(), OrdinaryAuthError> {
+    pub fn delete_account_finish(&self, payload: &Bytes) -> Result<(), OrdinaryAuthServerError> {
         self.login_finish(payload, true)?;
 
         let account_len = (*payload.first().expect("payload already checked")) as usize;
@@ -1522,7 +1577,11 @@ impl OrdinaryAuth {
     }
 
     #[instrument(skip_all)]
-    pub fn set_claims(&self, account_name: &str, claims: &[u8]) -> Result<(), OrdinaryAuthError> {
+    pub fn set_claims(
+        &self,
+        account_name: &str,
+        claims: &[u8],
+    ) -> Result<(), OrdinaryAuthServerError> {
         let txn = ReadTransaction::new(self.env.clone())?;
         let account_id = self.get_account_id(account_name, &Transaction::Read(&txn))?;
 
@@ -1552,7 +1611,7 @@ impl OrdinaryAuth {
             let account_record: &[u8] = access.get(&self.account_db, account_id.as_bytes())?;
 
             if account_record == b"deleted" {
-                return Err(OrdinaryAuthError::AccountDeleted(
+                return Err(OrdinaryAuthServerError::AccountDeleted(
                     account_name.to_string(),
                     account_id,
                 ));
@@ -1586,7 +1645,7 @@ impl OrdinaryAuth {
         invite_config: &InviteConfig,
         inviter_account: &str,
         custom_claims: Option<Bytes>,
-    ) -> Result<Bytes, OrdinaryAuthError> {
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         let mut invite_claims = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
         let mut invite_claims_vec = invite_claims.start_vector();
 
@@ -1621,7 +1680,9 @@ impl OrdinaryAuth {
         match &invite_config.mode {
             InviteMode::Root => {
                 if inviter_account != format!("root@{}", self.domain) {
-                    return Err(OrdinaryAuthError::Unauthorized("inviter must be root"));
+                    return Err(OrdinaryAuthServerError::Unauthorized(
+                        "inviter must be root",
+                    ));
                 }
             }
             InviteMode::Admin => {
@@ -1655,7 +1716,10 @@ impl OrdinaryAuth {
     }
 
     #[instrument(skip_all)]
-    pub fn account_exists(&self, account: &OrdinaryAccount) -> Result<bool, OrdinaryAuthError> {
+    pub fn account_exists(
+        &self,
+        account: &OrdinaryAccount,
+    ) -> Result<bool, OrdinaryAuthServerError> {
         let account_name = account.validate()?;
 
         let txn = ReadTransaction::new(self.env.clone())?;
@@ -1680,20 +1744,20 @@ impl OrdinaryAuth {
         inviter_domain: &str,
         inviter_account: &str,
         custom_claims: Option<Bytes>,
-    ) -> Result<Bytes, OrdinaryAuthError> {
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         if let Some(invite_config) = &self.config.invite {
             let account = format!("{inviter_account}@{inviter_domain}");
 
             self.create_invite_token(invite_config, account.as_str(), custom_claims)
         } else {
-            Err(OrdinaryAuthError::NotConfigured("no invite config"))
+            Err(OrdinaryAuthServerError::NotConfigured("no invite config"))
         }
     }
 
     pub fn verify_invited_token<'a>(
         &self,
         invite_token: &'a [u8],
-    ) -> Result<(VectorReader<&'a [u8]>, &'a [u8]), OrdinaryAuthError> {
+    ) -> Result<(VectorReader<&'a [u8]>, &'a [u8]), OrdinaryAuthServerError> {
         let span = tracing::info_span!("token");
         let span = span.in_scope(|| tracing::info_span!("invite"));
         let span = span.in_scope(|| tracing::info_span!("verify"));
@@ -1701,7 +1765,7 @@ impl OrdinaryAuth {
         span.in_scope(|| {
             if let Some(invite_config) = &self.config.invite {
                 let Ok(claims) = verify_hmac(invite_token, &self.invite_token_key) else {
-                    return Err(OrdinaryAuthError::Unauthorized("failed HMAC"));
+                    return Err(OrdinaryAuthServerError::Unauthorized("failed HMAC"));
                 };
 
                 let claims_root = flexbuffers::Reader::get_root(claims)?;
@@ -1718,7 +1782,7 @@ impl OrdinaryAuth {
                     match invite_config.mode {
                         InviteMode::Root => {
                             if inviter_account != format!("root@{}", self.domain) {
-                                return Err(OrdinaryAuthError::Unauthorized(
+                                return Err(OrdinaryAuthServerError::Unauthorized(
                                     "inviter must be root",
                                 ));
                             }
@@ -1738,7 +1802,9 @@ impl OrdinaryAuth {
                             .del_key(&self.invite_db, &token_uuid_bytes[..])
                             .is_err()
                         {
-                            return Err(OrdinaryAuthError::Unauthorized("token ID does not exist"));
+                            return Err(OrdinaryAuthServerError::Unauthorized(
+                                "token ID does not exist",
+                            ));
                         }
                     }
 
@@ -1748,15 +1814,20 @@ impl OrdinaryAuth {
 
                     Ok((claims_vec, claims))
                 } else {
-                    Err(OrdinaryAuthError::Unauthorized("domain does not match"))
+                    Err(OrdinaryAuthServerError::Unauthorized(
+                        "domain does not match",
+                    ))
                 }
             } else {
-                Err(OrdinaryAuthError::Anyhow(anyhow!("no invite config")))
+                Err(OrdinaryAuthServerError::Anyhow(anyhow!("no invite config")))
             }
         })
     }
 
-    pub fn create_access_token(&self, refresh_token: &Bytes) -> Result<Bytes, OrdinaryAuthError> {
+    pub fn create_access_token(
+        &self,
+        refresh_token: &Bytes,
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         let (account_name, account_id, client_verifying_key) =
             self.verify_refresh_token(&refresh_token[..])?;
 
@@ -1775,7 +1846,7 @@ impl OrdinaryAuth {
             let account_record: &[u8] = access.get(&self.account_db, account_id.as_bytes())?;
 
             if account_record == b"deleted" {
-                return Err(OrdinaryAuthError::AccountDeleted(account_name.to_string(), account_id));
+                return Err(OrdinaryAuthServerError::AccountDeleted(account_name.to_string(), account_id));
             }
 
             let user_claims = flexbuffers::Reader::get_root(&account_record[460..])?.as_vector();
@@ -1817,7 +1888,7 @@ impl OrdinaryAuth {
     pub fn verify_access_token<'a>(
         &self,
         token: &'a [u8],
-    ) -> Result<(&'a str, Uuid, VectorReader<&'a [u8]>), OrdinaryAuthError> {
+    ) -> Result<(&'a str, Uuid, VectorReader<&'a [u8]>), OrdinaryAuthServerError> {
         let span = tracing::info_span!("token");
         let span = span.in_scope(|| tracing::info_span!("access"));
         let span = span.in_scope(|| tracing::info_span!("verify"));
@@ -1854,7 +1925,7 @@ impl OrdinaryAuth {
 
                 Ok((claims_account_name, claims_account_id, claims_vec))
             } else {
-                Err(OrdinaryAuthError::Anyhow(anyhow!(
+                Err(OrdinaryAuthServerError::Anyhow(anyhow!(
                     "domain {claims_domain} does not match for user {claims_account_name} with token {claims_uuid_str}"
                 )))
             }
@@ -1867,7 +1938,7 @@ impl OrdinaryAuth {
         account_id: &Uuid,
         account_name: &str,
         verifier_claim: Option<&[u8]>,
-    ) -> Result<Bytes, OrdinaryAuthError> {
+    ) -> Result<Bytes, OrdinaryAuthServerError> {
         let span = tracing::info_span!("refresh");
         let span = span.in_scope(|| tracing::info_span!("generate"));
 
@@ -1906,7 +1977,7 @@ impl OrdinaryAuth {
     fn verify_refresh_token<'a>(
         &self,
         token: &'a [u8],
-    ) -> Result<(&'a str, Uuid, Option<&'a [u8; 32]>), OrdinaryAuthError> {
+    ) -> Result<(&'a str, Uuid, Option<&'a [u8; 32]>), OrdinaryAuthServerError> {
         let span = tracing::info_span!("refresh");
         let span = span.in_scope(|| tracing::info_span!("verify"));
 
@@ -1927,7 +1998,7 @@ impl OrdinaryAuth {
 
             if claims_verifier.is_empty() {
                 if verify_hmac(token, &self.refresh_token_key).is_err() {
-                    return Err(OrdinaryAuthError::Unauthorized("failed HMAC"));
+                    return Err(OrdinaryAuthServerError::Unauthorized("failed HMAC"));
                 }
             } else {
                 let verifying_key_bytes = claims_verifier.try_into()?;
@@ -1935,7 +2006,9 @@ impl OrdinaryAuth {
                 client_verifying_key = Some(verifying_key_bytes);
 
                 if verify_client_signature(token, verifying_key_bytes).is_err() {
-                    return Err(OrdinaryAuthError::Unauthorized("failed client signature"));
+                    return Err(OrdinaryAuthServerError::Unauthorized(
+                        "failed client signature",
+                    ));
                 }
 
                 if verify_hmac(
@@ -1944,7 +2017,7 @@ impl OrdinaryAuth {
                 )
                 .is_err()
                 {
-                    return Err(OrdinaryAuthError::Unauthorized("failed HMAC"));
+                    return Err(OrdinaryAuthServerError::Unauthorized("failed HMAC"));
                 }
             }
 
@@ -1964,7 +2037,7 @@ impl OrdinaryAuth {
     pub fn verify_password_reset_token<'a>(
         &self,
         token: &'a [u8],
-    ) -> Result<(&'a str, Uuid), OrdinaryAuthError> {
+    ) -> Result<(&'a str, Uuid), OrdinaryAuthServerError> {
         let claims: &'a [u8] = extract_hmac_no_check(token)?;
         let claims_vec = extract_claims_vec(claims)?;
 
@@ -1980,11 +2053,13 @@ impl OrdinaryAuth {
 
             if claims_verifier.is_empty() {
                 if verify_hmac(token, &self.reset_password_token_key).is_err() {
-                    return Err(OrdinaryAuthError::Unauthorized("failed HMAC"));
+                    return Err(OrdinaryAuthServerError::Unauthorized("failed HMAC"));
                 }
             } else {
                 if verify_client_signature(token, claims_verifier.try_into()?).is_err() {
-                    return Err(OrdinaryAuthError::Unauthorized("failed client signature"));
+                    return Err(OrdinaryAuthServerError::Unauthorized(
+                        "failed client signature",
+                    ));
                 }
 
                 if verify_hmac(
@@ -1993,7 +2068,7 @@ impl OrdinaryAuth {
                 )
                 .is_err()
                 {
-                    return Err(OrdinaryAuthError::Unauthorized("failed HMAC"));
+                    return Err(OrdinaryAuthServerError::Unauthorized("failed HMAC"));
                 }
             }
 
@@ -2007,7 +2082,7 @@ impl OrdinaryAuth {
 
             Ok((claims_account_name, claims_account_id))
         } else {
-            Err(OrdinaryAuthError::Anyhow(anyhow!(
+            Err(OrdinaryAuthServerError::Anyhow(anyhow!(
                 "domain {claims_domain} does not match for user {claims_account_name} with token {claims_uuid_str}"
             )))
         }
