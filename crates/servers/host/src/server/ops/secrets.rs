@@ -12,6 +12,7 @@ use chacha20poly1305::{
     aead::{Aead, KeyInit},
 };
 use ordinary_config::SecretSource;
+use ordinary_server_utils::Fail;
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing::Instrument;
@@ -45,18 +46,17 @@ const ZEROED_KEY: [u8; 32] = [0u8; 32];
 )]
 pub async fn host_store(
     State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
-    Query(HostStoreParams { secret: n }): Query<HostStoreParams>,
+    Query(HostStoreParams { secret }): Query<HostStoreParams>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("host");
     let span = span.in_scope(|| tracing::info_span!("secrets"));
     let span = span.in_scope(|| tracing::info_span!("store"));
 
     async {
         if body.len() < MIN_BODY_LEN {
-            tracing::error!(secret = %n, file = %file!(), line = %line!(),  "too small");
-            return StatusCode::BAD_REQUEST.into_response();
+            return Err(Fail::BadRequest("too small".into()));
         }
 
         let config = state.config.read().await;
@@ -64,38 +64,33 @@ pub async fn host_store(
         if let Ok(max_size) = usize::try_from(config.limits.storage.secrets.max_size)
             && body.len() > max_size + MIN_BODY_LEN - 1
         {
-            tracing::error!(secret = %n, file = %file!(), line = %line!(),  "too big");
-            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+            return Err(Fail::PayloadTooLarge("too big"));
         }
 
-        match crate::server::auth::check(&state, &headers, 0, "root") {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 0, "root")?;
 
-        let client_public_key: [u8; 32] = match (&body[0..32]).try_into() {
-            Ok(v) => v,
-            Err(err) => {
-                tracing::error!(%err, file = %file!(), line = %line!());
-                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-            }
+        let Ok(client_public_key): Result<[u8; 32], _> = (&body[0..32]).try_into() else {
+            return Err(Fail::InternalServerError(
+                "client public key is not 32 bytes",
+            ));
         };
 
         if client_public_key == ZEROED_KEY {
-            return StatusCode::BAD_REQUEST.into_response();
+            return Err(Fail::BadRequest("public key cannot be all 0s".into()));
         }
 
-        tracing::info!("storing");
+        tracing::info!("storing...");
 
         let read_config = state.config.read().await;
 
         if read_config.secrets.is_none() {
-            tracing::error!(file = %file!(), line = %line!(), "no secrets configured for app");
-            return (StatusCode::NOT_FOUND, "not found").into_response();
+            return Err(Fail::NotFound("no secrets configured for host"));
         }
 
+        let name = secret.as_str();
+
         if let Some(secrets) = &read_config.secrets
-            && let Some(secret) = secrets.get(&n)
+            && let Some(secret) = secrets.get(name)
             && let SecretSource::Stored = secret.source
         {
             let public_key = PublicKey::from(client_public_key);
@@ -103,23 +98,19 @@ pub async fn host_store(
 
             let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
             let Ok(nonce) = XNonce::try_from(&body[32..32 + 24]) else {
-                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                return Err(Fail::InternalServerError("failed to parse xnonce"));
             };
 
             let Ok(secret) = cipher.decrypt(&nonce, &body[32 + 24..]) else {
-                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                return Err(Fail::InternalServerError("failed to decrypt secret"));
             };
 
-            if let Err(err) = state.storage.secrets.put(n.as_str(), &secret) {
-                tracing::error!(%err, file = %file!(), line = %line!(), "failed to store secret");
-                StatusCode::INTERNAL_SERVER_ERROR.into_response()
-            } else {
-                tracing::info!("stored secret");
-                StatusCode::OK.into_response()
-            }
+            state.storage.secrets.put(name, &secret)?;
+            tracing::info!("stored secret");
+
+            Ok(StatusCode::OK.into_response())
         } else {
-            tracing::error!(secret = %n, file = %file!(), line = %line!(),  "not found");
-            (StatusCode::NOT_FOUND, "not found").into_response()
+            Err(Fail::NotFound("secret not found"))
         }
     }
     .instrument(span)
@@ -155,15 +146,14 @@ pub async fn app_store(
     Query(AppStoreParams { domain, secret }): Query<AppStoreParams>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("secrets"));
     let span = span.in_scope(|| tracing::info_span!("store"));
 
     async {
         if body.len() < MIN_BODY_LEN {
-            tracing::error!(%secret, file = %file!(), line = %line!(), "too small");
-            return StatusCode::BAD_REQUEST.into_response();
+            return Err(Fail::BadRequest("too small".into()));
         }
 
         let config = state.config.read().await;
@@ -171,66 +161,54 @@ pub async fn app_store(
         if let Ok(max_size) = usize::try_from(config.limits.storage.secrets.max_size)
             && body.len() > max_size + MIN_BODY_LEN - 1
         {
-            tracing::error!(%secret, file = %file!(), line = %line!(), "too big");
-            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+            return Err(Fail::PayloadTooLarge("too big"));
         }
 
-        let account = match crate::server::auth::check(&state, &headers, 0, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        let account = crate::server::auth::check(&state, &headers, 0, &domain)?;
 
-        let client_public_key: [u8; 32] = match (&body[0..32]).try_into() {
-            Ok(v) => v,
-            Err(err) => {
-                tracing::error!(%err, file = %file!(), line = %line!());
-                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-            }
+        let Ok(client_public_key): Result<[u8; 32], _> = (&body[0..32]).try_into() else {
+            return Err(Fail::InternalServerError(
+                "client public key is not 32 bytes",
+            ));
         };
 
         if client_public_key == ZEROED_KEY {
-            return StatusCode::BAD_REQUEST.into_response();
+            return Err(Fail::BadRequest("public key cannot be all 0s".into()));
         }
 
-        tracing::info!(account, "storing");
+        tracing::info!(account, "storing...");
 
-        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
-            if wrapped_app.inner.config.secrets.is_none() {
-                tracing::error!(file = %file!(), line = %line!(), "no secrets configured for app");
-                return (StatusCode::NOT_FOUND, "not found").into_response();
-            }
+        let wrapped_app = state.servers.get_app(&domain).await?;
 
-            let name = secret.as_str();
-
-            if let Some(secrets) = &wrapped_app.inner.config.secrets
-                && let Some(secret) = secrets.get(name)
-                && let SecretSource::Stored = secret.source
-            {
-                let public_key = PublicKey::from(client_public_key);
-                let shared_secret = wrapped_app.dh_keypair.0.diffie_hellman(&public_key);
-
-                let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
-                let Ok(nonce) = XNonce::try_from(&body[32..32 + 24]) else {
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                };
-
-                let Ok(secret) = cipher.decrypt(&nonce, &body[32 + 24..]) else {
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                };
-
-                if let Err(err) = wrapped_app.inner.put_secret(name, &secret) {
-                    tracing::error!(%err, file = %file!(), line = %line!(), "failed to store secret");
-                } else {
-                    tracing::info!("stored secret");
-                    return StatusCode::OK.into_response();
-                }
-            } else {
-                tracing::error!(secret = %name, file = %file!(), line = %line!(), "not found");
-                return (StatusCode::NOT_FOUND, "not found").into_response();
-            }
+        if wrapped_app.inner.config.secrets.is_none() {
+            return Err(Fail::NotFound("no secrets configured for app"));
         }
 
-        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        let name = secret.as_str();
+
+        if let Some(secrets) = &wrapped_app.inner.config.secrets
+            && let Some(secret) = secrets.get(name)
+            && let SecretSource::Stored = secret.source
+        {
+            let public_key = PublicKey::from(client_public_key);
+            let shared_secret = wrapped_app.dh_keypair.0.diffie_hellman(&public_key);
+
+            let cipher = XChaCha20Poly1305::new(shared_secret.as_bytes().into());
+            let Ok(nonce) = XNonce::try_from(&body[32..32 + 24]) else {
+                return Err(Fail::InternalServerError("failed to parse xnonce"));
+            };
+
+            let Ok(secret) = cipher.decrypt(&nonce, &body[32 + 24..]) else {
+                return Err(Fail::InternalServerError("failed to decrypt secret"));
+            };
+
+            wrapped_app.inner.put_secret(name, &secret)?;
+            tracing::info!("stored secret");
+
+            Ok(StatusCode::OK.into_response())
+        } else {
+            Err(Fail::NotFound("secret not found"))
+        }
     }
     .instrument(span)
     .await

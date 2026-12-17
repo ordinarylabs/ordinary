@@ -57,6 +57,8 @@ pub enum Fail {
         String,
     ),
     #[error("{0}")]
+    PayloadTooLarge(&'static str),
+    #[error("{0}")]
     NotImplemented(&'static str),
     #[error("{0}")]
     InternalServerError(&'static str),
@@ -86,6 +88,10 @@ impl IntoResponse for Fail {
             Self::BadRequest(msg) => {
                 tracing::warn!("{msg}");
                 (StatusCode::BAD_REQUEST, msg).into_response()
+            }
+            Self::PayloadTooLarge(msg) => {
+                tracing::warn!("{msg}");
+                (StatusCode::PAYLOAD_TOO_LARGE, msg).into_response()
             }
             Self::DeserializeError(err) => {
                 let err_str = err.to_string();
