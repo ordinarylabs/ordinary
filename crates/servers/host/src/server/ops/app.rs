@@ -481,16 +481,13 @@ pub async fn restart(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(RestartParams { domain }): Query<RestartParams>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("restart"));
 
     Box::pin(
         async {
-            match crate::server::auth::check(&state, &headers, 8, &domain) {
-                Ok(account) => account,
-                Err(code) => return code.into_response(),
-            };
+            crate::server::auth::check(&state, &headers, 8, &domain)?;
 
             let app_path = state.apps_dir.join(&domain);
 
@@ -506,61 +503,61 @@ pub async fn restart(
 
             let dbs = state.dbs.lock().await;
 
-            if let Some((_env, auth, storage)) = dbs.get(&domain)
-                && let Ok(mut config_bytes) = tokio::fs::read(&config_path).await
-                && let Ok(config) =
-                    simd_json::from_slice::<OrdinaryAppConfig>(&mut config_bytes[..])
-            {
-                match start(
-                    &state,
-                    &config,
-                    &app_path,
-                    auth.clone(),
-                    storage.clone(),
-                    state.apps_dir.join(&domain).join("certs"),
-                    Some(
-                        state
-                            .server_span
-                            .clone()
-                            .in_scope(|| tracing::info_span!("app", domain = %domain)),
-                    ),
-                )
-                .await
-                {
-                    Ok((ports_res, app, terminate_tx, terminate_rx)) => {
-                        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
-                            if let Err(err) = wrapped_app.terminate_tx.send(false) {
-                                tracing::error!(%err, file = %file!(), line = %line!(), "terminate failed");
-                            } else {
-                                tracing::info!(version = &wrapped_app.inner.config.version, "killed");
-                            }
-                        }
+            let Some((_env, auth, storage)) = dbs.get(&domain) else {
+                return Err(Fail::InternalServerError(
+                    "failed to get dbs for existing app",
+                ));
+            };
 
-                        copy_app_servers_to_host_servers(
-                            &state.servers,
-                            &app,
-                            &terminate_tx,
-                            &terminate_rx,
-                        )
-                        .await;
+            let Ok(mut config_bytes) = tokio::fs::read(&config_path).await else {
+                return Err(Fail::InternalServerError("failed to read ordinary.json"));
+            };
 
-                        #[cfg(tracing_unstable)]
-                        let ports = ports_res
-                            .ports
-                            .as_ref()
-                            .map(|p| tracing::field::valuable(p));
-                        #[cfg(not(tracing_unstable))]
-                        let ports = ports_res.ports.as_ref().map(|p| tracing::field::debug(p));
+            let Ok(config) = simd_json::from_slice::<OrdinaryAppConfig>(&mut config_bytes[..])
+            else {
+                return Err(Fail::InternalServerError(
+                    "failed to deserialize ordinary.json",
+                ));
+            };
 
-                        tracing::info!(ports, "restarted");
+            let (ports_res, app, terminate_tx, terminate_rx) = start(
+                &state,
+                &config,
+                &app_path,
+                auth.clone(),
+                storage.clone(),
+                state.apps_dir.join(&domain).join("certs"),
+                Some(
+                    state
+                        .server_span
+                        .clone()
+                        .in_scope(|| tracing::info_span!("app", domain = %domain)),
+                ),
+            )
+            .await?;
 
-                        return (StatusCode::OK, Json(ports_res)).into_response();
-                    }
-                    Err(err) => tracing::error!(%err, file = %file!(), line = %line!(), "restart failed"),
-                }
+            let wrapped_app = state.servers.get_app(&domain).await?;
+
+            if let Err(err) = wrapped_app.terminate_tx.send(false) {
+                tracing::error!(%err, file = %file!(), line = %line!(), "terminate failed");
+            } else {
+                tracing::info!(version = &wrapped_app.inner.config.version, "killed");
             }
 
-            (StatusCode::NOT_FOUND, "not found").into_response()
+            copy_app_servers_to_host_servers(&state.servers, &app, &terminate_tx, &terminate_rx)
+                .await;
+
+            #[cfg(tracing_unstable)]
+            let ports = ports_res
+                .ports
+                .as_ref()
+                .map(|p| tracing::field::valuable(p));
+            #[cfg(not(tracing_unstable))]
+            let ports = ports_res.ports.as_ref().map(|p| tracing::field::debug(p));
+
+            tracing::info!(ports, "restarted");
+
+            Ok((StatusCode::OK, Json(ports_res)).into_response())
         }
         .instrument(span),
     )
@@ -585,88 +582,76 @@ pub async fn erase(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(Params { domain }): Query<Params>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("erase"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 9, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 9, &domain)?;
 
-        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
-            if let Err(err) = wrapped_app.terminate_tx.send(false) {
-                tracing::error!(%err, file = %file!(), line = %line!(), "terminate failed");
-            } else {
-                let erased_path = state.apps_dir.join(&domain).join("erased");
+        let wrapped_app = state.servers.get_app(&domain).await?;
 
-                match tokio::fs::File::create(&erased_path).await {
-                    Ok(mut erased_file) => {
-                        let Ok(content) = UtcDateTime::now().format(LOG_FILE_FORMAT) else {
-                            tracing::error!(file = %file!(), line = %line!(), "failed to format date");
-                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                        };
+        if let Err(err) = wrapped_app.terminate_tx.send(false) {
+            tracing::error!(%err, file = %file!(), line = %line!(), "terminate failed");
+        } else {
+            let erased_path = state.apps_dir.join(&domain).join("erased");
 
-                        if let Err(err) = erased_file.write_all(content.as_bytes()).await {
-                            tracing::error!(%err, file = %file!(), line = %line!());
-                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                        }
+            let Ok(mut erased_file) = tokio::fs::File::create(&erased_path).await else {
+                return Err(Fail::InternalServerError("failed to create erased file"));
+            };
 
-                        if let Err(err) = erased_file.flush().await {
-                            tracing::error!(%err, file = %file!(), line = %line!());
-                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                        }
-                    }
-                    Err(err) => {
-                        tracing::error!(%err, file = %file!(), line = %line!());
-                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                    }
-                }
+            let Ok(content) = UtcDateTime::now().format(LOG_FILE_FORMAT) else {
+                return Err(Fail::InternalServerError("failed to format date"));
+            };
 
-                if let Some(monitor) = &*state.monitor
-                    && let Err(err) = monitor.erase(
-                        domain.as_str(),
-                        &wrapped_app
-                            .inner
-                            .config
-                            .cnames(Some(state.domain.as_ref()))
-                            .unwrap_or_default(),
-                    )
+            if erased_file.write_all(content.as_bytes()).await.is_err() {
+                return Err(Fail::InternalServerError("failed to write_all erased file"));
+            }
+
+            if erased_file.flush().await.is_err() {
+                return Err(Fail::InternalServerError("failed to flush erased file"));
+            }
+
+            if let Some(monitor) = &*state.monitor
+                && let Err(err) = monitor.erase(
+                    domain.as_str(),
+                    &wrapped_app
+                        .inner
+                        .config
+                        .cnames(Some(state.domain.as_ref()))
+                        .unwrap_or_default(),
+                )
+            {
+                tracing::error!(%err, file = %file!(), line = %line!());
+            }
+
+            let killed_path = state.apps_dir.join(&domain).join("killed");
+            let config_path = state.apps_dir.join(&domain).join(APP_CONFIG_FILENAME);
+
+            for file in [killed_path, config_path] {
+                if file.exists()
+                    && let Err(err) = tokio::fs::remove_file(&file).await
                 {
                     tracing::error!(%err, file = %file!(), line = %line!());
                 }
-
-                let killed_path = state.apps_dir.join(&domain).join("killed");
-                let config_path = state.apps_dir.join(&domain).join(APP_CONFIG_FILENAME);
-
-                for file in [killed_path, config_path] {
-                    if file.exists()
-                        && let Err(err) = tokio::fs::remove_file(&file).await
-                    {
-                        tracing::error!(%err, file = %file!(), line = %line!());
-                    }
-                }
-
-                let certs_path = state.apps_dir.join(&domain).join("certs");
-                let data_path = state.apps_dir.join(&domain).join("data");
-                let keys_path = state.apps_dir.join(&domain).join("keys");
-
-                for dir in [certs_path, data_path, keys_path] {
-                    if dir.exists()
-                        && let Err(err) = tokio::fs::remove_dir_all(&dir).await
-                    {
-                        tracing::error!(%err, file = %file!(), line = %line!());
-                    }
-                }
-
-                tracing::info!(version = &wrapped_app.inner.config.version, "erased");
             }
 
-            return StatusCode::OK.into_response();
+            let certs_path = state.apps_dir.join(&domain).join("certs");
+            let data_path = state.apps_dir.join(&domain).join("data");
+            let keys_path = state.apps_dir.join(&domain).join("keys");
+
+            for dir in [certs_path, data_path, keys_path] {
+                if dir.exists()
+                    && let Err(err) = tokio::fs::remove_dir_all(&dir).await
+                {
+                    tracing::error!(%err, file = %file!(), line = %line!());
+                }
+            }
+
+            tracing::info!(version = &wrapped_app.inner.config.version, "erased");
         }
 
-        (StatusCode::NOT_FOUND, "not found").into_response()
+        Ok(StatusCode::OK.into_response())
     }
     .instrument(span)
     .await
@@ -677,25 +662,18 @@ pub async fn accounts_list(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(Params { domain }): Query<Params>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("list"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 1, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 1, &domain)?;
 
-        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
-            match wrapped_app.inner.list_accounts() {
-                Ok(accounts) => return (StatusCode::OK, accounts).into_response(),
-                Err(err) => tracing::error!(%err, file = %file!(), line = %line!(), "failed to list accounts"),
-            }
-        }
+        let wrapped_app = state.servers.get_app(&domain).await?;
 
-        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        let accounts = wrapped_app.inner.list_accounts()?;
+        Ok((StatusCode::OK, accounts).into_response())
     }
     .instrument(span)
     .await
@@ -706,28 +684,20 @@ pub async fn invite(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(Params { domain }): Query<Params>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("invite"));
 
     async {
-        let account = match crate::server::auth::check(&state, &headers, 0, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        let account = crate::server::auth::check(&state, &headers, 0, &domain)?;
 
-        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
-            match wrapped_app.inner.get_invite(&state.domain, &account, None) {
-                Ok(v) => (StatusCode::OK, v).into_response(),
-                Err(err) => {
-                    tracing::error!(%err, file = %file!(), line = %line!());
-                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
-                }
-            }
-        } else {
-            (StatusCode::NOT_FOUND, "not found").into_response()
-        }
+        let wrapped_app = state.servers.get_app(&domain).await?;
+
+        let res = wrapped_app
+            .inner
+            .get_invite(&state.domain, &account, None)?;
+        Ok((StatusCode::OK, res).into_response())
     }
     .instrument(span)
     .await
