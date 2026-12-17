@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use hyper::HeaderMap;
 use ordinary_monitor::LogLine;
+use ordinary_server_utils::Fail;
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing::Instrument;
@@ -34,19 +35,16 @@ pub async fn log_files_metadata(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(query): Query<LogMetadataParams>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("root");
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 1, "root") {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 1, "root")?;
 
-        log_files_metadata_helper(&state, &query)
+        Ok(log_files_metadata_helper(&state, &query)
             .await
-            .into_response()
+            .into_response())
     }
     .instrument(span)
     .await
@@ -70,19 +68,16 @@ pub async fn log_files(
     Query(query): Query<LogFilesParams>,
     Path(file_name): Path<String>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("root", domain = %query.domain);
     let span = span.in_scope(|| tracing::info_span!("logs"));
 
     async move {
-        match crate::server::auth::check(&state, &headers, 1, "root") {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 1, "root")?;
 
-        log_files_helper(&state, &query, file_name.as_str())
+        Ok(log_files_helper(&state, &query, file_name.as_str())
             .await
-            .into_response()
+            .into_response())
     }
     .instrument(span)
     .await
@@ -112,26 +107,18 @@ pub async fn lock(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(query): Query<LockParams>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("root");
     let span = span.in_scope(|| tracing::info_span!("lock"));
 
     span.in_scope(|| {
-        match crate::server::auth::check(&state, &headers, 1, "root") {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 0, "root")?;
 
-        match state
+        state
             .account_lock_manager
-            .lock_account(query.account.as_str())
-        {
-            Ok(()) => StatusCode::OK.into_response(),
-            Err(err) => {
-                tracing::error!(%err, file = %file!(), line = %line!());
-                StatusCode::INTERNAL_SERVER_ERROR.into_response()
-            }
-        }
+            .lock_account(query.account.as_str())?;
+
+        Ok(StatusCode::OK.into_response())
     })
 }
 
@@ -152,25 +139,17 @@ pub async fn unlock(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(query): Query<LockParams>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("root");
     let span = span.in_scope(|| tracing::info_span!("lock"));
 
     span.in_scope(|| {
-        match crate::server::auth::check(&state, &headers, 1, "root") {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 0, "root")?;
 
-        match state
+        state
             .account_lock_manager
-            .unlock_account(query.account.as_str())
-        {
-            Ok(()) => StatusCode::OK.into_response(),
-            Err(err) => {
-                tracing::error!(%err, file = %file!(), line = %line!());
-                StatusCode::INTERNAL_SERVER_ERROR.into_response()
-            }
-        }
+            .unlock_account(query.account.as_str())?;
+
+        Ok(StatusCode::OK.into_response())
     })
 }
