@@ -459,10 +459,10 @@ pub async fn access_cookies(
 pub async fn logout(
     State(_state): State<Arc<OrdinaryHostServerState>>,
     _body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     // todo: add refresh and access tokens to a blocked set
 
-    StatusCode::NOT_IMPLEMENTED
+    Ok(StatusCode::NOT_IMPLEMENTED)
 }
 
 #[instrument(name = "auth" skip_all)]
@@ -470,7 +470,7 @@ pub async fn logout_cookies(
     State(state): State<Arc<OrdinaryHostServerState>>,
     jar: CookieJar,
     _body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let console_name = if state.secure {
         "__Secure-ORDINARY-CONSOLE"
     } else {
@@ -501,7 +501,7 @@ pub async fn logout_cookies(
 
     // todo: add refresh and access tokens to a blocked set
 
-    (StatusCode::OK, jar)
+    Ok((StatusCode::OK, jar))
 }
 
 #[utoipa::path(
@@ -873,7 +873,7 @@ pub async fn list(
     Query(Params { domain }): Query<Params>,
     headers: HeaderMap,
     _body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("admin");
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("list"));
@@ -881,14 +881,11 @@ pub async fn list(
     span.in_scope(|| {
         tracing::info!("listing");
 
-        let _account = match crate::server::auth::check(&state, &headers, 1, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 1, &domain)?;
 
         // todo: list all API accounts
 
-        (StatusCode::NOT_IMPLEMENTED, Bytes::new()).into_response()
+        Ok(StatusCode::NOT_IMPLEMENTED.into_response())
     })
 }
 
@@ -911,7 +908,7 @@ pub async fn delete(
     Query(Params { domain }): Query<Params>,
     headers: HeaderMap,
     _body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("admin");
     let span = span.in_scope(|| tracing::info_span!("accounts"));
     let span = span.in_scope(|| tracing::info_span!("delete"));
@@ -919,13 +916,10 @@ pub async fn delete(
     span.in_scope(|| {
         tracing::info!("deleting");
 
-        let _account = match crate::server::auth::check(&state, &headers, 0, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 0, &domain)?;
 
         // todo: delete API account
 
-        StatusCode::NOT_IMPLEMENTED.into_response()
+        Ok(StatusCode::NOT_IMPLEMENTED.into_response())
     })
 }

@@ -8,6 +8,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum_extra::extract::Query;
+use ordinary_server_utils::Fail;
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing::Instrument;
@@ -42,31 +43,20 @@ pub async fn write(
     Query(WriteParams { domain, path }): Query<WriteParams>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("assets", %path));
     let span = span.in_scope(|| tracing::info_span!("write"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 2, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 2, &domain)?;
 
         tracing::info!("writing");
 
-        let _servers = state.servers.0.read().await;
+        let wrapped_app = state.servers.get_app(&domain).await?;
+        wrapped_app.inner.put_asset(&path, &body).await?;
 
-        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
-            if let Err(err) = wrapped_app.inner.put_asset(&path, &body).await {
-                tracing::error!(%err, file = %file!(), line = %line!(), "failed");
-            } else {
-                tracing::info!("written");
-                return StatusCode::OK.into_response();
-            }
-        }
-
-        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        Ok(StatusCode::OK.into_response())
     }
     .instrument(span)
     .await
@@ -102,7 +92,7 @@ pub async fn delete(
         skip: skip_list,
     }): Query<DeleteParams>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     #[cfg(tracing_unstable)]
     let span = span
@@ -113,25 +103,14 @@ pub async fn delete(
     let span = span.in_scope(|| tracing::info_span!("delete"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 2, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 2, &domain)?;
 
         tracing::info!("writing");
 
-        let _servers = state.servers.0.read().await;
+        let wrapped_app = state.servers.get_app(&domain).await?;
+        wrapped_app.inner.delete_assets(&skip_list)?;
 
-        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
-            if let Err(err) = wrapped_app.inner.delete_assets(&skip_list) {
-                tracing::error!(%err, file = %file!(), line = %line!(), "failed");
-            } else {
-                tracing::info!("written");
-                return StatusCode::OK.into_response();
-            }
-        }
-
-        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        Ok(StatusCode::OK.into_response())
     }
     .instrument(span)
     .await

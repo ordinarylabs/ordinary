@@ -9,6 +9,7 @@ use axum::extract::State;
 use axum::response::IntoResponse;
 use hyper::{HeaderMap, StatusCode};
 use ordinary_config::{HOST_CONFIG_FILENAME, OrdinaryHostConfig};
+use ordinary_server_utils::Fail;
 use std::sync::Arc;
 use tracing::Instrument;
 
@@ -30,17 +31,14 @@ pub async fn deploy(
     State(state): State<Arc<OrdinaryHostServerState>>,
     headers: HeaderMap,
     Json(config): Json<OrdinaryHostConfig>,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("host");
     let span = span.in_scope(|| tracing::info_span!("deploy"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 0, "root") {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 0, "root")?;
 
-        if let Err(err) = async {
+        if async {
             tokio::fs::write(
                 &state.host_dir.join(HOST_CONFIG_FILENAME),
                 serde_json::to_string_pretty(&config)?,
@@ -50,15 +48,15 @@ pub async fn deploy(
             anyhow::Ok(())
         }
         .await
+        .is_err()
         {
-            tracing::error!(%err, file = %file!(), line = %line!());
-            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            return Err(Fail::InternalServerError("failed to write ordinaryd.json"));
         }
 
         let mut lock = state.config.write().await;
         *lock = config;
 
-        StatusCode::OK.into_response()
+        Ok(StatusCode::OK.into_response())
     }
     .instrument(span)
     .await
