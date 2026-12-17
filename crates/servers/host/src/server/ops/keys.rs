@@ -6,6 +6,7 @@ use crate::server::openapi::{APP, ROOT};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
+use ordinary_server_utils::Fail;
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing::Instrument;
@@ -26,21 +27,18 @@ use utoipa::IntoParams;
 pub async fn host_dh_public_key(
     State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("host");
     let span = span.in_scope(|| tracing::info_span!("keys"));
     let span = span.in_scope(|| tracing::info_span!("dh"));
     let span = span.in_scope(|| tracing::info_span!("public"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 0, "root") {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 0, "root")?;
 
         tracing::info!("getting");
 
-        (StatusCode::OK, state.dh_keypair.1.to_bytes()).into_response()
+        Ok((StatusCode::OK, state.dh_keypair.1.to_bytes()).into_response())
     }
     .instrument(span)
     .await
@@ -70,25 +68,20 @@ pub async fn app_dh_public_key(
     State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
     Query(PublicKeyParams { domain }): Query<PublicKeyParams>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("keys"));
     let span = span.in_scope(|| tracing::info_span!("dh"));
     let span = span.in_scope(|| tracing::info_span!("public"));
 
     async {
-        let account = match crate::server::auth::check(&state, &headers, 0, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        let account = crate::server::auth::check(&state, &headers, 0, &domain)?;
 
         tracing::info!(account, "getting");
 
-        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
-            return (StatusCode::OK, wrapped_app.dh_keypair.1.to_bytes()).into_response();
-        }
+        let app = state.servers.get_app(&domain).await?;
 
-        (StatusCode::NOT_FOUND, "not found").into_response()
+        Ok((StatusCode::OK, app.dh_keypair.1.to_bytes()).into_response())
     }
     .instrument(span)
     .await
