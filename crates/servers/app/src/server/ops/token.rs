@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use anyhow::bail;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -15,8 +14,9 @@ use std::sync::Arc;
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use hyper::{HeaderMap, header};
 use ordinary_config::AuthConfig;
+use ordinary_server_utils::Fail;
 
-fn get_token_from_headers(headers: &HeaderMap) -> anyhow::Result<Bytes> {
+fn get_token_from_headers(headers: &HeaderMap) -> Result<Bytes, Fail> {
     if let Some(val) = headers.get(header::AUTHORIZATION)
         && let Ok(str_val) = val.to_str()
         && let Some(b64_token) = str_val.strip_prefix("Bearer ")
@@ -24,28 +24,20 @@ fn get_token_from_headers(headers: &HeaderMap) -> anyhow::Result<Bytes> {
     {
         Ok(Bytes::copy_from_slice(&token))
     } else {
-        bail!("no valid token")
+        Err(Fail::Unauthorized("no token"))
     }
 }
 
 pub async fn access(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("token", flv = %"fetch");
 
     span.in_scope(|| {
-        let Ok(token) = get_token_from_headers(&headers) else {
-            return StatusCode::UNAUTHORIZED.into_response();
-        };
-
-        match state.auth.create_access_token(&token) {
-            Ok(token) => (StatusCode::OK, token).into_response(),
-            Err(err) => {
-                tracing::warn!(%err);
-                StatusCode::UNAUTHORIZED.into_response()
-            }
-        }
+        let refresh_token = get_token_from_headers(&headers)?;
+        let token = state.auth.create_access_token(&refresh_token)?;
+        Ok((StatusCode::OK, token).into_response())
     })
 }
 
@@ -82,41 +74,32 @@ pub async fn access_cookies(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     jar: CookieJar,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("token", flv = %"cookie");
 
     span.in_scope(|| {
-        let Ok(token) = get_token_from_headers(&headers) else {
-            return StatusCode::UNAUTHORIZED.into_response();
+        let refresh_token = get_token_from_headers(&headers)?;
+        let access_token = state.auth.create_access_token(&refresh_token)?;
+
+        let cookie = if state.auth.config.cookies_enabled {
+            Some(access_token_cookie(
+                jar,
+                &access_token,
+                &state.auth.config,
+                state.secure_cookies,
+            ))
+        } else {
+            None
         };
 
-        match state.auth.create_access_token(&token) {
-            Ok(token) => {
-                let cookie = if state.auth.config.cookies_enabled {
-                    Some(access_token_cookie(
-                        jar,
-                        &token,
-                        &state.auth.config,
-                        state.secure_cookies,
-                    ))
-                } else {
-                    None
-                };
-
-                (StatusCode::OK, cookie, token).into_response()
-            }
-            Err(err) => {
-                tracing::warn!(%err);
-                StatusCode::UNAUTHORIZED.into_response()
-            }
-        }
+        Ok((StatusCode::OK, cookie, access_token).into_response())
     })
 }
 
 pub async fn access_redirect(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     jar: CookieJar,
-) -> Result<(CookieJar, Redirect), StatusCode> {
+) -> Result<(CookieJar, Redirect), Fail> {
     let span = tracing::info_span!("token", flv = %"redirect");
 
     let cookie_name = if state.secure_cookies {
@@ -143,12 +126,10 @@ pub async fn access_redirect(
                     ));
                 }
             } else {
-                tracing::error!(file = %file!(), line = %line!(), "failed to decode refresh cookie");
+                return Err(Fail::Unauthorized("failed to decode refresh cookie"));
             }
-        } else {
-            tracing::warn!("no refresh cookie");
         }
 
-        Err(StatusCode::UNAUTHORIZED)
+        Err(Fail::Unauthorized("no refresh token"))
     })
 }

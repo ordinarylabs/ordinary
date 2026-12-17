@@ -11,8 +11,8 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Router, routing::get};
 use ordinary_config::{CompressionAlgorithm, OrdinaryAppConfig};
-use ordinary_server_utils::GMT_FORMAT;
 use ordinary_server_utils::middleware::check_if_none_match;
+use ordinary_server_utils::{Fail, GMT_FORMAT};
 use std::sync::Arc;
 use time::{Duration, UtcDateTime};
 use tracing::Instrument;
@@ -79,10 +79,10 @@ pub(crate) async fn get_asset(
     State(state): State<Arc<OrdinaryAppServerState>>,
     path: Option<Path<String>>,
     headers: HeaderMap,
-) -> impl IntoResponse {
-    get_asset_to_res(state, path.map(|p| p.0), &headers, false)
-        .await
-        .into_response()
+) -> Result<impl IntoResponse, Fail> {
+    Ok(get_asset_to_res(state, path.map(|p| p.0), &headers, false)
+        .await?
+        .into_response())
 }
 
 #[async_recursion]
@@ -91,14 +91,13 @@ pub(crate) async fn get_asset_to_res(
     path: Option<String>,
     headers: &HeaderMap,
     bail: bool,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("storage");
     let span = span.in_scope(|| tracing::info_span!("assets"));
 
     async {
         let Some(assets_config) = &state.config.assets else {
-            tracing::warn!("no assets config");
-            return (StatusCode::NOT_FOUND, "no assets config").into_response();
+            return Err(Fail::NotFound("no assets config"));
         };
 
         let append_index_html = assets_config.append_index_html.unwrap_or(false);
@@ -160,7 +159,7 @@ pub(crate) async fn get_asset_to_res(
                     if let Some(value) =
                         get_asset_with_compression(&state, &path, headers, Some(alg), ext == "html")
                     {
-                        return value;
+                        return Ok(value);
                     }
 
                     skip_check = true;
@@ -173,19 +172,21 @@ pub(crate) async fn get_asset_to_res(
             && let Some(value) =
                 get_asset_with_compression(&state, &path, headers, None, ext == "html")
         {
-            return value;
+            return Ok(value);
         }
 
         if !bail
             && let Some(error_config) = &state.config.error
             && let Some(asset_name) = &error_config.asset
         {
-            return get_asset_to_res(state.clone(), Some(asset_name.clone()), headers, true)
-                .await
-                .into_response();
+            return Ok(
+                get_asset_to_res(state.clone(), Some(asset_name.clone()), headers, true)
+                    .await?
+                    .into_response(),
+            );
         }
 
-        (StatusCode::NOT_FOUND, "not found").into_response()
+        Err(Fail::NotFound("not found"))
     }
     .instrument(span)
     .await
