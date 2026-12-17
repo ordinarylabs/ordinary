@@ -24,7 +24,7 @@ use ordinary_builtins::{
     HostLoginHtml, HostLogoutHtml, HostMainJs, HostOidcHtml, HostRegisterHtml, HostWrapperJs,
     IMG_PX, V1_WASM,
 };
-use ordinary_config::{OidcProvider, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
+use ordinary_config::{COMMIT_HASH, OidcProvider, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
 use ordinary_server_utils::tcp::Sni;
 use ordinary_server_utils::{CROSS_ORIGIN_RESOURCE_POLICY, Fail, SERVER, events, get_host_fwd};
 use serde::Deserialize;
@@ -78,6 +78,8 @@ pub fn setup_routes(
 ) -> anyhow::Result<Router<Arc<OrdinaryHostServerState>>> {
     tracing::debug!("setting up index.html template");
     let index_html_template = HostIndexHtml {
+        version: env!("CARGO_PKG_VERSION"),
+        git: COMMIT_HASH,
         domain,
         server: SERVER,
         swagger,
@@ -86,6 +88,8 @@ pub fn setup_routes(
 
     tracing::debug!("setting up account.html template");
     let account_html_template = HostAccountHtml {
+        version: env!("CARGO_PKG_VERSION"),
+        git: COMMIT_HASH,
         domain,
         server: SERVER,
         swagger,
@@ -94,6 +98,8 @@ pub fn setup_routes(
 
     tracing::debug!("setting up logout.html template");
     let logout_html_template = HostLogoutHtml {
+        version: env!("CARGO_PKG_VERSION"),
+        git: COMMIT_HASH,
         domain,
         server: SERVER,
         swagger,
@@ -102,6 +108,8 @@ pub fn setup_routes(
 
     tracing::debug!("setting up register.html template");
     let register_html_template = HostRegisterHtml {
+        version: env!("CARGO_PKG_VERSION"),
+        git: COMMIT_HASH,
         domain,
         swagger,
         oidc_providers: oidc_providers.clone(),
@@ -111,6 +119,8 @@ pub fn setup_routes(
 
     tracing::debug!("setting up login.html template");
     let login_html_template = HostLoginHtml {
+        version: env!("CARGO_PKG_VERSION"),
+        git: COMMIT_HASH,
         domain,
         swagger,
         oidc_providers,
@@ -118,11 +128,21 @@ pub fn setup_routes(
     let login_html = login_html_template.render()?;
 
     tracing::debug!("setting up oidc.html template");
-    let oidc_html_template = HostOidcHtml { domain, swagger };
+    let oidc_html_template = HostOidcHtml {
+        version: env!("CARGO_PKG_VERSION"),
+        git: COMMIT_HASH,
+        domain,
+        swagger,
+    };
     let oidc_html = oidc_html_template.render()?;
 
     tracing::debug!("setting up console.html template");
-    let console_html_template = HostConsoleHtml { domain, swagger };
+    let console_html_template = HostConsoleHtml {
+        version: env!("CARGO_PKG_VERSION"),
+        git: COMMIT_HASH,
+        domain,
+        swagger,
+    };
     let console_html = console_html_template.render()?;
 
     tracing::debug!("setting up events.js template");

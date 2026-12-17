@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::server::ops;
+use ordinary_server_utils::ORDINARYD_SEMVER;
 use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
@@ -11,19 +12,21 @@ pub const HOST: &str = "host";
 pub const APP: &str = "app";
 pub const AUTH: &str = "auth";
 
+const PACKAGE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 #[derive(OpenApi)]
 #[openapi(
     info(
         title = "Ordinary API Server",
-        description = r#"
-## ordinary-host
+        description = format!("
+## `ordinaryd-host` | v{}
 
-<a href="/">home</a> | <a href="/console">console</a>
+<a href=/>home</a> | <a href=\"/console\">console</a>
 
 <hr />
 
-[![docs.rs](https://img.shields.io/docsrs/ordinary-host/0.14.0)](https://docs.rs/ordinary-host/0.14.0)
-[![dependency status](https://img.shields.io/deps-rs/ordinary-host/0.14.0)](https://deps.rs/crate/ordinary-host/0.14.0)
+[![docs.rs](https://img.shields.io/docsrs/ordinary-host/{PACKAGE_VERSION})](https://docs.rs/ordinary-host/{PACKAGE_VERSION})
+[![dependency status](https://img.shields.io/deps-rs/ordinary-host/{PACKAGE_VERSION})](https://deps.rs/crate/ordinary-host/{PACKAGE_VERSION})
 
 ### Access Token
 
@@ -32,7 +35,7 @@ Use the [Ordinary CLI](https://crates.io/crates/ordinary) to get an access token
 ```sh
 ordinary host accounts access get --min 15
 ```
-"#,
+", *ORDINARYD_SEMVER),
         contact(),
     ),
     modifiers(&Security),
