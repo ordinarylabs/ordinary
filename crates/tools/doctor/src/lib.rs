@@ -14,6 +14,7 @@ const RUST_SH: &str = include_str!("../scripts/rust.sh");
 const IMAGE_EXIF_TOOL_SH: &str = include_str!("../scripts/Image-ExifTool.sh");
 
 use clap::builder::PossibleValue;
+use tracing::instrument;
 
 #[derive(Clone, Debug, PartialOrd, PartialEq)]
 pub enum Fix {
@@ -56,6 +57,7 @@ impl clap::ValueEnum for Fix {
 }
 
 #[expect(clippy::too_many_lines)]
+#[instrument(skip_all, name = "doctor")]
 pub fn doctor(fix: &[Fix]) -> anyhow::Result<()> {
     let fix_all = fix.contains(&Fix::All);
 
