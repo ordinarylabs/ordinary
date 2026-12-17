@@ -12,6 +12,7 @@ use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use bytes::Bytes;
 use ordinary_config::HostExtensionConfig;
+use ordinary_server_utils::Fail;
 use ordinary_storage::ArtifactKind;
 use serde::Deserialize;
 use std::sync::Arc;
@@ -60,16 +61,13 @@ pub async fn upload(
     Query(Params { name }): Query<Params>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("host");
     let span = span.in_scope(|| tracing::info_span!("ext", %name));
     let span = span.in_scope(|| tracing::info_span!("upload"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 0, "root") {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 0, "root")?;
 
         let config = state.config.read().await;
         let Some(extension_config) = config
@@ -77,13 +75,12 @@ pub async fn upload(
             .iter()
             .find(|e| e.name_validated() == name)
         else {
-            tracing::warn!(%name, "not found");
-            return (StatusCode::NOT_FOUND, "not found").into_response();
+            return Err(Fail::NotFound("extension not found"));
         };
 
         tracing::info!("uploading");
 
-        match state
+        state
             .storage
             .artifact
             .put(
@@ -96,18 +93,11 @@ pub async fn upload(
                 },
                 body.as_ref(),
             )
-            .await
-        {
-            Ok(()) => {
-                tracing::info!(name, "uploaded");
-                return StatusCode::OK.into_response();
-            }
-            Err(err) => {
-                tracing::error!(%err, file = %file!(), line = %line!(), "failed");
-            }
-        }
+            .await?;
 
-        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        tracing::info!(name, "uploaded");
+
+        Ok(StatusCode::OK.into_response())
     }
     .instrument(span)
     .await
@@ -137,24 +127,21 @@ pub async fn app_list(
     State(state): State<Arc<OrdinaryHostServerState>>,
     Query(query): Query<DomainParams>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", domain = %query.domain);
     let span = span.in_scope(|| tracing::info_span!("extensions"));
 
     async move {
-        match crate::server::auth::check(&state, &headers, 1, query.domain.as_str()) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 1, query.domain.as_str())?;
 
         tracing::info!("list");
 
-        (
+        Ok((
             StatusCode::OK,
             [(header::CONTENT_TYPE, mime::APPLICATION_JSON.as_ref())],
             state.extensions_string.clone(), // todo: only include the extensions the app has access to
         )
-            .into_response()
+            .into_response())
     }
     .instrument(span)
     .await
@@ -178,24 +165,21 @@ pub async fn app_bin(
     Path(name): Path<String>,
     Query(query): Query<DomainParams>,
     headers: HeaderMap,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", domain = %query.domain);
     let span = span.in_scope(|| tracing::info_span!("extensions"));
 
     async move {
-        match crate::server::auth::check(&state, &headers, 1, query.domain.as_str()) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 1, query.domain.as_str())?;
 
         tracing::info!(nm = %name, "bin");
 
-        (
+        Ok((
             StatusCode::OK,
             [(header::CONTENT_TYPE, "application/octet-stream")],
             Bytes::new(), // todo: send down the WASM bytes for the extension
         )
-            .into_response()
+            .into_response())
     }
     .instrument(span)
     .await

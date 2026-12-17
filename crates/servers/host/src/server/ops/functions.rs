@@ -8,6 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
 use crate::server::openapi::APP;
+use ordinary_server_utils::Fail;
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing::Instrument;
@@ -42,34 +43,22 @@ pub async fn upload(
     Query(Params { domain, name }): Query<Params>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("app", %domain);
     let span = span.in_scope(|| tracing::info_span!("fn", nm = %name));
     let span = span.in_scope(|| tracing::info_span!("upload"));
 
     async {
-        match crate::server::auth::check(&state, &headers, 5, &domain) {
-            Ok(account) => account,
-            Err(code) => return code.into_response(),
-        };
+        crate::server::auth::check(&state, &headers, 5, &domain)?;
 
         tracing::info!("uploading");
 
-        let _servers = state.servers.0.read().await;
+        let app = state.servers.get_app(&domain).await?;
+        let name = app.inner.set_function(&name, &body[..]).await?;
 
-        if let Some(wrapped_app) = state.servers.get_app_opt(&domain).await {
-            match wrapped_app.inner.set_function(&name, &body[..]).await {
-                Ok(name) => {
-                    tracing::info!(name, "uploaded");
-                    return StatusCode::OK.into_response();
-                }
-                Err(err) => {
-                    tracing::error!(%err, file = %file!(), line = %line!(), "failed");
-                }
-            }
-        }
+        tracing::info!(name, "uploaded");
 
-        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        Ok(StatusCode::OK.into_response())
     }
     .instrument(span)
     .await
