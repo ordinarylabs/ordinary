@@ -490,11 +490,7 @@ async fn extension_admin(
     };
 
     let sni = sni.map(|s| s.0);
-
-    let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
-        tracing::error!(file = %file!(), line = %line!(), "no host");
-        return Ok(StatusCode::BAD_REQUEST.into_response());
-    };
+    let host = get_host_fwd(&headers, &uri, sni.as_ref())?;
 
     let Some(rid) =
         request_id.and_then(|v| v.header_value().to_str().map(ToString::to_string).ok())

@@ -113,7 +113,7 @@ pub fn get_request_headers_for_forward(
         }
     }
 
-    if let Some(host) = get_host_fwd(req.headers(), req.uri(), sni) {
+    if let Ok(host) = get_host_fwd(req.headers(), req.uri(), sni) {
         forwarded = format!("{forwarded};host={host}");
 
         if let Ok(forwarded_host) = HeaderValue::from_str(host) {

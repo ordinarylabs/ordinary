@@ -36,38 +36,24 @@ pub async fn start(
     State(state): State<Arc<crate::server::OrdinaryAppServerState>>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
     span.in_scope(|| {
         let invite_token: Vec<u8>;
 
         let checked_claims = if state.auth.config.invite.is_some() {
-            let Ok(token) = get_bearer_token_as_bytes(&headers) else {
-                return StatusCode::UNAUTHORIZED.into_response();
-            };
-
-            invite_token = token;
-
-            let Ok(checked_claims) = state.auth.verify_invited_token(invite_token.as_ref()) else {
-                return StatusCode::UNAUTHORIZED.into_response();
-            };
-
-            Some(checked_claims)
+            invite_token = get_bearer_token_as_bytes(&headers)?;
+            Some(state.auth.verify_invited_token(invite_token.as_ref())?)
         } else {
             None
         };
 
-        match state
+        let res = state
             .auth
-            .registration_start(&body, None, None, checked_claims)
-        {
-            Ok(v) => (StatusCode::OK, v).into_response(),
-            Err(err) => {
-                tracing::error!(%err, file = %file!(), line = %line!());
-                StatusCode::INTERNAL_SERVER_ERROR.into_response()
-            }
-        }
+            .registration_start(&body, None, None, checked_claims)?;
+
+        Ok((StatusCode::OK, res).into_response())
     })
 }
 
@@ -83,7 +69,7 @@ pub async fn finish(
     method: Method,
     uri: Uri,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, Fail> {
     let span = tracing::info_span!("auth", flv = %"wasm");
 
     async {
@@ -92,73 +78,62 @@ pub async fn finish(
 
         let sni = sni.map(|e| e.0);
 
-        let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
-            tracing::error!(file = %file!(), line = %line!(), "no host");
-            return StatusCode::BAD_REQUEST.into_response();
-        };
+        let host = get_host_fwd(&headers, &uri, sni.as_ref())?;
 
         let Some(rid) = rid.and_then(|v| v.0.header_value().to_str().map(ToString::to_string).ok())
         else {
-            tracing::error!(file = %file!(), line = %line!(), "no rid");
-            return StatusCode::BAD_REQUEST.into_response();
+            return Err(Fail::BadRequest("no request id".into()));
         };
 
-        match state.auth.registration_finish(&body, None, None) {
-            Ok((v, _account_id, account, _invite_claims)) => {
-                let mut builder =
-                    flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
-                let mut builder_vec = builder.start_vector();
+        let (v, _account_id, account, _invite_claims) =
+            state.auth.registration_finish(&body, None, None)?;
+        let mut builder = flexbuffers::Builder::new(&flexbuffers::BuilderOptions::SHARE_NONE);
+        let mut builder_vec = builder.start_vector();
 
-                let mut args_vec = builder_vec.start_vector();
+        let mut args_vec = builder_vec.start_vector();
 
-                args_vec.push(account.as_str());
-                args_vec.push(""); // empty qr code
-                let empty_recovery_codes = args_vec.start_vector();
-                empty_recovery_codes.end_vector();
+        args_vec.push(account.as_str());
+        args_vec.push(""); // empty qr code
+        let empty_recovery_codes = args_vec.start_vector();
+        empty_recovery_codes.end_vector();
 
-                args_vec.end_vector();
-                builder_vec.end_vector();
+        args_vec.end_vector();
+        builder_vec.end_vector();
 
-                if let Some(function) = &state.registration_function {
-                    let span = tracing::info_span!("fn", nm = %function.name);
+        if let Some(function) = &state.registration_function {
+            let span = tracing::info_span!("fn", nm = %function.name);
 
-                    async {
-                        if let Err(err) = function
-                            .call(
-                                Bytes::copy_from_slice(builder.view()),
-                                None,
-                                &addr.0.ip(),
-                                addr.port(),
-                                host,
-                                &method,
-                                rid.as_str(),
-                                &headers,
-                                path,
-                                matched_path.as_str(),
-                                path_params.clone(),
-                                query.as_deref(),
-                                if body.is_empty() {
-                                    None
-                                } else {
-                                    Some(body.to_vec())
-                                },
-                            )
-                            .await
-                        {
-                            tracing::error!(%err, file = %file!(), line = %line!());
-                        }
-                    }
-                    .instrument(span)
-                    .await;
+            async {
+                if let Err(err) = function
+                    .call(
+                        Bytes::copy_from_slice(builder.view()),
+                        None,
+                        &addr.0.ip(),
+                        addr.port(),
+                        host,
+                        &method,
+                        rid.as_str(),
+                        &headers,
+                        path,
+                        matched_path.as_str(),
+                        path_params.clone(),
+                        query.as_deref(),
+                        if body.is_empty() {
+                            None
+                        } else {
+                            Some(body.to_vec())
+                        },
+                    )
+                    .await
+                {
+                    tracing::error!(%err, file = %file!(), line = %line!());
                 }
-
-                (StatusCode::OK, v).into_response()
             }
-            Err(err) => {
-                tracing::error!(%err, file = %file!(), line = %line!());
-                StatusCode::INTERNAL_SERVER_ERROR.into_response()
-            }
+            .instrument(span)
+            .await;
         }
+
+        Ok((StatusCode::OK, v).into_response())
     }
     .instrument(span)
     .await
@@ -194,13 +169,11 @@ pub async fn form(
 
         let sni = sni.map(|e| e.0);
 
-        let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
-            return Err(Fail::BadRequest("no host".into()));
-        };
+        let host = get_host_fwd(&headers, &uri, sni.as_ref())?;
 
         let Some(rid) = rid.and_then(|v| v.0.header_value().to_str().map(ToString::to_string).ok())
         else {
-            return Err(Fail::BadRequest("no request ID".into()));
+            return Err(Fail::BadRequest("no request id".into()));
         };
 
         let account = register_form.account.as_bytes();
@@ -382,13 +355,11 @@ pub async fn hash_only(
 
         let sni = sni.map(|e| e.0);
 
-        let Some(host) = get_host_fwd(&headers, &uri, sni.as_ref()) else {
-            return Err(Fail::BadRequest("no host".into()));
-        };
+        let host = get_host_fwd(&headers, &uri, sni.as_ref())?;
 
         let Some(rid) = rid.and_then(|v| v.0.header_value().to_str().map(ToString::to_string).ok())
         else {
-            return Err(Fail::BadRequest("no request ID".into()));
+            return Err(Fail::BadRequest("no request id".into()));
         };
 
         let invite_token: Vec<u8>;

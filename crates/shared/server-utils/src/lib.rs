@@ -49,6 +49,10 @@ pub enum Fail {
     ExpectationFailed(String),
     #[error("{0}")]
     Unauthorized(&'static str),
+    #[error("{0}")]
+    MethodNotAllowed(&'static str),
+    #[error("{0}")]
+    UnsupportedMediaType(&'static str),
     #[error("{0} '{1}' already exists")]
     Conflict(
         /// item
@@ -65,9 +69,15 @@ pub enum Fail {
     #[error(transparent)]
     Anyhow(#[from] anyhow::Error),
     #[error(transparent)]
+    FlexBufferError(#[from] flexbuffers::ReaderError),
+    #[error(transparent)]
     AuthError(#[from] OrdinaryAuthServerError),
     #[error(transparent)]
     DeserializeError(#[from] serde::de::value::Error),
+    #[error(transparent)]
+    TimeErrorFormat(#[from] time::error::Format),
+    #[error(transparent)]
+    SimdJsonError(#[from] simd_json::Error),
     #[error(transparent)]
     InvalidHeaderName(#[from] InvalidHeaderName),
     #[error(transparent)]
@@ -75,6 +85,7 @@ pub enum Fail {
 }
 
 impl IntoResponse for Fail {
+    #[expect(clippy::too_many_lines)]
     fn into_response(self) -> Response {
         match self {
             Self::Forbidden(msg) => {
@@ -102,6 +113,14 @@ impl IntoResponse for Fail {
                 tracing::warn!("{msg}");
                 (StatusCode::UNAUTHORIZED, msg).into_response()
             }
+            Self::MethodNotAllowed(msg) => {
+                tracing::warn!("{msg}");
+                (StatusCode::METHOD_NOT_ALLOWED, msg).into_response()
+            }
+            Self::UnsupportedMediaType(msg) => {
+                tracing::warn!("{msg}");
+                (StatusCode::UNSUPPORTED_MEDIA_TYPE, msg).into_response()
+            }
             Self::ExpectationFailed(msg) => {
                 tracing::warn!("{msg}");
                 (StatusCode::EXPECTATION_FAILED, msg).into_response()
@@ -119,6 +138,18 @@ impl IntoResponse for Fail {
                 (StatusCode::INTERNAL_SERVER_ERROR, err).into_response()
             }
             Self::Anyhow(err) => {
+                tracing::error!(%err, file = %file!(), line = %line!());
+                (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
+            }
+            Self::FlexBufferError(err) => {
+                tracing::error!(%err, file = %file!(), line = %line!());
+                (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
+            }
+            Self::TimeErrorFormat(err) => {
+                tracing::error!(%err, file = %file!(), line = %line!());
+                (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
+            }
+            Self::SimdJsonError(err) => {
                 tracing::error!(%err, file = %file!(), line = %line!());
                 (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
             }

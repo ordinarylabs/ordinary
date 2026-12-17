@@ -4,7 +4,7 @@
 
 use crate::server::{OrdinaryAppServer, ops};
 use axum::Router;
-use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::http::{HeaderMap, Uri};
 use axum::response::Redirect;
 use axum::routing::get;
 use hashbrown::HashSet;
@@ -12,7 +12,7 @@ use ordinary_server_utils::metrics::setup_metrics;
 use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_server_utils::tcp::serve_for_listener;
 use ordinary_server_utils::{
-    NODE_ID, ORDINARYD_SEMVER, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd,
+    Fail, NODE_ID, ORDINARYD_SEMVER, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd,
     redirect_service, start_insecure_service,
 };
 use rustc_hash::FxHashMap;
@@ -166,10 +166,11 @@ impl OrdinaryAppServer {
             let domain = domain.clone();
 
             let handler =
-                async move |uri: Uri, headers: HeaderMap| -> anyhow::Result<Redirect, StatusCode> {
+                async move |uri: Uri, headers: HeaderMap| -> anyhow::Result<Redirect, Fail> {
                     // todo: handle localhost redirecting
-                    if let Some(host) = get_host_fwd(&headers, &uri, None)
-                        && (host == *domain || cnames_clone.contains(host))
+                    let host = get_host_fwd(&headers, &uri, None)?;
+
+                    if (host == *domain || cnames_clone.contains(host))
                         && let Some(path_and_query) = uri.path_and_query()
                     {
                         return Ok(Redirect::permanent(&format!(
@@ -178,7 +179,7 @@ impl OrdinaryAppServer {
                         )));
                     }
 
-                    Err(StatusCode::NOT_FOUND)
+                    Err(Fail::NotFound("not found"))
                 };
 
             let service = redirect_service(

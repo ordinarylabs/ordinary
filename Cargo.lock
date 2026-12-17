@@ -4893,6 +4893,7 @@ dependencies = [
  "blake2 0.11.0",
  "blake3",
  "bytes",
+ "fexbluffers",
  "foldhash",
  "futures-util",
  "hashbrown 0.17.2",

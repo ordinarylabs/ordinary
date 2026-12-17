@@ -913,7 +913,7 @@ impl OrdinaryAppServer {
                             let uri = req.uri();
                             let sni = req.extensions().get::<Sni>();
 
-                            if let Some(host) = get_host_fwd(req.headers(), uri, sni) {
+                            if let Ok(host) = get_host_fwd(req.headers(), uri, sni) {
                                 return match redirect_map_clone.get(host) {
                                     Some((to, method)) => {
                                         if let Ok(location) = Uri::builder()

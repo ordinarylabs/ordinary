@@ -19,8 +19,7 @@ use crate::tcp::{
     get_listener_span, handle_stream_for_tcp_proxy, handle_stream_for_tower, handle_tls_handshake,
     tcp_accept,
 };
-use crate::{GMT_FORMAT, SERVER};
-use anyhow::anyhow;
+use crate::{Fail, GMT_FORMAT, SERVER};
 use axum::Router;
 use axum::body::Body;
 use axum::handler::Handler;
@@ -242,7 +241,7 @@ pub fn get_mapped_ip_for_addr(addr: &SocketAddr) -> IpAddr {
     }
 }
 
-pub fn get_bearer_token_as_bytes(headers: &HeaderMap) -> anyhow::Result<Vec<u8>> {
+pub fn get_bearer_token_as_bytes(headers: &HeaderMap) -> Result<Vec<u8>, Fail> {
     if let Some(auth_header) = headers.get(AUTHORIZATION)
         && let Ok(str_val) = auth_header.to_str()
         && let Some(b64_token) = str_val.strip_prefix("Bearer ")
@@ -250,7 +249,7 @@ pub fn get_bearer_token_as_bytes(headers: &HeaderMap) -> anyhow::Result<Vec<u8>>
     {
         Ok(token)
     } else {
-        Err(anyhow!("failed to get token as bytes"))
+        Err(Fail::Unauthorized("failed to get token as bytes"))
     }
 }
 
@@ -258,7 +257,7 @@ pub fn get_host_fwd<'a>(
     headers: &'a HeaderMap,
     uri: &'a Uri,
     sni: Option<&'a Sni>,
-) -> Option<&'a str> {
+) -> Result<&'a str, Fail> {
     if let Some(forwarded_values) = headers.get(FORWARDED)
         && let Ok(forwarded_values_str) = forwarded_values.to_str()
         && let Some(first_value) = forwarded_values_str.split(',').next()
@@ -269,32 +268,36 @@ pub fn get_host_fwd<'a>(
                 .then(|| value.trim().trim_matches('"'))
         })
     {
-        return Some(host);
+        return Ok(host);
     }
 
     if let Some(host) = headers
         .get(X_FORWARDED_HOST)
         .and_then(|host| host.to_str().ok())
     {
-        return Some(host);
+        return Ok(host);
     }
 
     if let Some(host) = headers
         .get(header::HOST)
         .and_then(|host| host.to_str().ok())
     {
-        return Some(host);
+        return Ok(host);
     }
 
     if let Some(sni) = sni {
-        return Some(sni.0.as_str());
+        return Ok(sni.0.as_str());
     }
 
     if let Some(authority) = uri.authority() {
-        return authority.as_str().rsplit('@').next();
+        return authority
+            .as_str()
+            .rsplit('@')
+            .next()
+            .ok_or(Fail::BadRequest("no host, authority, or SNI".into()));
     }
 
-    None
+    Err(Fail::BadRequest("no host, authority, or SNI".into()))
 }
 
 pub struct LatencyDisplay(pub f64);

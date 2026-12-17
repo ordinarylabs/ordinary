@@ -6,7 +6,7 @@ use super::router;
 use crate::server::{OrdinaryHostServer, OrdinaryHostServerState, Server, ops};
 use axum::Router;
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::http::{HeaderMap, Uri};
 use axum::response::Redirect;
 use axum::routing::get;
 use ordinary_config::RedactedHashAlg;
@@ -14,7 +14,7 @@ use ordinary_server_utils::middleware::{ServiceKind, apply_common_middleware};
 use ordinary_server_utils::tcp::serve_for_listener;
 use ordinary_server_utils::tls::get_tls_components;
 use ordinary_server_utils::{
-    SERVER, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd, redirect_service,
+    Fail, SERVER, SecurityMode, WrappedRedactedHashingAlg, get_host_fwd, redirect_service,
     start_insecure_service,
 };
 use std::net::Ipv6Addr;
@@ -205,32 +205,31 @@ impl OrdinaryHostServer {
             let handler = async move |uri: Uri,
                                       headers: HeaderMap,
                                       State(state): State<Arc<OrdinaryHostServerState>>|
-                        -> Result<Redirect, StatusCode> {
+                        -> Result<Redirect, Fail> {
                 // todo: handle loopback redirecting
+                let host = get_host_fwd(&headers, &uri, None)?;
 
-                if let Some(host) = get_host_fwd(&headers, &uri, None) {
-                    if host == host_domain
-                        && let Some(path_and_query) = uri.path_and_query()
-                    {
-                        return Ok(Redirect::permanent(&format!(
-                            "https://{host_domain}{}",
-                            path_and_query.as_str()
-                        )));
-                    }
-
-                    let apps = state.servers.0.read().await;
-
-                    if apps.get(&0).is_some_and(|map| map.contains_key(host))
-                        && let Some(path_and_query) = uri.path_and_query()
-                    {
-                        return Ok(Redirect::permanent(&format!(
-                            "https://{host}{}",
-                            path_and_query.as_str()
-                        )));
-                    }
+                if host == host_domain
+                    && let Some(path_and_query) = uri.path_and_query()
+                {
+                    return Ok(Redirect::permanent(&format!(
+                        "https://{host_domain}{}",
+                        path_and_query.as_str()
+                    )));
                 }
 
-                Err(StatusCode::NOT_FOUND)
+                let apps = state.servers.0.read().await;
+
+                if apps.get(&0).is_some_and(|map| map.contains_key(host))
+                    && let Some(path_and_query) = uri.path_and_query()
+                {
+                    return Ok(Redirect::permanent(&format!(
+                        "https://{host}{}",
+                        path_and_query.as_str()
+                    )));
+                }
+
+                Err(Fail::NotFound("not found"))
             };
 
             let service = redirect_service(
