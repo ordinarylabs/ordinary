@@ -41,8 +41,8 @@ use anyhow::bail;
 use getrandom::SysRng;
 use metrics_exporter_prometheus::PrometheusHandle;
 use ordinary_config::{
-    AccessTokenConfig, AuthConfig, HOST_CONFIG_FILENAME, InviteConfig, InviteMode, MfaConfig,
-    OrdinaryHostConfig, PasswordConfig, TotpConfig,
+    AccessTokenConfig, AuthConfig, InviteConfig, InviteMode, MfaConfig, OrdinaryHostConfig,
+    PasswordConfig, TotpConfig,
 };
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use rustc_hash::FxHashMap;
@@ -394,17 +394,14 @@ impl OrdinaryHostServer {
                 ..Default::default()
             };
 
-            let config_file = serde_json::to_string_pretty(&config)?;
             let host_dir = data_dir.as_ref().join("hosts").join(&config.domain);
-
             let data_path = host_dir.join("data");
 
             if data_path.exists() {
                 bail!("already initialized");
             }
 
-            fs_err::create_dir_all(&host_dir)?;
-            fs_err::write(host_dir.join(HOST_CONFIG_FILENAME), config_file)?;
+            config.write(&host_dir)?;
 
             let host_server = OrdinaryHostServer::new(
                 config,

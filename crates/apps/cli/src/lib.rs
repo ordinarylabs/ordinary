@@ -30,9 +30,7 @@ pub use cmds::app::assets::Assets;
 pub use cmds::app::database::Database;
 pub use cmds::{accounts::Accounts, app::App, host::Host};
 use ordinary_config::COMMIT_HASH;
-use ordinary_config::{
-    APP_CONFIG_FILENAME, FfiVersion, HOST_CONFIG_FILENAME, OrdinaryAppConfig, OrdinaryHostConfig,
-};
+use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
 use ordinary_host::client::OrdinaryHostClient;
 use ordinary_storage::init_env;
 pub use permission::Permission;
@@ -295,12 +293,7 @@ pub fn deploy_host_local(
 ) -> anyhow::Result<()> {
     let host_dir = data_dir.as_ref().join("hosts").join(&config.domain);
 
-    if !host_dir.exists() {
-        std::fs::create_dir_all(&host_dir)?;
-    }
-
-    let config_json = serde_json::to_string_pretty(&config)?;
-    fs_err::write(host_dir.join(HOST_CONFIG_FILENAME), config_json.as_bytes())?;
+    config.write(&host_dir)?;
 
     for extension_config in &config.extensions {
         let extension_bytes = match extension_config.ffi_validated().version {
@@ -348,12 +341,7 @@ pub fn deploy_app_local(
 ) -> anyhow::Result<()> {
     let app_dir = data_dir.as_ref().join("apps").join(&config.domain(host)?);
 
-    if !app_dir.exists() {
-        std::fs::create_dir_all(&app_dir)?;
-    }
-
-    let config_json = serde_json::to_string_pretty(&config)?;
-    fs_err::write(app_dir.join(APP_CONFIG_FILENAME), config_json.as_bytes())?;
+    config.write(&app_dir)?;
 
     if let Some(function_configs) = &config.functions {
         for function_config in function_configs {

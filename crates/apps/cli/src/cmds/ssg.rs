@@ -10,7 +10,6 @@ use ordinary_config::{
     HttpCsp, OrdinaryAppConfig, ParentHostConfig,
 };
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::Path;
 use tracing::instrument;
 
@@ -127,14 +126,13 @@ impl Ssg {
                     ..Default::default()
                 };
 
-                let oj_path = Path::new(project).join(APP_CONFIG_FILENAME);
+                let project_path = Path::new(project);
+                let oj_path = project_path.join(APP_CONFIG_FILENAME);
                 if oj_path.exists() {
-                    bail!("ordinary.json already exists in the '{project}' directory")
+                    bail!("{APP_CONFIG_FILENAME} already exists in the '{project}' directory")
                 }
 
-                let mut file = fs_err::File::create(oj_path)?;
-                serde_json::to_writer_pretty(&mut file, &config)?;
-                file.flush()?;
+                config.write(project_path)?;
             }
         }
 

@@ -76,11 +76,7 @@ pub fn new(path: Option<&Path>, domain: &str) -> anyhow::Result<()> {
 
     fs_err::create_dir_all(path.join("assets"))?;
 
-    let ordinary_json = serde_json::to_string_pretty(&app_config)?;
-
-    let mut file = File::create(path.join(APP_CONFIG_FILENAME))?;
-    file.write_all(ordinary_json.as_bytes())?;
-    file.flush()?;
+    app_config.write(path)?;
 
     let mut file = File::create(path.join(".gitignore"))?;
     file.write_all(APP_GITIGNORE)?;

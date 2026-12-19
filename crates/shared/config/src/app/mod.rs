@@ -531,6 +531,10 @@ impl OrdinaryAppConfig {
     pub fn write(&self, proj_path: &Path) -> anyhow::Result<()> {
         use std::io::Write;
 
+        if !proj_path.exists() {
+            fs::create_dir_all(proj_path)?;
+        }
+
         let ordinary_json = serde_json::to_string_pretty(self)?;
 
         let mut file = fs::File::create(proj_path.join(crate::APP_CONFIG_FILENAME))?;

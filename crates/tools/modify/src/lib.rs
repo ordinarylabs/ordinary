@@ -10,8 +10,8 @@ pub mod app;
 pub mod host;
 
 use anyhow::bail;
-use ordinary_config::{APP_CONFIG_FILENAME, DatabaseModelConfig, OrdinaryAppConfig, UuidVersion};
-use std::{io::Write, path::Path};
+use ordinary_config::{DatabaseModelConfig, OrdinaryAppConfig, UuidVersion};
+use std::path::Path;
 use tracing::instrument;
 
 #[instrument(err)]
@@ -21,32 +21,29 @@ pub fn add_model(path: &str, name: &str, uuid: Option<&str>) -> anyhow::Result<(
 
     let mut database_config = app_config.database.unwrap_or_default();
 
-    if database_config.models.len() < 255 {
-        let next_idx = database_config.models.len();
+    let next_idx = database_config.models.len();
 
-        database_config.models.push(DatabaseModelConfig {
-            idx: u8::try_from(next_idx)?,
-            name: name.to_string(),
-            fields: vec![],
-            uuid: match uuid {
-                Some(uuid) => match uuid {
-                    "v4" => Some(UuidVersion::V4),
-                    "v7" => Some(UuidVersion::V7),
-                    _ => bail!("invalid UUID version"),
-                },
-                None => None,
-            },
-        });
-
-        app_config.database = Some(database_config);
-
-        let ordinary_json = serde_json::to_string_pretty(&app_config)?;
-
-        let mut file = fs_err::File::create(proj_path.join(APP_CONFIG_FILENAME))?;
-        file.write_all(ordinary_json.as_bytes())?;
-    } else {
-        tracing::error!("cannot support more than 255 models for a single project.");
+    if next_idx > 256 {
+        bail!("cannot support more than 256 models for a single database");
     }
+
+    database_config.models.push(DatabaseModelConfig {
+        idx: u8::try_from(next_idx)?,
+        name: name.to_string(),
+        fields: vec![],
+        uuid: match uuid {
+            Some(uuid) => match uuid {
+                "v4" => Some(UuidVersion::V4),
+                "v7" => Some(UuidVersion::V7),
+                _ => bail!("invalid UUID version"),
+            },
+            None => None,
+        },
+    });
+
+    app_config.database = Some(database_config);
+
+    app_config.write(proj_path)?;
 
     Ok(())
 }

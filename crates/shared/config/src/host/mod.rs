@@ -247,6 +247,10 @@ impl OrdinaryHostConfig {
     pub fn write(&self, proj_path: &Path) -> anyhow::Result<()> {
         use std::io::Write;
 
+        if !proj_path.exists() {
+            std::fs::create_dir_all(proj_path)?;
+        }
+
         let ordinaryd_json = serde_json::to_string_pretty(self)?;
 
         let mut file = fs_err::File::create(proj_path.join(crate::HOST_CONFIG_FILENAME))?;
