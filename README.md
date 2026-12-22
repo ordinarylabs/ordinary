@@ -29,6 +29,10 @@ An installable platform: web server, cache, reverse proxy, auth provider, built-
 
 Language-specific bindings to app & host functionality are generated for each supported language, based on function/extension configuration. 
 
+### Host Extensions
+
+- Rust
+
 ### App Functions
 
 - Rust
@@ -36,10 +40,6 @@ Language-specific bindings to app & host functionality are generated for each su
 - Go
 - Lua
 - JavaScript/TypeScript
-
-### Host Extensions
-
-- Rust
 
 ## Structure
 
@@ -132,13 +132,13 @@ In order to build from source you'll need to have `rust`/`cargo` and `esbuild` i
 
 ```sh
 ## clone
-git clone https://codeberg.org/ordinarylabs/Ordinary.git
+git clone https://codeberg.org/ordinarylabs/ordinary.git
 
 ## install CLI
-cargo install --path Ordinary/crates/apps/cli/
+cargo install --path ordinary/crates/apps/cli
 
 ## install daemon (can take a bit)
-cargo install --path Ordinary/crates/apps/daemon/ 
+cargo install --path ordinary/crates/apps/daemon 
 ```
 
 ## Contributing
@@ -154,8 +154,19 @@ See also: our ['AI' policy](https://codeberg.org/ordinarylabs/Ordinary/src/branc
 
 _It is assumed that unless stated otherwise all submissions/contributions are licensed under the [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)_
 
+## Mirrors
+
+These additional mirrors are provided for convenience in the case that the primary forge is down or some property
+of your system expects that you primarily engage with a specific forge.
+
+- [Codeberg](https://codeberg.org/ordinarylabs/ordinary)
+- [tangled](https://tangled.org/ordinarylabs.tngl.sh/ordinary)
+- [GitLab](https://gitlab.com/ordinarylabs/ordinary)
+- [GitHub](https://github.com/ordinarylabs/ordinary)
+
 ## Social
 
+- Email: <support@ordinarylabs.io>
 - Mastodon: <a rel="me" href="https://ordinary.so/@ordinary">@ordinary</a>
 
 ## License
