@@ -5,11 +5,7 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![doc = include_str!("../README.md")]
 #![warn(clippy::all, clippy::pedantic)]
-#![expect(
-    clippy::missing_errors_doc,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
+#![expect(clippy::missing_errors_doc, clippy::cast_possible_truncation)]
 
 use anyhow::bail;
 use bytes::{BufMut, BytesMut};
