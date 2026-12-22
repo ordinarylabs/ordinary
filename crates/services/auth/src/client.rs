@@ -175,13 +175,13 @@ impl AuthClient {
         private_key: [u8; 32],
         app_name: String,
         account: String,
-    ) -> anyhow::Result<(String, String)> {
+    ) -> anyhow::Result<(String, String, String)> {
         let (totp, recovery_codes) =
             Self::decrypt_totp_mfa(response, private_key, app_name, account)?;
         let qr: QrCode = QrCode::encode_text(&totp.to_url()?, qrcodegen::QrCodeEcc::Medium)?;
 
         let svg = to_svg_string(&qr)?;
-        Ok((svg, recovery_codes))
+        Ok((svg, recovery_codes, totp.secret().to_base32()))
     }
 
     /// returns: `(client_state, request)`

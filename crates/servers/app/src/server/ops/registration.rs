@@ -249,7 +249,7 @@ pub async fn form(
         let mut args_vec = builder_vec.start_vector();
         args_vec.push(account.as_str());
 
-        let (qr_code, recovery_codes) = AuthClient::decrypt_totp_mfa_to_qr_svg(
+        let (qr_code, recovery_codes, _secret) = AuthClient::decrypt_totp_mfa_to_qr_svg(
             &res,
             private_key,
             state.domain.clone(),
@@ -466,7 +466,7 @@ pub async fn hash_only(
                 .await;
             }
 
-            let (qr_code, recovery_codes) = AuthClient::decrypt_totp_mfa_to_qr_svg(
+            let (qr_code, recovery_codes, _secret) = AuthClient::decrypt_totp_mfa_to_qr_svg(
                 &res,
                 private_key,
                 state.domain.clone(),

@@ -77,10 +77,10 @@ export async function register(
     account,
   );
 
-  const [recovery_codes_str, mfa_svg] = decrypted.split("__");
+  const [recovery_codes_str, mfa_svg, secret_string] = decrypted.split("__");
   const recovery_codes = recovery_codes_str.match(/.{1,11}/g);
 
-  return [mfa_svg, recovery_codes];
+  return [mfa_svg, recovery_codes, secret_string] as const;
 }
 
 export async function login(

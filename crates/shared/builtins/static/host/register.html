@@ -162,13 +162,8 @@ NOTICE: you are registering on behalf of an external client
           const { auth } = await import("/auth.js");
 
           try {
-            // todo: should also return the secret string
-            const [mfa_svg, recovery_codes] = await auth.register(
-              account,
-              password,
-              domain,
-              invite_token,
-            );
+            const [mfa_svg, recovery_codes, secret_string] =
+              await auth.register(account, password, domain, invite_token);
 
             const mfaConfirmForm = document.getElementById("mfa-confirm-form");
 
@@ -177,6 +172,9 @@ NOTICE: you are registering on behalf of an external client
 
             const qrCodeElement = document.getElementById("confirm-qr-code");
             qrCodeElement.innerHTML = mfa_svg;
+
+            const secretElement = document.getElementById("confirm-secret");
+            secretElement.textContent = `secret: ${secret_string}`;
 
             displayRecoveryCodes(recovery_codes);
 
@@ -295,6 +293,12 @@ NOTICE: you are registering on behalf of an external client
 
       document.addEventListener("DOMContentLoaded", init);
     </script>
+
+    <style>
+      #confirm-secret {
+        color: grey;
+      }
+    </style>
   </head>
   <body>
     {% include "header.html" %}
@@ -330,6 +334,8 @@ NOTICE: you are registering on behalf of an external client
           <h1>confirmation</h1>
 
           <div id="confirm-qr-code"></div>
+          <br />
+          <div id="confirm-secret"></div>
 
           <h3>recovery codes</h3>
           <ul id="recovery-codes"></ul>

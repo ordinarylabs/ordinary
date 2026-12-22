@@ -101,7 +101,9 @@ pub fn decrypt_totp_mfa(
         app_name,
         account,
     ) {
-        Ok((qr_code, recovery_codes)) => Ok(format!("{recovery_codes}__{qr_code}")),
+        Ok((qr_code, recovery_codes, secret)) => {
+            Ok(format!("{recovery_codes}__{qr_code}__{secret}"))
+        }
         Err(err) => Err(err.to_string()),
     }
 }
