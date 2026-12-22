@@ -6,7 +6,7 @@ SPDX-License-Identifier: BSD-3-Clause
 
 # Contributing
 
-Thank you for your interest in contributing to Ordinary!
+Thank you for your interest in contributing to `ordinary`!
 
 ## Code of Conduct
 
@@ -48,4 +48,4 @@ _It is assumed that unless stated otherwise all submissions/contributions are li
 
 ## Security
 
-Refer to the [`SECURITY.md`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/SECURITY.md).
+Refer to the [`SECURITY.md`](https://codeberg.org/ordinarylabs/ordinary/src/branch/main/SECURITY.md).

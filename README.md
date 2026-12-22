@@ -148,7 +148,7 @@ We welcome contributions and help from anyone who wants to improve the
 project.
 
 Please refer to our [`CODE_OF_CONDUCT.md`](https://codeberg.org/ordinarylabs/code-of-conduct/src/branch/main/CODE_OF_CONDUCT.md)
-and [`CONTRIBUTING.md`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md) as you're getting started.
+and [`CONTRIBUTING.md`](https://codeberg.org/ordinarylabs/ordinary/src/branch/main/CONTRIBUTING.md) as you're getting started.
 
 See also: our ['AI' policy](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy).
 
@@ -158,6 +158,8 @@ _It is assumed that unless stated otherwise all submissions/contributions are li
 
 These additional mirrors are provided for convenience in the case that the primary forge is down or some property
 of your system expects that you primarily engage with a specific forge.
+
+Currently, only the [Codeberg](https://codeberg.org/ordinarylabs/ordinary) mirror is monitored for new issues and pull requests.
 
 - [Codeberg](https://codeberg.org/ordinarylabs/ordinary)
 - [tangled](https://tangled.org/ordinarylabs.tngl.sh/ordinary)
@@ -178,4 +180,4 @@ Licensed under [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/b
 
 THIS CODE HAS NOT BEEN AUDITED OR REVIEWED. USE AT YOUR OWN RISK.
 
-Refer to the [SECURITY.md](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/SECURITY.md).
+Refer to the [SECURITY.md](https://codeberg.org/ordinarylabs/ordinary/src/branch/main/SECURITY.md).
