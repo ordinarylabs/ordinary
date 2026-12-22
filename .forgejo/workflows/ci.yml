@@ -15,11 +15,17 @@ jobs:
       - name: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
       - name: add clippy and fmt
-        run: rustup component add clippy rustfmt
+        run: |
+          set -x
+          rustup component add clippy rustfmt
       - name: lint
-        run: cargo clippy
+        run: |
+          set -x
+          cargo clippy
       - name: format
-        run: cargo fmt --all --check
+        run: |
+          set -x
+          cargo fmt --all --check
       - name: test
         run: |
           set -x
