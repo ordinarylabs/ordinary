@@ -1,17 +1,11 @@
-#![cfg_attr(docsrs, feature(doc_cfg))]
-#![doc = include_str!("../README.md")]
-#![warn(clippy::all, clippy::pedantic)]
-#![allow(
-    clippy::needless_for_each,
-    clippy::missing_errors_doc,
-    clippy::cast_precision_loss,
-    clippy::match_wildcard_for_single_variants,
-    clippy::similar_names
-)]
-
 // Copyright (C) 2026 The Ordinary Authors.
 //
 // SPDX-License-Identifier: BSD-3-Clause
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![doc = include_str!("../README.md")]
+#![warn(clippy::all, clippy::pedantic)]
+#![expect(clippy::missing_errors_doc, clippy::similar_names)]
 
 use anyhow::bail;
 use fs_err::DirEntry;

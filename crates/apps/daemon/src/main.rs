@@ -1,9 +1,8 @@
-#![warn(clippy::all, clippy::pedantic)]
-#![allow(clippy::missing_errors_doc)]
-
 // Copyright (C) 2026 The Ordinary Authors.
 //
 // SPDX-License-Identifier: BSD-3-Clause
+
+#![warn(clippy::all, clippy::pedantic)]
 
 #[cfg(feature = "mimalloc")]
 use mimalloc::MiMalloc;

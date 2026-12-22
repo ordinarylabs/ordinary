@@ -1,15 +1,11 @@
-#![doc = include_str!("../README.md")]
-#![doc = include_str!("../docs/extension-config-reference.md")]
-#![warn(clippy::all, clippy::pedantic)]
-#![allow(
-    clippy::missing_errors_doc,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss
-)]
-
 // Copyright (C) 2026 The Ordinary Authors.
 //
 // SPDX-License-Identifier: BSD-3-Clause
+
+#![doc = include_str!("../README.md")]
+#![doc = include_str!("../docs/extension-config-reference.md")]
+#![warn(clippy::all, clippy::pedantic)]
+#![expect(clippy::missing_errors_doc, clippy::cast_precision_loss)]
 
 #[cfg(feature = "build")]
 pub mod build;

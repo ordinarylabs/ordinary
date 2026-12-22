@@ -1,7 +1,7 @@
 #![doc = include_str!("../README.md")]
 #![doc = include_str!("../docs/cli-reference.md")]
 #![warn(clippy::all, clippy::pedantic)]
-#![allow(clippy::missing_errors_doc)]
+#![expect(clippy::missing_errors_doc)]
 
 // Copyright (C) 2026 The Ordinary Authors.
 //

@@ -9,11 +9,15 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
+  ci:
     runs-on: [ x86_64-linux-gnu ]
     steps:
       - name: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+      - name: lint
+        run: cargo clippy
+      - name: format
+        run: cargo fmt --all --check
       - name: test
         run: |
           set -x

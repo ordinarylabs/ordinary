@@ -3,7 +3,7 @@
 #![doc = include_str!("../docs/app-config-reference.md")]
 #![doc = include_str!("../docs/host-config-reference.md")]
 #![warn(clippy::all, clippy::pedantic)]
-#![allow(clippy::missing_errors_doc)]
+#![expect(clippy::missing_errors_doc)]
 
 // Copyright (C) 2026 The Ordinary Authors.
 //

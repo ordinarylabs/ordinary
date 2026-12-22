@@ -1,12 +1,11 @@
-#![cfg_attr(docsrs, feature(doc_cfg))]
-#![doc = include_str!("../README.md")]
-#![warn(clippy::all, clippy::pedantic)]
-#![allow(
-
 // Copyright (C) 2026 The Ordinary Authors.
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![doc = include_str!("../README.md")]
+#![warn(clippy::all, clippy::pedantic)]
+#![expect(
     clippy::missing_errors_doc,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss

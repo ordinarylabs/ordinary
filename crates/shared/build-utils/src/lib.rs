@@ -1,10 +1,10 @@
-#![doc = include_str!("../README.md")]
-#![warn(clippy::all, clippy::pedantic)]
-#![allow(clippy::missing_errors_doc, clippy::cast_precision_loss)]
-
 // Copyright (C) 2026 The Ordinary Authors.
 //
 // SPDX-License-Identifier: BSD-3-Clause
+
+#![doc = include_str!("../README.md")]
+#![warn(clippy::all, clippy::pedantic)]
+#![expect(clippy::missing_errors_doc)]
 
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use std::path::Path;

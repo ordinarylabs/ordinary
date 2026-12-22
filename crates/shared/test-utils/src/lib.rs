@@ -1,10 +1,9 @@
-#![doc = include_str!("../README.md")]
-#![warn(clippy::all, clippy::pedantic)]
-#![allow(clippy::missing_errors_doc, clippy::cast_precision_loss)]
-
 // Copyright (C) 2026 The Ordinary Authors.
 //
 // SPDX-License-Identifier: BSD-3-Clause
+
+#![doc = include_str!("../README.md")]
+#![warn(clippy::all, clippy::pedantic)]
 
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
