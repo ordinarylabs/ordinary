@@ -166,7 +166,6 @@ of your system expects that you primarily engage with a specific forge.
 
 ## Social
 
-- Email: <support@ordinarylabs.io>
 - Mastodon: <a rel="me" href="https://ordinary.so/@ordinary">@ordinary</a>
 
 ## License
