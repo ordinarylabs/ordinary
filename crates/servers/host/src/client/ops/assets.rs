@@ -2,53 +2,15 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::client::{OrdinaryHostClient, compress_zstd, traverse};
+use crate::client::{OrdinaryHostClient, compress_zstd};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use ordinary_config::{AssetsConfig, OrdinaryAppConfig};
-use parking_lot::Mutex;
+use ordinary_config::OrdinaryAppConfig;
 
+use crate::{get_all_asset_paths, get_post_process_asset_path};
 use anyhow::bail;
 use hyper::header;
 use ordinary_server_utils::X_CORRELATION_ID;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
-
-fn get_post_process_path(
-    proj_path: &str,
-    asset_path: &str,
-    assets: &AssetsConfig,
-    path: &Path,
-) -> anyhow::Result<PathBuf> {
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        let use_gen_path = match ext {
-            "css" => assets.minify_css == Some(true),
-            "html" => assets.minify_html == Some(true),
-            "js" => assets.minify_js == Some(true),
-            "png" | "jpg" | "jpeg" | "tif" | "tiff" | "webp" | "avif" => {
-                assets.preserve_exif != Some(true)
-            }
-            _ => false,
-        };
-
-        let Some(assets_dir_path) = &assets.dir_path else {
-            bail!("assets.dir_path cannot be unset");
-        };
-
-        if use_gen_path {
-            let gen_path = Path::new(proj_path)
-                .join(".ordinary")
-                .join("gen")
-                .join(assets_dir_path)
-                .join(asset_path);
-
-            if gen_path.exists() {
-                return Ok(gen_path);
-            }
-        }
-    }
-
-    Ok(path.into())
-}
 
 async fn make_write_req(
     host_client: &OrdinaryHostClient<'_>,
@@ -164,7 +126,7 @@ pub async fn write(
             return Ok(());
         }
 
-        let real_path = get_post_process_path(proj_path, asset_path, assets, &path)?;
+        let real_path = get_post_process_asset_path(proj_path, asset_path, assets, &path)?;
         let correlation_id = host_client.correlation_id.map(|id| id.to_string());
         let access_token = host_client
             .host_get_access(None, correlation_id.clone())
@@ -346,37 +308,6 @@ pub async fn delete_all(
     }
 
     Ok(())
-}
-
-fn get_all_asset_paths(
-    proj_path: &str,
-    assets: &AssetsConfig,
-    parent_path: &PathBuf,
-) -> anyhow::Result<Vec<(PathBuf, PathBuf)>> {
-    let paths: Arc<Mutex<Vec<(PathBuf, PathBuf)>>> = Arc::new(Mutex::new(vec![]));
-
-    traverse(parent_path, &|entry| {
-        if let Ok(path) = entry.path().strip_prefix(parent_path) {
-            // todo: check against all valid asset extensions in limits
-            if path.extension().is_some()
-                && let Some(path_str) = path.to_str()
-            {
-                let paths = Arc::clone(&paths);
-                let mut paths = paths.lock();
-
-                if let Ok(real_path) =
-                    get_post_process_path(proj_path, path_str, assets, &entry.path())
-                {
-                    paths.push((path.to_path_buf(), real_path));
-                }
-            }
-        }
-    })?;
-
-    let paths = Arc::clone(&paths);
-    let paths = paths.lock().clone();
-
-    Ok(paths)
 }
 
 fn get_remote_path(assets_dir_path: &String, src_path: &Path) -> anyhow::Result<String> {

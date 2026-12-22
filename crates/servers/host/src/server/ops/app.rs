@@ -107,6 +107,44 @@ pub async fn log_files(
     .await
 }
 
+#[derive(Deserialize, IntoParams)]
+pub struct Params {
+    /// project domain
+    #[serde(alias = "d")]
+    domain: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/app/config",
+    tags = [ROOT, HOST],
+    params(Params),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "ordinary.json for app", body = OrdinaryAppConfig),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn config(
+    State(state): State<Arc<OrdinaryHostServerState>>,
+    Query(query): Query<Params>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, Fail> {
+    let span = tracing::info_span!("app", domain = %query.domain);
+    let span = span.in_scope(|| tracing::info_span!("config"));
+
+    async move {
+        crate::server::auth::check(&state, &headers, 1, &query.domain)?;
+
+        let wrapped_app = state.servers.get_app(&query.domain).await?;
+        Ok(Json(&wrapped_app.inner.config).into_response())
+    }
+    .instrument(span)
+    .await
+}
+
 #[utoipa::path(
     put,
     path = "/app/deploy",
@@ -385,13 +423,6 @@ pub async fn bridge(
 
         Ok(StatusCode::OK.into_response())
     })
-}
-
-#[derive(Deserialize, IntoParams)]
-pub struct Params {
-    /// project domain
-    #[serde(alias = "d")]
-    domain: String,
 }
 
 #[utoipa::path(

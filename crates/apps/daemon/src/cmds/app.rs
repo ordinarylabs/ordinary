@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::traverse;
 use anyhow::bail;
 use getrandom::SysRng;
 use getrandom::rand_core::Rng;
@@ -10,11 +9,11 @@ use ordinary_app::server::OrdinaryAppServer;
 use ordinary_app::server::start::{Listener, TcpListeners};
 use ordinary_auth::OrdinaryAuth;
 use ordinary_config::{APP_CONFIG_FILENAME, FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
+use ordinary_host::get_all_asset_paths;
 use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, SecurityMode, shutdown_signal};
 use ordinary_storage::bytes::Bytes;
 use ordinary_storage::{OrdinaryStorage, init_env};
 use ordinary_types::json_to_flexbuffer_vec;
-use parking_lot::Mutex;
 use rand_chacha::rand_core::SeedableRng;
 use rustc_hash::FxHashMap;
 use std::fs::File;
@@ -260,27 +259,22 @@ pub async fn run(
 
         let parent_path = &project_dir.join(assets_dir_path);
 
-        let assets_path_content = Arc::new(Mutex::new(Vec::new()));
-
-        traverse(parent_path, &|entry| {
-            let path = entry.path();
-
-            if path.ends_with(".DS_Store") {
-                tracing::warn!("ignoring .DS_Store");
-            } else if let Ok(content) = std::fs::read(&path)
-                && let Ok(path) = path.strip_prefix(parent_path)
-                && let Some(path) = path.to_str()
+        let assets = get_all_asset_paths(
+            project_dir.to_str().unwrap_or_default(),
+            assets,
+            parent_path,
+        )?
+        .iter()
+        .filter_map(|(asset_path, post_process_path)| {
+            if let Ok(content) = std::fs::read(post_process_path)
+                && let Some(asset_path) = asset_path.to_str()
             {
-                let mut lock = assets_path_content.lock();
-                lock.push((path.to_string(), content));
+                Some((asset_path.to_string(), content))
+            } else {
+                None
             }
-        })?;
-
-        let mut assets = vec![];
-
-        for (path, content) in assets_path_content.lock().iter() {
-            assets.push((path.clone(), content.clone()));
-        }
+        })
+        .collect::<Vec<_>>();
 
         for (path, content) in &assets {
             app_clone.put_asset(path, content).await?;

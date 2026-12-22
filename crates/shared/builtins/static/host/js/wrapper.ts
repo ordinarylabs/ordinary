@@ -2,8 +2,11 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-import { events } from "./events";
-import { auth } from "./auth";
+// @ts-expect-error external import
+import { events } from "/events.js";
+
+// @ts-expect-error external import
+import { auth } from "/auth.js";
 
 const EMBEDDED_TOKEN_KEY = "ORDINARY_EMBEDDED_TOKEN_KEY";
 

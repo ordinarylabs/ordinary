@@ -22,6 +22,20 @@ impl Display for PercentageDisplay {
     }
 }
 
+pub struct AssetMetadata {
+    pub size: u64,
+    pub path: String,
+    pub mime: String,
+    pub etag: String,
+    pub last_modified: String,
+}
+
+pub struct AssetsMetadata {
+    pub count: usize,
+    pub size: u64,
+    pub assets: Vec<AssetMetadata>,
+}
+
 pub struct AssetStore {
     limits: AssetsLimits,
 
@@ -155,6 +169,61 @@ impl AssetStore {
 
         drop(store_size);
 
+        Ok(())
+    }
+
+    pub fn metadata(&self) -> anyhow::Result<AssetsMetadata> {
+        let size = self.store_size.lock();
+        let size_copy = *size;
+
+        drop(size);
+
+        let mut count = 0;
+        let mut assets = vec![];
+
+        let txn = ReadTransaction::new(self.env.clone())?;
+        let access = txn.access();
+        let mut cursor = txn.cursor(self.assets_db.clone())?;
+
+        if let Ok((key, val)) = cursor.first::<[u8], [u8]>(&access) {
+            Self::add_asset_metadata(&mut count, &mut assets, key, val)?;
+        }
+
+        while let Ok((key, val)) = cursor.next::<[u8], [u8]>(&access) {
+            Self::add_asset_metadata(&mut count, &mut assets, key, val)?;
+        }
+
+        Ok(AssetsMetadata {
+            count,
+            size: size_copy,
+            assets,
+        })
+    }
+
+    fn add_asset_metadata(
+        count: &mut usize,
+        assets: &mut Vec<AssetMetadata>,
+        key: &[u8],
+        val: &[u8],
+    ) -> anyhow::Result<()> {
+        *count += 1;
+
+        let path = std::str::from_utf8(key)?;
+        let size = val.len();
+
+        let root_vec = flexbuffers::Reader::get_root(val)?.as_vector();
+
+        let mime = root_vec.idx(0).as_str().to_string();
+        let etag = root_vec.idx(2).as_str().to_string();
+        let last_modified = root_vec.idx(3).as_str().to_string();
+
+        assets.push(AssetMetadata {
+            path: path.to_string(),
+            size: size as u64,
+            mime,
+            etag,
+            last_modified,
+        });
         Ok(())
     }
 

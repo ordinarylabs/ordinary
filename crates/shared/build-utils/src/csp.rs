@@ -61,7 +61,7 @@ impl Display for CspValues {
                 write!(f, " '{hash}'")?;
             }
 
-            if !self.script_src_inline_hashes.is_empty() {
+            if !self.script_src_inline_hashes.is_empty() || self.has_wasm {
                 write!(f, "; ")?;
             }
         }
@@ -80,6 +80,14 @@ impl Display for CspValues {
             for hash in &self.script_src_inline_hashes {
                 write!(f, " '{hash}'")?;
             }
+        } else if self.has_wasm {
+            write!(f, "script-src")?;
+
+            if self.include_self {
+                write!(f, " 'self'")?;
+            }
+
+            write!(f, " 'wasm-unsafe-eval'")?;
         }
 
         Ok(())

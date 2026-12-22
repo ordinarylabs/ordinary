@@ -1,3 +1,7 @@
+// Copyright (C) 2026 The Ordinary Authors.
+//
+// SPDX-License-Identifier: BSD-3-Clause
+
 import type { Action, Level } from "../../v1/js/events";
 
 const PARENT_ORIGIN = "{{ parent_origin }}";

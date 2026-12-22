@@ -12,6 +12,7 @@ const JS_BUNDLES: &[(&str, &str)] = &[
     ("static/app/v1/js/index.js", "generated/app/v1/js/index.js"),
     ("static/host/js/auth.ts", "generated/host/js/auth.js"),
     ("static/host/js/events.ts", "generated/host/js/events.js"),
+    ("static/host/js/console.ts", "generated/host/js/console.js"),
     (
         "static/host/js/embedded.ts",
         "generated/host/js/embedded.js",
@@ -202,6 +203,8 @@ fn esbuild(entry: &str, outfile: &str) -> anyhow::Result<()> {
             &format!("--outfile={outfile}"),
             "--target=es2020",
             "--format=esm",
+            "--external:/auth.js",
+            "--external:/events.js",
         ],
     )
     .with_context(|| format!("failed to bundle {entry}"))

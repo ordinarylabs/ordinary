@@ -20,9 +20,9 @@ use ordinary_builtins::{
     HOST_INDEX_HTML_INSECURE_CSP, HOST_LOGIN_HTML_CSP, HOST_LOGIN_HTML_INSECURE_CSP,
     HOST_LOGOUT_HTML_CSP, HOST_LOGOUT_HTML_INSECURE_CSP, HOST_OIDC_HTML_CSP,
     HOST_OIDC_HTML_INSECURE_CSP, HOST_REGISTER_HTML_CSP, HOST_REGISTER_HTML_INSECURE_CSP,
-    HOST_STYLES_CSS, HostAccountHtml, HostConsoleHtml, HostEmbeddedJs, HostEventsJs, HostIndexHtml,
-    HostLoginHtml, HostLogoutHtml, HostMainJs, HostOidcHtml, HostRegisterHtml, HostWrapperJs,
-    IMG_PX, V1_WASM,
+    HOST_STYLES_CSS, HostAccountHtml, HostConsoleHtml, HostConsoleJs, HostEmbeddedJs, HostEventsJs,
+    HostIndexHtml, HostLoginHtml, HostLogoutHtml, HostMainJs, HostOidcHtml, HostRegisterHtml,
+    HostWrapperJs, IMG_PX, V1_WASM,
 };
 use ordinary_config::{COMMIT_HASH, OidcProvider, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
 use ordinary_server_utils::tcp::Sni;
@@ -151,6 +151,12 @@ pub fn setup_routes(
     };
     let events_js = events_js_template.render()?;
 
+    tracing::debug!("setting up console.js template");
+    let console_js_template = HostConsoleJs {
+        version: env!("CARGO_PKG_VERSION"),
+    };
+    let console_js = console_js_template.render()?;
+
     tracing::debug!("setting up embedded.js template");
     let http = if secure { "https://" } else { "http://" };
     let embedded_js_template = HostEmbeddedJs {
@@ -174,6 +180,39 @@ pub fn setup_routes(
         version: env!("CARGO_PKG_VERSION"),
     };
     let main_js = main_js_template.render()?;
+
+    let console_route = get(
+        move |State(state): State<Arc<OrdinaryHostServerState>>, jar: CookieJar| {
+            let console_name = if state.secure {
+                "__Secure-ORDINARY-CONSOLE"
+            } else {
+                "ORDINARY-CONSOLE"
+            };
+
+            if jar.get(console_name).is_none() {
+                return ready(Redirect::to("/login").into_response());
+            }
+
+            ready(
+                (
+                    StatusCode::OK,
+                    [
+                        (CONTENT_TYPE, mime::TEXT_HTML.as_ref()),
+                        (
+                            CONTENT_SECURITY_POLICY,
+                            if secure {
+                                HOST_CONSOLE_HTML_CSP
+                            } else {
+                                HOST_CONSOLE_HTML_INSECURE_CSP
+                            },
+                        ),
+                    ],
+                    console_html.clone(),
+                )
+                    .into_response(),
+            )
+        },
+    );
 
     let mut router = Router::new()
         .route(
@@ -224,6 +263,13 @@ pub fn setup_routes(
                 ],
                 IMG_PX,
             )
+        }))
+        .route("/console.js", get(move || {
+            ready((
+                StatusCode::OK,
+                [(CONTENT_TYPE, mime::TEXT_JAVASCRIPT.as_ref())],
+                console_js.clone(),
+            ))
         }))
         .route("/embedded.js", get(move || {
             ready((
@@ -385,33 +431,15 @@ pub fn setup_routes(
         )
         .route(
             "/console",
-            get(move |State(state): State<Arc<OrdinaryHostServerState>>, jar: CookieJar| {
-                let console_name = if state.secure {
-                    "__Secure-ORDINARY-CONSOLE"
-                } else {
-                    "ORDINARY-CONSOLE"
-                };
-
-                if jar.get(console_name).is_none() {
-                    return ready(Redirect::to("/login").into_response())
-                }
-
-                ready((
-                    StatusCode::OK,
-                    [
-                        (CONTENT_TYPE, mime::TEXT_HTML.as_ref()),
-                        (
-                            CONTENT_SECURITY_POLICY,
-                            if secure {
-                                HOST_CONSOLE_HTML_CSP
-                            } else {
-                                HOST_CONSOLE_HTML_INSECURE_CSP
-                            },
-                        ),
-                    ],
-                    console_html.clone(),
-                ).into_response())
-            }),
+            console_route.clone(),
+        )
+        .route(
+            "/console/",
+            console_route.clone(),
+        )
+        .route(
+            "/console/{*path}",
+            console_route,
         )
         .route(
             "/x/{name}/{*path}",

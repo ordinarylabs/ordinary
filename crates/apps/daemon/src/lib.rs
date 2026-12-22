@@ -16,7 +16,6 @@ use ordinary_config::{OrdinaryAppConfig, OrdinaryHostConfig, ServerLoggingConfig
 use ordinary_monitor::LOG_FILE_FORMAT;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
 use ordinary_server_utils::DATA_DIR;
-use std::fs::DirEntry;
 use std::path::Path;
 
 #[derive(Parser, Debug)]
@@ -130,21 +129,6 @@ pub struct AppHost {
     /// and testing.
     #[arg(long, default_value_t = false)]
     pub danger_dns_no_verify: bool,
-}
-
-fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
-    if dir.is_dir() {
-        for entry in std::fs::read_dir(dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            if path.is_dir() {
-                traverse(&path, cb)?;
-            } else {
-                cb(&entry);
-            }
-        }
-    }
-    Ok(())
 }
 
 #[expect(clippy::too_many_lines)]

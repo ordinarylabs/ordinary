@@ -11,129 +11,7 @@
     <script type="module" src="/main.js"></script>
     <script type="module" src="/wrapper.js"></script>
 
-    <script type="module">
-      import { px } from "/events.js";
-      import { auth } from "/auth.js";
-
-      const REFRESH_TOKEN = "ORDINARY_REFRESH_TOKEN";
-      const loggedIn = localStorage.getItem(REFRESH_TOKEN) !== null;
-
-      if (!loggedIn) {
-        window.location =
-          window.location.protocol + "//" + window.location.host + "/login";
-      }
-
-      const APP_DOMAIN = "ORDINARY_APP_DOMAIN";
-      const EMBEDDED_TOKEN_KEY = "ORDINARY_EMBEDDED_TOKEN_KEY";
-
-      async function init() {
-        await px();
-
-        const extRes = await fetch("/v1/extensions");
-        const extJson = await extRes.json();
-
-        const extList = document.getElementById("extensions-list");
-
-        if (extList && Array.isArray(extJson)) {
-          for (let i = 0; i < extJson.length; i += 1) {
-            const ext = extJson[i];
-            const name = ext.name;
-
-            const extLi = document.createElement("li");
-            const extButton = document.createElement("button");
-
-            extButton.classList += "unstyled";
-            extButton.textContent = name;
-
-            extButton.addEventListener("click", async () => {
-              const titleEl = document.getElementById("title");
-              titleEl.textContent = name;
-
-              const iframeEl = document.createElement("iframe");
-              iframeEl.sandbox = "allow-scripts";
-
-              const appDomain = await getAppDomain();
-
-              const res = await fetch(`/x/${name}/?domain=${appDomain}`, {
-                headers: await auth.getHeaders({ authorization: true }),
-              });
-
-              const token = await getEmbeddedToken(appDomain, name);
-
-              iframeEl.srcdoc = (await res.text()).replace(
-                "<body>",
-                `<body><span id="embedded-token" data-token="${token}"></span>`,
-              );
-
-              const contentEl = document.getElementById("content");
-              contentEl.replaceChildren(iframeEl);
-            });
-
-            extLi.appendChild(extButton);
-            extList.appendChild(extLi);
-          }
-        }
-      }
-
-      async function getEmbeddedToken(app, ext) {
-        let tokenKey = localStorage.getItem(EMBEDDED_TOKEN_KEY);
-
-        if (!tokenKey) {
-          const arr = new Uint8Array(32);
-          crypto.getRandomValues(arr);
-
-          tokenKey = arr.toBase64({
-            omitPadding: true,
-            alphabet: "base64url",
-          });
-
-          localStorage.setItem(EMBEDDED_TOKEN_KEY, tokenKey);
-        }
-
-        const enc = new TextEncoder();
-        const claims = enc.encode(
-          JSON.stringify({ id: crypto.randomUUID(), app, ext }),
-        );
-
-        const keyed = new Uint8Array([
-          ...Uint8Array.fromBase64(tokenKey, {
-            alphabet: "base64url",
-          }),
-          ...claims,
-        ]);
-
-        const hash = new Uint8Array(
-          await crypto.subtle.digest("SHA-256", keyed),
-        );
-
-        const encodedClaims = claims.toBase64({
-          omitPadding: true,
-          alphabet: "base64url",
-        });
-        const encodedHash = hash.toBase64({
-          omitPadding: true,
-          alphabet: "base64url",
-        });
-
-        return `${encodedClaims}.${encodedHash}`;
-      }
-
-      let app_domain = localStorage.getItem(APP_DOMAIN);
-
-      async function getAppDomain() {
-        if (app_domain) return app_domain;
-
-        const access_token = await auth.getAccess();
-
-        app_domain =
-          await auth.extract_app_domain_from_host_access_token(access_token);
-        localStorage.setItem(APP_DOMAIN, app_domain);
-
-        return app_domain;
-      }
-
-      document.addEventListener("DOMContentLoaded", init);
-    </script>
+    <script type="module" src="/console.js"></script>
 
     <style>
       main {
@@ -152,11 +30,16 @@
         margin: 20px;
       }
 
+      .sidebar-item {
+        margin: 10px 20px;
+      }
+
       button.unstyled {
         background: none;
         color: white;
         border: none;
         font-size: 14px;
+        font-family: monospace;
       }
 
       section#viewport {
@@ -165,14 +48,22 @@
       }
 
       section#content {
-        height: calc(100% - 73px);
+        height: calc(100% - 74px);
         width: 100%;
+        border-top: 1px solid white;
       }
 
       iframe {
         border: none;
         height: 100%;
         width: 100%;
+      }
+
+      pre {
+        height: 100%;
+        padding: 0;
+        margin: 0;
+        border: none;
       }
 
       footer {
@@ -184,13 +75,31 @@
     {% include "header.html" %}
     <main>
       <nav id="sidebar">
-        <details>
+        <details id="assets-details">
+          <summary>assets</summary>
+          <ul id="assets-list">
+            <li>
+              <button id="assets-metadata" class="unstyled">metadata</button>
+            </li>
+          </ul>
+        </details>
+        <details id="functions-details">
+          <summary>functions</summary>
+          <ul id="functions-list"></ul>
+        </details>
+        <details id="extensions-details">
           <summary>extensions</summary>
           <ul id="extensions-list"></ul>
         </details>
+        <div class="sidebar-item">
+          <button id="http-configuration" class="unstyled">HTTP</button>
+        </div>
+        <div class="sidebar-item">
+          <button id="app-configuration" class="unstyled">configuration</button>
+        </div>
       </nav>
       <section id="viewport">
-        <h1 id="title"></h1>
+        <h1 id="title">console</h1>
         <section id="content"></section>
       </section>
     </main>

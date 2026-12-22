@@ -35,7 +35,7 @@ use bytes::Bytes;
 use ordinary_auth::OrdinaryAuth;
 
 use axum::http::header::CONTENT_TYPE;
-use ordinary_storage::{OrdinaryStorage, UpdateError};
+use ordinary_storage::{AssetsMetadata, OrdinaryStorage, UpdateError};
 
 use ordinary_config::OrdinaryAppConfig;
 use ordinary_function::OrdinaryFunction;
@@ -1323,8 +1323,12 @@ impl OrdinaryAppServer {
         Ok(())
     }
 
-    pub fn delete_assets(&self, skip_list: &Vec<String>) -> anyhow::Result<()> {
+    pub fn assets_delete_all(&self, skip_list: &Vec<String>) -> anyhow::Result<()> {
         self.state.storage.asset.delete_all(skip_list)
+    }
+
+    pub fn assets_metadata(&self) -> anyhow::Result<AssetsMetadata> {
+        self.state.storage.asset.metadata()
     }
 
     pub async fn set_function(&self, name: &str, bin: &[u8]) -> anyhow::Result<String> {

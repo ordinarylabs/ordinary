@@ -43,6 +43,12 @@ pub struct HostEventsJs<'a> {
 }
 
 #[derive(Template)]
+#[template(path = "js/console.js")]
+pub struct HostConsoleJs<'a> {
+    pub version: &'a str,
+}
+
+#[derive(Template)]
 #[template(path = "js/embedded.js")]
 pub struct HostEmbeddedJs<'a> {
     pub version: &'a str,

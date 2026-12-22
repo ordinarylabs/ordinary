@@ -422,6 +422,7 @@ pub async fn host_service(
         .route("/v1/app/accounts/invite", get(ops::app::invite))
         .route("/v1/app/accounts", get(ops::app::accounts_list))
         // app ops
+        .route("/v1/app/config", get(ops::app::config))
         .route("/v1/app/extensions", get(ops::extensions::app_list))
         .route(
             "/v1/app/extensions/bin/{name}",
@@ -440,6 +441,7 @@ pub async fn host_service(
         // app secret ops
         .route("/v1/app/secrets", put(ops::secrets::app_store))
         // app assets ops
+        .route("/v1/app/assets/metadata", get(ops::assets::metadata))
         .route("/v1/app/assets", put(ops::assets::write))
         .route("/v1/app/assets", delete(ops::assets::delete))
         // app function ops

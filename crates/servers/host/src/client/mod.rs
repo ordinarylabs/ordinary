@@ -7,11 +7,9 @@ mod ops;
 use aes_gcm::aead::rand_core::Rng;
 use anyhow::bail;
 use bytes::{BufMut, Bytes, BytesMut};
-use fs_err::DirEntry;
 use ordinary_auth::token::{extract_hmac_no_check, get_exp};
 use std::env::home_dir;
 use std::io::Write;
-use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -917,19 +915,4 @@ impl<'a> OrdinaryHostClient<'a> {
 
         Ok(access_token)
     }
-}
-
-pub fn traverse(dir: &Path, cb: &dyn Fn(&DirEntry)) -> std::io::Result<()> {
-    if dir.is_dir() {
-        for entry in fs_err::read_dir(dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            if path.is_dir() {
-                traverse(&path, cb)?;
-            } else {
-                cb(&entry);
-            }
-        }
-    }
-    Ok(())
 }

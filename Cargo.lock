@@ -4953,6 +4953,7 @@ dependencies = [
  "quick_cache",
  "rustc-hash",
  "saferlmdb",
+ "serde",
  "serde_json",
  "smallvec",
  "thiserror 2.0.21",

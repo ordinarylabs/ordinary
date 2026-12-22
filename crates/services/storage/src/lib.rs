@@ -11,7 +11,7 @@ mod stores;
 use std::path::{Path, PathBuf};
 pub use stores::{
     artifact::{ArtifactKind, ArtifactStore},
-    assets::AssetStore,
+    assets::{AssetStore, AssetsMetadata},
     cache::{CacheDependency, CacheKind, CacheStore, Lookup},
     database::UpdateError,
     secrets::SecretsStore,

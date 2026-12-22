@@ -9,10 +9,85 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum_extra::extract::Query;
 use ordinary_server_utils::Fail;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing::Instrument;
-use utoipa::IntoParams;
+use utoipa::{IntoParams, ToSchema};
+
+#[derive(Deserialize, IntoParams)]
+pub struct MetadataParams {
+    /// project domain
+    #[serde(alias = "d")]
+    domain: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AssetMetadataResponse {
+    size: u64,
+    path: String,
+    mime: String,
+    etag: String,
+    last_modified: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct MetadataResponse {
+    count: usize,
+    size: u64,
+    assets: Vec<AssetMetadataResponse>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/app/assets/metadata",
+    tag = APP,
+    params(DeleteParams),
+    responses(
+        (status = 401, description = "unauthorized for operation"),
+        (status = 200, description = "read assets metadata for an application", body = MetadataResponse),
+    ),
+    security(
+        ("access" = []),
+    ),
+)]
+pub async fn metadata(
+    State(state): State<Arc<crate::server::OrdinaryHostServerState>>,
+    Query(MetadataParams { domain }): Query<MetadataParams>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, Fail> {
+    let span = tracing::info_span!("app", %domain);
+    let span = span.in_scope(|| tracing::info_span!("assets"));
+    let span = span.in_scope(|| tracing::info_span!("metadata"));
+
+    async {
+        crate::server::auth::check(&state, &headers, 2, &domain)?;
+
+        tracing::info!("reading");
+
+        let wrapped_app = state.servers.get_app(&domain).await?;
+        let assets_metadata = wrapped_app.inner.assets_metadata()?;
+
+        let metadata_response = MetadataResponse {
+            count: assets_metadata.count,
+            size: assets_metadata.size,
+            assets: assets_metadata
+                .assets
+                .iter()
+                .map(|asset| AssetMetadataResponse {
+                    size: asset.size,
+                    path: asset.path.clone(),
+                    mime: asset.mime.clone(),
+                    etag: asset.etag.clone(),
+                    last_modified: asset.last_modified.clone(),
+                })
+                .collect::<Vec<_>>(),
+        };
+
+        Ok((StatusCode::OK, axum::Json(metadata_response)).into_response())
+    }
+    .instrument(span)
+    .await
+}
 
 #[derive(Deserialize, IntoParams)]
 pub struct WriteParams {
@@ -79,7 +154,7 @@ pub struct DeleteParams {
     params(DeleteParams),
     responses(
         (status = 401, description = "unauthorized for operation"),
-        (status = 200, description = "write an asset for an application"),
+        (status = 200, description = "delete assets for an application"),
     ),
     security(
         ("access" = []),
@@ -105,10 +180,10 @@ pub async fn delete(
     async {
         crate::server::auth::check(&state, &headers, 2, &domain)?;
 
-        tracing::info!("writing");
+        tracing::info!("deleting");
 
         let wrapped_app = state.servers.get_app(&domain).await?;
-        wrapped_app.inner.delete_assets(&skip_list)?;
+        wrapped_app.inner.assets_delete_all(&skip_list)?;
 
         Ok(StatusCode::OK.into_response())
     }
