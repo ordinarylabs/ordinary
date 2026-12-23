@@ -21,7 +21,7 @@ pub struct HttpConfig {
     /// routes for request handling
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub routes: Option<Vec<HttpRoute>>,
+    pub handlers: Option<Vec<HttpHandler>>,
 
     /// configuration of internal redirects
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -42,22 +42,22 @@ pub struct HttpConfig {
     /// default route config that all can extend from
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub default_route_config: Option<HttpRouteConfig>,
+    pub base_route_config: Option<HttpHandlerConfig>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone)]
-pub struct HttpRoute {
+pub struct HttpHandler {
     /// Name of the function that will handle incoming requests.
     pub function: String,
-    /// Path for the HTTP route (must start with leading "/").
-    pub path: String,
-    /// HTTP method for this route.
-    pub method: HttpMethod,
+    /// Paths for the HTTP route (must start with leading "/").
+    pub paths: Vec<String>,
+    /// HTTP methods for this handler.
+    pub methods: Vec<HttpMethod>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub config: Option<HttpRouteConfig>,
+    pub config: Option<HttpHandlerConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub middlewares: Option<Vec<String>>,
@@ -66,7 +66,7 @@ pub struct HttpRoute {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
-pub struct HttpRouteConfig {
+pub struct HttpHandlerConfig {
     /// HTTP Content Security Policy configuration.
     ///
     /// <https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP>
@@ -166,8 +166,12 @@ impl std::fmt::Display for HttpMethod {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::GET => write!(f, "GET"),
-
-            _ => Ok(()),
+            Self::POST => write!(f, "POST"),
+            Self::PUT => write!(f, "PUT"),
+            Self::PATCH => write!(f, "PATCH"),
+            Self::QUERY => write!(f, "QUERY"),
+            Self::DELETE => write!(f, "DELETE"),
+            Self::Other(method) => write!(f, "{method}"),
         }
     }
 }

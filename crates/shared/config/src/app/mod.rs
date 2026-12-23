@@ -652,7 +652,7 @@ impl OrdinaryAppConfig {
         }
 
         if let Some(http_config) = self.http.as_mut()
-            && let Some(http_routes) = http_config.routes.as_mut()
+            && let Some(http_routes) = http_config.handlers.as_mut()
         {
             for http_route in http_routes {
                 if let Some(http_config) = http_route.config.as_mut()
@@ -668,7 +668,7 @@ impl OrdinaryAppConfig {
 
     fn load_internal_content_types(&mut self) {
         if let Some(http_config) = self.http.as_mut()
-            && let Some(http_routes) = http_config.routes.as_mut()
+            && let Some(http_routes) = http_config.handlers.as_mut()
         {
             for http_route in http_routes {
                 if let Some(http_config) = http_route.config.as_mut()

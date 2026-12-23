@@ -13,7 +13,7 @@ pub mod start;
 
 use hashbrown::HashMap;
 use ordinary_config::{
-    CompressionAlgorithm, HttpCache, HttpEtag, HttpEtagAlgorithm, HttpRouteConfig,
+    CompressionAlgorithm, HttpCache, HttpEtag, HttpEtagAlgorithm, HttpHandlerConfig,
     OrdinaryHostConfig, OrdinaryHostLimits, RedirectMethod, STANDARD_HTTP_PORT,
     STANDARD_HTTPS_PORT,
 };
@@ -269,7 +269,8 @@ pub(crate) struct OrdinaryAppServerState {
 
     auth: Arc<OrdinaryAuth>,
     storage: Arc<OrdinaryStorage>,
-    function_route_map: HashMap<(Method, String), (Arc<OrdinaryFunction>, Option<HttpRouteConfig>)>,
+    function_route_map:
+        HashMap<(Method, String), (Arc<OrdinaryFunction>, Option<HttpHandlerConfig>)>,
     extensions_map: Arc<HashMap<String, OrdinaryExtension>>,
     registration_function: Option<Arc<OrdinaryFunction>>,
 
@@ -509,7 +510,7 @@ impl OrdinaryAppServer {
                                 .as_ref()
                                 .and_then(|http_config| {
                                     http_config
-                                        .default_route_config
+                                        .base_route_config
                                         .as_ref()
                                         .map(|drc| drc.csp.clone())
                                 })

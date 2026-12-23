@@ -388,11 +388,11 @@ list of ops the application will include from the extension.
 
 ## `HttpConfig`
 
-### `routes`
+### `handlers`
 
 
 
-> array<[HttpRoute](#httproute)> | null
+> array<[HttpHandler](#httphandler)> | null
 
 routes for request handling
 
@@ -419,13 +419,13 @@ configuration of proxied services
 list of middleware configurations that can be applied
 to templates, assets, functions and proxies
 
-### `default_route_config`
+### `base_route_config`
 
-> (any of) [HttpRouteConfig](#httprouteconfig) | null
+> (any of) [HttpHandlerConfig](#httphandlerconfig) | null
 
 default route config that all can extend from
 
-## `HttpRoute`
+## `HttpHandler`
 
 ### `function`
 
@@ -435,23 +435,25 @@ default route config that all can extend from
 
 Name of the function that will handle incoming requests.
 
-### `path`
+### `paths`
 
 
 
-> string
+> array<string>
 
-Path for the HTTP route (must start with leading "/").
+Paths for the HTTP route (must start with leading "/").
 
-### `method`
+### `methods`
 
-> [HttpMethod](#httpmethod)
 
-HTTP method for this route.
+
+> array<[HttpMethod](#httpmethod)>
+
+HTTP methods for this handler.
 
 ### `config`
 
-> (any of) [HttpRouteConfig](#httprouteconfig) | null
+> (any of) [HttpHandlerConfig](#httphandlerconfig) | null
 
 ### `middlewares`
 
@@ -475,7 +477,7 @@ HTTP method for this route.
 
 
 
-## `HttpRouteConfig`
+## `HttpHandlerConfig`
 
 ### `csp`
 

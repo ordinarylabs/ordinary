@@ -20,7 +20,7 @@ use hashbrown::HashMap;
 use hyper::header::{CONTENT_SECURITY_POLICY, IF_NONE_MATCH};
 use ordinary_auth::OrdinaryAuth;
 use ordinary_config::{
-    CompressionAlgorithm, DatabaseModelConfig, HttpCsp, HttpMethod, HttpRouteConfig,
+    CompressionAlgorithm, DatabaseModelConfig, HttpCsp, HttpHandlerConfig, HttpMethod,
     OrdinaryAppConfig, OrdinaryHostConfig,
 };
 use ordinary_extension::OrdinaryExtension;
@@ -62,7 +62,7 @@ pub(super) async fn setup(
     redacted_hash: Arc<Option<WrappedRedactedHashingAlg>>,
     reporting_endpoints: HeaderValue,
 ) -> (
-    HashMap<(Method, String), (Arc<OrdinaryFunction>, Option<HttpRouteConfig>)>,
+    HashMap<(Method, String), (Arc<OrdinaryFunction>, Option<HttpHandlerConfig>)>,
     Option<Arc<OrdinaryFunction>>,
     Arc<HashMap<String, OrdinaryExtension>>,
 ) {
@@ -170,33 +170,37 @@ pub(super) async fn setup(
                 }
 
                 if let Some(http_config) = &app_config.http
-                    && let Some(routes) = &http_config.routes
+                    && let Some(routes) = &http_config.handlers
                 {
                     for route in routes {
                         if route.function == function.name {
-                            let method = match &route.method {
-                                HttpMethod::GET => Some(Method::GET),
-                                HttpMethod::QUERY => Some(Method::QUERY),
-                                HttpMethod::PUT => Some(Method::PUT),
-                                HttpMethod::POST => Some(Method::POST),
-                                HttpMethod::PATCH => Some(Method::PATCH),
-                                HttpMethod::DELETE => Some(Method::DELETE),
-                                HttpMethod::Other(other) => {
-                                    match Method::from_str(other.as_str()) {
-                                        Ok(other) => Some(other),
-                                        Err(err) => {
-                                            tracing::error!(%err, file = %file!(), line = %line!());
-                                            None
+                            for method in &route.methods {
+                                let method = match method {
+                                    HttpMethod::GET => Some(Method::GET),
+                                    HttpMethod::QUERY => Some(Method::QUERY),
+                                    HttpMethod::PUT => Some(Method::PUT),
+                                    HttpMethod::POST => Some(Method::POST),
+                                    HttpMethod::PATCH => Some(Method::PATCH),
+                                    HttpMethod::DELETE => Some(Method::DELETE),
+                                    HttpMethod::Other(other) => {
+                                        match Method::from_str(other.as_str()) {
+                                            Ok(other) => Some(other),
+                                            Err(err) => {
+                                                tracing::error!(%err, file = %file!(), line = %line!());
+                                                None
+                                            }
                                         }
                                     }
-                                }
-                            };
+                                };
 
-                            if let Some(method) = method {
-                                function_route_map.insert(
-                                    (method, route.path.clone()),
-                                    (function.clone(), route.config.clone()),
-                                );
+                                if let Some(method) = method {
+                                    for path in &route.paths {
+                                        function_route_map.insert(
+                                            (method.clone(), path.clone()),
+                                            (function.clone(), route.config.clone()),
+                                        );
+                                    }
+                                }
                             }
                         }
                     }
@@ -240,7 +244,7 @@ pub(crate) fn setup_router(
 
         for function_config in function_configs {
             if let Some(http_config) = &config.http
-                && let Some(routes) = &http_config.routes
+                && let Some(routes) = &http_config.handlers
             {
                 for route in routes {
                     let timeout_s = u64::from(
@@ -249,9 +253,9 @@ pub(crate) fn setup_router(
                             .as_ref()
                             .unwrap_or(
                                 http_config
-                                    .default_route_config
+                                    .base_route_config
                                     .as_ref()
-                                    .unwrap_or(&HttpRouteConfig::default()),
+                                    .unwrap_or(&HttpHandlerConfig::default()),
                             )
                             .timeout
                             .unwrap_or(function_config.timeout.unwrap_or(10)),
@@ -262,48 +266,52 @@ pub(crate) fn setup_router(
                     );
 
                     if route.function == function_config.name_validated() {
-                        let (path, mut mr) = match route.method {
-                            HttpMethod::GET => (route.path.as_str(), get(render)),
-                            HttpMethod::PATCH => (route.path.as_str(), patch(render)),
-                            HttpMethod::PUT => (route.path.as_str(), put(render)),
-                            HttpMethod::POST => (route.path.as_str(), post(render)),
-                            HttpMethod::DELETE => (route.path.as_str(), delete(render)),
-                            _ => continue,
-                        };
+                        for method in &route.methods {
+                            for path in &route.paths {
+                                let (path, mut mr) = match method {
+                                    HttpMethod::GET => (path.as_str(), get(render)),
+                                    HttpMethod::PATCH => (path.as_str(), patch(render)),
+                                    HttpMethod::PUT => (path.as_str(), put(render)),
+                                    HttpMethod::POST => (path.as_str(), post(render)),
+                                    HttpMethod::DELETE => (path.as_str(), delete(render)),
+                                    _ => continue,
+                                };
 
-                        if let Some(names) = &route.middlewares {
-                            mr = apply_custom_to_method_router(
-                                mr,
-                                config,
-                                state,
-                                names,
-                                domain.clone(),
-                                forwarded_by.to_string(),
-                                forwarded_proto.to_string(),
-                                host_domain,
-                            );
-                        }
+                                if let Some(names) = &route.middlewares {
+                                    mr = apply_custom_to_method_router(
+                                        mr,
+                                        config,
+                                        state,
+                                        names,
+                                        domain.clone(),
+                                        forwarded_by.to_string(),
+                                        forwarded_proto.to_string(),
+                                        host_domain,
+                                    );
+                                }
 
-                        mr = mr.route_layer(ServiceBuilder::new().layer(timeout_layer));
-                        mr = cors::apply_to_route(
-                            config
-                                .http
-                                .as_ref()
-                                .and_then(|http_config| {
-                                    http_config
-                                        .default_route_config
+                                mr = mr.route_layer(ServiceBuilder::new().layer(timeout_layer));
+                                mr = cors::apply_to_route(
+                                    config
+                                        .http
                                         .as_ref()
-                                        .map(|drc| drc.cors.as_ref())
-                                })
-                                .flatten(),
-                            route
-                                .config
-                                .as_ref()
-                                .and_then(|route_config| route_config.cors.as_ref()),
-                            mr,
-                        );
+                                        .and_then(|http_config| {
+                                            http_config
+                                                .base_route_config
+                                                .as_ref()
+                                                .map(|drc| drc.cors.as_ref())
+                                        })
+                                        .flatten(),
+                                    route
+                                        .config
+                                        .as_ref()
+                                        .and_then(|route_config| route_config.cors.as_ref()),
+                                    mr,
+                                );
 
-                        router = router.route(path, mr);
+                                router = router.route(path, mr);
+                            }
+                        }
                     }
                 }
             }
@@ -943,7 +951,7 @@ pub(crate) async fn render(
                     };
 
                     let csp_string = http_csp.build_string(
-                        &state.config.http.as_ref().and_then(|http_config| http_config.default_route_config.as_ref().map(|drc| drc.csp.clone())).flatten().unwrap_or_default(),
+                        &state.config.http.as_ref().and_then(|http_config| http_config.base_route_config.as_ref().map(|drc| drc.csp.clone())).flatten().unwrap_or_default(),
                         Some(csp_hashes.style),
                         Some(csp_hashes.script),
                         function.secure,
@@ -1161,7 +1169,7 @@ fn process_readonly_response(
     force_304: bool,
     check_last_modified: bool,
     headers: &HeaderMap,
-    http: Option<&HttpRouteConfig>,
+    http: Option<&HttpHandlerConfig>,
     mut header_map: HeaderMap,
     compression: Option<&CompressionAlgorithm>,
     etag: &str,

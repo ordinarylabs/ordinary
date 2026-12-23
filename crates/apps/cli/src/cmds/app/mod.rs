@@ -478,11 +478,15 @@ impl App {
                 }
 
                 if let Some(http_config) = &config.http {
-                    if let Some(routes) = &http_config.routes {
+                    if let Some(routes) = &http_config.handlers {
                         println!("functions:");
 
                         for http_route in routes {
-                            println!("- {} {}", http_route.method, http_route.path);
+                            for method in &http_route.methods {
+                                for path in &http_route.paths {
+                                    println!("- {method} {path}");
+                                }
+                            }
                         }
 
                         println!();

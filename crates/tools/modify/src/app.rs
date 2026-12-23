@@ -6,7 +6,7 @@ use anyhow::bail;
 use fs_err::File;
 use ordinary_config::{
     APP_CONFIG_FILENAME, AssetsConfig, DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, HttpConfig,
-    HttpMethod, HttpRoute, LanguageToolchain, LogLevel, LoggingConfig, OrdinaryAppConfig,
+    HttpHandler, HttpMethod, LanguageToolchain, LogLevel, LoggingConfig, OrdinaryAppConfig,
     ParentHostConfig, ServerLoggingConfig,
 };
 use std::collections::BTreeMap;
@@ -90,10 +90,10 @@ pub fn new(path: Option<&Path>, domain: &str) -> anyhow::Result<()> {
 
     let mut app_config = OrdinaryAppConfig::get(path, None, false)?;
     app_config.http = Some(HttpConfig {
-        routes: Some(vec![HttpRoute {
+        handlers: Some(vec![HttpHandler {
             function: "echo".into(),
-            path: "/echo".into(),
-            method: HttpMethod::POST,
+            paths: vec!["/echo".into()],
+            methods: vec![HttpMethod::POST],
             config: None,
             middlewares: None,
         }]),
