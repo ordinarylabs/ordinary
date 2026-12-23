@@ -884,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-auth"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "aead",
  "anyhow",
@@ -910,7 +910,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-config"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -929,7 +929,7 @@ dependencies = [
 
 [[package]]
 name = "ordinary-types"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "bytes",
