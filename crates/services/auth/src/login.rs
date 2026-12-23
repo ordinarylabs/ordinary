@@ -7,6 +7,7 @@ use crate::DefaultCipherSuite;
 use crate::OrdinaryAuthClientError;
 #[cfg(feature = "server")]
 use crate::OrdinaryAuthServerError;
+#[cfg(feature = "client")]
 use anyhow::anyhow;
 use blake2::{
     Blake2b,
