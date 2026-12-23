@@ -55,7 +55,7 @@ ordinaryd = { path = "crates/apps/daemon", version = "0.14.0" }
 time = { version = "0.3.55", features = ["macros", "parsing"] }
 bytes = { version = "1.12.2", features = ["serde"] }
 base64 = "0.23.1"
-uuid = { version = "1.29.3", features = ["v7", "v4", "fast-rng", "serde"] }
+uuid = { version = "1.30.0", features = ["v7", "v4", "fast-rng", "serde"] }
 regex = "1.13.2"
 heck = "0.5.0"
 
@@ -88,7 +88,7 @@ bytesize = "2.9.0"
 saferlmdb = "0.9.35"
 quick_cache = "0.8.0"
 
-tokio = { version = "1.54.2", features = [
+tokio = { version = "1.55.0", features = [
     "rt",
     "rt-multi-thread",
     "io-util",
@@ -136,7 +136,7 @@ tokio-tungstenite = "0.30.0"
 tungstenite = "0.30.0"
 
 axum = { version = "0.8.9", features = ["macros", "ws", "http2"] }
-axum-extra = { version = "0.12.6", features = ["cookie", "query"] }
+axum-extra = { version = "0.12.7", features = ["cookie", "query"] }
 utoipa-swagger-ui = { version = "10.0.2", features = ["axum", "vendored"] }
 utoipa = { version = "6.0.0", features = ["smallvec", "uuid", "url"] }
 
@@ -164,8 +164,8 @@ tower-http = { version = "0.7.1", features = [
     "propagate-header"
 ] }
 
-wasmtime = "51.0.1"
-wasmtime-wasi = "51.0.1"
+wasmtime = "52.0.1"
+wasmtime-wasi = "52.0.1"
 
 wasm-bindgen-cli = "0.2.130"
 
@@ -176,7 +176,7 @@ clap_complete = { version = "4.6.12", features = ["unstable-dynamic"] }
 clap_mangen = "0.3.4"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 
-zstd = "0.14.5"
+zstd = "0.14.6"
 async-compression = { version = "0.4.54", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
 
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
@@ -196,7 +196,7 @@ tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls1
 rustls-acme = { version = "0.15.4", default-features = false, features = ["tls12", "aws-lc-rs"] }
 rustls-platform-verifier = "0.7.1"
 
-rand_chacha = { version = "0.10.0" }
+rand_chacha = { version = "0.10.1" }
 getrandom = { version = "0.4.4", features = ["sys_rng"] }
 
 blake3 = "1.8.9"
@@ -218,19 +218,19 @@ swc_html_minifier = "65.0.0"
 swc_html_parser = "28.0.0"
 swc_common = "28.0.0"
 swc_html_codegen = "29.0.1"
-swc_ecma_minifier = "65.0.6"
-swc = "84.0.0"
+swc_ecma_minifier = "65.0.7"
+swc = "85.0.0"
 swc_html_ast = "28.0.0"
 
 lightningcss = "1.0.0-alpha.72"
 
 ref-cast = "1.0.27"
 comfy-table = "8.0.1"
-fs-err = "3.3.2"
+fs-err = "3.3.3"
 dotenvy = "0.15.7"
 open = "5.4.5"
 
-mimalloc = "0.1.52"
+mimalloc = "3.7.3"
 tikv-jemallocator = "0.8.0"
 
 sysinfo = "0.40.5"
