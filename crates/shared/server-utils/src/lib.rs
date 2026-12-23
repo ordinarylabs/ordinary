@@ -50,7 +50,7 @@ pub enum Fail {
     #[error("{0}")]
     Unauthorized(&'static str),
     #[error("{0}")]
-    MethodNotAllowed(&'static str),
+    MethodNotAllowed(String),
     #[error("{0}")]
     UnsupportedMediaType(&'static str),
     #[error("{0} '{1}' already exists")]

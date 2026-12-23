@@ -703,7 +703,7 @@ pub(crate) async fn render(
             Kind::Void => Parsed::Void,
             Kind::Blob | Kind::Json | Kind::String => {
                 if matches!(method, Method::GET | Method::DELETE) {
-                    return Err(Fail::MethodNotAllowed("method not allowed for blob input type"));
+                    return Err(Fail::MethodNotAllowed(format!("method not allowed for '{}' input type", function.input)));
                 }
 
                 match function.input {
