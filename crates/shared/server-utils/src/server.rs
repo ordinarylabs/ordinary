@@ -44,7 +44,7 @@ use reqwest::redirect::Policy;
 use rustls_acme::caches::DirCache;
 use rustls_acme::rustls::ClientConfig;
 use rustls_acme::rustls::crypto::aws_lc_rs;
-use rustls_acme::{AcmeConfig, AcmeState, EventError, EventOk};
+use rustls_acme::{AcmeConfig, AcmeState, CertEventError, CertEventOk, EventError, EventOk};
 use std::any::Any;
 use std::fmt;
 use std::fmt::{Debug, Display};
@@ -512,40 +512,48 @@ pub fn acme_task(
                 if let Some(event) = event {
                     match event {
                         Ok(evt) => match evt {
-                            EventOk::DeployedNewCert => {
-                                tracing::info!(evt.deploy = %"new", "cert");
-                            }
-                            EventOk::CertCacheStore => {
-                                tracing::info!(evt.cache = %"stored", "cert");
+                            EventOk::Cert(cert_type, cert_event_ok) => {
+                                match cert_event_ok {
+                                    CertEventOk::DeployedNewCert => {
+                                        tracing::info!(type = %cert_type, evt.deploy = %"new", "cert");
+                                    }
+                                    CertEventOk::CacheStore => {
+                                        tracing::info!(type = %cert_type, evt.deploy = %"cached", "cert");
+                                    }
+                                    CertEventOk::DeployedCachedCert => {
+                                        tracing::info!(type = %cert_type, evt.cache = %"stored", "cert");
+                                    }
+                                }
                             }
                             EventOk::AccountCacheStore => {
                                 tracing::info!(evt.cache = %"stored", "account");
-                            }
-                            EventOk::DeployedCachedCert => {
-                                tracing::info!(evt.deploy = %"cached", "cert");
                             }
                         },
                         Err(err) => match err {
                             EventError::AccountCacheStore(err) => {
                                 tracing::error!(%err, evt.cache = %"store", "account");
                             }
-                            EventError::CertCacheStore(err) => {
-                                tracing::error!(%err, evt.cache = %"store", "cert");
-                            }
                             EventError::AccountCacheLoad(err) => {
                                 tracing::error!(%err, evt.cache = %"load", "account");
                             }
-                            EventError::CachedCertParse(err) => {
-                                tracing::error!(%err, evt.parse = %"cache", "cert");
-                            }
-                            EventError::NewCertParse(err) => {
-                                tracing::error!(%err, evt.parse = %"new", "cert");
-                            }
-                            EventError::CertCacheLoad(err) => {
-                                tracing::error!(%err, evt.cache = %"load", "cert");
-                            }
-                            EventError::Order(err) => {
-                                tracing::error!(%err, "order");
+                            EventError::Cert(cert_type, cert_event_error) => {
+                                match cert_event_error {
+                                    CertEventError::CacheStore(err) => {
+                                        tracing::error!(%err, type = %cert_type, evt.cache = %"store", "cert");
+                                    }
+                                    CertEventError::CachedCertParse(err) => {
+                                        tracing::error!(%err, type = %cert_type, evt.parse = %"cache", "cert");
+                                    }
+                                    CertEventError::NewCertParse(err) => {
+                                        tracing::error!(%err, type = %cert_type, evt.parse = %"new", "cert");
+                                    }
+                                    CertEventError::CacheLoad(err) => {
+                                        tracing::error!(%err, type = %cert_type, evt.cache = %"load", "cert");
+                                    }
+                                    CertEventError::Order(err) => {
+                                        tracing::error!(%err, type = %cert_type, "order");
+                                    }
+                                }
                             }
                         },
                     }

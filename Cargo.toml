@@ -66,7 +66,7 @@ schemars = { version = "1.2.3", features = ["preserve_order", "smallvec1", "url2
 askama = "0.16.1"
 
 anyhow = "1.0.105"
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 
 hashbrown = "0.17.2"
 arrayvec = { version = "0.7.9", features = ["serde"] }
@@ -86,7 +86,7 @@ serde_json = "1.0.157"
 bytesize = "2.9.0"
 
 saferlmdb = "0.9.35"
-quick_cache = "0.8.0"
+quick_cache = "1.0.0"
 
 tokio = { version = "1.55.0", features = [
     "rt",
@@ -167,7 +167,7 @@ tower-http = { version = "0.7.1", features = [
 wasmtime = "52.0.1"
 wasmtime-wasi = "52.0.1"
 
-wasm-bindgen-cli = "0.2.130"
+wasm-bindgen-cli = "0.2.131"
 
 clap = { version = "4.6.10", features = ["derive", "env", "string"] }
 clap-verbosity-flag = { version = "3.0.4", default-features = false, features = ["tracing"] }
@@ -177,7 +177,7 @@ clap_mangen = "0.3.4"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 
 zstd = "0.14.6"
-async-compression = { version = "0.4.54", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
+async-compression = { version = "0.4.55", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
 
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
 ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
@@ -193,7 +193,7 @@ chacha20poly1305 = "0.11.0"
 aead = "0.6.1"
 
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "aws-lc-rs"] }
-rustls-acme = { version = "0.15.4", default-features = false, features = ["tls12", "aws-lc-rs"] }
+rustls-acme = { version = "0.16.0", default-features = false, features = ["tls12", "aws-lc-rs"] }
 rustls-platform-verifier = "0.7.1"
 
 rand_chacha = { version = "0.10.1" }

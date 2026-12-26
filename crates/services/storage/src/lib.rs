@@ -110,11 +110,7 @@ fn push_field_from_bytes(
 ) -> anyhow::Result<()> {
     match &field.kind {
         Kind::Uuid => dest.push(flexbuffers::Blob(bytes)),
-        Kind::Bool => dest.push(if bytes.len() == 1 {
-            bytes[0] == 1
-        } else {
-            false
-        }),
+        Kind::Bool => dest.push(bytes.len() == 1 && bytes[0] == 1),
         Kind::F32 => dest.push(f32::from_be_bytes(bytes.try_into()?)),
         Kind::F64 => dest.push(f64::from_be_bytes(bytes.try_into()?)),
         Kind::U8 => dest.push(u8::from_be_bytes(bytes.try_into()?)),
