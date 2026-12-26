@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use crate::server::ops;
+use ordinary_config::BUILD_DATE;
 use ordinary_server_utils::ORDINARYD_SEMVER;
 use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
@@ -19,7 +20,7 @@ const PACKAGE_VERSION: &str = env!("CARGO_PKG_VERSION");
     info(
         title = "Ordinary API Server",
         description = format!("
-## `ordinaryd-host` | v{}
+## `ordinaryd-host`
 
 <a href=/>home</a> | <a href=\"/console\">console</a>
 
@@ -35,6 +36,12 @@ Use the [Ordinary CLI](https://crates.io/crates/ordinary) to get an access token
 ```sh
 ordinary host accounts access get --min 15
 ```
+
+<hr />
+
+version: {} | build: {BUILD_DATE} | © 2026 Ordinary Authors
+
+<hr />
 ", *ORDINARYD_SEMVER),
         contact(),
     ),

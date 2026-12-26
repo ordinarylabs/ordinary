@@ -4694,6 +4694,7 @@ dependencies = [
  "serde_json",
  "simd-json",
  "smallvec",
+ "time",
  "tracing",
  "url",
  "utoipa",

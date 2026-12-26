@@ -77,6 +77,7 @@ pub const HOST_STYLES_CSS: &[u8] = include_bytes!(concat!(
 pub struct HostIndexHtml<'a> {
     pub version: &'a str,
     pub git: &'a str,
+    pub build_date: &'a str,
     pub domain: &'a str,
     pub server: &'a str,
     pub swagger: bool,
@@ -97,6 +98,7 @@ pub const HOST_INDEX_HTML_INSECURE_CSP: &str = include_str!(concat!(
 pub struct HostAccountHtml<'a> {
     pub version: &'a str,
     pub git: &'a str,
+    pub build_date: &'a str,
     pub domain: &'a str,
     pub server: &'a str,
     pub swagger: bool,
@@ -117,6 +119,7 @@ pub const HOST_ACCOUNT_HTML_INSECURE_CSP: &str = include_str!(concat!(
 pub struct HostLogoutHtml<'a> {
     pub version: &'a str,
     pub git: &'a str,
+    pub build_date: &'a str,
     pub domain: &'a str,
     pub server: &'a str,
     pub swagger: bool,
@@ -137,6 +140,7 @@ pub const HOST_LOGOUT_HTML_INSECURE_CSP: &str = include_str!(concat!(
 pub struct HostRegisterHtml<'a> {
     pub version: &'a str,
     pub git: &'a str,
+    pub build_date: &'a str,
     pub domain: &'a str,
     pub swagger: bool,
     pub oidc_providers: Vec<OidcProvider>,
@@ -158,6 +162,7 @@ pub const HOST_REGISTER_HTML_INSECURE_CSP: &str = include_str!(concat!(
 pub struct HostLoginHtml<'a> {
     pub version: &'a str,
     pub git: &'a str,
+    pub build_date: &'a str,
     pub domain: &'a str,
     pub swagger: bool,
     pub oidc_providers: Vec<OidcProvider>,
@@ -178,6 +183,7 @@ pub const HOST_LOGIN_HTML_INSECURE_CSP: &str = include_str!(concat!(
 pub struct HostOidcHtml<'a> {
     pub version: &'a str,
     pub git: &'a str,
+    pub build_date: &'a str,
     pub domain: &'a str,
     pub swagger: bool,
 }
@@ -197,6 +203,7 @@ pub const HOST_OIDC_HTML_INSECURE_CSP: &str = include_str!(concat!(
 pub struct HostConsoleHtml<'a> {
     pub version: &'a str,
     pub git: &'a str,
+    pub build_date: &'a str,
     pub domain: &'a str,
     pub swagger: bool,
 }

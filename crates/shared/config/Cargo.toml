@@ -42,6 +42,9 @@ flexbuffers.workspace = true
 url.workspace = true
 simd-json.workspace = true
 
+[build-dependencies]
+time = { workspace = true, features = ["formatting"] }
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]

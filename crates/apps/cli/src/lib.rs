@@ -29,7 +29,7 @@ use crate::cmds::utils::Utils;
 pub use cmds::app::assets::Assets;
 pub use cmds::app::database::Database;
 pub use cmds::{accounts::Accounts, app::App, host::Host};
-use ordinary_config::COMMIT_HASH;
+use ordinary_config::{BUILD_DATE, COMMIT_HASH};
 use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
 use ordinary_host::client::OrdinaryHostClient;
 use ordinary_storage::init_env;
@@ -120,7 +120,7 @@ impl HostCallFlags {
 }
 
 #[derive(Parser, Debug)]
-#[command(version = format!("{} ({COMMIT_HASH})", env!("CARGO_PKG_VERSION")), about, long_about = None)]
+#[command(version = format!("{} ({COMMIT_HASH} {BUILD_DATE})", env!("CARGO_PKG_VERSION")), about, long_about = None)]
 #[command(propagate_version = true, arg_required_else_help = true)]
 pub struct Cli {
     #[command(subcommand)]

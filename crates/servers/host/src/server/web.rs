@@ -24,7 +24,9 @@ use ordinary_builtins::{
     HostIndexHtml, HostLoginHtml, HostLogoutHtml, HostMainJs, HostOidcHtml, HostRegisterHtml,
     HostWrapperJs, IMG_PX, V1_WASM,
 };
-use ordinary_config::{COMMIT_HASH, OidcProvider, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT};
+use ordinary_config::{
+    BUILD_DATE, COMMIT_HASH, OidcProvider, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT,
+};
 use ordinary_server_utils::tcp::Sni;
 use ordinary_server_utils::{CROSS_ORIGIN_RESOURCE_POLICY, Fail, SERVER, events, get_host_fwd};
 use serde::Deserialize;
@@ -80,6 +82,7 @@ pub fn setup_routes(
     let index_html_template = HostIndexHtml {
         version: env!("CARGO_PKG_VERSION"),
         git: COMMIT_HASH,
+        build_date: BUILD_DATE,
         domain,
         server: SERVER,
         swagger,
@@ -90,6 +93,7 @@ pub fn setup_routes(
     let account_html_template = HostAccountHtml {
         version: env!("CARGO_PKG_VERSION"),
         git: COMMIT_HASH,
+        build_date: BUILD_DATE,
         domain,
         server: SERVER,
         swagger,
@@ -100,6 +104,7 @@ pub fn setup_routes(
     let logout_html_template = HostLogoutHtml {
         version: env!("CARGO_PKG_VERSION"),
         git: COMMIT_HASH,
+        build_date: BUILD_DATE,
         domain,
         server: SERVER,
         swagger,
@@ -110,6 +115,7 @@ pub fn setup_routes(
     let register_html_template = HostRegisterHtml {
         version: env!("CARGO_PKG_VERSION"),
         git: COMMIT_HASH,
+        build_date: BUILD_DATE,
         domain,
         swagger,
         oidc_providers: oidc_providers.clone(),
@@ -121,6 +127,7 @@ pub fn setup_routes(
     let login_html_template = HostLoginHtml {
         version: env!("CARGO_PKG_VERSION"),
         git: COMMIT_HASH,
+        build_date: BUILD_DATE,
         domain,
         swagger,
         oidc_providers,
@@ -131,6 +138,7 @@ pub fn setup_routes(
     let oidc_html_template = HostOidcHtml {
         version: env!("CARGO_PKG_VERSION"),
         git: COMMIT_HASH,
+        build_date: BUILD_DATE,
         domain,
         swagger,
     };
@@ -140,6 +148,7 @@ pub fn setup_routes(
     let console_html_template = HostConsoleHtml {
         version: env!("CARGO_PKG_VERSION"),
         git: COMMIT_HASH,
+        build_date: BUILD_DATE,
         domain,
         swagger,
     };

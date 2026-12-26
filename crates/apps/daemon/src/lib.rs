@@ -11,7 +11,7 @@ pub mod cmds;
 
 use clap::{Args, Parser, Subcommand};
 use clio::ClioPath;
-use ordinary_config::COMMIT_HASH;
+use ordinary_config::{BUILD_DATE, COMMIT_HASH};
 use ordinary_config::{OrdinaryAppConfig, OrdinaryHostConfig, ServerLoggingConfig};
 use ordinary_monitor::LOG_FILE_FORMAT;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
@@ -19,7 +19,7 @@ use ordinary_server_utils::DATA_DIR;
 use std::path::Path;
 
 #[derive(Parser, Debug)]
-#[command(version = format!("{} ({COMMIT_HASH})", env!("CARGO_PKG_VERSION")), about, long_about = None)]
+#[command(version = format!("{} ({COMMIT_HASH} {BUILD_DATE})", env!("CARGO_PKG_VERSION")), about, long_about = None)]
 #[command(propagate_version = true)]
 pub struct Cli {
     #[command(subcommand)]
