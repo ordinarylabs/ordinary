@@ -56,11 +56,19 @@ pub static USER_AGENT: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     " (FreeBSD)"
 );
+#[cfg(target_os = "netbsd")]
+pub static USER_AGENT: &str = concat!(
+    env!("CARGO_PKG_NAME"),
+    "/",
+    env!("CARGO_PKG_VERSION"),
+    " (NetBSD)"
+);
 #[cfg(all(
     unix,
     not(target_os = "macos"),
     not(target_os = "linux"),
-    not(target_os = "freebsd")
+    not(target_os = "freebsd"),
+    not(target_os = "netbsd")
 ))]
 pub static USER_AGENT: &str = concat!(
     env!("CARGO_PKG_NAME"),
@@ -72,7 +80,8 @@ pub static USER_AGENT: &str = concat!(
     not(unix),
     not(target_os = "macos"),
     not(target_os = "linux"),
-    not(target_os = "freebsd")
+    not(target_os = "freebsd"),
+    not(target_os = "netbsd")
 ))]
 pub static USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 

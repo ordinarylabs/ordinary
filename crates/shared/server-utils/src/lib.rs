@@ -217,18 +217,22 @@ pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (ma
 pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (Linux)");
 #[cfg(target_os = "freebsd")]
 pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (FreeBSD)");
+#[cfg(target_os = "netbsd")]
+pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (NetBSD)");
 #[cfg(all(
     unix,
     not(target_os = "macos"),
     not(target_os = "linux"),
-    not(target_os = "freebsd")
+    not(target_os = "freebsd"),
+    not(target_os = "netbsd")
 ))]
 pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"), " (Unix)");
 #[cfg(all(
     not(unix),
     not(target_os = "macos"),
     not(target_os = "linux"),
-    not(target_os = "freebsd")
+    not(target_os = "freebsd"),
+    not(target_os = "netbsd")
 ))]
 pub static SERVER: &str = concat!("ordinaryd/", env!("CARGO_PKG_VERSION"));
 

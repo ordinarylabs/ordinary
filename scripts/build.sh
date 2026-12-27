@@ -14,6 +14,10 @@ cargo build --release -p ordinaryd
 
 export CROSS_BUILD_ENV_PASSTHROUGH="ORDINARY_BUILD_SKIP_WASM32_UNKNOWN_UNKNOWN=1"
 
+# NetBSD
+cross build --release --target x86_64-unknown-netbsd -p ordinary
+cross build --release --target x86_64-unknown-netbsd -p ordinaryd
+
 # FreeBSD
 cross build --release --target x86_64-unknown-freebsd -p ordinary
 cross build --release --target x86_64-unknown-freebsd -p ordinaryd
@@ -50,18 +54,15 @@ zip -r release/ordinaryd-"$platform".zip release/ordinaryd-"$platform"
 openssl dgst -sha256 -out release/ordinaryd-"$platform".zip.sha256 release/ordinaryd-"$platform".zip
 rm release/ordinaryd-"$platform"
 
-# ordinary (cli)
-for platform in x86_64-unknown-freebsd aarch64-unknown-freebsd x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+for platform in x86_64-unknown-netbsd x86_64-unknown-freebsd aarch64-unknown-freebsd x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 do
+  # ordinary (cli)
   cp target/"$platform"/release/ordinary release/ordinary-"$platform"
   zip -r release/ordinary-"$platform".zip release/ordinary-"$platform"
   openssl dgst -sha256 -out release/ordinary-"$platform".zip.sha256 release/ordinary-"$platform".zip
   rm release/ordinary-"$platform"
-done
 
-# ordinaryd (daemon)
-for platform in x86_64-unknown-freebsd aarch64-unknown-freebsd x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl
-do
+  # ordinaryd (daemon)
   cp target/"$platform"/release/ordinaryd release/ordinaryd-"$platform"
   zip -r release/ordinaryd-"$platform".zip release/ordinaryd-"$platform"
   openssl dgst -sha256 -out release/ordinaryd-"$platform".zip.sha256 release/ordinaryd-"$platform".zip
