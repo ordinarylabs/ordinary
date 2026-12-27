@@ -88,7 +88,7 @@ bytesize = "2.9.0"
 saferlmdb = "0.9.35"
 quick_cache = "1.0.0"
 
-tokio = { version = "1.55.0", features = [
+tokio = { version = "1.55.1", features = [
     "rt",
     "rt-multi-thread",
     "io-util",
