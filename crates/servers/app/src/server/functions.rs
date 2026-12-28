@@ -524,7 +524,7 @@ pub(crate) async fn render(
                 }
             }
 
-            let mut checks = SmallVec::<[Bytes; 5]>::new();
+            let mut checks = SmallVec::<Bytes, 5>::new();
 
             if check_etag && let Some(incoming_etag) = headers.get(IF_NONE_MATCH) {
                 let etag = incoming_etag.as_bytes();
@@ -585,10 +585,10 @@ pub(crate) async fn render(
                 }
             }
 
-            let mut content_type_intersection = SmallVec::<[String; 2]>::new();
+            let mut content_type_intersection = SmallVec::<String, 2>::new();
 
             let incoming_content_types = if let Some(accept) = headers.get(header::ACCEPT) && let Ok(accept_str) = accept.to_str() {
-                accept_str.split(',').collect::<SmallVec<[_; 4]>>()
+                accept_str.split(',').collect::<SmallVec<_, 4>>()
             } else {
                 SmallVec::new()
             };
@@ -597,7 +597,7 @@ pub(crate) async fn render(
                 'outer: for content_type in content_types {
                     for incoming_content_type in &incoming_content_types {
                         if *incoming_content_type == "*/*" {
-                            content_type_intersection.clone_from(content_types);
+                            content_type_intersection = SmallVec::from_vec(content_types.clone());
                             break 'outer;
                         } else if content_type.starts_with(incoming_content_type) {
                             content_type_intersection.push(content_type.to_owned());

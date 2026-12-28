@@ -32,7 +32,6 @@ pub use http::*;
 pub use middleware::*;
 pub use redirects::*;
 use serde::{Deserialize, Serialize};
-use smallvec::smallvec;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -679,7 +678,7 @@ impl OrdinaryAppConfig {
                         stored_cache
                             .content_types
                             .clone()
-                            .unwrap_or(smallvec!["text/html".into(), "application/json".into()]),
+                            .unwrap_or(Vec::from(["text/html".into(), "application/json".into()])),
                     );
                 }
             }

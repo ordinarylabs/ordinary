@@ -45,11 +45,11 @@ impl Visit for SniVisitor {
 #[derive(Clone)]
 pub struct JsonVisitor<'a> {
     pub name: Option<String>,
-    values: SmallVec<[(StrString<'a>, serde_json::Value); 9]>,
+    values: SmallVec<(StrString<'a>, serde_json::Value), 9>,
 }
 
 impl<'a> JsonVisitor<'a> {
-    pub fn new(initial: Option<SmallVec<[(StrString<'a>, serde_json::Value); 9]>>) -> Self {
+    pub fn new(initial: Option<SmallVec<(StrString<'a>, serde_json::Value), 9>>) -> Self {
         Self {
             name: None,
             values: initial.unwrap_or_default(),

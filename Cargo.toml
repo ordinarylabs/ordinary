@@ -62,7 +62,7 @@ heck = "0.5.0"
 scopeguard = "1.2.0"
 
 pulldown-cmark = "0.13.6"
-schemars = { version = "1.2.3", features = ["preserve_order", "smallvec1", "url2"] }
+schemars = { version = "1.2.3", features = ["smallvec1", "preserve_order", "url2"] }
 askama = "0.16.1"
 
 anyhow = "1.0.105"
@@ -70,7 +70,7 @@ thiserror = "2.0.27"
 
 hashbrown = "0.17.2"
 arrayvec = { version = "0.7.9", features = ["serde"] }
-smallvec = { version = "1.16.6", features = ["serde"] }
+smallvec = { version = "2.0.0", features = ["serde"] }
 
 parking_lot = "0.13.0"
 oneshot = { version = "0.2.1", default-features = false, features = ["std"] }

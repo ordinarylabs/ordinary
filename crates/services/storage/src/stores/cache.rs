@@ -400,7 +400,7 @@ impl CacheStore {
         cache_kind: CacheKind,
         cache_key: &[u8],
         cache_val: &[u8],
-        dependencies: Option<SmallVec<[CacheDependency; 13]>>,
+        dependencies: Option<SmallVec<CacheDependency, 13>>,
         value_in_memory: bool,
     ) -> anyhow::Result<()> {
         let mut cache_key_mut = BytesMut::new();

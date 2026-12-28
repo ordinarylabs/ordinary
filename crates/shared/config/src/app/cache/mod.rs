@@ -5,7 +5,6 @@
 use crate::CompressionAlgorithm;
 use arrayvec::ArrayVec;
 use serde::{Deserialize, Serialize};
-use smallvec::SmallVec;
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
@@ -45,11 +44,15 @@ pub struct StoredCache {
     /// If none is supplied, defaults are `text/html` and `application/json`
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub content_types: Option<SmallVec<[String; 2]>>,
+    // todo: when `schemars` & `utoipa` support smallvec2 `SmallVec<String, 2>`
+    // todo: https://github.com/GREsau/schemars/pull/561 & https://github.com/juhaku/utoipa/pull/1691
+    pub content_types: Option<Vec<String>>,
 
     #[serde(skip)]
     #[serde(default)]
-    pub internal_content_types: Option<SmallVec<[String; 2]>>,
+    // todo: when `schemars` & `utoipa` support smallvec2 `SmallVec<String, 2>`
+    // todo: https://github.com/GREsau/schemars/pull/561 & https://github.com/juhaku/utoipa/pull/1691
+    pub internal_content_types: Option<Vec<String>>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -127,12 +130,16 @@ pub struct KeyOn {
     ///
     /// i.e `/some/path/{key_on_me}` OR `/some/path/{*key_on_me}`
     /// would use `{ "path_params": ["key_on_me"] }`
-    pub path_params: Option<SmallVec<[String; 2]>>,
+    // todo: when `schemars` & `utoipa` support smallvec2 `SmallVec<String, 2>`
+    // todo: https://github.com/GREsau/schemars/pull/561 & https://github.com/juhaku/utoipa/pull/1691
+    pub path_params: Option<Vec<String>>,
     /// which keys from the `query` to key on.
     ///
     /// i.e `?some=123`
     /// `{ "query_keys": ["some"] }`
-    pub query_keys: Option<SmallVec<[String; 2]>>,
+    // todo: when `schemars` & `utoipa` support smallvec2 `SmallVec<String, 2>`
+    // todo: https://github.com/GREsau/schemars/pull/561 & https://github.com/juhaku/utoipa/pull/1691
+    pub query_keys: Option<Vec<String>>,
     /// whether to key on a hash of the incoming
     /// request body.
     pub body_hash: Option<bool>,
