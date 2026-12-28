@@ -21,6 +21,7 @@ jobs:
       - name: lint
         run: |
           set -x
+          export CARGO_BUILD_WARNINGS=deny cargo clippy
           cargo clippy --all-targets
       - name: format
         run: |
