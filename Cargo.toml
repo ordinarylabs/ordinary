@@ -66,7 +66,7 @@ schemars = { version = "1.2.3", features = ["preserve_order", "smallvec1", "url2
 askama = "0.16.1"
 
 anyhow = "1.0.105"
-thiserror = "2.0.24"
+thiserror = "2.0.27"
 
 hashbrown = "0.17.2"
 arrayvec = { version = "0.7.9", features = ["serde"] }
@@ -177,7 +177,7 @@ clap_mangen = "0.3.4"
 clio = { version = "0.3.5", features = ["clap-parse"] }
 
 zstd = "0.14.6"
-async-compression = { version = "0.4.55", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
+async-compression = { version = "0.4.56", features = ["zstd", "zlib", "gzip", "brotli", "tokio"] }
 
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
 ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }

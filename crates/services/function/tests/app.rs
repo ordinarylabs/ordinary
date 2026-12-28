@@ -8,10 +8,7 @@ use common::v1;
 use hashbrown::HashMap;
 use ordinary_auth::OrdinaryAuth;
 use ordinary_config::StorageLimits;
-use ordinary_storage::{
-    OrdinaryStorage, init_env,
-    saferlmdb::{self, EnvBuilder},
-};
+use ordinary_storage::{OrdinaryStorage, init_env};
 use ordinary_test_utils::init_tracing_subscriber;
 use std::{error::Error, path::Path, sync::Arc};
 

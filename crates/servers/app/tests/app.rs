@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
-use ordinary_storage::saferlmdb::{self, EnvBuilder};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::{net::SocketAddr, path::Path, sync::Arc};

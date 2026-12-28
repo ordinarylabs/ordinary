@@ -7,9 +7,8 @@ use ordinary_config::{DatabaseModelConfig, StorageLimits, UuidVersion};
 use ordinary_storage::{OrdinaryStorage, RefDepth, init_env};
 use ordinary_test_utils::init_tracing_subscriber;
 use ordinary_types::{Field, Kind};
-use saferlmdb::EnvBuilder;
 use std::collections::BTreeMap;
-use std::{path::Path, sync::Arc};
+use std::path::Path;
 
 #[tokio::test]
 async fn integration() -> anyhow::Result<()> {
