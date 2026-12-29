@@ -8,7 +8,9 @@ use getrandom::rand_core::Rng;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_app::server::start::{Listener, TcpListeners};
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{APP_CONFIG_FILENAME, FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
+use ordinary_config::{
+    APP_CONFIG_JSON_FILENAME, FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig,
+};
 use ordinary_host::get_all_asset_paths;
 use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, SecurityMode, shutdown_signal};
 use ordinary_storage::bytes::Bytes;
@@ -48,7 +50,7 @@ pub async fn run(
     tracing::debug!("starting app...");
 
     tracing::debug!("reading config...");
-    let mut config = OrdinaryAppConfig::get(&project_dir, host, true)?;
+    let mut config = OrdinaryAppConfig::read_build(&project_dir, host)?;
     let host = config.host(host);
 
     if let Some(host) = host.as_deref() {
@@ -56,9 +58,6 @@ pub async fn run(
     } else {
         tracing::debug!("running without host...");
     }
-
-    tracing::debug!("validating config...");
-    config.validate(host.as_deref())?;
 
     let project_dir = project_dir.as_ref();
 
@@ -173,8 +172,9 @@ pub async fn run(
     tracing::debug!("getting config for send...");
     let config_for_send = config.for_send()?;
 
+    tracing::debug!("writing config to file system...");
     let config_json = serde_json::to_string_pretty(&config_for_send)?;
-    std::fs::write(app_dir.join(APP_CONFIG_FILENAME), config_json)?;
+    std::fs::write(app_dir.join(APP_CONFIG_JSON_FILENAME), config_json)?;
 
     tracing::debug!("instantiating app...");
 

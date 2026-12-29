@@ -67,6 +67,7 @@ tokio-rustls.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 serde_json.workspace = true
+toml_edit.workspace = true
 qrcodegen.workspace = true
 time.workspace = true
 base64.workspace = true

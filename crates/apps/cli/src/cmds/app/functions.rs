@@ -6,7 +6,7 @@ use crate::HostCallFlags;
 use crate::cmds::accounts::get_current_account;
 use anyhow::bail;
 use clap::Subcommand;
-use ordinary_config::{FfiVersion, LanguageToolchain, OrdinaryAppConfig};
+use ordinary_config::{FfiVersion, LanguageToolchain, ORDINARY_DIRNAME, OrdinaryAppConfig};
 use saferlmdb::Environment;
 use std::env::home_dir;
 use std::path::Path;
@@ -70,13 +70,12 @@ impl Functions {
                     dotenvy::from_path(env_file)?;
                 }
 
-                let config = OrdinaryAppConfig::get(project, None, true)?;
-                config.validate(None)?;
+                let config = OrdinaryAppConfig::read_build(project, None)?;
 
                 let extensions = config.host_extensions(
                     home_dir()
                         .expect("home dir doesn't exist")
-                        .join(".ordinary"),
+                        .join(ORDINARY_DIRNAME),
                 );
 
                 if let Some(name) = name {

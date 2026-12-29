@@ -13,6 +13,7 @@
       <w>exiftool</w>
       <w>flexbuffer</w>
       <w>healthz</w>
+      <w>lockfiles</w>
       <w>mapsize</w>
       <w>mmap</w>
       <w>onblurclick</w>

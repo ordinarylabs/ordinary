@@ -27,6 +27,7 @@ heck.workspace = true
 tracing.workspace = true
 parking_lot.workspace = true
 bytesize.workspace = true
+serde_json.workspace = true
 
 anyhow.workspace = true
 fs-err = { workspace = true }

@@ -29,7 +29,7 @@ impl Display for PercentageDisplay {
 }
 
 use ordinary_build_utils::{css, html, js};
-use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
+use ordinary_config::{FfiVersion, ORDINARY_DIRNAME, OrdinaryAppConfig, OrdinaryHostConfig};
 use tracing::instrument;
 
 #[instrument(name = "build", skip_all, err)]
@@ -70,11 +70,11 @@ pub fn app(path: &str, force: bool) -> anyhow::Result<()> {
     let project_dir = current_dir()?;
 
     let config = OrdinaryAppConfig::get(".", None, true)?;
-    config.validate(None)?;
+    config.generate_lockfiles(".")?;
 
     let bin_path = home_dir()
         .expect("home dir doesn't exist")
-        .join(".ordinary")
+        .join(ORDINARY_DIRNAME)
         .join("bin");
 
     let exiftool_path = bin_path.join("exiftool").join("exiftool");
@@ -99,10 +99,9 @@ pub fn app(path: &str, force: bool) -> anyhow::Result<()> {
         OrdinaryAppConfig::exec_script(&project_dir, &None, "build", "before", before)?;
     }
 
-    let config = OrdinaryAppConfig::get(".", None, true)?;
-    config.validate(None)?;
+    let config = OrdinaryAppConfig::read_build(".", None)?;
 
-    let gen_dir_path = project_dir.join(".ordinary").join("gen");
+    let gen_dir_path = project_dir.join(ORDINARY_DIRNAME).join("gen");
     create_dir_all(&gen_dir_path)?;
 
     let mut model_config_map = BTreeMap::new();
@@ -117,7 +116,7 @@ pub fn app(path: &str, force: bool) -> anyhow::Result<()> {
         let extensions = config.host_extensions(
             home_dir()
                 .expect("home dir doesn't exist")
-                .join(".ordinary"),
+                .join(ORDINARY_DIRNAME),
         );
 
         for function_config in function_configs {
@@ -151,7 +150,7 @@ pub fn app(path: &str, force: bool) -> anyhow::Result<()> {
         };
 
         let dir_path = Path::new(&assets_dir_path);
-        let gen_path = Path::new(".ordinary").join("gen");
+        let gen_path = Path::new(ORDINARY_DIRNAME).join("gen");
 
         if exiftool_path.exists() {
             let command = format!(

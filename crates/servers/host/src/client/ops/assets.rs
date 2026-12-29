@@ -112,7 +112,7 @@ pub async fn write(
     asset_path: &str,
 ) -> anyhow::Result<()> {
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     if let Some(assets) = &config.assets {
         let Some(assets_dir_path) = &assets.dir_path else {
@@ -156,7 +156,7 @@ pub async fn write_all(
     proj_path: &str,
 ) -> anyhow::Result<()> {
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     if let Some(assets) = &config.assets {
         let Some(assets_dir_path) = &assets.dir_path else {
@@ -201,7 +201,7 @@ pub async fn write_all(
 
 pub async fn prune(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> anyhow::Result<()> {
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     if let Some(assets) = &config.assets {
         let Some(assets_dir_path) = &assets.dir_path else {
@@ -268,7 +268,7 @@ pub async fn delete_all(
     skip_list: Vec<String>,
 ) -> anyhow::Result<()> {
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     if config.assets.is_some() {
         let mut query = vec![("domain", config.domain(Some(host))?)];

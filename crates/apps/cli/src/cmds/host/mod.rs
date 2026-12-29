@@ -13,7 +13,7 @@ use crate::{Accounts, HostCallFlags, deploy_host_local};
 use anyhow::bail;
 use clap::Subcommand;
 use clio::ClioPath;
-use ordinary_config::OrdinaryHostConfig;
+use ordinary_config::{ORDINARY_DIRNAME, OrdinaryHostConfig};
 use ordinaryd::{AppHost, GlobalArgs};
 use saferlmdb::Environment;
 use std::env::home_dir;
@@ -196,7 +196,7 @@ impl Host {
 
                 if *local {
                     let data_dir = match home_dir() {
-                        Some(home) => home.join(".ordinary"),
+                        Some(home) => home.join(ORDINARY_DIRNAME),
                         None => bail!("no home dir"),
                     };
 

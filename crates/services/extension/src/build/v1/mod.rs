@@ -4,7 +4,7 @@
 
 use anyhow::{Error, bail};
 use fs_err::create_dir_all;
-use ordinary_config::{Bindgen, HostExtensionConfig, NATIVE_REGISTRY};
+use ordinary_config::{Bindgen, HostExtensionConfig, NATIVE_REGISTRY, ORDINARY_DIRNAME};
 use std::path::Path;
 
 mod bindgen;
@@ -49,7 +49,7 @@ pub fn build(
     );
 
     span.in_scope(|| {
-        let ordinary_dir = build_dir.join(".ordinary");
+        let ordinary_dir = build_dir.join(ORDINARY_DIRNAME);
         let extension_hidden_dir = ordinary_dir.join(name);
         create_dir_all(&extension_hidden_dir)?;
 

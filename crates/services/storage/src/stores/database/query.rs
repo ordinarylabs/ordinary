@@ -107,7 +107,7 @@ pub(crate) fn query(
                             f = field.idx,
                             nm = %field.name,
                             exp,
-                            v = i64::from_be_bytes(query_value.as_ref().try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
+                            v = i64::from_be_bytes(query_value.try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
                         );
                         query_value
                     }
@@ -117,7 +117,7 @@ pub(crate) fn query(
                         f = field.idx,
                         nm = %field.name,
                         exp,
-                        v = i8::from_be_bytes(query_value.as_ref().try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
+                        v = i8::from_be_bytes(query_value.try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
                     );
                     query_value
                 }
@@ -126,7 +126,7 @@ pub(crate) fn query(
                         f = field.idx,
                         nm = %field.name,
                         exp,
-                        v = i16::from_be_bytes(query_value.as_ref().try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
+                        v = i16::from_be_bytes(query_value.try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
                     );
                     query_value
                 }
@@ -135,7 +135,7 @@ pub(crate) fn query(
                         f = field.idx,
                         nm = %field.name,
                         exp,
-                        v = i32::from_be_bytes(query_value.as_ref().try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
+                        v = i32::from_be_bytes(query_value.try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
                     );
                     query_value
                 }
@@ -144,7 +144,7 @@ pub(crate) fn query(
                         f = field.idx,
                         nm = %field.name,
                         exp,
-                        v = i64::from_be_bytes(query_value.as_ref().try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
+                        v = i64::from_be_bytes(query_value.try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
                     );
                     query_value
                 }
@@ -153,7 +153,7 @@ pub(crate) fn query(
                         f = field.idx,
                         nm = %field.name,
                         exp,
-                        v = u8::from_be_bytes(query_value.as_ref().try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
+                        v = u8::from_be_bytes(query_value.try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
                     );
                     query_value
                 }
@@ -162,7 +162,7 @@ pub(crate) fn query(
                         f = field.idx,
                         nm = %field.name,
                         exp,
-                        v = u16::from_be_bytes(query_value.as_ref().try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
+                        v = u16::from_be_bytes(query_value.try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
                     );
                     query_value
                 }
@@ -171,7 +171,7 @@ pub(crate) fn query(
                         f = field.idx,
                         nm = %field.name,
                         exp,
-                        v = u32::from_be_bytes(query_value.as_ref().try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
+                        v = u32::from_be_bytes(query_value.try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
                     );
                     query_value
                 }
@@ -180,7 +180,7 @@ pub(crate) fn query(
                         f = field.idx,
                         nm = %field.name,
                         exp,
-                        v = u64::from_be_bytes(query_value.as_ref().try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
+                        v = u64::from_be_bytes(query_value.try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
                     );
                     query_value
                 }
@@ -189,7 +189,7 @@ pub(crate) fn query(
                         f = field.idx,
                         nm = %field.name,
                         exp,
-                        v = f32::from_be_bytes(query_value.as_ref().try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
+                        v = f32::from_be_bytes(query_value.try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
                     );
                     query_value
                 }
@@ -198,7 +198,7 @@ pub(crate) fn query(
                         f = field.idx,
                         nm = %field.name,
                         exp,
-                        v = f64::from_be_bytes(query_value.as_ref().try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
+                        v = f64::from_be_bytes(query_value.try_into().map_err(|_| QueryError::InvalidQueryValue(field.kind.clone()))?)
                     );
                     query_value
                 }

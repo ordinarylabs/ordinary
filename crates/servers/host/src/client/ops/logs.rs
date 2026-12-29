@@ -20,7 +20,7 @@ pub fn logs_local_metadata(
     host: Option<&str>,
 ) -> anyhow::Result<Vec<LogFileMetadata>> {
     let config = is_app
-        .then(|| OrdinaryAppConfig::get(proj_path, host, true).expect("failed to get config"));
+        .then(|| OrdinaryAppConfig::read_deploy(proj_path, host).expect("failed to get config"));
 
     let monitor_client = if let Some(config) = &config {
         OrdinaryMonitorClient::new(&config.domain(host)?)?
@@ -91,7 +91,7 @@ pub async fn logs_remote_metadata(
     tracing::info!("before");
 
     let config = is_app
-        .then(|| OrdinaryAppConfig::get(proj_path, host, true).expect("failed to get config"));
+        .then(|| OrdinaryAppConfig::read_deploy(proj_path, host).expect("failed to get config"));
 
     tracing::info!("after");
 
@@ -146,7 +146,7 @@ pub async fn logs_sync(
         .to_string();
 
     let config = is_app
-        .then(|| OrdinaryAppConfig::get(proj_path, host, true).expect("failed to get config"));
+        .then(|| OrdinaryAppConfig::read_deploy(proj_path, host).expect("failed to get config"));
     let monitor_client = if let Some(config) = &config {
         OrdinaryMonitorClient::new(&config.domain(host)?)?
     } else {
@@ -243,7 +243,7 @@ pub fn logs_file_list(proj_path: &str, host: Option<&str>) -> anyhow::Result<()>
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system")?
     } else {
-        let config = OrdinaryAppConfig::get(proj_path, host, true)?;
+        let config = OrdinaryAppConfig::read_deploy(proj_path, host)?;
         OrdinaryMonitorClient::new(&config.domain(host)?)?
     };
 
@@ -256,7 +256,7 @@ pub fn logs_file_read(proj_path: &str, name: &str, host: Option<&str>) -> anyhow
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system")?
     } else {
-        let config = OrdinaryAppConfig::get(proj_path, host, true)?;
+        let config = OrdinaryAppConfig::read_deploy(proj_path, host)?;
         OrdinaryMonitorClient::new(&config.domain(host)?)?
     };
 
@@ -269,7 +269,7 @@ pub fn logs_file_read_all(proj_path: &str, host: Option<&str>) -> anyhow::Result
     let monitor_client = if proj_path == "root" {
         OrdinaryMonitorClient::new("system")?
     } else {
-        let config = OrdinaryAppConfig::get(proj_path, host, true)?;
+        let config = OrdinaryAppConfig::read_deploy(proj_path, host)?;
         OrdinaryMonitorClient::new(&config.domain(host)?)?
     };
 

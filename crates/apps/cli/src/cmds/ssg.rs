@@ -5,7 +5,7 @@
 use anyhow::bail;
 use clap::Subcommand;
 use ordinary_config::{
-    APP_CONFIG_FILENAME, AssetsConfig, CompressionAlgorithm, CompressionAlgorithms,
+    APP_CONFIG_JSON_FILENAME, AssetsConfig, CompressionAlgorithm, CompressionAlgorithms,
     DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, ErrorConfig, HttpCache, HttpCacheControl,
     HttpCsp, OrdinaryAppConfig, ParentHostConfig,
 };
@@ -127,9 +127,9 @@ impl Ssg {
                 };
 
                 let project_path = Path::new(project);
-                let oj_path = project_path.join(APP_CONFIG_FILENAME);
-                if oj_path.exists() {
-                    bail!("{APP_CONFIG_FILENAME} already exists in the '{project}' directory")
+
+                if project_path.join(APP_CONFIG_JSON_FILENAME).exists() {
+                    bail!("{APP_CONFIG_JSON_FILENAME} already exists in the '{project}' directory")
                 }
 
                 config.write(project_path)?;

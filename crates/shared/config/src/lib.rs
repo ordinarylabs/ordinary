@@ -51,7 +51,12 @@ pub const DEFAULT_ALT_HTTPS_PORT: u16 = 8443;
 
 pub const NATIVE_REGISTRY: &str = "native";
 
-pub const APP_CONFIG_FILENAME: &str = "ordinary.json";
+pub const LOCKFILES_DIRNAME: &str = ".lockfiles";
+pub const ORDINARY_DIRNAME: &str = ".ordinary";
+pub const APP_CONFIG_JSON_FILENAME: &str = "ordinary.json";
+pub const APP_CONFIG_TOML_FILENAME: &str = "ordinary.toml";
+pub const APP_BUILD_LOCK_FILENAME: &str = "ordinary.build";
+pub const APP_DEPLOY_LOCK_FILENAME: &str = "ordinary.deploy";
 pub const HOST_CONFIG_FILENAME: &str = "ordinaryd.json";
 
 // todo: use DnsName to validate: https://docs.rs/rustls-pki-types/latest/src/rustls_pki_types/server_name.rs.html#177

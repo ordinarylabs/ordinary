@@ -14,7 +14,7 @@ use getrandom::{SysRng, rand_core::UnwrapErr};
 use bytes::{BufMut, BytesMut};
 use ed25519_dalek::{Signer, SigningKey};
 use ordinary_auth::{AuthClient, OrdinaryAccount, OrdinaryAuth};
-use ordinary_config::{AuthConfig, InviteConfig, InviteMode};
+use ordinary_config::{AuthConfig, InviteConfig, InviteMode, ORDINARY_DIRNAME};
 use ordinary_test_utils::init_tracing_subscriber;
 use saferlmdb::EnvBuilder;
 use sha2::{Digest, Sha256};
@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 fn integration() -> Result<(), Box<dyn Error>> {
     init_tracing_subscriber("auth");
 
-    let auth_dir = Path::new(".ordinary").join("auth");
+    let auth_dir = Path::new(ORDINARY_DIRNAME).join("auth");
 
     if auth_dir.exists() {
         std::fs::remove_dir_all(&auth_dir)?;
@@ -459,7 +459,7 @@ fn integration() -> Result<(), Box<dyn Error>> {
 
     // !! invite codes
 
-    let invite_dir = Path::new(".ordinary").join("invite");
+    let invite_dir = Path::new(ORDINARY_DIRNAME).join("invite");
 
     if invite_dir.exists() {
         std::fs::remove_dir_all(&invite_dir)?;

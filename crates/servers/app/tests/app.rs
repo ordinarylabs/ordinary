@@ -12,8 +12,8 @@ use ordinary_auth::{AuthClient, OrdinaryAccount, OrdinaryAuth};
 
 use ordinary_app::{self, server::OrdinaryAppServer};
 use ordinary_config::{
-    AuthConfig, DEFAULT_ALT_HTTP_PORT, OrdinaryAppConfig, OrdinaryHostConfig, ParentHostConfig,
-    StorageLimits,
+    AuthConfig, DEFAULT_ALT_HTTP_PORT, ORDINARY_DIRNAME, OrdinaryAppConfig, OrdinaryHostConfig,
+    ParentHostConfig, StorageLimits,
 };
 
 use hyper::header;
@@ -61,7 +61,7 @@ async fn server() -> Result<SocketAddr, Box<dyn Error>> {
     let listener = TcpListener::bind("0.0.0.0:0").await?;
     let addr = listener.local_addr()?;
 
-    let data_dir = Path::new(".ordinary");
+    let data_dir = Path::new(ORDINARY_DIRNAME);
     let store_dir = data_dir.join("data");
 
     if std::fs::read_dir(&store_dir).is_ok() {

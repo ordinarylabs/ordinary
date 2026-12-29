@@ -4,6 +4,7 @@
 
 use crate::LogFileMetadata;
 use fs_err::{File, read_to_string};
+use ordinary_config::ORDINARY_DIRNAME;
 use std::env::home_dir;
 use std::io;
 use std::io::Write as W;
@@ -19,7 +20,7 @@ impl OrdinaryMonitorClient {
     pub fn new(domain: &str) -> anyhow::Result<Self> {
         let logs_dir = home_dir()
             .expect("home dir doesn't exist")
-            .join(".ordinary")
+            .join(ORDINARY_DIRNAME)
             .join("logs")
             .join(domain);
 

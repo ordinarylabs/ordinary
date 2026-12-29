@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use ordinary_config::OrdinaryHostConfig;
+use ordinary_config::{ORDINARY_DIRNAME, OrdinaryHostConfig};
 use ordinary_host::{client::OrdinaryHostClient, server::OrdinaryHostServer};
 use ordinary_server_utils::{NODE_ID, ORDINARYD_SEMVER, SecurityMode, shutdown_signal};
 use ordinary_storage::init_env;
@@ -25,7 +25,7 @@ async fn server() -> anyhow::Result<(SocketAddr, Vec<u8>)> {
 
     // !! host clean
 
-    let data_dir = Path::new(".ordinary");
+    let data_dir = Path::new(ORDINARY_DIRNAME);
 
     if data_dir.exists() {
         std::fs::remove_dir_all(data_dir)?;
@@ -117,7 +117,7 @@ async fn admin() -> anyhow::Result<()> {
 
     // !! client clean
 
-    let client_dir = Path::new(".ordinary")
+    let client_dir = Path::new(ORDINARY_DIRNAME)
         .join("clients")
         .join("testhost.example.com");
 
@@ -127,7 +127,7 @@ async fn admin() -> anyhow::Result<()> {
 
     std::fs::create_dir_all(&client_dir)?;
 
-    let data_path = Path::new(".ordinary").join("cli").join("data");
+    let data_path = Path::new(ORDINARY_DIRNAME).join("cli").join("data");
 
     if data_path.exists() {
         std::fs::remove_dir_all(&data_path)?;

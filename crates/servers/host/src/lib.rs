@@ -9,7 +9,7 @@
 
 use anyhow::bail;
 use fs_err::DirEntry;
-use ordinary_config::AssetsConfig;
+use ordinary_config::{AssetsConfig, ORDINARY_DIRNAME};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -79,7 +79,7 @@ fn get_post_process_asset_path(
 
         if use_gen_path {
             let gen_path = Path::new(proj_path)
-                .join(".ordinary")
+                .join(ORDINARY_DIRNAME)
                 .join("gen")
                 .join(assets_dir_path)
                 .join(asset_path);

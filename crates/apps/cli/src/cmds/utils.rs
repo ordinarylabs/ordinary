@@ -7,6 +7,7 @@ use anyhow::bail;
 use clap::{Subcommand, ValueEnum};
 use fs_err::File;
 use ordinary_build::PercentageDisplay;
+use ordinary_config::ORDINARY_DIRNAME;
 use qrcodegen::{QrCode, QrCodeEcc};
 use std::collections::BTreeMap;
 use std::env::home_dir;
@@ -52,6 +53,11 @@ pub enum Utils {
     Js {
         #[command(subcommand)]
         js: Js,
+    },
+    /// utilities for manipulating JSON files
+    Json {
+        #[command(subcommand)]
+        json: Json,
     },
     /// utilities for manipulating Markdown files
     #[clap(visible_aliases(["md"]))]
@@ -144,6 +150,15 @@ pub enum Js {
         /// whether it should overwrite the existing file
         #[arg(short, long, default_value_t = false)]
         in_place: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Json {
+    /// process and place an .toml file next to the referenced .json file
+    ToToml {
+        /// path to the JSON file
+        path: PathBuf,
     },
 }
 
@@ -262,6 +277,23 @@ impl Utils {
                     )?;
                 }
             },
+            Self::Json { json } => match json {
+                Json::ToToml { path } => {
+                    if path.is_dir() {
+                        bail!("doesn't yet work for directories")
+                    } else {
+                        let json_file = fs_err::read(path)?;
+                        let json_value: serde_json::Value = serde_json::from_slice(&json_file)?;
+
+                        let toml_string = toml_edit::ser::to_string_pretty(&json_value)?;
+
+                        let mut path = path.clone();
+                        path.set_extension("toml");
+
+                        fs_err::write(path, toml_string)?;
+                    }
+                }
+            },
             Self::Markdown { markdown } => match markdown {
                 Markdown::ToHtml { path, safe } => {
                     use pulldown_cmark::{Options, Parser};
@@ -291,7 +323,7 @@ impl Utils {
                 Exif::Tool { args } => {
                     let exiftool_path = home_dir()
                         .expect("home dir doesn't exist")
-                        .join(".ordinary")
+                        .join(ORDINARY_DIRNAME)
                         .join("bin")
                         .join("exiftool")
                         .join("exiftool");

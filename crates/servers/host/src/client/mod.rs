@@ -19,6 +19,7 @@ use crate::PortsResponse;
 use ed25519_dalek::{Signer, SigningKey};
 use getrandom::SysRng;
 use ordinary_auth::oidc::reqwest::header;
+use ordinary_config::ORDINARY_DIRNAME;
 use ordinary_monitor::LogFileMetadata;
 use ordinary_server_utils::{X_CORRELATION_ID, X_REQUEST_ID};
 use ordinary_storage::SecretsStore;
@@ -58,7 +59,7 @@ fn strip_http(addr: &str) -> &str {
 fn get_client_dir(domain: &str, account: &str) -> anyhow::Result<PathBuf> {
     let client_dir = home_dir()
         .expect("failed to get home dir")
-        .join(".ordinary")
+        .join(ORDINARY_DIRNAME)
         .join("clients")
         .join(domain)
         .join(account);
@@ -234,7 +235,7 @@ impl<'a> OrdinaryHostClient<'a> {
     pub fn get_device_id() -> anyhow::Result<String> {
         let cli_path = home_dir()
             .expect("failed to get home dir")
-            .join(".ordinary")
+            .join(ORDINARY_DIRNAME)
             .join("cli");
 
         if !cli_path.exists() {
@@ -259,7 +260,7 @@ impl<'a> OrdinaryHostClient<'a> {
     pub fn list_accounts() -> anyhow::Result<Vec<(String, String, String)>> {
         let clients = home_dir()
             .expect("failed to get home dir")
-            .join(".ordinary")
+            .join(ORDINARY_DIRNAME)
             .join("clients");
 
         if !clients.exists() {
@@ -294,7 +295,7 @@ impl<'a> OrdinaryHostClient<'a> {
     pub fn list_accounts_meta(&self) -> anyhow::Result<Vec<AccountMeta>> {
         let clients = home_dir()
             .expect("failed to get home dir")
-            .join(".ordinary")
+            .join(ORDINARY_DIRNAME)
             .join("clients");
 
         if !clients.exists() {

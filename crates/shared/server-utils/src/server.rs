@@ -792,7 +792,7 @@ where
                             );
 
                             conn_span.in_scope(|| {
-                                tracing::warn!(%err, "no host header");
+                                tracing::warn!(%err, "failed to get host header");
                             });
 
                             return;

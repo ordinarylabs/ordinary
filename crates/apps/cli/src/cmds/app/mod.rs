@@ -18,7 +18,7 @@ use clio::ClioPath;
 use database::Database;
 use functions::Functions;
 use ordinary_build::traverse;
-use ordinary_config::OrdinaryAppConfig;
+use ordinary_config::{ConfigFormat, ORDINARY_DIRNAME, OrdinaryAppConfig};
 use ordinaryd::{AppHost, GlobalArgs};
 use saferlmdb::Environment;
 use secrets::Secrets;
@@ -39,6 +39,10 @@ pub enum App {
         /// if not passed, will create project in dir named for domain.
         #[arg(long)]
         dir: Option<PathBuf>,
+
+        /// format for the config file that is generated on creation
+        #[arg(long)]
+        config_fmt: Option<ConfigFormat>,
     },
     /// build your Ordinary app
     ///
@@ -273,7 +277,15 @@ impl App {
     #[instrument(skip_all, name = "app")]
     pub async fn handle(&self, env: &Arc<Environment>) -> anyhow::Result<()> {
         match self {
-            Self::New { dir, domain } => ordinary_modify::app::new(dir.as_deref(), domain)?,
+            Self::New {
+                dir,
+                domain,
+                config_fmt,
+            } => ordinary_modify::app::new(
+                dir.as_deref(),
+                domain,
+                config_fmt.to_owned().unwrap_or_default(),
+            )?,
             Self::Build { force, project } => {
                 let project = project.to_str().expect("failed to get string from project");
                 let env_file = Path::new(project).join(".env");
@@ -306,7 +318,7 @@ impl App {
                 let account = get_current_account(Some(host.insecure))?;
                 let client = host.client(&account, env)?;
 
-                let config = OrdinaryAppConfig::get(project, Some(client.host()), true)?;
+                let config = OrdinaryAppConfig::read_deploy(project, Some(client.host()))?;
 
                 client.app_deploy(project, *skip_limits_check).await?;
 
@@ -333,12 +345,12 @@ impl App {
 
                 if *local {
                     let data_dir = match home_dir() {
-                        Some(home) => home.join(".ordinary"),
+                        Some(home) => home.join(ORDINARY_DIRNAME),
                         None => bail!("no home dir"),
                     };
 
                     let config =
-                        OrdinaryAppConfig::get(project, host.host_domain.as_deref(), true)?;
+                        OrdinaryAppConfig::read_deploy(project, host.host_domain.as_deref())?;
 
                     deploy_app_local(host.host_domain.as_deref(), data_dir, project, &config)?;
                     tracing::info!("app deployed");
@@ -447,7 +459,7 @@ impl App {
             Self::Routes { project } => {
                 let project = project.to_str().expect("failed to get string from project");
 
-                let config = OrdinaryAppConfig::get(project, None, true)?;
+                let config = OrdinaryAppConfig::read_deploy(project, None)?;
 
                 println!("ROUTES\n");
 

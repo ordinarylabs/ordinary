@@ -16,7 +16,7 @@ pub async fn upload(
     function_name: &str,
 ) -> anyhow::Result<()> {
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     let correlation_id = host_client
         .correlation_id
@@ -75,7 +75,7 @@ pub async fn upload_all(
     proj_path: &str,
 ) -> anyhow::Result<()> {
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     let correlation_id = host_client
         .correlation_id

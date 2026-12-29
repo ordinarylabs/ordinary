@@ -11,7 +11,7 @@ pub mod cmds;
 
 use clap::{Args, Parser, Subcommand};
 use clio::ClioPath;
-use ordinary_config::{BUILD_DATE, COMMIT_HASH};
+use ordinary_config::{BUILD_DATE, COMMIT_HASH, ORDINARY_DIRNAME};
 use ordinary_config::{OrdinaryAppConfig, OrdinaryHostConfig, ServerLoggingConfig};
 use ordinary_monitor::LOG_FILE_FORMAT;
 use ordinary_monitor::tracing::logger::OrdinaryLogger;
@@ -32,7 +32,7 @@ pub struct Cli {
 #[derive(Debug, Args, Clone)]
 pub struct GlobalArgs {
     /// specify the data directory
-    #[arg(long, global = true, default_value_t = std::env::home_dir().expect("failed to get home dir").join(".ordinary").to_str().expect("failed to convert to str").to_string())]
+    #[arg(long, global = true, default_value_t = std::env::home_dir().expect("failed to get home dir").join(ORDINARY_DIRNAME).to_str().expect("failed to convert to str").to_string())]
     pub data_dir: String,
 }
 
@@ -138,7 +138,7 @@ pub fn setup(
 ) -> anyhow::Result<(Option<OrdinaryLogger>, ServerLoggingConfig)> {
     let (logs_dir, logging) = match &cli.commands {
         Commands::App { app_host, .. } => {
-            let config = OrdinaryAppConfig::get(app_host.project.to_path_buf(), None, true)?;
+            let config = OrdinaryAppConfig::read_deploy(app_host.project.to_path_buf(), None)?;
 
             (
                 Path::new(&cli.global_args.data_dir)

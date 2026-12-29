@@ -5,7 +5,8 @@
 use anyhow::{Error, bail};
 use fs_err::create_dir_all;
 use ordinary_config::{
-    Bindgen, FunctionConfig, HostExtensionConfig, LanguageToolchain, OrdinaryAppConfig,
+    Bindgen, FunctionConfig, HostExtensionConfig, LanguageToolchain, ORDINARY_DIRNAME,
+    OrdinaryAppConfig,
 };
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -33,10 +34,9 @@ pub fn build(
             bail!("no parent dir for reference on function '{reference}'");
         };
 
-        let mut json_bytes = fs_err::read(&reference_path)?;
-        let function_config: FunctionConfig = simd_json::from_slice(json_bytes.as_mut_slice())?;
+        let ref_function_config = OrdinaryAppConfig::get_fn_conf(project_dir, reference)?;
 
-        (function_config, reference_dir.to_owned())
+        (ref_function_config, reference_dir.to_owned())
     } else {
         (function_config.clone(), project_dir.clone())
     };
@@ -50,7 +50,7 @@ pub fn build(
     );
 
     span.in_scope(|| {
-        let ordinary_dir = build_dir.join(".ordinary");
+        let ordinary_dir = build_dir.join(ORDINARY_DIRNAME);
         let function_hidden_dir = ordinary_dir.join(name);
         create_dir_all(&function_hidden_dir)?;
 

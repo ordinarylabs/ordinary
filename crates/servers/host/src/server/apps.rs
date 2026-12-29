@@ -50,7 +50,7 @@ pub(crate) async fn start(apps_dir: &Path, state: &Arc<OrdinaryHostServerState>)
         let config_path = path.join(ordinary_config::HOST_CONFIG_FILENAME);
         let killed_path = path.join("killed");
 
-        let config = match OrdinaryAppConfig::get(&path, Some(state.domain.as_ref()), false) {
+        let config = match OrdinaryAppConfig::read_server(&path, Some(state.domain.as_ref())) {
             Ok(config) => config,
             Err(err) => {
                 if !entry.path().join("erased").exists() {

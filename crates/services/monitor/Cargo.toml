@@ -35,6 +35,8 @@ fs-err.workspace = true
 bytes.workspace = true
 async-compression.workspace = true
 
+ordinary-config.workspace = true
+
 tracing-core.workspace = true
 tracing-serde.workspace = true
 tracing-journald.workspace = true

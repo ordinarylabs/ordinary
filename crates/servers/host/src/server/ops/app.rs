@@ -5,7 +5,7 @@
 use axum::Json;
 use ordinary_app::server::OrdinaryAppServer;
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::{APP_CONFIG_FILENAME, OrdinaryAppConfig};
+use ordinary_config::{APP_CONFIG_JSON_FILENAME, OrdinaryAppConfig};
 use ordinary_storage::{OrdinaryStorage, init_env};
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use serde::Deserialize;
@@ -181,10 +181,10 @@ pub async fn deploy(
     let span = span.in_scope(|| {
         #[cfg(tracing_unstable)]
         let span =
-            tracing::info_span!("deploy", version = %config.version, cnames = tracing::field::valuable(&cnames_list));
+            tracing::info_span!("deploy", generator = config.generator.clone().map(display), version = %config.version, cnames = tracing::field::valuable(&cnames_list));
         #[cfg(not(tracing_unstable))]
         let span =
-            tracing::info_span!("deploy", version = %config.version, cnames = tracing::field::debug(&cnames_list));
+            tracing::info_span!("deploy", generator = config.generator.clone().map(display), version = %config.version, cnames = tracing::field::debug(&cnames_list));
 
         span
     });
@@ -218,7 +218,7 @@ pub async fn deploy(
 
         let app_path = state.apps_dir.join(&domain);
 
-        let config_path = app_path.join(APP_CONFIG_FILENAME);
+        let config_path = app_path.join(APP_CONFIG_JSON_FILENAME);
         let is_first_deploy = !config_path.exists();
 
         let (auth, storage) = if is_first_deploy {
@@ -355,7 +355,7 @@ pub async fn migrate(
     };
 
     let span = tracing::info_span!("app", %domain);
-    let span = span.in_scope(|| tracing::info_span!("migrate", version = %config.version));
+    let span = span.in_scope(|| tracing::info_span!("migrate", generator = config.generator.clone().map(display), version = %config.version));
 
     async {
         crate::server::auth::check(&state, &headers, 6, &domain)?;
@@ -530,24 +530,13 @@ pub async fn restart(
                 tracing::error!(%err, file = %file!(), line = %line!());
             }
 
-            let config_path = app_path.join(APP_CONFIG_FILENAME);
+            let config = OrdinaryAppConfig::read_server(&app_path, Some(state.domain.as_str()))?;
 
             let dbs = state.dbs.lock().await;
 
             let Some((_env, auth, storage)) = dbs.get(&domain) else {
                 return Err(Fail::InternalServerError(
                     "failed to get dbs for existing app",
-                ));
-            };
-
-            let Ok(mut config_bytes) = tokio::fs::read(&config_path).await else {
-                return Err(Fail::InternalServerError("failed to read ordinary.json"));
-            };
-
-            let Ok(config) = simd_json::from_slice::<OrdinaryAppConfig>(&mut config_bytes[..])
-            else {
-                return Err(Fail::InternalServerError(
-                    "failed to deserialize ordinary.json",
                 ));
             };
 
@@ -657,7 +646,7 @@ pub async fn erase(
             }
 
             let killed_path = state.apps_dir.join(&domain).join("killed");
-            let config_path = state.apps_dir.join(&domain).join(APP_CONFIG_FILENAME);
+            let config_path = state.apps_dir.join(&domain).join(APP_CONFIG_JSON_FILENAME);
 
             for file in [killed_path, config_path] {
                 if file.exists()

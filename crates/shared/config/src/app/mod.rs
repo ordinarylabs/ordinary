@@ -13,23 +13,28 @@ mod redirects;
 pub mod tcp;
 mod validate;
 
+use crate::COMMIT_HASH;
 pub use crate::TlsConfig;
 use crate::extension::native::NATIVE_HTTP_CONFIG;
 pub use crate::secrets::*;
 use crate::{
-    AuthConfig, ErrorConfig, HostExtensionConfig, LoggingConfig, MetricsConfig, NATIVE_REGISTRY,
-    OrdinaryHostConfig, OrdinaryHostLimits, STANDARD_HTTP_PORT, STANDARD_HTTPS_PORT, TlsSource,
-    TopLevelLifecycle, check_config_against_limits, exec_script,
+    APP_BUILD_LOCK_FILENAME, APP_CONFIG_JSON_FILENAME, APP_CONFIG_TOML_FILENAME,
+    APP_DEPLOY_LOCK_FILENAME, AuthConfig, Bindgen, ErrorConfig, HostExtensionConfig,
+    LOCKFILES_DIRNAME, LanguageToolchain, LoggingConfig, MetricsConfig, NATIVE_REGISTRY,
+    ORDINARY_DIRNAME, OrdinaryHostConfig, OrdinaryHostLimits, STANDARD_HTTP_PORT,
+    STANDARD_HTTPS_PORT, TlsSource, TopLevelLifecycle, check_config_against_limits, exec_script,
 };
 use anyhow::bail;
 pub use assets::*;
 pub use cache::*;
 pub use database::*;
 pub use extension::*;
+use fs_err::create_dir_all;
 pub use function::*;
 use hashbrown::{HashMap, HashSet};
 pub use http::*;
 pub use middleware::*;
+use ordinary_types::Kind;
 pub use redirects::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -80,11 +85,53 @@ pub struct ParentHostConfig {
     pub tls: Option<TlsConfig>,
 }
 
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
+#[derive(Deserialize, Serialize, Debug, Clone, Default)]
+pub enum ConfigFormat {
+    Json,
+    #[default]
+    Toml,
+}
+
+#[cfg(feature = "cli")]
+impl std::fmt::Display for ConfigFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Json => write!(f, "json"),
+            Self::Toml => write!(f, "toml"),
+        }
+    }
+}
+
+#[cfg(feature = "cli")]
+impl clap::ValueEnum for ConfigFormat {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[Self::Json, Self::Toml]
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        match self {
+            Self::Json => Some(clap::builder::PossibleValue::new("json")),
+            Self::Toml => Some(clap::builder::PossibleValue::new("toml")),
+        }
+    }
+}
+
 /// Config definition for an Ordinary Application
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "docs", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug, Clone, Default)]
 pub struct OrdinaryAppConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub generator: Option<String>,
+
+    #[serde(skip)]
+    pub format: ConfigFormat,
+    #[serde(skip)]
+    pub opened_from_path: Option<PathBuf>,
+
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub lifecycle: Option<TopLevelLifecycle>,
@@ -197,14 +244,32 @@ impl OrdinaryAppConfig {
         host: Option<&str>,
         load_refs: bool,
     ) -> anyhow::Result<OrdinaryAppConfig> {
-        let path = proj_path.as_ref().join(crate::APP_CONFIG_FILENAME);
-        // todo: switch to async
-        let mut config_json = fs::read(&path)?;
+        let json_path = proj_path.as_ref().join(APP_CONFIG_JSON_FILENAME);
+        let toml_path = proj_path.as_ref().join(APP_CONFIG_TOML_FILENAME);
 
-        let mut config = match simd_json::from_slice::<OrdinaryAppConfig>(&mut config_json) {
-            Ok(config) => config,
-            Err(err) => bail!("{}: {err}", path.display()),
+        let (path, format) = if json_path.exists() {
+            (json_path, ConfigFormat::Json)
+        } else if toml_path.exists() {
+            (toml_path, ConfigFormat::Toml)
+        } else {
+            bail!("could not find 'ordinary.json' or 'ordinary.toml'")
         };
+
+        // todo: switch to async
+        let mut config_bytes = fs::read(&path)?;
+
+        let mut config = match &format {
+            ConfigFormat::Json => {
+                match simd_json::from_slice::<OrdinaryAppConfig>(&mut config_bytes) {
+                    Ok(config) => config,
+                    Err(err) => bail!("{}: {err}", path.display()),
+                }
+            }
+            ConfigFormat::Toml => toml_edit::de::from_slice::<OrdinaryAppConfig>(&config_bytes)?,
+        };
+
+        config.opened_from_path = Some(path);
+        config.format = format;
 
         if load_refs {
             config.load_refs(proj_path.as_ref())?;
@@ -225,6 +290,127 @@ impl OrdinaryAppConfig {
         }
 
         Ok(config)
+    }
+
+    pub fn read_build(
+        proj_path: impl AsRef<Path>,
+        host: Option<&str>,
+    ) -> anyhow::Result<OrdinaryAppConfig> {
+        let lockfile = &proj_path
+            .as_ref()
+            .join(LOCKFILES_DIRNAME)
+            .join(APP_BUILD_LOCK_FILENAME);
+
+        if !lockfile.exists() {
+            let app_config = OrdinaryAppConfig::get(proj_path.as_ref(), host, true)?;
+            app_config.validate(host)?;
+
+            app_config.generate_lockfiles(proj_path)?;
+        }
+
+        let mut config_json = fs::read(lockfile)?;
+        let mut app_config = simd_json::from_slice::<OrdinaryAppConfig>(&mut config_json)?;
+        app_config.validate(host)?;
+        app_config.load_internal(host)?;
+
+        Ok(app_config)
+    }
+
+    pub fn read_deploy(
+        proj_path: impl AsRef<Path>,
+        host: Option<&str>,
+    ) -> anyhow::Result<OrdinaryAppConfig> {
+        let lockfile = &proj_path
+            .as_ref()
+            .join(LOCKFILES_DIRNAME)
+            .join(APP_DEPLOY_LOCK_FILENAME);
+
+        if !lockfile.exists() {
+            let app_config = OrdinaryAppConfig::get(proj_path.as_ref(), host, true)?;
+            app_config.validate(host)?;
+
+            app_config.generate_lockfiles(proj_path)?;
+        }
+
+        let mut config_json = fs::read(lockfile)?;
+        let mut app_config = simd_json::from_slice::<OrdinaryAppConfig>(&mut config_json)?;
+        app_config.validate(host)?;
+        app_config.load_internal(host)?;
+
+        Ok(app_config)
+    }
+
+    pub fn read_server(
+        proj_path: impl AsRef<Path>,
+        host: Option<&str>,
+    ) -> anyhow::Result<OrdinaryAppConfig> {
+        let ordinary_json = &proj_path.as_ref().join(APP_CONFIG_JSON_FILENAME);
+        let mut config_json = fs::read(ordinary_json)?;
+
+        let mut app_config = simd_json::from_slice::<OrdinaryAppConfig>(&mut config_json)?;
+        app_config.validate(host)?;
+        app_config.load_internal(host)?;
+
+        Ok(app_config)
+    }
+
+    pub fn generate_lockfiles(&self, proj_path: impl AsRef<Path>) -> anyhow::Result<()> {
+        let dot_lockfiles = &proj_path.as_ref().join(LOCKFILES_DIRNAME);
+        create_dir_all(dot_lockfiles)?;
+
+        let ordinary_dot_build = serde_json::to_string_pretty(self)?;
+
+        let mut for_send = self.for_send()?;
+
+        #[cfg(target_os = "macos")]
+        let os = "macOS";
+        #[cfg(target_os = "linux")]
+        let os = "Linux";
+        #[cfg(target_os = "freebsd")]
+        let os = "FreeBSD";
+        #[cfg(target_os = "netbsd")]
+        let os = "NetBSD";
+        #[cfg(all(
+            unix,
+            not(target_os = "macos"),
+            not(target_os = "linux"),
+            not(target_os = "freebsd"),
+            not(target_os = "netbsd")
+        ))]
+        let os = "Unix";
+        #[cfg(all(
+            not(unix),
+            not(target_os = "macos"),
+            not(target_os = "linux"),
+            not(target_os = "freebsd"),
+            not(target_os = "netbsd")
+        ))]
+        let os = "";
+
+        if os.is_empty() {
+            for_send.generator = Some(format!(
+                "ordinary/{}+git.{COMMIT_HASH}",
+                env!("CARGO_PKG_VERSION")
+            ));
+        } else {
+            for_send.generator = Some(format!(
+                "ordinary/{}+git.{COMMIT_HASH} ({os})",
+                env!("CARGO_PKG_VERSION")
+            ));
+        }
+
+        let ordinary_dot_deploy = serde_json::to_string_pretty(&for_send)?;
+
+        fs_err::write(
+            dot_lockfiles.join(APP_BUILD_LOCK_FILENAME),
+            ordinary_dot_build.as_bytes(),
+        )?;
+        fs_err::write(
+            dot_lockfiles.join(APP_DEPLOY_LOCK_FILENAME),
+            ordinary_dot_deploy.as_bytes(),
+        )?;
+
+        Ok(())
     }
 
     /// `contacts` emails prefixed with "mailto:"
@@ -527,22 +713,28 @@ impl OrdinaryAppConfig {
         map
     }
 
-    pub fn write(&self, proj_path: &Path) -> anyhow::Result<()> {
-        use std::io::Write;
-
-        if !proj_path.exists() {
-            fs::create_dir_all(proj_path)?;
+    pub fn write(&self, proj_path: impl AsRef<Path>) -> anyhow::Result<()> {
+        if !proj_path.as_ref().exists() {
+            fs::create_dir_all(&proj_path)?;
         }
 
-        let ordinary_json = serde_json::to_string_pretty(self)?;
+        let (path, content) = match &self.format {
+            ConfigFormat::Json => (
+                proj_path.as_ref().join(APP_CONFIG_JSON_FILENAME),
+                serde_json::to_string_pretty(self)?,
+            ),
+            ConfigFormat::Toml => (
+                proj_path.as_ref().join(APP_CONFIG_TOML_FILENAME),
+                toml_edit::ser::to_string_pretty(self)?,
+            ),
+        };
 
-        let mut file = fs::File::create(proj_path.join(crate::APP_CONFIG_FILENAME))?;
-        file.write_all(ordinary_json.as_bytes())?;
+        fs::write(path, content.as_bytes())?;
 
         Ok(())
     }
 
-    fn load_refs(&mut self, proj_path: &Path) -> anyhow::Result<()> {
+    fn load_refs(&mut self, proj_path: impl AsRef<Path>) -> anyhow::Result<()> {
         if let Some(functions) = self.functions.as_mut() {
             Self::load_function_refs(proj_path, functions)?;
         }
@@ -551,16 +743,14 @@ impl OrdinaryAppConfig {
     }
 
     fn load_function_refs(
-        proj_path: &Path,
+        proj_path: impl AsRef<Path>,
         function_configs: &mut Vec<FunctionConfig>,
     ) -> anyhow::Result<()> {
         for base_function_config in function_configs {
             if let Some(reference) = &base_function_config.r#ref {
-                let json_path = proj_path.join(reference);
-                let mut json_bytes = fs_err::read(json_path)?;
+                let mut ref_function_config =
+                    OrdinaryAppConfig::get_fn_conf(&proj_path, reference)?;
 
-                let mut ref_function_config: FunctionConfig =
-                    simd_json::from_slice(json_bytes.as_mut_slice())?;
                 ref_function_config.load_bindgen();
 
                 ref_function_config
@@ -582,6 +772,28 @@ impl OrdinaryAppConfig {
         }
 
         Ok(())
+    }
+
+    #[expect(clippy::missing_panics_doc)]
+    pub fn get_fn_conf(
+        proj_path: impl AsRef<Path>,
+        ref_path: impl AsRef<Path>,
+    ) -> anyhow::Result<FunctionConfig> {
+        let config_path = proj_path.as_ref().join(ref_path);
+        let mut config_bytes = fs_err::read(&config_path)?;
+
+        let extension = config_path
+            .extension()
+            .map_or(Some("json"), |ext| ext.to_str())
+            .expect("should not fail");
+
+        let ref_function_config = match extension {
+            "json" => simd_json::from_slice::<FunctionConfig>(config_bytes.as_mut_slice())?,
+            "toml" => toml_edit::de::from_slice::<FunctionConfig>(&config_bytes)?,
+            _ => bail!("invalid file extension {extension}"),
+        };
+
+        Ok(ref_function_config)
     }
 
     #[must_use]
@@ -728,6 +940,153 @@ impl OrdinaryAppConfig {
         }
 
         Ok(config)
+    }
+
+    pub fn add_model(path: impl AsRef<Path>, name: &str, uuid: Option<&str>) -> anyhow::Result<()> {
+        let mut app_config = OrdinaryAppConfig::get(&path, None, false)?;
+        let mut database_config = app_config.database.clone().unwrap_or_default();
+
+        let next_idx = database_config.models.len();
+
+        if next_idx > 256 {
+            bail!("cannot support more than 256 models for a single database");
+        }
+
+        database_config.models.push(DatabaseModelConfig {
+            idx: u8::try_from(next_idx)?,
+            name: name.to_string(),
+            fields: vec![],
+            uuid: match uuid {
+                Some(uuid) => match uuid {
+                    "v4" => Some(UuidVersion::V4),
+                    "v7" => Some(UuidVersion::V7),
+                    _ => bail!("invalid UUID version"),
+                },
+                None => None,
+            },
+        });
+
+        app_config.database = Some(database_config);
+
+        app_config.write(path)?;
+
+        Ok(())
+    }
+
+    #[expect(clippy::similar_names)]
+    pub fn add_fn(
+        path: impl AsRef<Path>,
+        name: &str,
+        toolchain: &LanguageToolchain,
+    ) -> anyhow::Result<(FunctionConfig, FunctionConfig, PathBuf, PathBuf)> {
+        let app_config_read = OrdinaryAppConfig::get(&path, None, true)?;
+        app_config_read.validate(None)?;
+        app_config_read.check_function_name_exists(name)?;
+
+        let functions_dir = path.as_ref().join("functions");
+        let function_dir = functions_dir.join(name);
+        let function_hidden_dir = function_dir.join(ORDINARY_DIRNAME).join(name);
+
+        let function_json_path = function_dir.join("function.json");
+        let function_toml_path = function_dir.join("function.toml");
+
+        if function_dir.exists() || function_json_path.exists() || function_toml_path.exists() {
+            bail!("function already exists");
+        }
+
+        create_dir_all(&function_hidden_dir)?;
+
+        let function_config = FunctionConfig {
+            bindgen: Some(Bindgen::V1Rust),
+            toolchain: Some(toolchain.clone()),
+            name: Some(name.to_owned()),
+            input: Some(Kind::String),
+            output: Some(Kind::String),
+            ..Default::default()
+        };
+
+        let (write_path, ref_path, content) = match app_config_read.format {
+            ConfigFormat::Json => (
+                function_json_path,
+                format!("functions/{name}/function.json"),
+                serde_json::to_string_pretty(&function_config)?,
+            ),
+            ConfigFormat::Toml => (
+                function_toml_path,
+                format!("functions/{name}/function.toml"),
+                toml_edit::ser::to_string_pretty(&function_config)?,
+            ),
+        };
+
+        fs_err::write(write_path, content.as_bytes())?;
+
+        let ref_config = FunctionConfig {
+            r#ref: Some(ref_path),
+            ..Default::default()
+        };
+
+        let mut app_config_write = OrdinaryAppConfig::get(&path, None, false)?;
+
+        if let Some(function_configs) = app_config_write.functions.as_mut() {
+            function_configs.push(ref_config.clone());
+        } else {
+            app_config_write.functions = Some(vec![ref_config.clone()]);
+        }
+
+        app_config_write.write(path)?;
+
+        Ok((
+            function_config,
+            ref_config,
+            function_dir,
+            function_hidden_dir,
+        ))
+    }
+
+    pub fn remove_fn(path: impl AsRef<Path>, name: &str) -> anyhow::Result<()> {
+        let read_config = OrdinaryAppConfig::get(&path, None, true)?;
+        read_config.validate(None)?;
+
+        let Some(function_configs) = read_config.functions else {
+            bail!("no functions in config")
+        };
+
+        let Some(function_config) = function_configs
+            .iter()
+            .find(|fc| fc.name_validated() == name)
+        else {
+            bail!("no function with name '{name}'");
+        };
+
+        let mut app_config_write = OrdinaryAppConfig::get(&path, None, false)?;
+
+        if let Some(function_ref) = &function_config.r#ref
+            && let Some(parent) = path.as_ref().join(function_ref).parent()
+        {
+            fs_err::remove_dir_all(parent)?;
+
+            if let Some(function_configs) = app_config_write.functions.as_mut() {
+                let new_function_configs = function_configs
+                    .iter()
+                    .filter(|fc| fc.r#ref.as_ref() != Some(function_ref))
+                    .cloned()
+                    .collect::<Vec<_>>();
+
+                *function_configs = new_function_configs;
+            }
+        } else if let Some(function_configs) = app_config_write.functions.as_mut() {
+            let new_function_configs = function_configs
+                .iter()
+                .filter(|fc| fc.name != Some(name.to_string()))
+                .cloned()
+                .collect::<Vec<_>>();
+
+            *function_configs = new_function_configs;
+        }
+
+        app_config_write.write(path)?;
+
+        Ok(())
     }
 
     /// check that all configuration values are internally consistent

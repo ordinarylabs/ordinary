@@ -4516,6 +4516,7 @@ dependencies = [
  "time",
  "tokio",
  "tokio-rustls",
+ "toml_edit",
  "tracing",
  "tracing-subscriber",
  "uuid",
@@ -4633,6 +4634,7 @@ dependencies = [
  "ordinary-function",
  "ordinary-types",
  "parking_lot 0.13.0",
+ "serde_json",
  "tracing",
 ]
 
@@ -4692,6 +4694,7 @@ dependencies = [
  "serde_json",
  "simd-json",
  "time",
+ "toml_edit",
  "tracing",
  "url",
  "utoipa",
@@ -4703,6 +4706,7 @@ version = "0.15.0"
 dependencies = [
  "anyhow",
  "clap",
+ "ordinary-config",
  "tracing",
 ]
 
@@ -4767,6 +4771,7 @@ dependencies = [
  "serde_urlencoded",
  "simd-json",
  "tokio",
+ "toml_edit",
  "tracing",
  "uuid",
  "wasmtime",
@@ -4859,6 +4864,7 @@ dependencies = [
  "crossbeam-channel",
  "fs-err",
  "hashbrown 0.17.2",
+ "ordinary-config",
  "serde",
  "serde_json",
  "simd-json",
@@ -8635,8 +8641,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6b9e2f174230a9e221833335599d494f42b5888d57ba05bad4ea1eea52708a79"
 dependencies = [
  "indexmap 2.15.0",
+ "serde_core",
+ "serde_spanned",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

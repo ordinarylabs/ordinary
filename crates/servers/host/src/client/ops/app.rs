@@ -105,11 +105,7 @@ pub async fn deploy(
 
     let host = host_client.host();
 
-    let mut app_config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
-
-    app_config.validate(Some(host))?;
-    app_config = app_config.for_send()?;
-
+    let mut app_config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
     set_contacts(&mut app_config)?;
 
     if !skip_limits_check {
@@ -145,7 +141,7 @@ pub async fn kill(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> anyh
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     let access_token = host_client
         .host_get_access(None, correlation_id.clone())
@@ -183,7 +179,7 @@ pub async fn restart(
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     let access_token = host_client
         .host_get_access(None, correlation_id.clone())
@@ -215,7 +211,7 @@ pub async fn erase(host_client: &OrdinaryHostClient<'_>, proj_path: &str) -> any
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     let access_token = host_client
         .host_get_access(None, correlation_id.clone())
@@ -253,7 +249,7 @@ pub async fn accounts_list(
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     let access_token = host_client
         .host_get_access(None, correlation_id.clone())

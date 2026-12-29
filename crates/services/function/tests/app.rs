@@ -7,7 +7,7 @@ use common::v1;
 
 use hashbrown::HashMap;
 use ordinary_auth::OrdinaryAuth;
-use ordinary_config::StorageLimits;
+use ordinary_config::{ORDINARY_DIRNAME, StorageLimits};
 use ordinary_storage::{OrdinaryStorage, init_env};
 use ordinary_test_utils::init_tracing_subscriber;
 use std::{error::Error, path::Path, sync::Arc};
@@ -16,7 +16,7 @@ use std::{error::Error, path::Path, sync::Arc};
 async fn integration() -> Result<(), Box<dyn Error>> {
     init_tracing_subscriber("function");
 
-    let data_dir = Path::new(".ordinary");
+    let data_dir = Path::new(ORDINARY_DIRNAME);
     let store_dir = data_dir.join("data");
 
     if std::fs::read_dir(&store_dir).is_ok() {

@@ -652,7 +652,7 @@ pub async fn accounts_list(
     let host = host_client.host();
 
     if let Some(proj_path) = proj_path {
-        let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+        let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
         params.push(("domain", config.domain(Some(host))?));
     }
 

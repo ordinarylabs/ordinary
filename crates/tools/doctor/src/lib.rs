@@ -14,6 +14,7 @@ const RUST_SH: &str = include_str!("../scripts/rust.sh");
 const IMAGE_EXIF_TOOL_SH: &str = include_str!("../scripts/Image-ExifTool.sh");
 
 use clap::builder::PossibleValue;
+use ordinary_config::ORDINARY_DIRNAME;
 use tracing::instrument;
 
 #[derive(Clone, Debug, PartialOrd, PartialEq)]
@@ -350,7 +351,7 @@ pub fn installed_components() -> anyhow::Result<Vec<String>> {
 
     let exiftool_path = home_dir()
         .expect("home dir doesn't exist")
-        .join(".ordinary")
+        .join(ORDINARY_DIRNAME)
         .join("bin")
         .join("exiftool")
         .join("exiftool");

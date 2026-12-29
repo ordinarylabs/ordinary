@@ -5,9 +5,10 @@
 use anyhow::bail;
 use fs_err::File;
 use ordinary_config::{
-    APP_CONFIG_FILENAME, AssetsConfig, DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, HttpConfig,
-    HttpHandler, HttpMethod, LanguageToolchain, LogLevel, LoggingConfig, OrdinaryAppConfig,
-    ParentHostConfig, ServerLoggingConfig,
+    APP_CONFIG_JSON_FILENAME, APP_CONFIG_TOML_FILENAME, AssetsConfig, ConfigFormat,
+    DEFAULT_ALT_HTTP_PORT, DEFAULT_ALT_HTTPS_PORT, HttpConfig, HttpHandler, HttpMethod,
+    LanguageToolchain, LogLevel, LoggingConfig, OrdinaryAppConfig, ParentHostConfig,
+    ServerLoggingConfig,
 };
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -23,14 +24,15 @@ const APP_README: &[u8] =
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app/README.md"));
 
 #[instrument(skip_all, err)]
-pub fn new(path: Option<&Path>, domain: &str) -> anyhow::Result<()> {
+pub fn new(path: Option<&Path>, domain: &str, format: ConfigFormat) -> anyhow::Result<()> {
     let path = if let Some(path) = path {
         path
     } else {
         Path::new(domain)
     };
 
-    if path.join(APP_CONFIG_FILENAME).exists() {
+    if path.join(APP_CONFIG_JSON_FILENAME).exists() || path.join(APP_CONFIG_TOML_FILENAME).exists()
+    {
         bail!("app already exists");
     }
 
@@ -49,6 +51,8 @@ pub fn new(path: Option<&Path>, domain: &str) -> anyhow::Result<()> {
     );
 
     let app_config = OrdinaryAppConfig {
+        format,
+
         hosts,
 
         version: "0.1.0".into(),

@@ -9,6 +9,7 @@ use anyhow::bail;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
 use clap::Subcommand;
 use clap_complete::{ArgValueCompleter, CompletionCandidate};
+use ordinary_config::ORDINARY_DIRNAME;
 use ordinary_host::client::{AccountMeta, OrdinaryHostClient};
 use qrcodegen::{QrCode, QrCodeEcc};
 use saferlmdb::Environment;
@@ -240,7 +241,7 @@ fn switch_account(host: &str, domain: &str, account: &str) -> anyhow::Result<()>
 
     let cli_path = home_dir()
         .expect("failed to get home dir")
-        .join(".ordinary")
+        .join(ORDINARY_DIRNAME)
         .join("cli");
 
     if !cli_path.exists() {
@@ -279,7 +280,7 @@ pub fn get_current_account(insecure: Option<bool>) -> anyhow::Result<HostDomainA
 
     let account_path = home_dir()
         .expect("failed to get home dir")
-        .join(".ordinary")
+        .join(ORDINARY_DIRNAME)
         .join("cli")
         .join("account");
 

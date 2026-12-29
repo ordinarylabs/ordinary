@@ -125,7 +125,7 @@ pub async fn app_store(
         .to_string();
 
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     if let Some(secrets) = &config.secrets
         && let Some(secret_conf) = secrets.get(name)

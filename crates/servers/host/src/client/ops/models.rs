@@ -23,7 +23,7 @@ pub async fn item_put(
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
     let model_map = config.database_model_map();
 
     let Some(model_config) = model_map.get(model_name) else {
@@ -69,7 +69,7 @@ pub async fn items_seed(
     proj_path: &str,
 ) -> anyhow::Result<()> {
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
 
     if let Some(database_config) = &config.database
         && let Some(seeds_path) = &database_config.seeds_path
@@ -129,7 +129,7 @@ pub async fn items_list(
     let correlation_id = host_client.correlation_id.map(|id| id.to_string());
 
     let host = host_client.host();
-    let config = OrdinaryAppConfig::get(proj_path, Some(host), true)?;
+    let config = OrdinaryAppConfig::read_deploy(proj_path, Some(host))?;
     let model_map = config.database_model_map();
 
     let Some(model_config) = model_map.get(model_name) else {

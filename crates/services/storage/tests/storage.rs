@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use anyhow::bail;
-use ordinary_config::{DatabaseModelConfig, StorageLimits, UuidVersion};
+use ordinary_config::{DatabaseModelConfig, ORDINARY_DIRNAME, StorageLimits, UuidVersion};
 use ordinary_storage::{OrdinaryStorage, RefDepth, init_env};
 use ordinary_test_utils::init_tracing_subscriber;
 use ordinary_types::{Field, Kind};
@@ -14,7 +14,7 @@ use std::path::Path;
 async fn integration() -> anyhow::Result<()> {
     init_tracing_subscriber("storage");
 
-    let data_dir = Path::new(".ordinary");
+    let data_dir = Path::new(ORDINARY_DIRNAME);
     let store_dir = data_dir.join("data");
 
     if std::fs::read_dir(&store_dir).is_ok() {

@@ -22,6 +22,8 @@ anyhow.workspace = true
 tracing.workspace = true
 clap.workspace = true
 
+ordinary-config.workspace = true
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs", "--cfg", "tracing_unstable"]

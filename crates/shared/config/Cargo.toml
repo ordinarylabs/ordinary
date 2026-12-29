@@ -40,6 +40,7 @@ regex.workspace = true
 flexbuffers.workspace = true
 url.workspace = true
 simd-json.workspace = true
+toml_edit.workspace = true
 
 [build-dependencies]
 time = { workspace = true, features = ["formatting"] }

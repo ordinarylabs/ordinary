@@ -29,7 +29,7 @@ use crate::cmds::utils::Utils;
 pub use cmds::app::assets::Assets;
 pub use cmds::app::database::Database;
 pub use cmds::{accounts::Accounts, app::App, host::Host};
-use ordinary_config::{BUILD_DATE, COMMIT_HASH};
+use ordinary_config::{BUILD_DATE, COMMIT_HASH, ORDINARY_DIRNAME};
 use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
 use ordinary_host::client::OrdinaryHostClient;
 use ordinary_storage::init_env;
@@ -263,7 +263,7 @@ pub fn setup(cli: &Cli) -> anyhow::Result<()> {
 pub async fn run(cli: &Cli) -> anyhow::Result<()> {
     let cli_path = home_dir()
         .expect("failed to get home dir")
-        .join(".ordinary")
+        .join(ORDINARY_DIRNAME)
         .join("cli")
         .join("data");
 

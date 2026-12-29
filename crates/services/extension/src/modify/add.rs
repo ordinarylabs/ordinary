@@ -6,7 +6,9 @@ use super as modify;
 use crate::build::v1::{build, generate};
 use anyhow::bail;
 use ordinary_config::extension::ExtensionOperation;
-use ordinary_config::{Bindgen, HostExtensionConfig, LanguageToolchain, OrdinaryHostConfig};
+use ordinary_config::{
+    Bindgen, HostExtensionConfig, LanguageToolchain, ORDINARY_DIRNAME, OrdinaryHostConfig,
+};
 use ordinary_types::Kind;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -22,7 +24,7 @@ pub fn add(proj_path: &Path, name: &str, toolchain: &LanguageToolchain) -> anyho
 
     let extensions_dir = proj_path.join("extensions");
     let extension_dir = extensions_dir.join(name);
-    let extension_hidden_dir = extension_dir.join(".ordinary").join(name);
+    let extension_hidden_dir = extension_dir.join(ORDINARY_DIRNAME).join(name);
 
     let extension_json_path = extension_dir.join("extension.json");
 
