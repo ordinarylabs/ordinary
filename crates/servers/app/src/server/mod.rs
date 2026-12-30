@@ -509,10 +509,7 @@ impl OrdinaryAppServer {
                                 .http
                                 .as_ref()
                                 .and_then(|http_config| {
-                                    http_config
-                                        .base_route_config
-                                        .as_ref()
-                                        .map(|drc| drc.csp.clone())
+                                    http_config.base.as_ref().map(|drc| drc.csp.clone())
                                 })
                                 .flatten()
                                 .unwrap_or_default(),

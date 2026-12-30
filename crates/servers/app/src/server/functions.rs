@@ -8,7 +8,7 @@ use arrayvec::ArrayVec;
 use async_compression::Level;
 use axum::extract::{ConnectInfo, MatchedPath, Path, State};
 use axum::http::header::{CONTENT_TYPE, LOCATION};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Extension, Router};
@@ -29,7 +29,8 @@ use ordinary_server_utils::compression::get_compressed;
 use ordinary_server_utils::middleware::{check_if_none_match, get_etag_hash};
 use ordinary_server_utils::tcp::Sni;
 use ordinary_server_utils::{
-    Fail, GMT_FORMAT, REPORTING_ENDPOINTS, WrappedRedactedHashingAlg, get_host_fwd,
+    CROSS_ORIGIN_EMBEDDER_POLICY, CROSS_ORIGIN_OPENER_POLICY, CROSS_ORIGIN_RESOURCE_POLICY, Fail,
+    GMT_FORMAT, REPORTING_ENDPOINTS, WrappedRedactedHashingAlg, get_host_fwd,
 };
 use ordinary_storage::{CacheKind, Lookup, OrdinaryStorage};
 use ordinary_types::{Kind, flexbuffer_reader_to_json, json_to_flexbuffer_vec};
@@ -253,7 +254,7 @@ pub(crate) fn setup_router(
                             .as_ref()
                             .unwrap_or(
                                 http_config
-                                    .base_route_config
+                                    .base
                                     .as_ref()
                                     .unwrap_or(&HttpHandlerConfig::default()),
                             )
@@ -296,10 +297,7 @@ pub(crate) fn setup_router(
                                         .http
                                         .as_ref()
                                         .and_then(|http_config| {
-                                            http_config
-                                                .base_route_config
-                                                .as_ref()
-                                                .map(|drc| drc.cors.as_ref())
+                                            http_config.base.as_ref().map(|drc| drc.cors.as_ref())
                                         })
                                         .flatten(),
                                     route
@@ -930,6 +928,8 @@ pub(crate) async fn render(
 
                 let mut header_map = HeaderMap::with_capacity(11);
 
+                write_metadata_to_res_headers(&metadata, &mut header_map)?;
+
                 let csp_string = if matches!(content_type.as_str(), "text/html" | "text/html; charset=utf-8") {
                     let csp_hashes = if let Some(csp_hashes) = metadata.get("csp-hashes") {
                         simd_json::from_slice(&mut csp_hashes.as_bytes().to_vec()[..])?
@@ -951,7 +951,7 @@ pub(crate) async fn render(
                     };
 
                     let csp_string = http_csp.build_string(
-                        &state.config.http.as_ref().and_then(|http_config| http_config.base_route_config.as_ref().map(|drc| drc.csp.clone())).flatten().unwrap_or_default(),
+                        &state.config.http.as_ref().and_then(|http_config| http_config.base.as_ref().map(|drc| drc.csp.clone())).flatten().unwrap_or_default(),
                         Some(csp_hashes.style),
                         Some(csp_hashes.script),
                         function.secure,
@@ -1162,6 +1162,32 @@ static VARY_HEADER: LazyLock<HeaderValue> = LazyLock::new(|| {
     ))
     .unwrap_or_else(|_| HeaderValue::from_static(header::ACCEPT_ENCODING.as_str()))
 });
+
+fn write_metadata_to_res_headers(
+    metadata: &HashMap<String, String>,
+    header_map: &mut HeaderMap,
+) -> anyhow::Result<()> {
+    for (name, value) in metadata {
+        let Ok(name) = HeaderName::from_bytes(name.as_bytes()) else {
+            continue;
+        };
+
+        if matches!(
+            name,
+            header::ACCESS_CONTROL_ALLOW_ORIGIN
+                | header::ACCESS_CONTROL_ALLOW_CREDENTIALS
+                | header::SERVER
+                | header::REFERRER_POLICY
+        ) || name == CROSS_ORIGIN_EMBEDDER_POLICY
+            || name == CROSS_ORIGIN_RESOURCE_POLICY
+            || name == CROSS_ORIGIN_OPENER_POLICY
+        {
+            header_map.insert(name, value.parse()?);
+        }
+    }
+
+    Ok(())
+}
 
 #[inline]
 #[expect(clippy::too_many_arguments)]

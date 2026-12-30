@@ -352,7 +352,7 @@ impl App {
                     let config =
                         OrdinaryAppConfig::read_deploy(project, host.host_domain.as_deref())?;
 
-                    deploy_app_local(host.host_domain.as_deref(), data_dir, project, &config)?;
+                    deploy_app_local(host.host_domain.as_deref(), data_dir, project, config)?;
                     tracing::info!("app deployed");
                 } else {
                     let account = get_current_account(Some(host.insecure))?;
@@ -571,10 +571,16 @@ impl App {
                 match config {
                     Config::View { r#for } => match r#for {
                         For::Build => {
+                            let mut app_config = app_config.clone();
+                            app_config.add_generator();
+
                             println!("{}", serde_json::to_string_pretty(&app_config)?);
                         }
                         For::Deploy => {
-                            println!("{}", serde_json::to_string_pretty(&app_config.for_send()?)?);
+                            let mut app_config = app_config.for_send()?;
+                            app_config.add_generator();
+
+                            println!("{}", serde_json::to_string_pretty(&app_config)?);
                         }
                     },
                     Config::Validate { r#for } => match r#for {

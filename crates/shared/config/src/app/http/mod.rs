@@ -39,10 +39,10 @@ pub struct HttpConfig {
     #[serde(default)]
     pub middlewares: Option<Vec<MiddlewareConfig>>,
 
-    /// default route config that all can extend from
+    /// default handler config that all extend from
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
-    pub base_route_config: Option<HttpHandlerConfig>,
+    pub base: Option<HttpHandlerConfig>,
 }
 
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]

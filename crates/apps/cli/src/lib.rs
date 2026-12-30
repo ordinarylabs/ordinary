@@ -29,7 +29,7 @@ use crate::cmds::utils::Utils;
 pub use cmds::app::assets::Assets;
 pub use cmds::app::database::Database;
 pub use cmds::{accounts::Accounts, app::App, host::Host};
-use ordinary_config::{BUILD_DATE, COMMIT_HASH, ORDINARY_DIRNAME};
+use ordinary_config::{BUILD_DATE, COMMIT_HASH, ConfigFormat, ORDINARY_DIRNAME};
 use ordinary_config::{FfiVersion, OrdinaryAppConfig, OrdinaryHostConfig};
 use ordinary_host::client::OrdinaryHostClient;
 use ordinary_storage::init_env;
@@ -346,10 +346,11 @@ pub fn deploy_app_local(
     host: Option<&str>,
     data_dir: impl AsRef<Path>,
     project: impl AsRef<Path>,
-    config: &OrdinaryAppConfig,
+    mut config: OrdinaryAppConfig,
 ) -> anyhow::Result<()> {
     let app_dir = data_dir.as_ref().join("apps").join(&config.domain(host)?);
 
+    config.format = ConfigFormat::Json;
     config.write(&app_dir)?;
 
     if let Some(function_configs) = &config.functions {

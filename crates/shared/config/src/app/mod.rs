@@ -354,14 +354,7 @@ impl OrdinaryAppConfig {
         Ok(app_config)
     }
 
-    pub fn generate_lockfiles(&self, proj_path: impl AsRef<Path>) -> anyhow::Result<()> {
-        let dot_lockfiles = &proj_path.as_ref().join(LOCKFILES_DIRNAME);
-        create_dir_all(dot_lockfiles)?;
-
-        let ordinary_dot_build = serde_json::to_string_pretty(self)?;
-
-        let mut for_send = self.for_send()?;
-
+    pub fn add_generator(&mut self) {
         #[cfg(target_os = "macos")]
         let os = "macOS";
         #[cfg(target_os = "linux")]
@@ -388,16 +381,29 @@ impl OrdinaryAppConfig {
         let os = "";
 
         if os.is_empty() {
-            for_send.generator = Some(format!(
+            self.generator = Some(format!(
                 "ordinary/{}+git.{COMMIT_HASH}",
                 env!("CARGO_PKG_VERSION")
             ));
         } else {
-            for_send.generator = Some(format!(
+            self.generator = Some(format!(
                 "ordinary/{}+git.{COMMIT_HASH} ({os})",
                 env!("CARGO_PKG_VERSION")
             ));
         }
+    }
+
+    pub fn generate_lockfiles(&self, proj_path: impl AsRef<Path>) -> anyhow::Result<()> {
+        let dot_lockfiles = &proj_path.as_ref().join(LOCKFILES_DIRNAME);
+        create_dir_all(dot_lockfiles)?;
+
+        let mut for_build = self.clone();
+        for_build.add_generator();
+
+        let ordinary_dot_build = serde_json::to_string_pretty(&for_build)?;
+
+        let mut for_send = self.for_send()?;
+        for_send.add_generator();
 
         let ordinary_dot_deploy = serde_json::to_string_pretty(&for_send)?;
 
