@@ -16,6 +16,7 @@
       <w>lockfiles</w>
       <w>mapsize</w>
       <w>mmap</w>
+      <w>nosniff</w>
       <w>onblurclick</w>
       <w>ordinaryd</w>
       <w>orindaryd</w>

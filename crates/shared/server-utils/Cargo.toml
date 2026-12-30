@@ -42,6 +42,7 @@ thiserror.workspace = true
 rustls-platform-verifier.workspace = true
 scopeguard.workspace = true
 flexbuffers.workspace = true
+mime.workspace = true
 
 tinyvec.workspace = true
 

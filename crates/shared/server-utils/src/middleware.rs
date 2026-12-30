@@ -17,7 +17,7 @@ use ahash::AHasher;
 use axum::Router;
 use axum::body::HttpBody;
 use axum::extract::Request;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderName, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use base64::{Engine as B64Engine, engine::general_purpose::URL_SAFE_NO_PAD as b64};
@@ -140,8 +140,6 @@ where
     let server_span = server_span.map(|span| ConnSpan(span.to_owned()));
     let redacted_hash_clone = redacted_hash.clone();
     let domain = Arc::new(domain);
-    let same_origin = HeaderValue::from_static("same-origin");
-    let require_corp = HeaderValue::from_static("require-corp; report-to=\"coep\"");
 
     router
         .with_state(state.clone())
@@ -251,44 +249,7 @@ where
                     header::SERVER,
                     HeaderValue::from_static(SERVER),
                 ))
-                .layer(SetResponseHeaderLayer::if_not_present(
-                    X_CONTENT_TYPE_OPTIONS,
-                    HeaderValue::from_static("nosniff"),
-                ))
-                .layer(SetResponseHeaderLayer::if_not_present(
-                    CROSS_ORIGIN_RESOURCE_POLICY,
-                    HeaderValue::from_static("same-origin"),
-                ))
-                .layer(SetResponseHeaderLayer::if_not_present(
-                    CROSS_ORIGIN_OPENER_POLICY,
-                    move |res: &Response<_>| {
-                        if let Some(content_type) = res.headers().get(CONTENT_TYPE)
-                            && matches!(
-                                content_type.as_bytes(),
-                                b"text/html" | b"text/html; charset=utf-8"
-                            )
-                        {
-                            return Some(same_origin.clone());
-                        }
-
-                        None
-                    },
-                ))
-                .layer(SetResponseHeaderLayer::if_not_present(
-                    CROSS_ORIGIN_EMBEDDER_POLICY,
-                    move |res: &Response<_>| {
-                        if let Some(content_type) = res.headers().get(CONTENT_TYPE)
-                            && matches!(
-                                content_type.as_bytes(),
-                                b"text/html" | b"text/html; charset=utf-8"
-                            )
-                        {
-                            return Some(require_corp.clone());
-                        }
-
-                        None
-                    },
-                ))
+                .layer(axum::middleware::from_fn(security_headers))
                 .layer(SetResponseHeaderLayer::overriding(
                     header::ETAG,
                     modify_etag_for_encoding,
@@ -309,6 +270,45 @@ where
                         .layer(axum::middleware::from_fn(propagate_via))
                 })),
         )
+}
+
+const NOSNIFF: HeaderValue = HeaderValue::from_static("nosniff");
+const SAME_ORIGIN: HeaderValue = HeaderValue::from_static("same-origin");
+const REQUIRE_CORP: HeaderValue = HeaderValue::from_static("require-corp; report-to=\"coep\"");
+
+async fn security_headers(req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+
+    let headers = res.headers_mut();
+
+    insert_security_header(headers, X_CONTENT_TYPE_OPTIONS, NOSNIFF);
+    insert_security_header(headers, CROSS_ORIGIN_RESOURCE_POLICY, SAME_ORIGIN);
+
+    if let Some(content_type) = headers.get(CONTENT_TYPE)
+        && let Ok(content_type_str) = content_type.to_str()
+        && (content_type_str == mime::TEXT_HTML.as_ref()
+            || content_type_str == mime::TEXT_HTML_UTF_8.as_ref())
+    {
+        insert_security_header(headers, CROSS_ORIGIN_OPENER_POLICY, SAME_ORIGIN);
+        insert_security_header(headers, CROSS_ORIGIN_EMBEDDER_POLICY, REQUIRE_CORP);
+    }
+
+    res
+}
+
+#[inline]
+fn insert_security_header(
+    headers: &mut HeaderMap,
+    header_name: HeaderName,
+    default_value: HeaderValue,
+) {
+    if let Some(value) = headers.get(&header_name)
+        && value.is_empty()
+    {
+        headers.remove(header_name);
+    } else {
+        headers.insert(header_name, default_value);
+    }
 }
 
 #[expect(clippy::similar_names)]
