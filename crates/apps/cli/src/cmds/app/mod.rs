@@ -350,7 +350,7 @@ impl App {
                     };
 
                     let config =
-                        OrdinaryAppConfig::read_deploy(project, host.host_domain.as_deref())?;
+                        OrdinaryAppConfig::read_build(project, host.host_domain.as_deref())?;
 
                     deploy_app_local(host.host_domain.as_deref(), data_dir, project, config)?;
                     tracing::info!("app deployed");
