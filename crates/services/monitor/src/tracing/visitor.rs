@@ -152,6 +152,9 @@ impl Visit for JsonVisitor<'_> {
 
     fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
         match field.name() {
+            "_n" => {
+                self.set_name(format!("{value:?}"));
+            }
             name if name.starts_with("r#") => {
                 self.values.push((
                     StrString::Str(&name[2..]),

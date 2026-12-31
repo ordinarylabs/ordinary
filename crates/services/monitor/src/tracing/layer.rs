@@ -214,13 +214,6 @@ where
                         ));
                     }
 
-                    if let Some(module) = metadata.module_path() {
-                        meta.push((
-                            StrString::Str("meta.module"),
-                            serde_json::Value::String(module.into()),
-                        ));
-                    }
-
                     Some(meta)
                 } else {
                     None
@@ -260,7 +253,9 @@ where
                             }
 
                             if let Some(span_visitor) = ext.get_mut::<JsonVisitor>() {
-                                span_visitor.set_name(span.name().to_string());
+                                if span_visitor.name.is_none() {
+                                    span_visitor.set_name(span.name().to_string());
+                                }
 
                                 if let Some(spn) = evt.spn.as_mut() {
                                     spn.push(span_visitor.clone());
