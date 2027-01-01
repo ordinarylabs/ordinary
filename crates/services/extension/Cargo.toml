@@ -60,7 +60,7 @@ fs-err = { workspace = true, optional = true }
 askama = { workspace = true, optional = true }
 heck = { workspace = true, optional = true }
 bytesize = { workspace = true, optional = true }
-uuid = { version = "1.26.1", features = ["v4"] }
+uuid.workspace = true
 
 [lints]
 workspace = true

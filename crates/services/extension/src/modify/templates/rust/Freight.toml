@@ -7,7 +7,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-wit-bindgen = "0.63.0"
+wit-bindgen = "0.64.1"
 
 [lib]
 name = "extension" # must stay set to "extension"

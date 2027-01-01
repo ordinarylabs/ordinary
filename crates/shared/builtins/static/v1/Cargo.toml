@@ -24,6 +24,7 @@ lto = "fat"
 opt-level = "z"
 codegen-units = 1
 panic = "abort"
+trim-paths = "object"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

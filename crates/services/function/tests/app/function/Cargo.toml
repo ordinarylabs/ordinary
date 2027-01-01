@@ -7,7 +7,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-wit-bindgen = "0.63.0"
+wit-bindgen = "0.64.1"
 
 [lib]
 crate-type = ["cdylib"]
@@ -18,3 +18,4 @@ lto = "fat"
 opt-level = "z"
 codegen-units = 1
 panic = "abort"
+trim-paths = "object"
