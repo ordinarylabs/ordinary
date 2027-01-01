@@ -56,7 +56,8 @@ Copyright (C) <current_year> The Ordinary Authors.
 SPDX-License-Identifier: BSD-3-Clause
 ```
 
-When editing an existing file with a Copyright year older than the current year, you can optionally add `-<current_year>` to the `<old_year>`:
+When editing an existing file with a Copyright year older than the current year, you can optionally add `-<current_year>` to the `<old_year>`
+(or update the latest year when both `<old_year>-<other_old_year>` are older than the `<current_year>`:
 
 ```txt
 Copyright (C) <old_year>-<current_year> The Ordinary Authors.
