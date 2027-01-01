@@ -1,5 +1,5 @@
 <!--
-Copyright (C) 2026 The Ordinary Authors.
+Copyright (C) 2026-2027 The Ordinary Authors.
 
 SPDX-License-Identifier: BSD-3-Clause
 -->
@@ -62,6 +62,6 @@ Visit `https://localhost:8444` and see that `https://ordinary.host` is being rev
 
 ## License
 
-Copyright 2026 The Ordinary Authors
+Copyright 2026-2027 The Ordinary Authors
 
 Licensed under [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)

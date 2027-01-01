@@ -1,5 +1,5 @@
 <!--
-Copyright (C) 2026 The Ordinary Authors.
+Copyright (C) 2026-2027 The Ordinary Authors.
 
 SPDX-License-Identifier: BSD-3-Clause
 -->
@@ -45,6 +45,24 @@ and open a PR against it, from your fork. When/if the PR is approved it will be 
 ## License
 
 _It is assumed that unless stated otherwise all submissions/contributions are licensed under the [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)_
+
+## Copyright
+
+When creating a new file, add a comment block with the following format:
+
+```txt
+Copyright (C) <current_year> The Ordinary Authors.
+
+SPDX-License-Identifier: BSD-3-Clause
+```
+
+When editing an existing file with a Copyright year older than the current year, you can optionally add `-<current_year>` to the `<old_year>`:
+
+```txt
+Copyright (C) <old_year>-<current_year> The Ordinary Authors.
+
+SPDX-License-Identifier: BSD-3-Clause
+```
 
 ## Security
 

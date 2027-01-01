@@ -10,7 +10,7 @@ use std::fmt::Write;
 pub fn to_markdown(schema: &Schema, title: &str) -> anyhow::Result<String> {
     let mut markdown = format!(
         "<!--
-Copyright (C) 2026 The Ordinary Authors.
+Copyright (C) 2026-2027 The Ordinary Authors.
 
 SPDX-License-Identifier: BSD-3-Clause
 -->

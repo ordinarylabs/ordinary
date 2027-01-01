@@ -1,5 +1,5 @@
 <!--
-Copyright (C) 2026 The Ordinary Authors.
+Copyright (C) 2026-2027 The Ordinary Authors.
 
 SPDX-License-Identifier: BSD-3-Clause
 -->
@@ -14,7 +14,6 @@ SPDX-License-Identifier: BSD-3-Clause
 
 Command line interface for Ordinary.
 
-[![made by hand](https://gitlab.com/ordinarylabs/ordinary/-/raw/main/made-by-hand.svg)](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy)
 
 ## Installation
 
@@ -100,7 +99,7 @@ See: [clap_complete](https://docs.rs/clap_complete/latest/clap_complete/env/inde
 
 ## License
 
-Copyright 2026 The Ordinary Authors
+Copyright 2026-2027 The Ordinary Authors
 
 Licensed under [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
 

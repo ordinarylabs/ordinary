@@ -1,5 +1,5 @@
 <!--
-Copyright (C) 2026 The Ordinary Authors.
+Copyright (C) 2026-2027 The Ordinary Authors.
 
 SPDX-License-Identifier: BSD-3-Clause
 -->
@@ -14,7 +14,6 @@ SPDX-License-Identifier: BSD-3-Clause
 
 Monitor for Ordinary.
 
-[![made by hand](https://gitlab.com/ordinarylabs/ordinary/-/raw/main/made-by-hand.svg)](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/CONTRIBUTING.md#ai-policy)
 
 ## Future
 
@@ -63,6 +62,6 @@ but `event_id`s, `span_id`s and `trace_id`s should all be `UUIDv7`.
 
 ## License
 
-Copyright 2026 The Ordinary Authors
+Copyright 2026-2027 The Ordinary Authors
 
 Licensed under [`BSD-3-Clause`](https://codeberg.org/ordinarylabs/Ordinary/src/branch/main/LICENSE)
