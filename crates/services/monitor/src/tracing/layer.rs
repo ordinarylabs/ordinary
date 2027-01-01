@@ -1,8 +1,7 @@
-// Copyright (C) 2026 The Ordinary Authors.
+// Copyright (C) 2026-2027 The Ordinary Authors.
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
-use crate::tracing::StrString;
 use crate::tracing::visitor::{DomainVisitor, JsonVisitor, SniVisitor};
 pub(crate) use crate::tracing::worker::{Msg, OrdinaryWorker, OrdinaryWorkerGuard, Route};
 use bytes::{BufMut, Bytes};
@@ -160,7 +159,7 @@ where
         Self::insert_route(span.metadata().name(), attrs, &mut ext);
 
         if ext.get_mut::<JsonVisitor>().is_none() {
-            let mut visitor = JsonVisitor::new(None);
+            let mut visitor = JsonVisitor::new();
             attrs.record(&mut visitor);
 
             ext.insert(visitor);
@@ -197,29 +196,7 @@ where
                 let metadata = event.metadata();
                 let level = metadata.level();
 
-                let initial = if let &tracing::metadata::Level::ERROR = level {
-                    let mut meta = SmallVec::new();
-
-                    if let Some(file) = metadata.file() {
-                        meta.push((
-                            StrString::Str("meta.file"),
-                            serde_json::Value::String(file.into()),
-                        ));
-                    }
-
-                    if let Some(line) = metadata.line() {
-                        meta.push((
-                            StrString::Str("meta.line"),
-                            serde_json::Value::Number(line.into()),
-                        ));
-                    }
-
-                    Some(meta)
-                } else {
-                    None
-                };
-
-                let mut visitor = JsonVisitor::new(initial);
+                let mut visitor = JsonVisitor::new();
                 event.record(&mut visitor);
 
                 UUID_V7_CONTEXT.with(|uuid_ctx| {

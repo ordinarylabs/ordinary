@@ -1,4 +1,4 @@
-// Copyright (C) 2026 The Ordinary Authors.
+// Copyright (C) 2026-2027 The Ordinary Authors.
 //
 // SPDX-License-Identifier: BSD-3-Clause
 
@@ -48,11 +48,11 @@ pub struct JsonVisitor<'a> {
     values: SmallVec<(StrString<'a>, serde_json::Value), 9>,
 }
 
-impl<'a> JsonVisitor<'a> {
-    pub fn new(initial: Option<SmallVec<(StrString<'a>, serde_json::Value), 9>>) -> Self {
+impl JsonVisitor<'_> {
+    pub fn new() -> Self {
         Self {
             name: None,
-            values: initial.unwrap_or_default(),
+            values: SmallVec::new(),
         }
     }
 
